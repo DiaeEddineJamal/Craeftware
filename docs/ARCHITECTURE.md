@@ -107,7 +107,7 @@ Lifted from Legacy and kept: no fallback JWT secret, sessions reloaded on every 
 
 ## @frescokit/admin
 
-The back office (DECISIONS.md D27): React 19, Vite, Tailwind 4, Radix components installed with the shadcn CLI into `src/ui/base/` and styled with our tokens (D34). It is built once into static files and set up at run time from `GET /api/admin/schema` (the site definition, its `siteUrl` and brand), so one build serves every client and every back-end stack.
+The back office (DECISIONS.md D27): React 19, Vite, Tailwind 4, on beUI's components (motion, no Radix underneath), copied with the shadcn registry CLI into `src/ui/motion/` and `src/lib/` and edited there (Phosphor icons, motion within BRIEF §4.3, logical sides); screens import a thin layer of ours in `src/ui/*.tsx`. ReUI's badge in `src/ui/reui/`; Radix only for the rich-text link popover (D36, D37). It is built once into static files and set up at run time from `GET /api/admin/schema` (the site definition, its `siteUrl` and brand), so one build serves every client and every back-end stack.
 
 ```
 src/

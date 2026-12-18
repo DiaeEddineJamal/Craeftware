@@ -38,7 +38,7 @@ import {
 import { Button } from '@/ui/button';
 import { Switch } from '@/ui/switch';
 import { Loader } from '@/ui/loader';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 
 export type DocSection = { key: string; label: Label; description?: Label; fields: Field[] };
 export type Doc = { data: Record<string, any>; seo?: Record<string, any> };

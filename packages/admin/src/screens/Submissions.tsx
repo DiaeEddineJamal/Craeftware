@@ -30,7 +30,7 @@ import { Input } from '@/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Textarea } from '@/ui/textarea';
 import { Loader } from '@/ui/loader';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { submitterOf } from './Dashboard';
 
 type Proof = { at: string; locale: string; version: string; text: string } | null;

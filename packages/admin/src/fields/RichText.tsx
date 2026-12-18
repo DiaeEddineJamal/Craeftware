@@ -32,7 +32,7 @@ import { Button } from '@/ui/button';
 import { Input } from '@/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 
 /** Browsers write colours as rgb(); the stored HTML uses hex. */
 export const hexColors = (html: string) =>

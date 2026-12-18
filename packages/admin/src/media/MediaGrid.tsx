@@ -11,7 +11,7 @@ import { Button } from '@/ui/button';
 import { Input } from '@/ui/input';
 import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { isImage, isVideo, useMedia, useUpload, type Media, type MediaKind } from './media';
 
 export const ACCEPT = 'image/*,video/mp4,video/webm,application/pdf';

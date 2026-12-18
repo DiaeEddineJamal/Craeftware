@@ -2,7 +2,7 @@
  * A small set of mutually exclusive choices (content language, status filter, view): buttons with
  * aria-pressed in a labelled group. Not tabs: nothing here owns a panel.
  */
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 
 export function Segmented<T extends string>({
   label,

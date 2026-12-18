@@ -1,13 +1,10 @@
 /*
  * FrescoKit back-office tokens (BRIEF §4.2): one neutral grey scale, one accent, one font.
  * The accent is the client's brand colour (`--primary`, shadcn's name), set at run time by theme/brand.ts.
- * Token names follow shadcn's, so installed components take our palette as they are.
+ * Token names follow shadcn's, which beUI and ReUI use too, so their components take our palette as they are.
  * Logical properties only (BRIEF §5): ms-/me-/ps-/pe-/start-/end-, never left/right.
  */
 @import 'tailwindcss';
-@import 'tw-animate-css';
-/* shadcn's variants (data-open:, data-checked:, data-horizontal: …) mapped to Radix's data-state attributes */
-@import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 

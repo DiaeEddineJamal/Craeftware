@@ -67,7 +67,7 @@ import { Input } from '@/ui/input';
 import { Switch } from '@/ui/switch';
 import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { NotFound } from './Soon';
 

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useI18n } from '@/i18n/i18n';
 import { useTheme } from '@/theme/theme';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 
 export function Loader({ fullscreen = false, className }: { fullscreen?: boolean; className?: string }) {
   const { t } = useI18n();

@@ -13,7 +13,7 @@ import { Button } from '@/ui/button';
 import { Input } from '@/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Loader } from '@/ui/loader';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 
 type Log = {
   id: number;

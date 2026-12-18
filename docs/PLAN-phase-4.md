@@ -1,6 +1,6 @@
 # Plan: phase 4 (the back office on the brief's libraries, then core / custom)
 
-Status: **questions answered 2026-12-18**, all as recommended (DECISIONS D36–D42). Waiting for the go-ahead to start coding.
+Status: **in progress** (questions answered 2026-12-18, D36–D42). Part A done: steps 1–5, 7 and 8; step 6 replaced by keeping beUI lists (D37, Luzi 2026-12-18). Part B next.
 
 Based on FrescoKit at `fd1df34` (phase 3 pushed, CI green).
 
@@ -194,7 +194,7 @@ my-client/
 3. `feat(admin)`: beUI basics. Button, input, select, checkbox, radio, switch, tabs and tooltip replace the stock ones; Lucide swapped to Phosphor; motion within the rules.
 4. `feat(admin)`: overlays. Dialogs, confirmation (with Bencho's slide to confirm for erasing), drawer, popover, menus, toasts, Ctrl+K palette.
 5. `feat(admin)`: shell. beUI sidebar and breadcrumb, our small parts, the segmented switches.
-6. `feat(admin)`: lists on ReUI's data grid and filters (collections with row reorder, submissions, activity log, users), rewired to beUI.
+6. ~~`feat(admin)`: lists on ReUI's data grid and filters~~ Dropped (D37): ReUI's grid reinstalls stock shadcn; the lists stay on beUI.
 7. `feat(admin)`: fields. ReUI date selector, colour picker, number and phone fields; Bencho palette and label input; ReUI scrollspy and stepper; beautifului diff in history.
 8. `chore(admin)`: remove the stock shadcn components, the `shadcn` package and its CSS; end-to-end and axe checks in light, dark and Arabic.
 

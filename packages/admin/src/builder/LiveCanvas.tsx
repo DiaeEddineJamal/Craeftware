@@ -9,7 +9,7 @@ import { toast } from '@/ui/toast';
 import type { CPSection } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@/ui/button';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import type { BuilderApi } from './Builder';
 import type { Zone } from './Inspector';
 import { locate, updateBlock, type BlockTarget, type Sel } from './model';
