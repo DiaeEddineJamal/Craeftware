@@ -107,6 +107,9 @@ export function adminPrivacyRoutes(ctx: Ctx): Router {
         };
       }),
       unsubscribedFrom: suppressed.map((x) => x.type),
+      requests: (
+        await db.q('SELECT * FROM privacy_requests WHERE subject = $1 ORDER BY received_at DESC', [email])
+      ).map(requestOut),
     };
   }
 
@@ -147,6 +150,95 @@ export function adminPrivacyRoutes(ctx: Ctx): Router {
       details: result,
     });
     res.json(result);
+  });
+
+  // ---- the register of requests (who asked what, when, by when it is due, how it was answered).
+  // Identity is checked by looking at a document, never by keeping a copy of it: there is no upload here.
+  // TODO(frescokit): retention of closed requests, once a client's CNDP declaration says how long.
+  const KINDS = ['access', 'rectification', 'opposition', 'erasure'] as const;
+  const STATUSES = ['open', 'done', 'refused'];
+  function requestOut(x: any) {
+    return {
+      id: x.id,
+      kind: x.kind,
+      email: x.subject,
+      receivedAt: x.received_at,
+      dueAt: x.due_at,
+      status: x.status,
+      overdue: x.status === 'open' && new Date(x.due_at) < new Date(),
+      identityChecked: x.identity_checked,
+      outcome: x.outcome,
+      notes: x.notes,
+      closedAt: x.closed_at,
+      createdBy: x.created_by,
+      updatedAt: x.updated_at,
+      updatedBy: x.updated_by,
+    };
+  }
+  const text = (v: unknown, max: number) => String(v ?? '').slice(0, max);
+
+  r.get('/privacy/requests', async (req, res) => {
+    const status = String(req.query.status ?? '');
+    const rows = STATUSES.includes(status)
+      ? await db.q('SELECT * FROM privacy_requests WHERE status = $1 ORDER BY due_at, id', [status])
+      : await db.q("SELECT * FROM privacy_requests ORDER BY (status = 'open') DESC, due_at, id");
+    res.json(rows.map(requestOut));
+  });
+
+  r.post('/privacy/requests', async (req, res) => {
+    const b = body(req);
+    const kind = KINDS.find((k) => k === b.kind) ?? fail(400, 'form_invalid', {}, { field: 'kind' });
+    const email = subjectParam(req, b.email);
+    const received = b.receivedAt ? new Date(String(b.receivedAt)) : new Date();
+    if (Number.isNaN(received.getTime()) || received > new Date())
+      fail(400, 'form_invalid', {}, { field: 'receivedAt' });
+    const days = site.privacy?.requestDays?.[kind] ?? 10;
+    const row = await db.one<any>(
+      `INSERT INTO privacy_requests (kind, subject, received_at, due_at, notes, created_by, updated_by)
+       VALUES ($1, $2, $3, $3::timestamptz + make_interval(days => $4::int), $5, $6, $6) RETURNING *`,
+      [kind, email, received, days, text(b.notes, 2000), req.admin?.email ?? null],
+    );
+    audit(req, req.admin, {
+      action: 'privacy.request',
+      section: 'privacy',
+      targetId: row.id,
+      targetLabel: maskEmail(email),
+      details: { kind },
+    });
+    res.json(requestOut(row));
+  });
+
+  r.patch('/privacy/requests/:id', async (req, res) => {
+    const prev =
+      (await db.one<any>('SELECT * FROM privacy_requests WHERE id = $1', [Number(req.params.id) || 0])) ??
+      fail(404, 'not_found');
+    const b = body(req);
+    const status = b.status === undefined ? prev.status : String(b.status);
+    if (!STATUSES.includes(status)) fail(400, 'form_invalid', {}, { field: 'status' });
+    const row = await db.one<any>(
+      `UPDATE privacy_requests
+          SET status = $2, identity_checked = $3, outcome = $4, notes = $5,
+              closed_at = CASE WHEN $2 = 'open' THEN NULL ELSE coalesce(closed_at, now()) END,
+              updated_at = now(), updated_by = $6
+        WHERE id = $1 RETURNING *`,
+      [
+        prev.id,
+        status,
+        b.identityChecked === undefined ? prev.identity_checked : b.identityChecked === true,
+        b.outcome === undefined ? prev.outcome : text(b.outcome, 2000),
+        b.notes === undefined ? prev.notes : text(b.notes, 2000),
+        req.admin?.email ?? null,
+      ],
+    );
+    if (prev.status !== row.status)
+      audit(req, req.admin, {
+        action: 'privacy.request.status',
+        section: 'privacy',
+        targetId: row.id,
+        targetLabel: maskEmail(row.subject),
+        details: { kind: row.kind, from: prev.status, to: row.status },
+      });
+    res.json(requestOut(row));
   });
 
   /**

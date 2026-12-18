@@ -1,6 +1,7 @@
 /*
  * The starter's server: options from the environment (see .env.example), migrations, the first
- * administrator on an empty database, then listen. Stops cleanly on SIGTERM (Docker, PaaS).
+ * administrator on an empty database, then listen. Deletes what has been kept long enough at start
+ * and every day after (law 09-08). Stops cleanly on SIGTERM (Docker, PaaS).
  */
 import { configFromEnv, createApi } from '@frescokit/api';
 import { site } from './site.js';
@@ -20,10 +21,27 @@ if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
   await api.seed();
 }
 
+/** Retention: several instances may each run it, it is safe to repeat. */
+async function purge() {
+  try {
+    const r = await api.purge();
+    if (r.deleted || r.anonymised || r.logsDeleted)
+      console.log(
+        `Retention: ${r.deleted} answers deleted, ${r.anonymised} kept for a legal hold, ${r.logsDeleted} log rows deleted`,
+      );
+  } catch (e) {
+    console.error('Retention purge failed:', e);
+  }
+}
+await purge();
+const daily = setInterval(purge, 24 * 3_600_000);
+daily.unref();
+
 const server = api.app.listen(port, () => console.log(`${site.name} API ready on http://localhost:${port}`));
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
+    clearInterval(daily);
     server.close(() => {
       api.close().finally(() => process.exit(0));
     });

@@ -316,3 +316,35 @@ describe('the processing register and what the public sees', () => {
     expect(pub.body.placements).toBeUndefined();
   });
 });
+
+describe('the register of requests', () => {
+  it('records a request with its due date, closes it, and lists it in the person’s file', async () => {
+    const received = new Date(Date.now() - 12 * 86_400_000).toISOString();
+    const r = await env.req('POST', '/api/admin/privacy/requests', {
+      token: owner,
+      body: { kind: 'rectification', email: 'Rim@Example.test', receivedAt: received, notes: 'Par courrier' },
+    });
+    expect(r.body).toMatchObject({ kind: 'rectification', email: 'rim@example.test', status: 'open', overdue: true });
+    expect(Math.round((Date.parse(r.body.dueAt) - Date.parse(received)) / 86_400_000)).toBe(10);
+    expect(
+      (
+        await env.req('POST', '/api/admin/privacy/requests', {
+          token: owner,
+          body: { kind: 'gossip', email: 'a@b.cd' },
+        })
+      ).status,
+    ).toBe(400);
+
+    const open = await env.req('GET', '/api/admin/privacy/requests?status=open', { token: owner });
+    expect(open.body.map((x: any) => x.id)).toContain(r.body.id);
+    const done = await env.req('PATCH', `/api/admin/privacy/requests/${r.body.id}`, {
+      token: owner,
+      body: { status: 'done', identityChecked: true, outcome: 'Adresse corrigée' },
+    });
+    expect(done.body).toMatchObject({ status: 'done', overdue: false, identityChecked: true, notes: 'Par courrier' });
+    expect(done.body.closedAt).toBeTruthy();
+
+    const file = await env.req('GET', '/api/admin/privacy/subject?email=rim@example.test', { token: owner });
+    expect(file.body.requests.map((x: any) => x.id)).toEqual([r.body.id]);
+  });
+});

@@ -67,7 +67,10 @@ export type SitePrivacy = {
   builderForms?: FormPrivacy;
   /** Activity log: days before IPs and browsers are removed (default 365) and rows deleted (default 730). */
   activityLog?: { anonymiseAfterDays?: number; deleteAfterDays?: number };
-  /** Days to answer a request: rectification and opposition default 10 (art. 8), access 0 (no delay). */
+  /**
+   * Days the back office counts down to answer a request, default 10 for each kind. The law gives
+   * 10 clear days for rectification (art. 8) and asks for access without delay (art. 7).
+   */
   requestDays?: { access?: number; rectification?: number; opposition?: number; erasure?: number };
 };
 
