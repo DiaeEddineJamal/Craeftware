@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: frescokit
+          POSTGRES_PASSWORD: frescokit
+          POSTGRES_DB: frescokit_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U frescokit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # When set, the API tests use this server instead of starting an embedded Postgres.
+      TEST_DATABASE_URL: postgresql://frescokit:frescokit@localhost:5432/frescokit_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Format
+        run: npm run format:check
+      - name: Tests
+        run: npm test
+      - name: Dependency scan
+        run: npm audit --audit-level=high

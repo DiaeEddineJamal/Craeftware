@@ -1,0 +1,22 @@
+{
+  "name": "@frescokit/schema",
+  "version": "0.1.0",
+  "description": "FrescoKit content model: fields, site definition, languages and the page-builder core.",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  }
+}
