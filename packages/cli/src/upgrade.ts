@@ -156,6 +156,8 @@ export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
       fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
       fs.copyFileSync(path.join(TEMPLATES, f), path.join(root, f));
     }
+    // TODO(frescokit): move a Nest project's Nest dependencies (templates/core-nest/dependencies.json)
+    // when FrescoKit's change; today an upgrade only moves the vendored engine.
     // engine packages no longer shipped stop being dependencies
     for (const name of Object.keys(old.packages))
       if (!(name in next.packages)) {

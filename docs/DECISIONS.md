@@ -429,7 +429,7 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 
 ## D59. A Nest project hosts the engine and generates its modules
 
-- **Decision:** a Nest 11 app that hosts the shared Node engine for everything but modules, and serves each module with generated Nest code (module, controller on the same contract, service on the engine's content store).
+- **Decision:** a Nest app (Nest 12, the current major when built) that hosts the shared Node engine for everything but modules, and serves each module with generated Nest code (module, controller on the same contract, service on the engine's content store).
 - **Considered:** generating the whole engine as Nest code (two engines to keep in step).
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
 
@@ -456,3 +456,14 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Decision:** `frescokit create --backend express|nest` (express by default), kept in the manifest; the wizard's Nest choice turns on; the platform generates after a module is saved in a Nest project. No switching an existing project's stack.
 - **Considered:** a stack switch command (not needed yet).
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D64. How phase 7 was built (Claude's calls while building, open to review)
+
+- **The contract the spec suite holds every stack to** is the Express engine's: an item is saved whole (`PUT` replaces it, in one language with `?locale=`), `POST` answers 200, a copy is unpublished, listing is open to every signed-in user, an unknown language is a 400. Required fields and value checks are not part of it: the engine cleans values rather than refusing them.
+- **The engine as a library:** the collection routes' work moved into `collectionActions` (Express routes are thin wrappers). `createApi` returns `engine` with promise-style checks (`checkSession`, `checkPermission`), so a Nest guard can call them, and `externalCollections`, whose admin routes the engine passes on after its session check. `@frescokit/api` 0.4.0.
+- **The Nest host:** one Express instance; the engine is mounted first, Nest (`bodyParser: false`, the engine has parsed the body) after it. Errors that aren't Nest's own are answered by the engine's handler, so the messages and their languages match Express. The host app gets the engine's `trust proxy`.
+- **Generated code:** a base service with a type per module (`<Name>Item`), a controller with `@HttpCode(200)` on its POST routes (Nest's default is 201), the module, and `core/modules/index.ts`. `frescokit generate` keeps the project's recorded FrescoKit version and refuses when core files outside `core/modules/` were changed, so it never blesses a hand edit.
+- **Express slots on Nest:** a module's Express slot (`slot.ts`) still composes into the engine's hooks and routes on Nest; the builder offers the Nest service instead for new work.
+- **Not covered yet:** the platform's e2e creates an Express client only (a Nest client's run is covered by `packages/cli/test/projects.test.ts`); an upgrade does not move a Nest project's own Nest dependencies (TODO in upgrade.ts).
+- **Licences:** NestJS (`@nestjs/common`, `core`, `platform-express`) MIT; `reflect-metadata` and `rxjs` Apache-2.0. They are dependencies of generated Nest projects only.
+- **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.

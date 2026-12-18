@@ -11,6 +11,7 @@ packages/
   admin/     @frescokit/admin   the back office: a React app built once, served by the API at /admin
   cli/       @frescokit/cli     frescokit create / check / upgrade: generates and upgrades client projects
   ui/        @frescokit/ui      the UI layer the back office and the platform share (never published)
+  spec-tests/ @frescokit/spec-tests  one test suite per module, from its spec, for every stack (test code only)
 examples/
   starter/   a small fr / en / ar site built on both packages (server, Dockerfile, smoke test)
 clients/
@@ -114,6 +115,10 @@ Lifted from Legacy and kept: no fallback JWT secret, sessions reloaded on every 
 
 `npm run e2e` runs Playwright against the starter and the built back office (`e2e/serve.mjs`: a fresh database, sign-in codes written to a file): sign-in, editing in Arabic, the mirrored interface, collections, the builder, personal data, and an axe accessibility check. Locally it uses the installed Edge; CI installs Chromium (D32).
 
+## @frescokit/spec-tests
+
+Test code only (D61): `specSuite(spec, target)` builds Vitest tests from a module spec alone and runs them against a running API through the collection contract (schema, round trip of every field type, languages, saving, order, copies, deletion, refusals, editors' access). Its fixtures (`everyField`, `forEditors`) run on the Express engine in process (`packages/api/test/spec-suite.test.ts`), on a host app built on `engine` (`engine.test.ts`), and on the starter generated on Express and on Nest (`packages/cli/test/projects.test.ts`).
+
 ## @frescokit/admin
 
 The back office (DECISIONS.md D27): React 19, Vite, Tailwind 4, on beUI's components (motion, no Radix underneath), copied with the shadcn registry CLI into `src/ui/motion/` and `src/lib/` and edited there (Phosphor icons, motion within BRIEF §4.3, logical sides); screens import a thin layer of ours in `src/ui/*.tsx`. ReUI's badge in `src/ui/reui/`; Radix only for the rich-text link popover (D36, D37). It is built once into static files and set up at run time from `GET /api/admin/schema` (the site definition, its `siteUrl` and brand), so one build serves every client and every back-end stack.
@@ -158,6 +163,7 @@ my-client/
 - `core/check.mjs` (run by the pre-commit hook, which the `prepare` script turns on, and by CI) fails when a fingerprinted file is changed or missing, or a file is added to `core/`. `frescokit check` runs the same code.
 - `frescokit upgrade` builds the new core in a temporary folder and shows the changed files, a diff and the packages' `UPGRADE.md` notes; `--yes` applies it. `custom/` is never touched (D43).
 - **Modules:** `custom/modules/<name>.module.json` per module, `custom/modules/<name>/slot.ts` for its code slot (`defineSlot`: hooks and routes, served at `/api/custom/<name>/`), and `custom/modules/index.ts` listing both (written by the platform). `core/server.ts` merges them with `withModules`, `composeHooks` and `composeRoutes`. A collection's permission key is granted to the built-in roles when it first appears, editors' only when the module allows it. `upgrade` creates the client files an older project lacks (`custom/modules/index.ts`), never overwriting one.
+- **Stacks (D58–D63):** `create --backend express|nest`, kept in the manifest's `stacks`. On Express the engine serves a module from its spec. A Nest project's core (`templates/core-nest`) hosts the engine on one Express instance and boots Nest after it: the engine passes the modules' admin routes on (`externalCollections`), and Nest serves them with code generated from each spec into `core/modules/<name>/` (base service, controller, module; `src/generate.ts`). `core/nest.ts` provides the engine (`createApi(...).engine`), guards with its session and permission checks and answers errors with its messages. The module's service, `custom/modules/<name>/<name>.service.ts`, subclasses the generated base and is the client's (written once). `frescokit generate` writes the modules again and fingerprints them; `upgrade` generates them with the new FrescoKit.
 - `packages/cli/test/projects.test.ts` generates the starter and Legacy, installs, builds, starts them and checks the core guard (D41).
 
 ## @frescokit/ui

@@ -11,7 +11,8 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        | done   |
 | 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         | done   |
 | 6     | Module builder and custom code slots                                                                                                                        | done   |
-| 7     | Generators: Nest, then Spring Boot (look at JHipster first); spec tests on every stack                                                                      |        |
+| 7     | Generators: Nest; spec tests on every stack                                                                                                                 | done   |
+| 7b    | Spring Boot (look at JHipster first, PLAN-phase-7 §5), once a real client runs on Nest (BRIEF §2.4)                                                         |        |
 | 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  |        |
 | 9     | Later: DevOps platform hand-off, importing existing projects                                                                                                |        |
 
@@ -27,6 +28,12 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - The cookie banner (needs a front end; D21).
 - How long closed rights requests are kept (`privacy_requests`).
 - Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
+
+## Phase 7 notes for what comes next
+
+- Spring Boot waits for a real client on Nest (the brief's rule). Its starting points: PLAN-phase-7 §5 (JHipster), and `packages/spec-tests`, which it must pass like Express and Nest. There is no Java on this machine; its build and tests would run in CI.
+- A Nest project's own Nest dependencies are not moved by an upgrade yet (TODO in `packages/cli/src/upgrade.ts`).
+- D64 lists the calls made while building phase 7, open to review.
 
 ## Phase 6 notes for phase 7
 
