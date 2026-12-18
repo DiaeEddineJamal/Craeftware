@@ -372,3 +372,39 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **A dependency override:** Monaco 0.58 pins DOMPurify 3.4.17, which has a high advisory (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j); the root `package.json` overrides it to `^3.5.1` (same API). Remove the override once Monaco moves past it.
 - **Accessibility fixes to copied components:** ReUI's stepper made a proper tab widget (presentational wrappers, a step names its panel only when selected); beUI's file tree and ReUI's stepper mirror their arrow keys in Arabic.
 - **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
+
+## D51. A module is a stack-neutral spec
+
+- **Decision:** a module is a JSON spec describing a collection (name, labels, fields and relations, screen, public route, access, version). The Express engine turns specs into collections at start (`withModules`); phase 7's generators read the same specs.
+- **Considered:** the builder writing TypeScript into the site definition.
+- **Decided by:** Luzi (delegated: recommended answer taken, standing instruction of 2026-12-18).
+
+## D52. Module specs live in custom/modules
+
+- **Decision:** `custom/modules/<name>.module.json`, listed by `custom/modules/index.ts`; `core/server.ts` merges them into the site, so the client's site file is untouched. `frescokit upgrade` creates the missing `custom/modules/index.ts` in older projects, never overwriting a custom file.
+- **Considered:** the builder editing `custom/site/index.ts`.
+- **Decided by:** Luzi (delegated, 2026-12-18).
+
+## D53. Who can see a module: editors or not
+
+- **Decision:** a module says whether editors see it; admins and superadmins always do. Finer access stays in the back office's team screen.
+- **Considered:** a per-role matrix in the builder.
+- **Decided by:** Luzi (delegated, 2026-12-18).
+
+## D54. Code slots per module
+
+- **Decision:** `custom/modules/<name>/slot.ts` exports hooks and routes; its routes are mounted under `/api/custom/<name>/`, its hooks run after `custom/hooks.ts`'s (`before…` hooks pass the data along).
+- **Considered:** only the project's single hooks and routes files.
+- **Decided by:** Luzi (delegated, 2026-12-18).
+
+## D55. Promoting a module to FrescoKit
+
+- **Decision:** "Promote to FrescoKit" copies a module's spec and slot (as a template) into this repository's `modules/<name>/`, uncommitted, with the rule shown (promote once a second client needs it); "Add from FrescoKit" copies a shared module into a project. Upgrading a project's copy comes later.
+- **Considered:** a separate module registry.
+- **Decided by:** Luzi (delegated, 2026-12-18).
+
+## D56. The builder's field types
+
+- **Decision:** every field type the schema has, a list one level deep, labels in the site's languages.
+- **Considered:** a smaller set first.
+- **Decided by:** Luzi (delegated, 2026-12-18).
