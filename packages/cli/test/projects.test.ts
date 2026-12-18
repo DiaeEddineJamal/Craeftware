@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../api/test/helpers.js';
 import { REPO } from '../src/core.js';
@@ -52,20 +53,9 @@ export default defineHooks({
 });
 `;
 
-// a module made for the starter (D51–D54): a collection referring to the starter's news, and a slot
-const TEST_DRIVES = {
-  spec: 1,
-  name: 'test-drives',
-  version: '1.0.0',
-  label: { fr: 'Essais', en: 'Test drives', ar: 'تجارب القيادة' },
-  singular: { fr: 'Essai', en: 'Test drive', ar: 'تجربة' },
-  fields: [
-    { type: 'text', name: 'customer', label: 'Client' },
-    { type: 'reference', name: 'news', label: 'Actualité', collection: 'news' },
-  ],
-  screen: { titleField: 'customer' },
-  access: { editors: false },
-};
+// modules made for the starter (D51–D54, D61): every field type, referring to the starter's news,
+// with a slot; and one editors see
+const TEST_DRIVES = everyField('news');
 const SLOT = `import { defineSlot } from '@frescokit/api';
 
 export default defineSlot({
@@ -75,9 +65,10 @@ export default defineSlot({
 const MODULES_INDEX = `import type { ModuleSlot } from '@frescokit/api';
 import type { ModuleSpec } from '@frescokit/schema';
 import testDrives from './test-drives.module.json' with { type: 'json' };
+import dealers from './dealers.module.json' with { type: 'json' };
 import testDrivesSlot from './test-drives/slot.js';
 
-export const modules: ModuleSpec[] = [testDrives as ModuleSpec];
+export const modules: ModuleSpec[] = [testDrives as ModuleSpec, dealers as ModuleSpec];
 export const slots: { name: string; slot: ModuleSlot }[] = [{ name: 'test-drives', slot: testDrivesSlot }];
 `;
 
@@ -129,6 +120,7 @@ const CLIENTS = [
 
 describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, form }) => {
   let root: string;
+  let target: SpecTarget | undefined;
 
   it('is generated outside FrescoKit, installs from its vendored engine and builds', async () => {
     root = (await create(path.join(dir, crypto.randomBytes(4).toString('hex')), { from })).root;
@@ -137,6 +129,7 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
     fs.writeFileSync(path.join(root, 'custom', 'hooks.ts'), CUSTOM_HOOKS);
     if (from === 'starter') {
       fs.writeFileSync(path.join(root, 'custom/modules/test-drives.module.json'), JSON.stringify(TEST_DRIVES, null, 2));
+      fs.writeFileSync(path.join(root, 'custom/modules/dealers.module.json'), JSON.stringify(forEditors, null, 2));
       fs.mkdirSync(path.join(root, 'custom/modules/test-drives'));
       fs.writeFileSync(path.join(root, 'custom/modules/test-drives/slot.ts'), SLOT);
       fs.writeFileSync(path.join(root, 'custom/modules/index.ts'), MODULES_INDEX);
@@ -178,6 +171,20 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
       // the module's collection and its slot's route
       expect(schema.collections.map((c: any) => c.name)).toContain('test-drives');
       expect(await (await fetch(`${base}/api/custom/test-drives/ping`)).json()).toEqual({ pong: 'test-drives' });
+      const editor = await fetch(`${base}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${login.token}` },
+        body: JSON.stringify({ email: 'editor@example.test', password: admin.password, role: 'editor' }),
+      });
+      expect(editor.status).toBe(200);
+      const editorLogin = await (
+        await fetch(`${base}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'editor@example.test', password: admin.password }),
+        })
+      ).json();
+      target = { base, adminToken: login.token, editorToken: editorLogin.token };
     }
     if (form) {
       const refused = await fetch(`${base}/api/public/submissions/${form}`, {
@@ -192,6 +199,10 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
     if (fs.existsSync(path.join(REPO, 'packages', 'admin', 'dist', 'index.html')))
       expect((await fetch(`${base}/admin/`)).status).toBe(200);
   }, 120_000);
+
+  // the spec suite (D61), on the project as it runs: the reference for the other stacks
+  if (from === 'starter')
+    describe.each([TEST_DRIVES, forEditors])('the spec suite: $name', (spec) => specSuite(spec, () => target!));
 
   it('fails its check, and refuses a commit, when a core file is changed', () => {
     expect(sh('node core/check.mjs', root)).toContain('intact');

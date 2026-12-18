@@ -1,0 +1,20 @@
+{
+  "name": "@frescokit/spec-tests",
+  "version": "0.1.0",
+  "description": "One test suite per module, written against its spec, run against every back-end stack (DECISIONS.md D61). Test code only: never built or published.",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@frescokit/schema": "0.2.0"
+  },
+  "peerDependencies": {
+    "vitest": "*"
+  }
+}

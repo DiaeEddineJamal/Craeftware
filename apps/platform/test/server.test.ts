@@ -25,7 +25,9 @@ const api = (p: string, init: RequestInit & { token?: string | null } = {}) => {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   if (init.token !== null) headers.authorization = `Bearer ${init.token ?? TOKEN}`;
   if (init.body) headers['content-type'] = 'application/json';
-  return fetch(base + p, { ...init, headers });
+  // a read may meet a kept-alive socket the server is closing (a reset, on a busy machine): once more
+  const go = () => fetch(base + p, { ...init, headers });
+  return (init.method ?? 'GET') === 'GET' ? go().catch(go) : go();
 };
 const json = async (r: Response) => ({ status: r.status, body: await r.json() });
 

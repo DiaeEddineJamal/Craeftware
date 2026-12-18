@@ -16,7 +16,8 @@
     "clients/*/test/**/*.ts",
     "e2e/**/*.ts",
     "playwright.config.ts",
-    "apps/*/test/**/*.ts"
+    "apps/*/test/**/*.ts",
+    "packages/spec-tests/src/**/*.ts"
   ],
   "exclude": ["packages/admin/**", "packages/ui/**", "apps/platform/src/**"]
 }
