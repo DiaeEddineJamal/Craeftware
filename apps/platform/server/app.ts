@@ -9,7 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { frescokitVersion } from '@frescokit/cli';
+import { checkSiteOptions, create, frescokitVersion, FRONTENDS, projectName, type SiteOptions } from '@frescokit/cli';
+import { createJobs, run } from './jobs.js';
 import { describeSite, hookNames } from './describe.js';
 import type { Home } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
@@ -25,6 +26,7 @@ export class PlatformError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly details: Record<string, unknown> = {},
   ) {
     super(code);
   }
@@ -36,8 +38,13 @@ const cookie = (req: Request, name: string) =>
     .map((c) => c.trim().split('='))
     .find(([k]) => k === name)?.[1] ?? '';
 
+const fail404 = (): never => {
+  throw new PlatformError(404, 'job_unknown');
+};
+
 export function createPlatform({ home, token, uiDir }: PlatformOptions) {
   const app = express();
+  const jobs = createJobs();
   app.disable('x-powered-by');
 
   app.use((req, res, next) => {
@@ -121,6 +128,38 @@ export function createPlatform({ home, token, uiDir }: PlatformOptions) {
     res.json({ ok: true });
   });
 
+  /**
+   * A new client from the wizard (PLAN-phase-5 §3): generated in the projects folder, added to the
+   * list, then optionally installed. Answers with a job to follow.
+   */
+  api.post('/projects/new', (req, res) => {
+    const site = req.body?.site as SiteOptions;
+    const frontend = String(req.body?.frontend ?? 'by-hand');
+    const problems = site ? checkSiteOptions(site) : ['site is required'];
+    if (!(FRONTENDS as readonly string[]).includes(frontend)) problems.push('frontend');
+    if (problems.length) throw new PlatformError(400, 'site_invalid', { problems });
+    const folder = path.join(home.read().projectsDir, projectName(site.name));
+    if (fs.existsSync(folder) && fs.readdirSync(folder).length)
+      throw new PlatformError(400, 'folder_exists', { folder });
+    const install = req.body?.install !== false;
+    const job = jobs.start('create', async (log) => {
+      log(`Creating ${folder}`);
+      const { root } = await create(folder, {
+        site,
+        stacks: { backend: 'express', frontend: frontend as (typeof FRONTENDS)[number] },
+      });
+      home.update((d) => void d.projects.push({ path: root }));
+      log('Project created, core fingerprinted, git initialised.');
+      if (install) await run('npm install --no-audit --no-fund', root, log);
+      return { id: projectId(root), path: root };
+    });
+    res.json({ job: job.id, folder });
+  });
+  api.get('/jobs/:id/events', (req, res) => {
+    const job = jobs.get(req.params.id!) ?? fail404();
+    jobs.stream(job, req, res);
+  });
+
   app.use('/api', api);
 
   if (uiDir && fs.existsSync(path.join(uiDir, 'index.html'))) {
@@ -129,9 +168,9 @@ export function createPlatform({ home, token, uiDir }: PlatformOptions) {
   }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code });
+    if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code, ...err.details });
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });
-  return app;
+  return Object.assign(app, { jobs });
 }

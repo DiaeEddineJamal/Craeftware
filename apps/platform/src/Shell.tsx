@@ -2,7 +2,16 @@
  * The frame around every screen: beUI's animated sidebar (an icon rail when folded, a sheet on
  * small screens), a header with search (Ctrl+K), and the theme and language menu.
  */
-import { Desktop, MagnifyingGlass, Moon, SidebarSimple, SquaresFour, Sun, Translate } from '@phosphor-icons/react';
+import {
+  Desktop,
+  MagnifyingGlass,
+  Moon,
+  Plus,
+  SidebarSimple,
+  SquaresFour,
+  Sun,
+  Translate,
+} from '@phosphor-icons/react';
 import { Outlet, useHref, useLocation, useNavigate } from 'react-router';
 import { useState, type ReactNode } from 'react';
 import { buttonClass, Button } from '@frescokit/ui/button';
@@ -64,6 +73,7 @@ export function Shell() {
   const actions = t('palette_actions');
   const items: CommandItem[] = [
     { id: 'go:clients', label: t('nav_clients'), group: go, icon: SquaresFour, onSelect: () => navigate('/') },
+    { id: 'new-client', label: t('nav_new_client'), group: actions, icon: Plus, onSelect: () => navigate('/new') },
     {
       id: 'theme:light',
       label: `${t('theme')}: ${t('theme_light')}`,
@@ -121,6 +131,15 @@ export function Shell() {
                   icon={<SquaresFour className="size-4" weight={pathname === '/' ? 'fill' : 'regular'} />}
                 >
                   {t('nav_clients')}
+                </NavButton>
+              </AnimatedSidebarMenuItem>
+              <AnimatedSidebarMenuItem>
+                <NavButton
+                  to="/new"
+                  isActive={pathname === '/new'}
+                  icon={<Plus className="size-4" weight={pathname === '/new' ? 'bold' : 'regular'} />}
+                >
+                  {t('nav_new_client')}
                 </NavButton>
               </AnimatedSidebarMenuItem>
             </AnimatedSidebarMenu>

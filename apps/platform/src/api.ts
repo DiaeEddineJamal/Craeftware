@@ -3,7 +3,7 @@
  * address the terminal prints; errors come back as codes the UI translates.
  */
 import { useQuery } from '@tanstack/react-query';
-import type { MessageKey } from '@/i18n/messages';
+import { messages, type MessageKey } from '@/i18n/messages';
 
 export class PlatformError extends Error {
   constructor(
@@ -31,21 +31,10 @@ export async function api<T = unknown>(path: string, o: { method?: string; body?
   return json as T;
 }
 
-/** The message for an error from api(). */
+/** The message for an error from api(): its own when the catalogue has one. */
 export const errorKey = (e: unknown): MessageKey => {
-  const code = e instanceof PlatformError ? e.code : 'server';
-  const key = `error_${code}`;
-  return (
-    [
-      'error_not_a_project',
-      'error_folder_absolute',
-      'error_url_invalid',
-      'error_project_unknown',
-      'error_network',
-    ].includes(key)
-      ? key
-      : 'error_server'
-  ) as MessageKey;
+  const key = `error_${e instanceof PlatformError ? e.code : 'server'}`;
+  return (key in messages ? key : 'error_server') as MessageKey;
 };
 
 export type Stacks = { backend: string; frontend: string };

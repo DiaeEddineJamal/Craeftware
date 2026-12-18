@@ -57,9 +57,9 @@ export default tseslint.config(
     },
   },
   {
-    // beUI's source, copied as the libraries ship it (D37): React's newer compiler-style rules are
+    // beUI's and ReUI's source, copied as the libraries ship it (D37): React's newer compiler-style rules are
     // not applied to it. Phosphor-only icons and logical classes still are.
-    files: ['packages/ui/src/motion/**', 'packages/ui/src/lib/**'],
+    files: ['packages/ui/src/motion/**', 'packages/ui/src/reui/**', 'packages/ui/src/lib/**'],
     rules: {
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',

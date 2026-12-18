@@ -17,6 +17,7 @@ import { projectId } from '../server/projects.js';
 const TOKEN = 'test-token-0123456789';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-platform-'));
 let base: string;
+let platform: ReturnType<typeof createPlatform>;
 let server: ReturnType<ReturnType<typeof createPlatform>['listen']>;
 let acme: string;
 
@@ -30,8 +31,10 @@ const json = async (r: Response) => ({ status: r.status, body: await r.json() })
 
 beforeAll(async () => {
   acme = (await create(path.join(dir, 'clients', 'acme'), { from: 'starter' })).root;
-  const app = createPlatform({ home: createHome(path.join(dir, 'home')), token: TOKEN });
-  server = app.listen(0, '127.0.0.1');
+  const home = createHome(path.join(dir, 'home'));
+  home.update((d) => void (d.projectsDir = path.join(dir, 'new-clients')));
+  platform = createPlatform({ home, token: TOKEN });
+  server = platform.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
 }, 120_000);
@@ -157,5 +160,51 @@ describe('reading a project’s site definition', () => {
     expect((await json(await api('/api/projects'))).body).toEqual([]);
     expect(fs.existsSync(path.join(acme, 'core', 'manifest.json'))).toBe(true);
     expect((await api(`/api/projects/${projectId(acme)}`)).status).toBe(404);
+  });
+});
+
+describe('a new client from the wizard', () => {
+  const site = {
+    name: 'Atlas Café',
+    locales: ['fr', 'ar'],
+    defaultLocale: 'fr',
+    modules: ['contact'],
+    brand: { primary: '#0f766e' },
+    privacy: { address: 'Rabat', email: 'privacy@atlas.ma' },
+  };
+
+  it('generates it in the projects folder as a job, and lists it', async () => {
+    const r = await json(
+      await api('/api/projects/new', {
+        method: 'POST',
+        body: JSON.stringify({ site, frontend: 'nextjs', install: false }),
+      }),
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.folder).toBe(path.join(dir, 'new-clients', 'atlas-cafe'));
+    const end = await platform.jobs.wait(r.body.job);
+    expect(end).toMatchObject({ type: 'done', result: { id: projectId(r.body.folder) } });
+    // the job's output, as the UI follows it
+    const events = await (await api(`/api/jobs/${r.body.job}/events`)).text();
+    expect(events).toContain('Project created');
+    expect(events).toContain('"type":"done"');
+    const [p] = (await json(await api('/api/projects'))).body.filter((x: any) => x.name === 'atlas-cafe');
+    expect(p.stacks).toEqual({ backend: 'express', frontend: 'nextjs' });
+    expect(p.core.intact).toBe(true);
+  }, 120_000);
+
+  it('refuses a folder that exists, and choices that are wrong', async () => {
+    expect(
+      (await json(await api('/api/projects/new', { method: 'POST', body: JSON.stringify({ site, install: false }) })))
+        .body,
+    ).toMatchObject({ error: 'folder_exists' });
+    const bad = await json(
+      await api('/api/projects/new', {
+        method: 'POST',
+        body: JSON.stringify({ site: { ...site, name: 'Other', privacy: { address: '', email: 'x' } } }),
+      }),
+    );
+    expect(bad).toMatchObject({ status: 400, body: { error: 'site_invalid' } });
+    expect(bad.body.problems).toContain('privacy.email: an e-mail address');
   });
 });

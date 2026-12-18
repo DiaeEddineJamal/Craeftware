@@ -16,6 +16,7 @@ import { TooltipProvider } from '@frescokit/ui/tooltip';
 import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { Dashboard } from '@/screens/Dashboard';
+import { NewClient } from '@/screens/NewClient';
 import { Shell } from './Shell';
 
 export const newQueryClient = () =>
@@ -78,7 +79,10 @@ export const routes: RouteObject[] = [
         <Shell />
       </RequireSession>
     ),
-    children: [{ index: true, element: <Dashboard /> }],
+    children: [
+      { index: true, element: <Dashboard /> },
+      { path: 'new', element: <NewClient /> },
+    ],
   },
 ];
 

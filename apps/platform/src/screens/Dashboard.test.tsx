@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
 import type { ProjectSummary } from '@/api';
@@ -35,7 +36,9 @@ function mount(routes: Record<string, (body: any) => [number, unknown]>) {
   );
   render(
     <Providers client={newQueryClient()}>
-      <Dashboard />
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
     </Providers>,
   );
   return calls;

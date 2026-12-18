@@ -11,10 +11,12 @@ import {
   GitCommit,
   Globe,
   Package,
+  Plus,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import {
   AlertDialog,
@@ -54,10 +56,18 @@ export function Dashboard() {
           <h1 className="text-xl font-semibold">{t('clients_title')}</h1>
           <p className="text-sm text-muted-foreground">{t('clients_lead')}</p>
         </div>
-        <Button variant="outline" onClick={() => setAdding(true)}>
-          <FolderPlus />
-          {t('add_project')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setAdding(true)}>
+            <FolderPlus />
+            {t('add_project')}
+          </Button>
+          <Button asChild>
+            <Link to="/new">
+              <Plus />
+              {t('nav_new_client')}
+            </Link>
+          </Button>
+        </div>
       </header>
       {projects.isPending ? (
         <Loader className="py-16" />
