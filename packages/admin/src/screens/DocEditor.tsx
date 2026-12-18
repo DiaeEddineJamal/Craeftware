@@ -35,8 +35,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
-import { Button } from '@/ui/base/button';
-import { Switch } from '@/ui/base/switch';
+import { Button } from '@/ui/button';
+import { Switch } from '@/ui/switch';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
 

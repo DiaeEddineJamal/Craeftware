@@ -20,9 +20,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
-import { Label } from '@/ui/base/label';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/base/sheet';
 
 export function MediaLibrary() {

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { CPSection } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/base/button';
+import { Button } from '@/ui/button';
 import { cn } from 'cn';
 import type { BuilderApi } from './Builder';
 import type { Zone } from './Inspector';

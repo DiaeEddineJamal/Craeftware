@@ -25,7 +25,7 @@ import { Fragment } from 'react';
 import { sectionZone, type CPBlock, type CPSection } from '@frescokit/schema';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/base/button';
+import { Button } from '@/ui/button';
 import { cn } from 'cn';
 import { BlockIcon } from './BlockIcon';
 import type { Zone } from './Inspector';

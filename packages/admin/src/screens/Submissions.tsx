@@ -24,11 +24,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
-import { Badge } from '@/ui/base/badge';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/base/select';
-import { Textarea } from '@/ui/base/textarea';
+import { Badge } from '@/ui/reui/badge';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { Textarea } from '@/ui/textarea';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
 import { submitterOf } from './Dashboard';
@@ -158,16 +158,14 @@ export function Submissions() {
             ))}
           </SelectContent>
         </Select>
-        <div className="relative w-full sm:w-64">
-          <MagnifyingGlass className="pointer-events-none absolute inset-y-0 start-2.5 my-auto text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t('filter')}
-            aria-label={t('filter')}
-            className="ps-8"
-          />
-        </div>
+        <Input
+          icon={<MagnifyingGlass />}
+          className="w-full sm:w-64"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('filter')}
+          aria-label={t('filter')}
+        />
       </div>
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <List rows={rows} openId={openId} onOpen={select} formName={formName} />

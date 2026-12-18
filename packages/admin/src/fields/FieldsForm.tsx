@@ -7,7 +7,7 @@ import { Translate } from '@phosphor-icons/react';
 import { useId } from 'react';
 import type { Field } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/base/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 import { cn } from 'cn';
 import { useEdit, useLocalized } from './context';
 import { FieldEditor } from './FieldEditor';

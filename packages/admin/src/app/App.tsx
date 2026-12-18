@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'motion/react';
 import { Direction } from 'radix-ui';
+import { SoundProvider } from '@/lib/sound';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { ThemeProvider } from '@/theme/theme';
 import { Toaster } from '@/ui/base/sonner';
-import { TooltipProvider } from '@/ui/base/tooltip';
+import { TooltipProvider as OldTooltipProvider } from '@/ui/base/tooltip';
+import { TooltipProvider } from '@/ui/tooltip';
 import { Account } from '@/screens/Account';
 import { CollectionItem, CollectionList } from '@/screens/Collections';
 import { Dashboard } from '@/screens/Dashboard';
@@ -19,7 +22,6 @@ import { NotFound } from '@/screens/Soon';
 import { PageEditor, PagesList } from '@/screens/Pages';
 import { SettingsEditor } from '@/screens/Settings';
 import { SignIn } from '@/screens/SignIn';
-import { Kit } from './Kit';
 import { RequirePerm, RequireSession } from './session';
 import { Shell } from './Shell';
 
@@ -36,10 +38,18 @@ export function Providers({ client, children }: { client: QueryClient; children:
       <I18nProvider>
         <ThemeProvider>
           <RadixDirection>
-            <TooltipProvider>
-              {children}
-              <Toaster />
-            </TooltipProvider>
+            {/* BRIEF §4.3: the first tooltip waits, the next ones open at once; no sounds in a back office */}
+            <MotionConfig reducedMotion="user">
+              <SoundProvider enabled={false}>
+                <TooltipProvider delay={500} skipDelay={400}>
+                  {/* TODO(frescokit): the old sidebar's Radix tooltips; removed with it (PLAN-phase-4 step 5) */}
+                  <OldTooltipProvider>
+                    {children}
+                    <Toaster />
+                  </OldTooltipProvider>
+                </TooltipProvider>
+              </SoundProvider>
+            </MotionConfig>
           </RadixDirection>
         </ThemeProvider>
       </I18nProvider>
@@ -49,7 +59,6 @@ export function Providers({ client, children }: { client: QueryClient; children:
 
 /** Every screen. A data router, so editors can hold the user back from leaving unsaved work. */
 export const routes: RouteObject[] = [
-  ...(import.meta.env.DEV ? [{ path: '_kit', element: <Kit /> }] : []),
   { path: 'sign-in', element: <SignIn /> },
   {
     element: (

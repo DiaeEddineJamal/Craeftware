@@ -8,8 +8,8 @@ import { useSchema } from '@/api/schema';
 import { useCrumbs } from '@/app/crumbs';
 import { timeAgo } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
 import { Loader } from '@/ui/loader';
 import { DocEditor } from './DocEditor';
 import { NotFound } from './Soon';
@@ -43,16 +43,14 @@ export function PagesList() {
           <h1 className="text-xl font-semibold tracking-tight">{t('nav_pages')}</h1>
           <p className="mt-1 text-muted-foreground">{t('pages_lead')}</p>
         </div>
-        <div className="relative w-full sm:w-64">
-          <MagnifyingGlass className="pointer-events-none absolute inset-y-0 start-2.5 my-auto text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t('filter')}
-            className="ps-8"
-            aria-label={t('filter')}
-          />
-        </div>
+        <Input
+          icon={<MagnifyingGlass />}
+          className="w-full sm:w-64"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('filter')}
+          aria-label={t('filter')}
+        />
       </div>
       {groups.map((g) => (
         <section key={g || '_'}>

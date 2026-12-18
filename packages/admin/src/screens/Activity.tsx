@@ -9,9 +9,9 @@ import { useCrumbs } from '@/app/crumbs';
 import { formatDate } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/base/select';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
 
@@ -119,16 +119,14 @@ export function Activity() {
             ))}
           </SelectContent>
         </Select>
-        <div className="relative w-full sm:w-52">
-          <MagnifyingGlass className="pointer-events-none absolute inset-y-0 start-2.5 my-auto text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t('filter')}
-            aria-label={t('filter')}
-            className="ps-8"
-          />
-        </div>
+        <Input
+          icon={<MagnifyingGlass />}
+          className="w-full sm:w-52"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('filter')}
+          aria-label={t('filter')}
+        />
         <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
           {t('from_date')}
           <Input type="date" dir="ltr" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} />

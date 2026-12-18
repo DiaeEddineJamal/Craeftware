@@ -19,7 +19,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/ui/base/breadcrumb';
-import { Button } from '@/ui/base/button';
+import { Button } from '@/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,8 +30,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/ui/base/dropdown-menu';
-import { Kbd } from '@/ui/base/kbd';
-import { Separator } from '@/ui/base/separator';
+import { Kbd } from '@/ui/small';
+import { Separator } from '@/ui/small';
 import {
   Sidebar,
   SidebarContent,

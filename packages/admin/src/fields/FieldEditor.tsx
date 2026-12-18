@@ -7,11 +7,11 @@ import { useState } from 'react';
 import type { Field, ImageValue, LinkValue, VideoValue } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
 import { FocusPoint, MediaPicker } from '@/media/MediaPicker';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/base/select';
-import { Switch } from '@/ui/base/switch';
-import { Textarea } from '@/ui/base/textarea';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { Switch } from '@/ui/switch';
+import { Textarea } from '@/ui/textarea';
 import { useEdit, useLocalized } from './context';
 import { FieldsForm } from './FieldsForm';
 import { ListEditor } from './ListEditor';
@@ -159,19 +159,22 @@ function ColorEditor({ id, value, onChange }: EditorProps<string>) {
         value={valid ? v : '#000000'}
         onChange={(e) => onChange(e.target.value)}
       />
-      <Input id={id} dir="ltr" className="w-32 font-mono" value={v} onChange={(e) => onChange(e.target.value)} />
+      <Input
+        id={id}
+        dir="ltr"
+        className="w-32"
+        inputClassName="font-mono"
+        value={v}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </div>
   );
 }
 
-function BooleanEditor({ id, field, value, onChange }: EditorProps<boolean>) {
+function BooleanEditor({ field, value, onChange }: EditorProps<boolean>) {
   const { label } = useI18n();
-  return (
-    <label htmlFor={id} className="flex w-fit cursor-pointer items-center gap-2.5 py-1">
-      <Switch id={id} checked={!!value} onCheckedChange={onChange} />
-      <span className="text-sm font-medium">{label(field.label)}</span>
-    </label>
-  );
+  // beUI's switch carries its visible label, which is also its name
+  return <Switch checked={!!value} onCheckedChange={onChange} label={label(field.label)} className="py-1" />;
 }
 
 function SelectEditor({ id, field, value, onChange }: EditorProps<string>) {
@@ -179,8 +182,8 @@ function SelectEditor({ id, field, value, onChange }: EditorProps<string>) {
   if (field.type !== 'select') return null;
   const known = field.options.some((o) => o.value === value);
   return (
-    <Select value={value ? String(value) : EMPTY} onValueChange={(v) => onChange(v === EMPTY ? '' : v)}>
-      <SelectTrigger id={id} className="w-full sm:w-auto sm:min-w-48">
+    <Select id={id} value={value ? String(value) : EMPTY} onValueChange={(v) => onChange(v === EMPTY ? '' : v)}>
+      <SelectTrigger className="w-full sm:w-auto sm:min-w-48">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

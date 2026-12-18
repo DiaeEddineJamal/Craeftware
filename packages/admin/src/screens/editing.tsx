@@ -20,7 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
-import { Button } from '@/ui/base/button';
+import { Button } from '@/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/base/sheet';
 import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';

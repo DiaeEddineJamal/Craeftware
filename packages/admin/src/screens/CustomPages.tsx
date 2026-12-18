@@ -39,8 +39,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
-import { Badge } from '@/ui/base/badge';
-import { Button } from '@/ui/base/button';
+import { Badge } from '@/ui/reui/badge';
+import { Button } from '@/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/base/dialog';
 import {
   DropdownMenu,
@@ -49,10 +49,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/ui/base/dropdown-menu';
-import { Input } from '@/ui/base/input';
-import { Label } from '@/ui/base/label';
-import { Switch } from '@/ui/base/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/base/tabs';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
+import { Switch } from '@/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
@@ -432,7 +432,8 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
           aria-label={t('page_title')}
           dir="auto"
           lang={locale.code}
-          className="h-8 w-56 font-semibold"
+          className="w-56"
+          inputClassName="font-semibold"
           value={meta.title}
           onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
         />
@@ -440,7 +441,9 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
           <Input
             aria-label={t('page_address')}
             dir="ltr"
-            className={cn('h-8 w-52 font-mono text-xs', check?.problem && 'border-destructive')}
+            className="w-52"
+            inputClassName="font-mono text-xs"
+            error={!!check?.problem}
             value={meta.route}
             onChange={(e) => setMeta((m) => ({ ...m, route: e.target.value }))}
             title={check?.problem ?? undefined}

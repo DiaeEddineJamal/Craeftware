@@ -10,9 +10,9 @@ import { api, ApiError } from '@/api/client';
 import { useBranding } from '@/app/branding';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
-import { Label } from '@/ui/base/label';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
 import { Loader } from '@/ui/loader';
 
 type Challenge = { challenge: string; expiresIn: number; resendIn: number; email: string };
@@ -148,7 +148,7 @@ export function SignIn() {
                   type={reveal ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
-                  className="pe-9"
+                  inputClassName="pe-9"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -196,7 +196,7 @@ export function SignIn() {
                 dir="ltr"
                 autoFocus
                 maxLength={6}
-                className="text-center font-mono text-lg tracking-[0.4em]"
+                inputClassName="text-center font-mono text-lg tracking-[0.4em]"
                 value={code}
                 onChange={(e) => {
                   const v = e.target.value.replace(/\D/g, '').slice(0, 6);

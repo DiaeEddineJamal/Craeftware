@@ -5,9 +5,9 @@ import { toast } from 'sonner';
 import { api, ApiError } from '@/api/client';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
-import { Label } from '@/ui/base/label';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
 
 export function Account() {
   const { t } = useI18n();

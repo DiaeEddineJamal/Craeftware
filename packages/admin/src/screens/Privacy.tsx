@@ -24,15 +24,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
-import { Badge } from '@/ui/base/badge';
-import { Button } from '@/ui/base/button';
-import { Checkbox } from '@/ui/base/checkbox';
+import { Badge } from '@/ui/reui/badge';
+import { Button } from '@/ui/button';
+import { Checkbox } from '@/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/base/dialog';
-import { Input } from '@/ui/base/input';
-import { Label } from '@/ui/base/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/base/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/base/tabs';
-import { Textarea } from '@/ui/base/textarea';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
+import { Textarea } from '@/ui/textarea';
 import { Loader } from '@/ui/loader';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
@@ -127,19 +127,17 @@ function Person() {
   return (
     <div className="flex flex-col gap-4">
       <form onSubmit={find} className="flex max-w-lg gap-2">
-        <div className="relative flex-1">
-          <MagnifyingGlass className="pointer-events-none absolute inset-y-0 start-2.5 my-auto text-muted-foreground" />
-          <Input
-            type="email"
-            dir="ltr"
-            required
-            className="ps-8"
-            placeholder={t('person_search')}
-            aria-label={t('person_search')}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
+        <Input
+          icon={<MagnifyingGlass />}
+          className="flex-1"
+          type="email"
+          dir="ltr"
+          required
+          placeholder={t('person_search')}
+          aria-label={t('person_search')}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
         <Button type="submit">{t('find')}</Button>
       </form>
       {file.isFetching ? <Loader /> : null}
@@ -345,8 +343,8 @@ function NewRequest({
           </DialogHeader>
           <div className="grid gap-1.5">
             <Label htmlFor="rq-kind">{t('request_kind')}</Label>
-            <Select value={kind} onValueChange={setKind}>
-              <SelectTrigger id="rq-kind" className="w-full">
+            <Select id="rq-kind" value={kind} onValueChange={setKind}>
+              <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -462,8 +460,8 @@ function RequestDialog({
             </Link>
             <div className="grid gap-1.5">
               <Label htmlFor="rq-status">{t('status')}</Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger id="rq-status" className="w-48">
+              <Select id="rq-status" value={status} onValueChange={setStatus}>
+                <SelectTrigger className="w-48">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

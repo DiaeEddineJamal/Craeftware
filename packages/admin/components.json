@@ -14,7 +14,7 @@
   "iconLibrary": "phosphor",
   "aliases": {
     "components": "@/ui",
-    "ui": "@/ui/base",
+    "ui": "@/ui/reui",
     "utils": "@/ui/utils",
     "lib": "@/lib",
     "hooks": "@/ui/hooks"

@@ -19,7 +19,7 @@ import { LiveCanvas } from '@/builder/LiveCanvas';
 import type { Sel } from '@/builder/model';
 import { EditProvider } from '@/fields/context';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/base/button';
+import { Button } from '@/ui/button';
 import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';

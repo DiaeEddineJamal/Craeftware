@@ -28,10 +28,10 @@ import { useEffect, useState } from 'react';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/base/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/base/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 import { cn } from 'cn';
 
 /** Browsers write colours as rgb(); the stored HTML uses hex. */

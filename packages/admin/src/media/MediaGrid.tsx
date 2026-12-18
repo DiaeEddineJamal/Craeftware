@@ -7,8 +7,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/base/button';
-import { Input } from '@/ui/base/input';
+import { Button } from '@/ui/button';
+import { Input } from '@/ui/input';
 import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
@@ -85,16 +85,14 @@ export function MediaGrid({
             ]}
           />
         )}
-        <div className="relative w-full sm:w-56">
-          <MagnifyingGlass className="pointer-events-none absolute inset-y-0 start-2.5 my-auto text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t('filter')}
-            aria-label={t('filter')}
-            className="ps-8"
-          />
-        </div>
+        <Input
+          icon={<MagnifyingGlass />}
+          className="w-full sm:w-56"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('filter')}
+          aria-label={t('filter')}
+        />
         <div className="ms-auto flex items-center gap-2">
           {toolbar}
           <Button variant="outline" onClick={() => input.current?.click()} disabled={busy}>

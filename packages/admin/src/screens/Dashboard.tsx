@@ -7,7 +7,7 @@ import { formatNumber, timeAgo } from '@/app/format';
 import { can, useSession } from '@/app/session';
 import { useStats } from '@/app/Shell';
 import { useI18n } from '@/i18n/i18n';
-import { Badge } from '@/ui/base/badge';
+import { Badge } from '@/ui/reui/badge';
 import { Loader } from '@/ui/loader';
 
 /** A readable name for a submission: the person's name, else their e-mail. */

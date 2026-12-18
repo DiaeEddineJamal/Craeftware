@@ -19,14 +19,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
-import { Badge } from '@/ui/base/badge';
-import { Button } from '@/ui/base/button';
-import { Checkbox } from '@/ui/base/checkbox';
+import { Badge } from '@/ui/reui/badge';
+import { Button } from '@/ui/button';
+import { Checkbox } from '@/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/base/dialog';
-import { Input } from '@/ui/base/input';
-import { Label } from '@/ui/base/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/base/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/base/tabs';
+import { Input } from '@/ui/input';
+import { Label } from '@/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
 import { Loader } from '@/ui/loader';
 
 type User = { id: number; email: string; name: string; role: string; created_at: string; locked_until: string | null };
@@ -210,8 +210,8 @@ function UserDialog({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="u-role">{t('role')}</Label>
-              <Select value={role} onValueChange={setRole} disabled={isMe}>
-                <SelectTrigger id="u-role" className="w-full">
+              <Select id="u-role" value={role} onValueChange={setRole} disabled={isMe}>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
