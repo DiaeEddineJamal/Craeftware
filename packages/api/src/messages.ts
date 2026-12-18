@@ -1,0 +1,275 @@
+/*
+ * Every message the API sends, in French, English and Arabic. Legacy's French strings are the `fr`
+ * entries. Admin requests get messages in the back-office language, public ones in the visitor's.
+ */
+import { createTranslate, type Catalogue } from '@frescokit/schema';
+
+const catalogue = {
+  // ---- sessions and permissions
+  session_expired: {
+    fr: 'Session expirée, reconnectez-vous.',
+    en: 'Your session has expired, please sign in again.',
+    ar: 'انتهت صلاحية الجلسة، يرجى تسجيل الدخول من جديد.',
+  },
+  account_gone: {
+    fr: 'Ce compte n’existe plus, reconnectez-vous.',
+    en: 'This account no longer exists, please sign in again.',
+    ar: 'هذا الحساب لم يعد موجودا، يرجى تسجيل الدخول من جديد.',
+  },
+  forbidden: {
+    fr: 'Vous n’avez pas la permission d’accéder à cette rubrique.',
+    en: 'You do not have permission to access this section.',
+    ar: 'ليست لديك صلاحية الوصول إلى هذا القسم.',
+  },
+  superadmin_only: {
+    fr: 'Réservé au super administrateur.',
+    en: 'Reserved for the super administrator.',
+    ar: 'مخصص للمسؤول الأعلى فقط.',
+  },
+
+  // ---- sign-in
+  login_invalid: {
+    fr: 'E-mail ou mot de passe incorrect.',
+    en: 'Incorrect e-mail or password.',
+    ar: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+  },
+  locked: {
+    fr: 'Compte temporairement verrouillé après trop de tentatives. Réessayez dans {minutes} minute(s).',
+    en: 'Account temporarily locked after too many attempts. Try again in {minutes} minute(s).',
+    ar: 'تم قفل الحساب مؤقتا بعد محاولات كثيرة. أعد المحاولة بعد {minutes} دقيقة.',
+  },
+  password_current_wrong: {
+    fr: 'Mot de passe actuel incorrect.',
+    en: 'Current password is incorrect.',
+    ar: 'كلمة المرور الحالية غير صحيحة.',
+  },
+  password_too_short: {
+    fr: 'Le mot de passe doit faire au moins 8 caractères.',
+    en: 'The password must be at least 8 characters long.',
+    ar: 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.',
+  },
+  otp_rate_limited: {
+    fr: 'Trop de codes envoyés. Réessayez dans 15 minutes.',
+    en: 'Too many codes sent. Try again in 15 minutes.',
+    ar: 'تم إرسال عدد كبير من الرموز. أعد المحاولة بعد 15 دقيقة.',
+  },
+  otp_mail_failed: {
+    fr: 'Impossible d’envoyer le code par e-mail. Réessayez dans un instant ou contactez un administrateur.',
+    en: 'The code could not be sent by e-mail. Try again in a moment or contact an administrator.',
+    ar: 'تعذر إرسال الرمز عبر البريد الإلكتروني. أعد المحاولة بعد قليل أو تواصل مع المسؤول.',
+  },
+  otp_invalid_challenge: {
+    fr: 'Cette demande de connexion n’est plus valable. Recommencez.',
+    en: 'This sign-in request is no longer valid. Start again.',
+    ar: 'طلب تسجيل الدخول هذا لم يعد صالحا. يرجى البدء من جديد.',
+  },
+  otp_expired: {
+    fr: 'Le code a expiré. Demandez-en un nouveau.',
+    en: 'The code has expired. Ask for a new one.',
+    ar: 'انتهت صلاحية الرمز. اطلب رمزا جديدا.',
+  },
+  otp_locked: {
+    fr: 'Trop d’essais. Recommencez la connexion.',
+    en: 'Too many tries. Start signing in again.',
+    ar: 'محاولات كثيرة. أعد تسجيل الدخول من البداية.',
+  },
+  otp_wrong_code: {
+    fr: 'Code incorrect. Essais restants : {left}.',
+    en: 'Incorrect code. Tries left: {left}.',
+    ar: 'رمز غير صحيح. المحاولات المتبقية: {left}.',
+  },
+  otp_cooldown: {
+    fr: 'Patientez {seconds} s avant de redemander un code.',
+    en: 'Wait {seconds} s before asking for a new code.',
+    ar: 'انتظر {seconds} ثانية قبل طلب رمز جديد.',
+  },
+  otp_too_many_sends: {
+    fr: 'Nombre maximal de renvois atteint. Recommencez la connexion.',
+    en: 'Maximum number of resends reached. Start signing in again.',
+    ar: 'تم بلوغ الحد الأقصى لإعادة الإرسال. أعد تسجيل الدخول من البداية.',
+  },
+  otp_email_subject: {
+    fr: 'Votre code de connexion : {code}',
+    en: 'Your sign-in code: {code}',
+    ar: 'رمز تسجيل الدخول الخاص بك: {code}',
+  },
+  otp_email_hello: { fr: 'Bonjour {name},', en: 'Hello {name},', ar: 'مرحبا {name}،' },
+  otp_email_body: {
+    fr: 'Voici votre code pour vous connecter à {site}. Il est valable {minutes} minutes.',
+    en: 'Here is your code to sign in to {site}. It is valid for {minutes} minutes.',
+    ar: 'هذا هو رمز تسجيل الدخول إلى {site}. وهو صالح لمدة {minutes} دقيقة.',
+  },
+  otp_email_ignore: {
+    fr: 'Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail et prévenez un administrateur.',
+    en: 'If you did not ask for this, ignore this e-mail and tell an administrator.',
+    ar: 'إذا لم تكن صاحب هذا الطلب، فتجاهل هذه الرسالة وأبلغ المسؤول.',
+  },
+
+  // ---- team
+  email_invalid: {
+    fr: 'Adresse e-mail invalide.',
+    en: 'Invalid e-mail address.',
+    ar: 'عنوان البريد الإلكتروني غير صالح.',
+  },
+  role_unknown: { fr: 'Rôle inconnu.', en: 'Unknown role.', ar: 'دور غير معروف.' },
+  email_exists: {
+    fr: 'Cet e-mail existe déjà.',
+    en: 'This e-mail already exists.',
+    ar: 'هذا البريد الإلكتروني موجود بالفعل.',
+  },
+  own_role: {
+    fr: 'Vous ne pouvez pas modifier votre propre rôle.',
+    en: 'You cannot change your own role.',
+    ar: 'لا يمكنك تغيير دورك الخاص.',
+  },
+  own_account_delete: {
+    fr: 'Vous ne pouvez pas supprimer votre propre compte.',
+    en: 'You cannot delete your own account.',
+    ar: 'لا يمكنك حذف حسابك الخاص.',
+  },
+  superadmin_all_perms: {
+    fr: 'Le super administrateur a toujours toutes les permissions.',
+    en: 'The super administrator always has every permission.',
+    ar: 'يملك المسؤول الأعلى جميع الصلاحيات دائما.',
+  },
+
+  // ---- content
+  not_found: { fr: 'Introuvable.', en: 'Not found.', ar: 'غير موجود.' },
+  page_unknown: { fr: 'Page inconnue.', en: 'Unknown page.', ar: 'صفحة غير معروفة.' },
+  collection_unknown: { fr: 'Collection inconnue.', en: 'Unknown collection.', ar: 'مجموعة غير معروفة.' },
+  settings_unknown: { fr: 'Réglage inconnu.', en: 'Unknown setting.', ar: 'إعداد غير معروف.' },
+  copy_suffix: { fr: 'copie', en: 'copy', ar: 'نسخة' },
+
+  // ---- public forms
+  type_unknown: { fr: 'Type de formulaire inconnu.', en: 'Unknown form type.', ar: 'نوع نموذج غير معروف.' },
+  too_many_submissions: {
+    fr: 'Trop d’envois, réessayez dans quelques minutes.',
+    en: 'Too many submissions, try again in a few minutes.',
+    ar: 'عدد كبير من الإرسالات، أعد المحاولة بعد بضع دقائق.',
+  },
+  form_invalid: { fr: 'Formulaire invalide.', en: 'Invalid form.', ar: 'نموذج غير صالح.' },
+  form_field_too_long: {
+    fr: 'Un des champs est trop long.',
+    en: 'One of the fields is too long.',
+    ar: 'أحد الحقول طويل جدا.',
+  },
+  form_check_fields: {
+    fr: 'Vérifiez les champs signalés.',
+    en: 'Check the highlighted fields.',
+    ar: 'يرجى التحقق من الحقول المشار إليها.',
+  },
+  form_gone: {
+    fr: 'Ce formulaire n’est plus en ligne. Rechargez la page.',
+    en: 'This form is no longer online. Reload the page.',
+    ar: 'هذا النموذج لم يعد متاحا. أعد تحميل الصفحة.',
+  },
+  consent_required: {
+    fr: 'Cochez la case pour envoyer le formulaire.',
+    en: 'Tick the box to send the form.',
+    ar: 'يرجى تحديد المربع لإرسال النموذج.',
+  },
+
+  // ---- media
+  upload_format: {
+    fr: '« {name} » : format non pris en charge.',
+    en: '“{name}”: unsupported format.',
+    ar: '«{name}»: صيغة غير مدعومة.',
+  },
+  upload_svg_too_big: {
+    fr: '« {name} » : fichier SVG trop lourd (5 Mo maximum).',
+    en: '“{name}”: SVG file too large (5 MB maximum).',
+    ar: '«{name}»: ملف SVG كبير جدا (5 ميغابايت كحد أقصى).',
+  },
+  upload_svg_invalid: {
+    fr: '« {name} » n’est pas une image SVG valide.',
+    en: '“{name}” is not a valid SVG image.',
+    ar: '«{name}» ليست صورة SVG صالحة.',
+  },
+  upload_svg_unsafe: {
+    fr: '« {name} » contient du code (scripts, liens actifs) : ce SVG est refusé pour des raisons de sécurité.',
+    en: '“{name}” contains code (scripts, active links): this SVG is refused for security reasons.',
+    ar: '«{name}» يحتوي على شيفرة (نصوص برمجية أو روابط نشطة): تم رفض ملف SVG هذا لأسباب أمنية.',
+  },
+  upload_mismatch: {
+    fr: '« {name} » : le contenu du fichier ne correspond pas à son format.',
+    en: '“{name}”: the file content does not match its format.',
+    ar: '«{name}»: محتوى الملف لا يطابق صيغته.',
+  },
+  upload_none: {
+    fr: 'Format non pris en charge (images, vidéos MP4/WebM, PDF).',
+    en: 'Unsupported format (images, MP4/WebM videos, PDF).',
+    ar: 'صيغة غير مدعومة (صور، فيديو MP4/WebM، PDF).',
+  },
+  upload_invalid: { fr: 'Envoi de fichiers invalide.', en: 'Invalid file upload.', ar: 'رفع ملفات غير صالح.' },
+  upload_too_big: {
+    fr: 'Fichier trop volumineux (250 Mo maximum).',
+    en: 'File too large (250 MB maximum).',
+    ar: 'الملف كبير جدا (250 ميغابايت كحد أقصى).',
+  },
+  upload_too_many: {
+    fr: 'Trop de fichiers en une fois (30 maximum).',
+    en: 'Too many files at once (30 maximum).',
+    ar: 'عدد كبير من الملفات دفعة واحدة (30 كحد أقصى).',
+  },
+
+  // ---- custom pages and page blocks
+  cpage_title_required: {
+    fr: 'Donnez un titre à la page.',
+    en: 'Give the page a title.',
+    ar: 'يرجى إعطاء عنوان للصفحة.',
+  },
+  cpage_gone: { fr: 'Cette page n’existe plus.', en: 'This page no longer exists.', ar: 'هذه الصفحة لم تعد موجودة.' },
+  cpage_route_used: {
+    fr: 'L’adresse {route} est déjà utilisée par la page « {title} ».',
+    en: 'The address {route} is already used by the page “{title}”.',
+    ar: 'العنوان {route} مستخدم بالفعل في الصفحة «{title}».',
+  },
+  cpage_locale_unknown: { fr: 'Langue inconnue.', en: 'Unknown language.', ar: 'لغة غير معروفة.' },
+  cpage_translation_exists: {
+    fr: 'Cette page existe déjà dans cette langue.',
+    en: 'This page already exists in this language.',
+    ar: 'هذه الصفحة موجودة بالفعل بهذه اللغة.',
+  },
+  cpage_placement_perm: {
+    fr: 'Pour modifier ces liens, il faut aussi la permission « {label} ».',
+    en: 'To change these links you also need the “{label}” permission.',
+    ar: 'لتعديل هذه الروابط تحتاج أيضا إلى صلاحية «{label}».',
+  },
+  preview_expired: {
+    fr: 'Aperçu expiré. Relancez l’aperçu depuis le back office.',
+    en: 'Preview expired. Start the preview again from the back office.',
+    ar: 'انتهت صلاحية المعاينة. أعد تشغيلها من لوحة الإدارة.',
+  },
+  blocks_not_allowed: {
+    fr: 'On ne peut pas ajouter de blocs à cette page.',
+    en: 'Blocks cannot be added to this page.',
+    ar: 'لا يمكن إضافة كتل إلى هذه الصفحة.',
+  },
+
+  // ---- site search, exports
+  search_page: { fr: 'Page', en: 'Page', ar: 'صفحة' },
+  form_default_name: { fr: 'Formulaire', en: 'Form', ar: 'نموذج' },
+  csv_date: { fr: 'date', en: 'date', ar: 'التاريخ' },
+  csv_status: { fr: 'statut', en: 'status', ar: 'الحالة' },
+  csv_user: { fr: 'utilisateur', en: 'user', ar: 'المستخدم' },
+  csv_name: { fr: 'nom', en: 'name', ar: 'الاسم' },
+  csv_action: { fr: 'action', en: 'action', ar: 'الإجراء' },
+  csv_section: { fr: 'rubrique', en: 'section', ar: 'القسم' },
+  csv_target: { fr: 'cible', en: 'target', ar: 'الهدف' },
+  csv_target_id: { fr: 'id cible', en: 'target id', ar: 'معرف الهدف' },
+  csv_details: { fr: 'détails', en: 'details', ar: 'التفاصيل' },
+  csv_ip: { fr: 'ip', en: 'ip', ar: 'عنوان IP' },
+  csv_log_file: { fr: 'journal-activite', en: 'activity-log', ar: 'activity-log' },
+
+  // ---- errors
+  bad_request: { fr: 'Requête invalide.', en: 'Invalid request.', ar: 'طلب غير صالح.' },
+  payload_too_large: { fr: 'Contenu trop volumineux.', en: 'Content too large.', ar: 'المحتوى كبير جدا.' },
+  server_error: {
+    fr: 'Erreur serveur. Réessayez ou contactez un administrateur (réf. {ref}).',
+    en: 'Server error. Try again or contact an administrator (ref. {ref}).',
+    ar: 'خطأ في الخادم. أعد المحاولة أو تواصل مع المسؤول (المرجع {ref}).',
+  },
+} satisfies Catalogue;
+
+export type MessageKey = keyof typeof catalogue;
+export const t = createTranslate<MessageKey>(catalogue);

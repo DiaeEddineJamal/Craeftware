@@ -1,0 +1,195 @@
+/*
+ * Submissions received from the public site (lifted from Legacy's server.ts, submissions.ts, forms.ts).
+ *
+ * Two ways in:
+ * - `POST /api/public/submissions/:type`: a form the site codes itself, of a type declared in the
+ *   site definition (`forms`: contact, newsletter…). Shape and size limits apply; `uniqueBy`
+ *   records an answer once (a newsletter e-mail), `emailFields` must be valid e-mails.
+ * - `POST /api/public/forms/:block`: a form block placed in the page builder. The form is looked
+ *   up on the page it is on: only a form that is on the site can receive answers, and only with
+ *   the fields it has now. Stored as type `form`, with the field labels in `_fields`.
+ *
+ * Both: per-IP and global flood limits, and a honeypot field (`website`): a bot that fills it gets
+ * a success answer and nothing is stored.
+ */
+import crypto from 'node:crypto';
+import { Router, type Request } from 'express';
+import { checkForm, findVisibleBlock, formFields, type CPSection } from '@frescokit/schema';
+import type { BlockStore } from './custom-pages.js';
+import { body, csv, fail, messageLocale, need, param, sendError, type Ctx } from '../http.js';
+import { t } from '../messages.js';
+import { clientIp, plain } from '../security/audit.js';
+import { submissionProblem } from '../security/rate-limit.js';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const newRef = (prefix: string) =>
+  prefix.slice(0, 3).toUpperCase() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+
+export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
+  const r = Router();
+  const { db, site } = ctx;
+  const allowed = (req: Request) => ctx.submissionLimiter.allow(clientIp(req));
+
+  r.post('/submissions/:type', async (req, res) => {
+    const def = site.form(param(req, 'type')) ?? fail(400, 'type_unknown');
+    if (!allowed(req)) fail(429, 'too_many_submissions');
+    const data = req.body;
+    if (data && typeof data === 'object' && data.website) return res.json({ ok: true }); // honeypot
+    const problem = submissionProblem(data);
+    if (problem) fail(400, problem);
+    for (const k of def.emailFields ?? []) {
+      const v = String(data[k] ?? '').trim();
+      if (!EMAIL.test(v)) fail(400, 'email_invalid', {}, { field: k });
+      data[k] = v.toLowerCase();
+    }
+    if (def.uniqueBy) {
+      const v = String(data[def.uniqueBy] ?? '')
+        .trim()
+        .toLowerCase();
+      const dup =
+        v &&
+        (await db.one('SELECT id FROM submissions WHERE type = $1 AND lower(data->>$2) = $3', [
+          def.type,
+          def.uniqueBy,
+          v,
+        ]));
+      if (dup) return res.json({ ok: true });
+    }
+    const ref = newRef(def.type);
+    const row = await db.one<{ id: number }>('INSERT INTO submissions (type, data) VALUES ($1, $2) RETURNING id', [
+      def.type,
+      JSON.stringify({ ...data, _ref: ref }),
+    ]);
+    res.json({ ok: true, id: row?.id, ref });
+  });
+
+  /** Sections of the page a builder form lives on, and its public address. */
+  async function formPage(where: string): Promise<{ sections: CPSection[]; route: string; locale: string } | null> {
+    // blocks added to a site page: `page:<slug>:<locale>`
+    const m = /^page:([^:]+):([^:]+)$/.exec(where);
+    if (m) {
+      const def = site.page(m[1]!);
+      const sections = def && site.locale(m[2]!) ? await blocks.pageBlocks(def.slug, m[2]!) : [];
+      return def && sections.length ? { sections, route: def.route.split('?')[0]!, locale: m[2]! } : null;
+    }
+    const route = site.builder.normalizeRoute(where);
+    const p = route ? await blocks.publishedPage(route) : null;
+    return p ? { sections: p.doc.sections, route: p.route, locale: p.locale } : null;
+  }
+
+  r.post('/forms/:block', async (req, res) => {
+    if (!allowed(req)) fail(429, 'too_many_submissions');
+    const b = body(req);
+    if (b.website) return res.json({ ok: true }); // honeypot
+
+    const page = await formPage(String(b.page ?? '').slice(0, 300));
+    const block = page ? findVisibleBlock(page.sections, param(req, 'block').slice(0, 40)) : null;
+    if (!page || block?.type !== 'form') fail(404, 'form_gone');
+
+    const locale = messageLocale(site, req);
+    const fields = formFields(block!.data);
+    const { values, errors } = checkForm(fields, b.values, locale);
+    const needConsent = !!block!.data?.consent;
+    if (needConsent && b.consent !== true) errors._consent = t('consent_required', locale);
+    if (Object.keys(errors).length) return sendError(ctx, req, res, 400, 'form_check_fields', {}, { fields: errors });
+
+    const ref = newRef('FRM');
+    const data = {
+      form: plain(block!.data?.name || block!.data?.title || t('form_default_name', page!.locale), 120),
+      page: page!.route,
+      locale: page!.locale,
+      ...values,
+      ...(needConsent ? { consent: true } : {}),
+      _fields: Object.fromEntries(fields.map((f) => [f.key, f.label])),
+      _ref: ref,
+    };
+    const row = await db.one<{ id: number }>("INSERT INTO submissions (type, data) VALUES ('form', $1) RETURNING id", [
+      JSON.stringify(data),
+    ]);
+    res.json({ ok: true, id: row?.id, ref });
+  });
+
+  return r;
+}
+
+/** Who sent a form, for log labels. */
+const senderOf = (s: any) =>
+  plain(
+    s?.data?.name ||
+      [s?.data?.firstName, s?.data?.lastName].filter(Boolean).join(' ') ||
+      s?.data?.company ||
+      s?.data?.email ||
+      `#${s?.id}`,
+  );
+
+export function adminSubmissionRoutes(ctx: Ctx): Router {
+  const r = Router();
+  const { db, audit } = ctx;
+  r.use(['/submissions', '/submissions.csv'], need(ctx, 'submissions'));
+  const subId = (req: Request) => Number(param(req, 'id')) || 0;
+
+  r.get('/submissions', async (req, res) => {
+    const type = String(req.query.type ?? '');
+    res.json(
+      type
+        ? await db.q('SELECT * FROM submissions WHERE type = $1 ORDER BY created_at DESC', [type])
+        : await db.q('SELECT * FROM submissions ORDER BY created_at DESC'),
+    );
+  });
+  r.patch('/submissions/:id', async (req, res) => {
+    const prev =
+      (await db.one<any>('SELECT status FROM submissions WHERE id = $1', [subId(req)])) ?? fail(404, 'not_found');
+    const status = String(body(req).status ?? 'read').slice(0, 40);
+    const row = await db.one<any>('UPDATE submissions SET status = $1 WHERE id = $2 RETURNING *', [status, subId(req)]);
+    if (prev.status !== row.status)
+      audit(req, req.admin, {
+        action: 'submission.status',
+        section: 'submissions',
+        targetId: row.id,
+        targetLabel: senderOf(row),
+        details: { type: row.type, from: prev.status, to: row.status },
+      });
+    res.json(row);
+  });
+  r.delete('/submissions/:id', async (req, res) => {
+    const prev = await db.one<any>('SELECT * FROM submissions WHERE id = $1', [subId(req)]);
+    if (prev) {
+      await db.q('DELETE FROM submissions WHERE id = $1', [prev.id]);
+      audit(req, req.admin, {
+        action: 'submission.delete',
+        section: 'submissions',
+        targetId: prev.id,
+        targetLabel: senderOf(prev),
+        details: { type: prev.type, ref: prev.data?._ref },
+      });
+    }
+    res.json({ ok: true });
+  });
+  r.get('/submissions.csv', async (req, res) => {
+    const type = String(req.query.type ?? '');
+    if (!type) fail(400, 'type_unknown');
+    const rows = await db.q<any>('SELECT * FROM submissions WHERE type = $1 ORDER BY created_at DESC', [type]);
+    // `_fields` (builder forms) gives the label of each answer: used as column title
+    const keys = Array.from(new Set(rows.flatMap((x) => Object.keys(x.data ?? {})))).filter((k) => k !== '_fields');
+    const labels: Record<string, string> = Object.assign({}, ...rows.map((x) => x.data?._fields ?? {}));
+    const flat = (v: any) =>
+      Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object') ? v.join(', ') : v;
+    const l = messageLocale(ctx.site, req);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${type.replace(/[^\w-]/g, '')}.csv"`);
+    audit(req, req.admin, {
+      action: 'submission.export',
+      section: 'submissions',
+      targetLabel: type,
+      details: { type, count: rows.length },
+    });
+    res.send(
+      csv([
+        [t('csv_date', l), t('csv_status', l), ...keys.map((k) => labels[k] || k)],
+        ...rows.map((x) => [x.created_at, x.status, ...keys.map((k) => flat(x.data?.[k]))]),
+      ]),
+    );
+  });
+
+  return r;
+}

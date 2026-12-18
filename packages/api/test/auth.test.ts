@@ -1,0 +1,204 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkSecret, configFromEnv, createApi } from '../src/index.js';
+import { OWNER, startApi } from './helpers.js';
+import { site } from './site.js';
+
+type Env = Awaited<ReturnType<typeof startApi>>;
+
+describe('engine options', () => {
+  it('refuses a missing or weak JWT secret', () => {
+    expect(() => checkSecret(undefined)).toThrow(/JWT_SECRET/);
+    expect(() => checkSecret('change-me-change-me-change-me-change-me')).toThrow(/JWT_SECRET/);
+    expect(() => checkSecret('a'.repeat(40))).toThrow(/JWT_SECRET/);
+    expect(checkSecret('k3J9x-QpL0v_7RtYb2Wm4ZsN8cHdE6fG')).toHaveLength(32);
+  });
+
+  it('refuses to start with sign-in codes on and no mailer', () => {
+    expect(() =>
+      createApi(site, { databaseUrl: 'postgres://x', jwtSecret: 'k3J9x-QpL0v_7RtYb2Wm4ZsN8cHdE6fG' }),
+    ).toThrow(/mailer/);
+  });
+
+  it('reads its options from the environment', () => {
+    const o = configFromEnv({
+      DATABASE_URL: 'postgres://db',
+      JWT_SECRET: 's',
+      CORS_ORIGINS: 'https://a.test, https://b.test',
+      TRUST_PROXY: '1',
+      OTP_ENABLED: 'false',
+      UPLOAD_DIR: 'node_modules/.frescokit-test-uploads',
+    });
+    expect(o).toMatchObject({
+      databaseUrl: 'postgres://db',
+      corsOrigins: ['https://a.test', 'https://b.test'],
+      trustProxy: 1,
+      otp: { enabled: false },
+      mailer: undefined,
+    });
+  });
+});
+
+describe('sign-in without codes', () => {
+  let env: Env;
+  beforeAll(async () => {
+    env = await startApi({ options: { lockout: { maxAttempts: 3, lockMinutes: 15 } } });
+  });
+  afterAll(() => env.close());
+
+  it('answers the health check', async () => {
+    expect((await env.req('GET', '/api/health')).body).toEqual({ ok: true });
+  });
+
+  it('migrations run once', async () => {
+    expect(await env.api.migrate()).toEqual([]);
+  });
+
+  it('signs in and reloads the user on every request', async () => {
+    const token = await env.login();
+    const me = await env.req('GET', '/api/auth/me', { token });
+    expect(me.body.admin).toMatchObject({ email: OWNER.email, role: 'superadmin' });
+    expect(me.body.admin.permissions).toContain('collection:news');
+  });
+
+  it('refuses a wrong password in the language asked for', async () => {
+    const fr = await env.req('POST', '/api/auth/login', { body: { email: OWNER.email, password: 'nope' } });
+    expect(fr.status).toBe(401);
+    expect(fr.body.error).toBe('E-mail ou mot de passe incorrect.');
+    const ar = await env.req('POST', '/api/auth/login', {
+      body: { email: 'nobody@example.test', password: 'nope' },
+      headers: { 'accept-language': 'ar-MA,ar;q=0.9' },
+    });
+    expect(ar.body.error).toBe('البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+  });
+
+  it('locks an account after repeated failures, even with the right password', async () => {
+    const owner = await env.login();
+    const u = await env.userWithRole('editor', owner);
+    for (let i = 0; i < 2; i++)
+      expect((await env.req('POST', '/api/auth/login', { body: { email: u.email, password: 'bad' } })).status).toBe(
+        401,
+      );
+    const third = await env.req('POST', '/api/auth/login', {
+      body: { email: u.email, password: 'bad' },
+      headers: { 'accept-language': 'en' },
+    });
+    expect(third.status).toBe(429);
+    expect(third.body).toMatchObject({ code: 'locked', error: expect.stringMatching(/locked.*15 minute/) });
+    expect(
+      (await env.req('POST', '/api/auth/login', { body: { email: u.email, password: 'password-123' } })).status,
+    ).toBe(429);
+    // a superadmin unlocks it
+    await env.req('PATCH', `/api/admin/users/${u.id}`, { token: owner, body: { unlock: true } });
+    expect(
+      (await env.req('POST', '/api/auth/login', { body: { email: u.email, password: 'password-123' } })).status,
+    ).toBe(200);
+    await env.api.flush();
+    const logs = await env.req('GET', `/api/admin/logs?user=${u.email}&action=auth.`, { token: owner });
+    expect(logs.body.items.map((x: any) => x.action)).toEqual(
+      expect.arrayContaining(['auth.login_failed', 'auth.locked', 'auth.login_blocked', 'auth.login']),
+    );
+  });
+
+  it('unknown e-mails are locked the same way, so responses do not reveal accounts', async () => {
+    const body = { email: 'ghost@example.test', password: 'x' };
+    await env.req('POST', '/api/auth/login', { body });
+    await env.req('POST', '/api/auth/login', { body });
+    expect((await env.req('POST', '/api/auth/login', { body })).status).toBe(429);
+  });
+
+  it('rejects forged and expired tokens', async () => {
+    expect((await env.req('GET', '/api/auth/me', { token: 'abc.def.ghi' })).status).toBe(401);
+    expect((await env.req('GET', '/api/admin/stats')).status).toBe(401);
+  });
+
+  it('changes the password', async () => {
+    const owner = await env.login();
+    const u = await env.userWithRole('editor', owner);
+    expect(
+      (await env.req('POST', '/api/auth/password', { token: u.token, body: { current: 'x', next: 'new-password-1' } }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await env.req('POST', '/api/auth/password', {
+          token: u.token,
+          body: { current: 'password-123', next: 'short' },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await env.req('POST', '/api/auth/password', {
+          token: u.token,
+          body: { current: 'password-123', next: 'new-password-1' },
+        })
+      ).status,
+    ).toBe(200);
+    await env.login(u.email, 'new-password-1');
+  });
+});
+
+describe('sign-in with e-mailed codes', () => {
+  let env: Env;
+  beforeAll(async () => {
+    env = await startApi({ options: { otp: { enabled: true, maxAttempts: 3 } } });
+  });
+  afterAll(() => env.close());
+
+  const codeOf = (i: number) => /(\d{6})/.exec(env.mails[i]!.subject)![1]!;
+
+  it('e-mails a code in the user language and signs in with it', async () => {
+    const step1 = await env.req('POST', '/api/auth/login', {
+      body: { email: OWNER.email, password: OWNER.password },
+      headers: { 'accept-language': 'ar' },
+    });
+    expect(step1.body).toMatchObject({ otpRequired: true, email: 'o•••r@example.test' });
+    expect(step1.body.token).toBeUndefined();
+    const mail = env.mails.at(-1)!;
+    expect(mail.to).toBe(OWNER.email);
+    expect(mail.subject).toMatch(/^رمز تسجيل الدخول/);
+    expect(mail.html).toContain('dir="rtl"');
+    expect(mail.html).toContain('Demo');
+
+    const real = codeOf(env.mails.length - 1);
+    const wrong = await env.req('POST', '/api/auth/otp/verify', {
+      body: { challenge: step1.body.challenge, code: real === '000000' ? '000001' : '000000' },
+      headers: { 'accept-language': 'fr' },
+    });
+    expect(wrong.body).toMatchObject({ code: 'wrong_code', error: 'Code incorrect. Essais restants : 2.' });
+
+    const ok = await env.req('POST', '/api/auth/otp/verify', { body: { challenge: step1.body.challenge, code: real } });
+    expect(ok.status).toBe(200);
+    expect(ok.body.token).toBeTruthy();
+    // a code works once
+    const again = await env.req('POST', '/api/auth/otp/verify', {
+      body: { challenge: step1.body.challenge, code: real },
+    });
+    expect(again.body.code).toBe('invalid_challenge');
+  });
+
+  it('locks the challenge after too many wrong codes', async () => {
+    const s = await env.req('POST', '/api/auth/login', { body: { email: OWNER.email, password: OWNER.password } });
+    const real = codeOf(env.mails.length - 1);
+    const bad = real === '111111' ? '222222' : '111111';
+    const codes = [];
+    for (let i = 0; i < 3; i++)
+      codes.push(
+        (await env.req('POST', '/api/auth/otp/verify', { body: { challenge: s.body.challenge, code: bad } })).body.code,
+      );
+    expect(codes).toEqual(['wrong_code', 'wrong_code', 'locked']);
+    expect(
+      (await env.req('POST', '/api/auth/otp/verify', { body: { challenge: s.body.challenge, code: real } })).body.code,
+    ).toBe('locked');
+  });
+
+  it('enforces the resend cooldown', async () => {
+    const s = await env.req('POST', '/api/auth/login', { body: { email: OWNER.email, password: OWNER.password } });
+    const r = await env.req('POST', '/api/auth/otp/resend', {
+      body: { challenge: s.body.challenge },
+      headers: { 'accept-language': 'en' },
+    });
+    expect(r.status).toBe(429);
+    expect(r.body).toMatchObject({ code: 'cooldown', error: expect.stringMatching(/^Wait \d+ s/) });
+  });
+});

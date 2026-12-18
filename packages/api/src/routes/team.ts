@@ -1,0 +1,258 @@
+/*
+ * The back-office team (users), roles and permissions, and the activity log: superadmin only.
+ * Lifted from Legacy's server.ts.
+ */
+import bcrypt from 'bcryptjs';
+import { Router, type Request } from 'express';
+import { body, csv, fail, label, messageLocale, param, superOnly, type Ctx } from '../http.js';
+import { t } from '../messages.js';
+import { permissionsOf, SUPERADMIN } from '../security/rbac.js';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const USER_COLS =
+  'id, email, name, role, created_at, CASE WHEN locked_until > now() THEN locked_until END AS locked_until';
+const LOG_COLS =
+  'id, created_at, user_id, user_email, user_name, action, section, target_id, target_label, details, ip, user_agent';
+
+/** WHERE clause for the log filters: user, section, action (exact or `prefix.`), free text, date range. */
+function logFilters(query: Request['query']) {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const s = (k: string) => (typeof query[k] === 'string' ? (query[k] as string) : '');
+  const add = (sql: string, v: unknown) => {
+    params.push(v);
+    where.push(sql.replace('?', `$${params.length}`));
+  };
+  if (s('user')) add('lower(user_email) = lower(?)', s('user'));
+  // `collection:` matches every collection, `auth.` every sign-in event
+  const prefix = (col: string, v: string, end: string) =>
+    v.endsWith(end) ? add(`${col} LIKE ?`, `${v.replace(/[%_\\]/g, (c) => '\\' + c)}%`) : add(`${col} = ?`, v);
+  if (s('section')) prefix('section', s('section'), ':');
+  if (s('action')) prefix('action', s('action'), '.');
+  if (s('q'))
+    add(
+      `(coalesce(target_label,'') || ' ' || coalesce(user_email,'') || ' ' || coalesce(user_name,'') || ' ' || details::text) ILIKE ?`,
+      `%${s('q').replace(/[%_\\]/g, (c) => '\\' + c)}%`,
+    );
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s('from'))) add('created_at >= (?::date)::timestamptz', s('from'));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s('to'))) add('created_at < (?::date + 1)::timestamptz', s('to'));
+  return { where: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+
+export function teamRoutes(ctx: Ctx): Router {
+  const r = Router();
+  const { db, audit, lockout } = ctx;
+  r.use(['/users', '/roles', '/logs', '/logs.csv', '/logs-facets'], superOnly(ctx));
+
+  const roleExists = async (key: unknown) =>
+    !!(await db.one('SELECT key FROM roles WHERE key = $1', [String(key ?? '')]));
+  const roleName = async (key: string) =>
+    (await db.one<{ label: string }>('SELECT label FROM roles WHERE key = $1', [key]))?.label || key;
+  const userId = (req: Request) => Number(param(req, 'id')) || 0;
+
+  /* ---------- users */
+  r.get('/users', async (_req, res) => {
+    res.json(await db.q(`SELECT ${USER_COLS} FROM admins ORDER BY id`));
+  });
+  r.post('/users', async (req, res) => {
+    const { email, name, password, role } = body(req);
+    const mail = String(email ?? '')
+      .trim()
+      .toLowerCase();
+    if (!EMAIL.test(mail)) fail(400, 'email_invalid');
+    if (String(password ?? '').length < 8) fail(400, 'password_too_short');
+    if (!(await roleExists(role))) fail(400, 'role_unknown');
+    if (await db.one('SELECT id FROM admins WHERE lower(email) = $1', [mail])) fail(400, 'email_exists');
+    const u = await db.one<any>(
+      `INSERT INTO admins (email, name, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING ${USER_COLS}`,
+      [
+        mail,
+        String(name ?? '')
+          .trim()
+          .slice(0, 120),
+        await bcrypt.hash(String(password), 10),
+        role,
+      ],
+    );
+    audit(req, req.admin, {
+      action: 'user.create',
+      section: 'team',
+      targetId: u.id,
+      targetLabel: u.email,
+      details: { role: await roleName(u.role) },
+    });
+    res.json(u);
+  });
+  r.patch('/users/:id', async (req, res) => {
+    const id = userId(req);
+    const target =
+      (await db.one<any>('SELECT id, email, name, role FROM admins WHERE id = $1', [id])) ?? fail(404, 'not_found');
+    const { role, name, password, unlock } = body(req);
+    const who = { section: 'team', targetId: id, targetLabel: target.email };
+    // check everything before changing anything
+    if (role !== undefined && role !== target.role) {
+      // a superadmin cannot demote themself, so at least one superadmin always remains
+      if (id === req.admin!.id) fail(400, 'own_role');
+      if (!(await roleExists(role))) fail(400, 'role_unknown');
+    }
+    if (password !== undefined && String(password).length < 8) fail(400, 'password_too_short');
+
+    if (unlock === true) {
+      await lockout.reset(id);
+      audit(req, req.admin, { action: 'user.unlock', ...who });
+    }
+    if (role !== undefined && role !== target.role) {
+      await db.q('UPDATE admins SET role = $1 WHERE id = $2', [role, id]);
+      audit(req, req.admin, {
+        action: 'user.role',
+        ...who,
+        details: { from: await roleName(target.role), to: await roleName(role) },
+      });
+    }
+    const newName = name === undefined ? undefined : String(name).trim().slice(0, 120);
+    if (newName !== undefined && newName !== target.name) {
+      await db.q('UPDATE admins SET name = $1 WHERE id = $2', [newName, id]);
+      audit(req, req.admin, { action: 'user.rename', ...who, details: { from: target.name, to: newName } });
+    }
+    if (password !== undefined) {
+      await db.q('UPDATE admins SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(String(password), 10), id]);
+      await lockout.reset(id); // a fresh password also lifts a lock
+      audit(req, req.admin, { action: 'user.password', ...who });
+    }
+    res.json(await db.one(`SELECT ${USER_COLS} FROM admins WHERE id = $1`, [id]));
+  });
+  r.delete('/users/:id', async (req, res) => {
+    const id = userId(req);
+    if (id === req.admin!.id) fail(400, 'own_account_delete');
+    const prev = await db.one<any>('SELECT id, email, role FROM admins WHERE id = $1', [id]);
+    if (prev) {
+      await db.q('DELETE FROM admins WHERE id = $1', [id]);
+      audit(req, req.admin, {
+        action: 'user.delete',
+        section: 'team',
+        targetId: prev.id,
+        targetLabel: prev.email,
+        details: { role: await roleName(prev.role) },
+      });
+    }
+    res.json({ ok: true });
+  });
+
+  /* ---------- roles */
+  r.get('/roles', async (_req, res) => {
+    const rows = await db.q<any>(
+      'SELECT r.*, (SELECT count(*)::int FROM admins a WHERE a.role = r.key) AS users FROM roles r ORDER BY rank, key',
+    );
+    res.json({
+      roles: rows.map((x) => ({
+        key: x.key,
+        label: x.label,
+        description: x.description,
+        users: x.users,
+        locked: x.key === SUPERADMIN,
+        permissions: permissionsOf(x.key, x.permissions, ctx.permissionKeys),
+        updatedAt: x.updated_at,
+        updatedBy: x.updated_by,
+      })),
+      permissions: ctx.permissions,
+    });
+  });
+  r.put('/roles/:key', async (req, res) => {
+    const key = param(req, 'key');
+    if (key === SUPERADMIN) fail(400, 'superadmin_all_perms');
+    const prev =
+      (await db.one<any>('SELECT label, permissions FROM roles WHERE key = $1', [key])) ?? fail(404, 'role_unknown');
+    const wanted: unknown[] = Array.isArray(body(req).permissions) ? body(req).permissions : [];
+    const permissions = ctx.permissionKeys.filter((k) => wanted.includes(k));
+    const before = permissionsOf(key, prev.permissions, ctx.permissionKeys);
+    await db.q('UPDATE roles SET permissions = $1, updated_at = now(), updated_by = $2 WHERE key = $3', [
+      JSON.stringify(permissions),
+      req.admin!.email,
+      key,
+    ]);
+    const permLabel = (k: string) => label(ctx.site, ctx.permissions.find((p) => p.key === k)?.label) || k;
+    const added = permissions.filter((k) => !before.includes(k)).map(permLabel);
+    const removed = before.filter((k) => !permissions.includes(k)).map(permLabel);
+    if (added.length || removed.length)
+      audit(req, req.admin, {
+        action: 'role.permissions',
+        section: 'team',
+        targetId: key,
+        targetLabel: prev.label || key,
+        details: { added, removed },
+      });
+    res.json({ ok: true, key, permissions });
+  });
+
+  /* ---------- activity log */
+  r.get('/logs', async (req, res) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const f = logFilters(req.query);
+    const before = Number(req.query.before);
+    if (before > 0) {
+      f.params.push(before);
+      f.where += (f.where ? ' AND ' : 'WHERE ') + `id < $${f.params.length}`;
+    }
+    f.params.push(limit + 1);
+    const rows = await db.q(
+      `SELECT ${LOG_COLS} FROM audit_logs ${f.where} ORDER BY id DESC LIMIT $${f.params.length}`,
+      f.params,
+    );
+    res.json({ items: rows.slice(0, limit), hasMore: rows.length > limit });
+  });
+  r.get('/logs-facets', async (_req, res) => {
+    const [users, total, today] = await Promise.all([
+      db.q(`SELECT lower(l.user_email) AS email, max(l.user_name) AS name, count(*)::int AS n, (a.id IS NOT NULL) AS active
+              FROM audit_logs l LEFT JOIN admins a ON lower(a.email) = lower(l.user_email)
+             WHERE l.user_email IS NOT NULL AND l.user_email <> ''
+             GROUP BY lower(l.user_email), a.id ORDER BY n DESC LIMIT 200`),
+      db.one<{ n: number }>('SELECT count(*)::int AS n FROM audit_logs'),
+      db.one<{ n: number; failed: number }>(
+        `SELECT count(*)::int AS n, count(*) FILTER (WHERE action = 'auth.login_failed')::int AS failed
+           FROM audit_logs WHERE created_at >= date_trunc('day', now())`,
+      ),
+    ]);
+    res.json({ users, total: total?.n ?? 0, today: today?.n ?? 0, failedToday: today?.failed ?? 0 });
+  });
+  r.get('/logs.csv', async (req, res) => {
+    const f = logFilters(req.query);
+    const rows = await db.q<any>(
+      `SELECT ${LOG_COLS} FROM audit_logs ${f.where} ORDER BY id DESC LIMIT 20000`,
+      f.params,
+    );
+    const l = messageLocale(ctx.site, req);
+    const head = (
+      [
+        'csv_date',
+        'csv_user',
+        'csv_name',
+        'csv_action',
+        'csv_section',
+        'csv_target',
+        'csv_target_id',
+        'csv_details',
+        'csv_ip',
+      ] as const
+    ).map((k) => t(k, l));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${t('csv_log_file', l)}.csv"`);
+    res.send(
+      csv([
+        head,
+        ...rows.map((x) => [
+          x.created_at,
+          x.user_email,
+          x.user_name,
+          x.action,
+          x.section,
+          x.target_label,
+          x.target_id,
+          x.details,
+          x.ip,
+        ]),
+      ]),
+    );
+  });
+
+  return r;
+}

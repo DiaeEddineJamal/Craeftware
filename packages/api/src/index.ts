@@ -1,0 +1,179 @@
+/*
+ * FrescoKit's API engine: `createApi(site, options)` returns an Express app serving one site
+ * definition. Nothing global: two engines can run side by side (tests do), and the engine reads
+ * no environment variables (`configFromEnv` does that for a client's server).
+ *
+ *   /api/health            database reachable
+ *   /api/auth/*            sign-in (password, e-mailed code), profile, password
+ *   /api/public/*          what the site reads, in one language, and its forms
+ *   /api/admin/*           the back office (signed in, permission per section)
+ *   /uploads/*             media, when stored on local disk
+ */
+import bcrypt from 'bcryptjs';
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { withDefaults, type Site } from '@frescokit/schema';
+import { resolveOptions, type ApiOptions } from './config.js';
+import { contentStore } from './content.js';
+import { Db } from './db.js';
+import { authenticate, errorHandler, type Ctx } from './http.js';
+import { migrate, MIGRATIONS } from './migrations.js';
+import { authRoutes } from './routes/auth.js';
+import { contentRoutes } from './routes/content.js';
+import { blockStore, customPageRoutes, publicCustomPageRoutes } from './routes/custom-pages.js';
+import { mediaRoutes } from './routes/media.js';
+import { publicRoutes } from './routes/public.js';
+import { adminSubmissionRoutes, publicSubmissionRoutes } from './routes/submissions.js';
+import { teamRoutes } from './routes/team.js';
+import { createAudit } from './security/audit.js';
+import { createLockout } from './security/lockout.js';
+import { createOtp } from './security/otp.js';
+import { RateLimiter } from './security/rate-limit.js';
+import { ensureRoles, sitePermissions, SUPERADMIN } from './security/rbac.js';
+import { localDiskStorage } from './storage.js';
+
+export type Api = {
+  app: Express;
+  db: Db;
+  /** Apply pending database migrations and make sure the roles exist. Run before serving. */
+  migrate(): Promise<number[]>;
+  /**
+   * Fill an empty database: the first superadmin (when there is no user yet) and the default
+   * entries of empty collections. Never overwrites anything.
+   */
+  seed(input?: {
+    admin?: { email: string; password: string; name?: string };
+  }): Promise<{ admin: boolean; entries: number }>;
+  /** Wait for pending activity-log writes. */
+  flush(): Promise<void>;
+  close(): Promise<void>;
+};
+
+export function createApi(site: Site, options: ApiOptions): Api {
+  const opts = resolveOptions(options);
+  if (opts.otp.enabled && !options.mailer)
+    throw new Error('Sign-in codes are on (otp.enabled) but no mailer is configured: pass `mailer`, or turn otp off.');
+  if (!options.pool && !options.databaseUrl) throw new Error('Pass `databaseUrl` or `pool`.');
+  const log = opts.logger;
+  const db = options.pool
+    ? new Db(options.pool, false)
+    : Db.connect(options.databaseUrl!, (err) => log.error('database connection lost:', err.message));
+  const permissions = sitePermissions(site);
+  const audit = createAudit(db, log);
+
+  const ctx: Ctx = {
+    site,
+    db,
+    opts,
+    log,
+    storage: options.storage ?? localDiskStorage(),
+    mailer: options.mailer,
+    audit,
+    lockout: createLockout(db, opts.lockout),
+    otp: createOtp({ db, mailer: options.mailer, site, secret: opts.jwtSecret, ...opts.otp, log: log.error }),
+    submissionLimiter: new RateLimiter({
+      perKey: opts.submissions.perIp,
+      global: opts.submissions.global,
+      windowMs: opts.submissions.windowMs,
+    }),
+    permissions,
+    permissionKeys: permissions.map((p) => p.key),
+  };
+  const store = contentStore(site, db);
+  const blocks = blockStore(ctx);
+
+  const app = express();
+  app.set('trust proxy', opts.trustProxy);
+  // the API only returns JSON and files: nothing may load from its responses or frame them
+  // (served media set their own CSP, see security/uploads.ts)
+  app.use(
+    helmet({
+      contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      frameguard: { action: 'deny' },
+    }),
+  );
+  app.use(cors({ origin: opts.corsOrigins, credentials: true }));
+  // page documents edited in the back office can be large; everything else (forms, sign-in) is small
+  app.use('/api/admin', express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '100kb' }));
+  if (ctx.storage.serve) app.use(ctx.storage.serve.mountPath, ctx.storage.serve.handler);
+
+  app.get('/api/health', async (_req, res) => {
+    await db.q('SELECT 1');
+    res.json({ ok: true });
+  });
+  app.use('/api/auth', authRoutes(ctx));
+  app.use('/api/public', publicRoutes(ctx, store, blocks));
+  app.use('/api/public', publicCustomPageRoutes(ctx, blocks));
+  app.use('/api/public', publicSubmissionRoutes(ctx, blocks));
+
+  const admin = express.Router();
+  admin.use(authenticate(ctx));
+  admin.use(contentRoutes(ctx, store));
+  admin.use(mediaRoutes(ctx));
+  admin.use(adminSubmissionRoutes(ctx));
+  admin.use(customPageRoutes(ctx, store, blocks));
+  admin.use(teamRoutes(ctx));
+  app.use('/api/admin', admin);
+
+  app.use(errorHandler(ctx));
+
+  return {
+    app,
+    db,
+    async migrate() {
+      const applied = await migrate(db, MIGRATIONS);
+      await ensureRoles(db, ctx.permissionKeys, site.defaultLocale, (m) => log.log(m));
+      return applied;
+    },
+    async seed(input = {}) {
+      let admin = false;
+      if (input.admin && !(await db.one('SELECT id FROM admins LIMIT 1'))) {
+        if (input.admin.password.length < 8)
+          throw new Error('The first administrator password must be at least 8 characters.');
+        await db.q('INSERT INTO admins (email, name, password_hash, role) VALUES ($1, $2, $3, $4)', [
+          input.admin.email.trim().toLowerCase(),
+          input.admin.name ?? '',
+          await bcrypt.hash(input.admin.password, 10),
+          SUPERADMIN,
+        ]);
+        admin = true;
+      }
+      let entries = 0;
+      for (const def of site.collections) {
+        if (!def.defaults.length || (await db.one('SELECT id FROM entries WHERE collection = $1 LIMIT 1', [def.name])))
+          continue;
+        for (const [i, raw] of def.defaults.entries()) {
+          const data = store.prepare(def.fields, withDefaults({}, raw));
+          const slug = store.entrySlug(def, data);
+          if (slug !== null) data.slug = slug;
+          const row = await db.one<{ id: number }>(
+            'INSERT INTO entries (collection, slug, data, sort, published) VALUES ($1, $2, $3, $4, true) RETURNING id',
+            [def.name, slug, JSON.stringify(data), i + 1],
+          );
+          if (slug === '')
+            await db.q(
+              "UPDATE entries SET slug = id::text, data = data || jsonb_build_object('slug', id::text) WHERE id = $1",
+              [row!.id],
+            );
+          entries++;
+        }
+      }
+      return { admin, entries };
+    },
+    flush: () => audit.flush(),
+    async close() {
+      await audit.flush();
+      await db.close();
+    },
+  };
+}
+
+export { configFromEnv } from './env.js';
+export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './config.js';
+export { Db } from './db.js';
+export { smtpMailer, type Mailer, type MailMessage, type SmtpConfig } from './mail.js';
+export { MIGRATIONS, type Migration } from './migrations.js';
+export { localDiskStorage, type StorageAdapter } from './storage.js';
+export { sitePermissions, SUPERADMIN, type Permission, type SessionUser } from './security/rbac.js';

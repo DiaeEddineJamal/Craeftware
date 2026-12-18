@@ -1,0 +1,175 @@
+/*
+ * What every route module shares: the engine context, errors, languages and the auth guards.
+ */
+import crypto from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
+import multer from 'multer';
+import { ENGINE_LOCALES, labelText, negotiateLocale, type Label, type Site } from '@frescokit/schema';
+import type { Db } from './db.js';
+import type { Logger, ResolvedOptions } from './config.js';
+import type { Mailer } from './mail.js';
+import { t, type MessageKey } from './messages.js';
+import type { StorageAdapter } from './storage.js';
+import type { Audit } from './security/audit.js';
+import type { Lockout } from './security/lockout.js';
+import type { Otp } from './security/otp.js';
+import type { RateLimiter } from './security/rate-limit.js';
+import { can, sessionUser, SUPERADMIN, type Permission, type SessionUser } from './security/rbac.js';
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      admin?: SessionUser;
+    }
+  }
+}
+
+/** Everything a route module needs, created once per engine by createApi. */
+export type Ctx = {
+  site: Site;
+  db: Db;
+  opts: ResolvedOptions;
+  log: Logger;
+  storage: StorageAdapter;
+  mailer?: Mailer;
+  audit: Audit;
+  lockout: Lockout;
+  otp: Otp;
+  submissionLimiter: RateLimiter;
+  permissions: Permission[];
+  permissionKeys: string[];
+};
+
+/** An error the client should see: a status and a message key, translated for the request. */
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly key: MessageKey,
+    readonly params: Record<string, string | number> = {},
+    readonly extra: Record<string, unknown> = {},
+  ) {
+    super(key);
+  }
+}
+
+export const fail = (
+  status: number,
+  key: MessageKey,
+  params?: Record<string, string | number>,
+  extra?: Record<string, unknown>,
+): never => {
+  throw new HttpError(status, key, params, extra);
+};
+
+const queryLocale = (req: Request) => (typeof req.query.locale === 'string' ? req.query.locale : undefined);
+
+/** The language of the content a public request asks for (`?locale=`, then Accept-Language, then the site default). */
+export const contentLocale = (site: Site, req: Request) =>
+  negotiateLocale(queryLocale(req), req.headers['accept-language'], site.localeContext);
+
+/**
+ * The language of the API's own messages (errors, e-mails): among the engine's languages, the one
+ * the request asks for, else the site's default language when the engine has it, else English.
+ */
+export function messageLocale(site: Site, req: Request): string {
+  const engine = ENGINE_LOCALES as readonly string[];
+  const defaultLocale = engine.includes(site.defaultLocale) ? site.defaultLocale : 'en';
+  return negotiateLocale(queryLocale(req), req.headers['accept-language'], { locales: engine, defaultLocale });
+}
+
+/** A label in the site's default language (activity log, CSV headers). */
+export const label = (site: Site, l: Label | undefined) => labelText(l, site.defaultLocale);
+
+/** Send a translated error. */
+export const sendError = (
+  ctx: Ctx,
+  req: Request,
+  res: Response,
+  status: number,
+  key: MessageKey,
+  params?: Record<string, string | number>,
+  extra: Record<string, unknown> = {},
+) => res.status(status).json({ error: t(key, messageLocale(ctx.site, req), params), ...extra });
+
+/** Signs a session for a user. */
+export const signSession = (ctx: Ctx, user: SessionUser) =>
+  jwt.sign({ id: user.id, email: user.email }, ctx.opts.jwtSecret, {
+    expiresIn: ctx.opts.sessionTtl as jwt.SignOptions['expiresIn'],
+  });
+
+/** Verifies the bearer token, then reloads the user so role and permission changes apply immediately. */
+export const authenticate = (ctx: Ctx) => async (req: Request, res: Response, next: NextFunction) => {
+  const hdr = req.headers.authorization ?? '';
+  const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
+  let payload: any;
+  try {
+    payload = jwt.verify(token, ctx.opts.jwtSecret);
+  } catch {
+    return sendError(ctx, req, res, 401, 'session_expired');
+  }
+  const user = await sessionUser(ctx.db, Number(payload?.id), ctx.permissionKeys);
+  if (!user) return sendError(ctx, req, res, 401, 'account_gone');
+  req.admin = user;
+  next();
+};
+
+/** Route guard: `perm` is a permission key, or a function of the request returning one. */
+export const need =
+  (ctx: Ctx, perm: string | ((req: Request) => string)) => (req: Request, res: Response, next: NextFunction) =>
+    can(req.admin, typeof perm === 'function' ? perm(req) : perm) ? next() : sendError(ctx, req, res, 403, 'forbidden');
+
+export const superOnly = (ctx: Ctx) => (req: Request, res: Response, next: NextFunction) =>
+  req.admin?.role === SUPERADMIN ? next() : sendError(ctx, req, res, 403, 'superadmin_only');
+
+/** A route parameter as a string (Express 5 types allow arrays for wildcard params). */
+export const param = (req: Request, name: string): string => {
+  const v = (req.params as Record<string, string | string[] | undefined>)[name];
+  return Array.isArray(v) ? v.join('/') : (v ?? '');
+};
+
+/** The request body as an object ({} when missing or not an object). */
+export const body = (req: Request): Record<string, any> =>
+  req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+
+/**
+ * CSV with a BOM (so Excel reads UTF-8), `;`-separated, every cell quoted. New compared with Legacy:
+ * a cell starting with = + - @ (public form answers are in these files) gets a leading quote, so
+ * a spreadsheet does not run it as a formula.
+ */
+export function csv(rows: unknown[][]): string {
+  const text = (v: unknown) =>
+    v instanceof Date ? v.toISOString() : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
+  const esc = (v: unknown) => {
+    const s = text(v);
+    return `"${(/^[=+\-@\t\r]/.test(s) && typeof v === 'string' ? "'" + s : s).replace(/"/g, '""')}"`;
+  };
+  return '\uFEFF' + rows.map((r) => r.map(esc).join(';')).join('\n');
+}
+
+const UPLOAD_ERRORS: Record<string, [number, MessageKey]> = {
+  LIMIT_FILE_SIZE: [413, 'upload_too_big'],
+  LIMIT_FILE_COUNT: [400, 'upload_too_many'],
+  LIMIT_UNEXPECTED_FILE: [400, 'upload_invalid'],
+};
+
+/**
+ * Errors: the caller gets a short, generic message in their language; details (SQL, stack…) stay
+ * in the server log. A 500 carries a reference that is also in the log, to find the entry.
+ */
+export const errorHandler = (ctx: Ctx) => (err: any, req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof HttpError) return sendError(ctx, req, res, err.status, err.key, err.params, err.extra);
+  if (err instanceof multer.MulterError) {
+    const [status, key] = UPLOAD_ERRORS[err.code] ?? [400, 'upload_invalid'];
+    return sendError(ctx, req, res, status, key);
+  }
+  const status = Number(err?.status ?? err?.statusCode) || 500;
+  if (status >= 400 && status < 500) {
+    // body-parser: malformed JSON (400), body too large (413)…
+    return sendError(ctx, req, res, status, status === 413 ? 'payload_too_large' : 'bad_request');
+  }
+  const ref = crypto.randomBytes(4).toString('hex');
+  ctx.log.error(`[error ${ref}] ${req.method} ${req.originalUrl}`, err);
+  sendError(ctx, req, res, 500, 'server_error', { ref }, { ref });
+};

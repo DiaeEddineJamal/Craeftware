@@ -7,9 +7,20 @@ export default defineConfig({
   resolve: { conditions: ['source', ...defaultClientConditions] },
   ssr: { resolve: { conditions: ['source', ...defaultServerConditions] } },
   test: {
-    include: ['packages/*/{src,test}/**/*.test.ts', 'examples/*/test/**/*.test.ts'],
     passWithNoTests: true,
     testTimeout: 30_000,
     hookTimeout: 120_000,
+    projects: [
+      { extends: true, test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts'] } },
+      {
+        extends: true,
+        test: {
+          name: 'api',
+          include: ['packages/api/{src,test}/**/*.test.ts', 'examples/*/test/**/*.test.ts'],
+          // a real Postgres for the run: embedded locally, the CI service when TEST_DATABASE_URL is set
+          globalSetup: ['packages/api/test/global-setup.ts'],
+        },
+      },
+    ],
   },
 });

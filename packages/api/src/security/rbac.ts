@@ -1,0 +1,142 @@
+/*
+ * Roles and permissions (lifted from Legacy's rbac.ts).
+ *
+ * Permission keys come from the site definition: `pages`, `collection:<name>`, `settings:<key>`,
+ * `media`, `submissions`. Superadmin always has every permission and is the only role that
+ * manages the team, the roles and the activity log.
+ */
+import { labelText, type Label, type Site } from '@frescokit/schema';
+import type { Db } from '../db.js';
+
+export const SUPERADMIN = 'superadmin';
+
+export type Permission = { key: string; label: Label; group: Label; description?: Label };
+export type SessionUser = {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  roleLabel: string;
+  permissions: string[];
+};
+
+export function sitePermissions(site: Site): Permission[] {
+  const content: Label = { en: 'Site content', fr: 'Contenu du site', ar: 'محتوى الموقع' };
+  const appearance: Label = { en: 'Appearance', fr: 'Apparence', ar: 'المظهر' };
+  const management: Label = { en: 'Management', fr: 'Gestion', ar: 'الإدارة' };
+  return [
+    {
+      key: 'pages',
+      label: { en: 'Site pages', fr: 'Pages du site', ar: 'صفحات الموقع' },
+      group: content,
+      description: {
+        en: 'Edit the texts, images, videos and sections of every page, and create new pages.',
+        fr: 'Modifier les textes, images, vidéos et sections de toutes les pages, et créer de nouvelles pages.',
+      },
+    },
+    ...site.collections.map((c) => ({
+      key: `collection:${c.name}`,
+      label: c.label,
+      group: { en: 'Collections', fr: 'Collections', ar: 'المجموعات' },
+    })),
+    ...site.settings.map((s) => ({
+      key: `settings:${s.key}`,
+      label: s.label,
+      group: appearance,
+      description: s.description,
+    })),
+    { key: 'media', label: { en: 'Media library', fr: 'Médiathèque', ar: 'مكتبة الوسائط' }, group: management },
+    {
+      key: 'submissions',
+      label: { en: 'Submissions', fr: 'Demandes reçues', ar: 'الطلبات الواردة' },
+      group: management,
+    },
+  ];
+}
+
+export function defaultRoles(keys: string[], locale: string) {
+  const content = keys.filter((k) => k === 'pages' || k === 'media' || k.startsWith('collection:'));
+  const l = (label: Label) => labelText(label, locale);
+  return [
+    {
+      key: SUPERADMIN,
+      label: l({ en: 'Super administrator', fr: 'Super administrateur', ar: 'المسؤول الأعلى' }),
+      rank: 1,
+      permissions: keys,
+      description: l({
+        en: 'Full access. The only role that manages the team, roles and permissions.',
+        fr: 'Accès complet. Seul rôle qui gère l’équipe, les rôles et les permissions.',
+      }),
+    },
+    {
+      key: 'admin',
+      label: l({ en: 'Administrator', fr: 'Administrateur', ar: 'مسؤول' }),
+      rank: 2,
+      permissions: keys,
+      description: l({
+        en: 'Manages the content, the site appearance and the submissions.',
+        fr: 'Gère le contenu, l’apparence du site et les demandes reçues.',
+      }),
+    },
+    {
+      key: 'editor',
+      label: l({ en: 'Editor', fr: 'Éditeur', ar: 'محرر' }),
+      rank: 3,
+      permissions: content,
+      description: l({
+        en: 'Edits the site content: pages, collections and media.',
+        fr: 'Modifie le contenu du site : pages, collections et médias.',
+      }),
+    },
+  ];
+}
+
+/** Effective permissions of a role: superadmin gets everything, others only known keys. */
+export function permissionsOf(role: string, stored: unknown, keys: string[]): string[] {
+  if (role === SUPERADMIN) return keys;
+  return Array.isArray(stored) ? keys.filter((k) => stored.includes(k)) : [];
+}
+
+export const can = (user: { role: string; permissions: string[] } | undefined, perm: string) =>
+  !!user && (user.role === SUPERADMIN || user.permissions.includes(perm));
+
+/** Load a user with their current role and permissions (never trust the role stored in the token). */
+export async function sessionUser(db: Db, id: number, keys: string[]): Promise<SessionUser | null> {
+  const u = await db.one<any>(
+    `SELECT a.id, a.email, a.name, a.role, r.label AS role_label, r.permissions
+       FROM admins a LEFT JOIN roles r ON r.key = a.role WHERE a.id = $1`,
+    [id],
+  );
+  if (!u) return null;
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    role: u.role,
+    roleLabel: u.role_label || u.role,
+    permissions: permissionsOf(u.role, u.permissions, keys),
+  };
+}
+
+/**
+ * Seeds the default roles (existing ones are kept) and makes sure a superadmin exists: the oldest
+ * administrator is promoted when there is none.
+ */
+export async function ensureRoles(db: Db, keys: string[], locale: string, log: (msg: string) => void) {
+  for (const r of defaultRoles(keys, locale)) {
+    await db.q(
+      'INSERT INTO roles (key, label, description, rank, permissions) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING',
+      [r.key, r.label, r.description, r.rank, JSON.stringify(r.permissions)],
+    );
+  }
+  const hasSuper = await db.one('SELECT id FROM admins WHERE role = $1 LIMIT 1', [SUPERADMIN]);
+  if (!hasSuper) {
+    const first = await db.one<{ id: number; email: string }>(
+      `SELECT id, email FROM admins ORDER BY (role = 'admin') DESC, id ASC LIMIT 1`,
+    );
+    if (first) {
+      await db.q('UPDATE admins SET role = $1 WHERE id = $2', [SUPERADMIN, first.id]);
+      log(`${first.email} promoted to superadmin (no superadmin existed)`);
+    }
+  }
+}

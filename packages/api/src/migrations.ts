@@ -1,0 +1,202 @@
+/*
+ * Numbered schema migrations (DECISIONS.md D3), applied in order, each exactly once, recorded in
+ * `frescokit_migrations`. A Postgres advisory lock makes concurrent starts (several instances)
+ * wait for each other instead of racing, which Legacy worked around by ignoring "already exists".
+ *
+ * Never edit a migration that has shipped: add a new one.
+ */
+import type { Db } from './db.js';
+
+export type Migration = { id: number; name: string; sql: string };
+
+export const MIGRATIONS: Migration[] = [
+  {
+    id: 1,
+    name: 'core',
+    // Legacy's tables (db.ts, rbac.ts, audit.ts, otp.ts, lockout.ts, custom-pages.ts, page-blocks.ts),
+    // in one place, plus: media.storage_key (storage adapter), custom_pages.locale and
+    // translation_group (one route per language, DECISIONS.md D7), page_blocks per language (D12).
+    sql: `
+CREATE TABLE admins (
+  id SERIAL PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'editor',
+  failed_logins INTEGER NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
+  last_failed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX admins_email_lower_idx ON admins (lower(email));
+
+CREATE TABLE roles (
+  key TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  rank INTEGER NOT NULL DEFAULT 0,
+  permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT
+);
+
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT
+);
+
+CREATE TABLE pages (
+  slug TEXT PRIMARY KEY,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  seo JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT
+);
+
+CREATE TABLE entries (
+  id SERIAL PRIMARY KEY,
+  collection TEXT NOT NULL,
+  slug TEXT,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  sort INTEGER NOT NULL DEFAULT 0,
+  published BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT
+);
+CREATE INDEX entries_collection_idx ON entries (collection, sort, id);
+CREATE INDEX entries_slug_idx ON entries (collection, slug);
+
+CREATE TABLE media (
+  id SERIAL PRIMARY KEY,
+  storage_key TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  original_name TEXT NOT NULL DEFAULT '',
+  mime TEXT NOT NULL DEFAULT '',
+  size BIGINT NOT NULL DEFAULT 0,
+  url TEXT NOT NULL,
+  alt TEXT NOT NULL DEFAULT '',
+  folder TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX media_url_idx ON media (url);
+
+CREATE TABLE submissions (
+  id SERIAL PRIMARY KEY,
+  type TEXT NOT NULL,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'new',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX submissions_type_idx ON submissions (type, created_at DESC);
+
+CREATE TABLE revisions (
+  id SERIAL PRIMARY KEY,
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  data JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_by TEXT
+);
+CREATE INDEX revisions_ref_idx ON revisions (kind, ref, created_at DESC);
+
+CREATE TABLE audit_logs (
+  id BIGSERIAL PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  user_id INTEGER,
+  user_email TEXT,
+  user_name TEXT,
+  action TEXT NOT NULL,
+  section TEXT NOT NULL DEFAULT '',
+  target_id TEXT,
+  target_label TEXT,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ip TEXT,
+  user_agent TEXT
+);
+CREATE INDEX audit_logs_created_idx ON audit_logs (created_at DESC, id DESC);
+CREATE INDEX audit_logs_user_idx ON audit_logs (user_email, created_at DESC);
+CREATE INDEX audit_logs_section_idx ON audit_logs (section, created_at DESC);
+
+CREATE TABLE login_challenges (
+  id TEXT PRIMARY KEY,
+  admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  sends INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  ip TEXT
+);
+CREATE INDEX login_challenges_admin_idx ON login_challenges (admin_id, created_at DESC);
+
+CREATE TABLE custom_pages (
+  id SERIAL PRIMARY KEY,
+  locale TEXT NOT NULL,
+  translation_group TEXT NOT NULL,
+  route TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  published BOOLEAN NOT NULL DEFAULT false,
+  doc JSONB NOT NULL DEFAULT '{}'::jsonb,
+  placements JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT
+);
+CREATE UNIQUE INDEX custom_pages_translation_idx ON custom_pages (translation_group, locale);
+
+CREATE TABLE custom_page_previews (
+  token TEXT PRIMARY KEY,
+  data JSONB NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE page_blocks (
+  slug TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT,
+  PRIMARY KEY (slug, locale)
+);
+`,
+  },
+];
+
+/** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */
+const LOCK_KEY = 4_172_026;
+
+/** Applies pending migrations. Returns the ids applied by this call. */
+export async function migrate(db: Db, migrations: Migration[] = MIGRATIONS): Promise<number[]> {
+  // content is French, English and Arabic: a database in another encoding (Windows defaults to
+  // WIN1252) would fail on the first Arabic text, so refuse it up front
+  const enc = await db.one<{ e: string }>(
+    'SELECT pg_encoding_to_char(encoding) AS e FROM pg_database WHERE datname = current_database()',
+  );
+  if (enc && enc.e !== 'UTF8')
+    throw new Error(
+      `The database encoding is ${enc.e}: FrescoKit needs a UTF8 database (CREATE DATABASE … ENCODING 'UTF8' TEMPLATE template0).`,
+    );
+  return db.tx(async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock($1)', [LOCK_KEY]);
+    await c.query(`CREATE TABLE IF NOT EXISTS frescokit_migrations (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`);
+    const done = new Set((await c.query<{ id: number }>('SELECT id FROM frescokit_migrations')).rows.map((r) => r.id));
+    const applied: number[] = [];
+    for (const m of [...migrations].sort((a, b) => a.id - b.id)) {
+      if (done.has(m.id)) continue;
+      await c.query(m.sql);
+      await c.query('INSERT INTO frescokit_migrations (id, name) VALUES ($1, $2)', [m.id, m.name]);
+      applied.push(m.id);
+    }
+    return applied;
+  });
+}

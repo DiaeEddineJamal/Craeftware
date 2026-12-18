@@ -1,0 +1,276 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startApi } from './helpers.js';
+
+let env: Awaited<ReturnType<typeof startApi>>;
+let owner: string;
+beforeAll(async () => {
+  env = await startApi({ options: { submissions: { perIp: 10, global: 100, windowMs: 60_000 } } });
+  owner = await env.login();
+});
+afterAll(() => env.close());
+
+const formBlock = {
+  id: 'f1',
+  type: 'form',
+  data: {
+    name: 'Inscription',
+    consent: true,
+    fields: [
+      { label: 'Nom', type: 'text', required: true },
+      { label: 'E-mail', type: 'email', required: true },
+    ],
+  },
+};
+const sectionWith = (block: unknown) => ({ layout: 'one', columns: [[block]] });
+
+describe('custom pages, one route per language', () => {
+  let fr: any;
+
+  it('creates a page from a template, in the default language', async () => {
+    const r = await env.req('POST', '/api/admin/custom-pages', {
+      token: owner,
+      body: { title: 'Notre équipe', template: 'article' },
+    });
+    expect(r.status).toBe(200);
+    fr = r.body;
+    expect(fr).toMatchObject({ locale: 'fr', route: '/notre-equipe', published: false });
+    expect(fr.doc.hero.title).toBe('Notre équipe');
+  });
+
+  it('adds an Arabic translation with an Arabic route, starting from a copy', async () => {
+    const r = await env.req('POST', '/api/admin/custom-pages', {
+      token: owner,
+      body: { title: 'فريقنا', locale: 'ar', translationOf: fr.id },
+    });
+    expect(r.body).toMatchObject({ locale: 'ar', route: '/فريقنا', translationGroup: fr.translationGroup });
+    expect(r.body.doc.sections.length).toBe(fr.doc.sections.length);
+    const again = await env.req('POST', '/api/admin/custom-pages', {
+      token: owner,
+      body: { title: 'x', locale: 'ar', translationOf: fr.id },
+      headers: { 'accept-language': 'en' },
+    });
+    expect(again.body.error).toBe('This page already exists in this language.');
+    await env.req('PUT', `/api/admin/custom-pages/${r.body.id}`, { token: owner, body: { published: true } });
+    await env.req('PUT', `/api/admin/custom-pages/${fr.id}`, { token: owner, body: { published: true } });
+
+    const pub = await env.req('GET', `/api/public/custom-pages/resolve?path=${encodeURIComponent('/فريقنا/')}`);
+    expect(pub.status).toBe(200);
+    expect(pub.body).toMatchObject({ locale: 'ar', dir: 'rtl', title: 'فريقنا' });
+    expect(pub.body.translations).toEqual([{ locale: 'fr', route: '/notre-equipe', title: 'Notre équipe' }]);
+  });
+
+  it('refuses taken and reserved routes, in the editor language', async () => {
+    const taken = await env.req('POST', '/api/admin/custom-pages', {
+      token: owner,
+      body: { title: 'Autre', route: '/notre-equipe' },
+      headers: { 'accept-language': 'ar' },
+    });
+    expect(taken.status).toBe(400);
+    expect(taken.body).toMatchObject({
+      field: 'route',
+      error: 'العنوان /notre-equipe مستخدم بالفعل في الصفحة «Notre équipe».',
+    });
+    const reserved = await env.req('GET', '/api/admin/custom-pages/check-route?route=/news/x', { token: owner });
+    expect(reserved.body.problem).toMatch(/\/news/);
+    const api = await env.req('GET', '/api/admin/custom-pages/check-route?route=/api', { token: owner });
+    expect(api.body.problem).toBeTruthy();
+  });
+
+  it('merges menu links of published pages of the same language into the header', async () => {
+    const placements = [
+      { kind: 'header', label: 'Équipe', position: 'end' },
+      { kind: 'footer', column: 'Infos', label: '', position: 'start' },
+    ];
+    expect(
+      (await env.req('PUT', `/api/admin/custom-pages/${fr.id}`, { token: owner, body: { placements } })).status,
+    ).toBe(200);
+    const b = await env.req('GET', '/api/public/bootstrap?locale=fr');
+    expect(b.body.settings.header.nav.map((x: any) => x.label)).toEqual(['Actualités', 'Équipe']);
+    expect(b.body.settings.footer.columns[0].links).toEqual([{ label: 'Notre équipe', href: '/notre-equipe' }]);
+    const ar = await env.req('GET', '/api/public/bootstrap?locale=ar');
+    expect(ar.body.settings.header.nav.map((x: any) => x.href)).not.toContain('/notre-equipe');
+  });
+
+  it('needs the header permission to change menu links', async () => {
+    const editor = await env.userWithRole('editor', owner);
+    const r = await env.req('PUT', `/api/admin/custom-pages/${fr.id}`, {
+      token: editor.token,
+      body: { placements: [] },
+      headers: { 'accept-language': 'fr' },
+    });
+    expect(r.status).toBe(403);
+    expect(r.body.error).toBe('Pour modifier ces liens, il faut aussi la permission « En-tête & menu ».');
+    // other changes stay possible
+    expect(
+      (await env.req('PUT', `/api/admin/custom-pages/${fr.id}`, { token: editor.token, body: { title: 'Équipe' } }))
+        .status,
+    ).toBe(200);
+  });
+
+  it('duplicates with a fresh route and translation group, unpublished', async () => {
+    const r = await env.req('POST', `/api/admin/custom-pages/${fr.id}/duplicate`, { token: owner });
+    expect(r.body).toMatchObject({ route: '/notre-equipe-copie', published: false, placements: [] });
+    expect(r.body.translationGroup).not.toBe(fr.translationGroup);
+  });
+
+  it('previews an unsaved page', async () => {
+    const p = await env.req('POST', '/api/admin/custom-pages/preview', {
+      token: owner,
+      body: { title: 'Essai', locale: 'ar', doc: { hero: { title: '<b>x</b><script>1</script>' } } },
+    });
+    const r = await env.req('GET', `/api/public/custom-pages/preview/${p.body.token}`);
+    expect(r.body).toMatchObject({ title: 'Essai', dir: 'rtl', doc: { hero: { title: '<b>x</b>' } } });
+    expect((await env.req('GET', '/api/public/custom-pages/preview/nope')).status).toBe(404);
+  });
+});
+
+describe('forms', () => {
+  it('accepts declared submission types only, with e-mail checks and a honeypot', async () => {
+    expect((await env.req('POST', '/api/public/submissions/nope', { body: {} })).status).toBe(400);
+    expect((await env.req('POST', '/api/public/submissions/contact', { body: { email: 'bad' } })).status).toBe(400);
+    const ok = await env.req('POST', '/api/public/submissions/contact', {
+      body: { email: 'A@Example.test', message: 'Salam' },
+    });
+    expect(ok.body).toMatchObject({ ok: true, ref: expect.stringMatching(/^CON-[0-9A-F]{6}$/) });
+    const bot = await env.req('POST', '/api/public/submissions/contact', {
+      body: { email: 'b@example.test', website: 'x' },
+    });
+    expect(bot.body).toEqual({ ok: true });
+    const bad = await env.req('POST', '/api/public/submissions/contact', { body: { _sneaky: 1 } });
+    expect(bad.status).toBe(400);
+  });
+
+  it('records a newsletter e-mail once', async () => {
+    await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'n@example.test' } });
+    await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'N@example.test ' } });
+    const list = await env.req('GET', '/api/admin/submissions?type=newsletter', { token: owner });
+    expect(list.body).toHaveLength(1);
+  });
+
+  it('receives a builder form placed in an Arabic page block, with its fields only', async () => {
+    const put = await env.req('PUT', '/api/admin/page-blocks/about?locale=ar', {
+      token: owner,
+      body: { sections: [sectionWith(formBlock)] },
+    });
+    expect(put.body).toMatchObject({ slug: 'about', locale: 'ar' });
+    // the French version of the page has no blocks
+    expect((await env.req('GET', '/api/public/pages/about?locale=fr')).body.data._blocks).toBeUndefined();
+    expect((await env.req('GET', '/api/public/pages/about?locale=ar')).body.data._blocks).toHaveLength(1);
+
+    const where = { page: 'page:about:ar' };
+    const missing = await env.req('POST', '/api/public/forms/f1', {
+      body: { ...where, values: {} },
+      headers: { 'accept-language': 'ar' },
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error).toBe('يرجى التحقق من الحقول المشار إليها.');
+    expect(Object.keys(missing.body.fields).sort()).toEqual(['_consent', 'email', 'nom']);
+
+    const ok = await env.req('POST', '/api/public/forms/f1', {
+      body: { ...where, values: { nom: 'سارة', email: 'sara@example.test', extra: 'dropped' }, consent: true },
+    });
+    expect(ok.body.ref).toMatch(/^FRM-/);
+    const subs = await env.req('GET', '/api/admin/submissions?type=form', { token: owner });
+    expect(subs.body[0].data).toMatchObject({
+      form: 'Inscription',
+      page: '/about',
+      locale: 'ar',
+      nom: 'سارة',
+      consent: true,
+    });
+    expect(subs.body[0].data.extra).toBeUndefined();
+
+    expect((await env.req('POST', '/api/public/forms/zz', { body: where })).status).toBe(404);
+    expect(
+      (await env.req('PUT', '/api/admin/page-blocks/search', { token: owner, body: { sections: [] } })).status,
+    ).toBe(404);
+  });
+
+  it('exports CSV without letting a spreadsheet run formulas', async () => {
+    await env.req('POST', '/api/public/submissions/contact', {
+      body: { email: 'c@example.test', message: '=HYPERLINK("http://x")' },
+    });
+    const r = await env.req('GET', '/api/admin/submissions.csv?type=contact', {
+      token: owner,
+      headers: { 'accept-language': 'en' },
+    });
+    expect(r.headers.get('content-type')).toMatch(/text\/csv/);
+    expect(r.body.startsWith('"date";"status"')).toBe(true);
+    expect(r.body).toContain(`"'=HYPERLINK(""http://x"")"`);
+  });
+
+  it('limits submissions per IP', async () => {
+    let last = 0;
+    for (let i = 0; i < 4; i++)
+      last = (await env.req('POST', '/api/public/submissions/contact', { body: { email: `r${i}@example.test` } }))
+        .status;
+    expect(last).toBe(429);
+  });
+});
+
+describe('media', () => {
+  const png = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6300010000050001',
+    'hex',
+  );
+  const upload = (name: string, type: string, data: Buffer | string) => {
+    const form = new FormData();
+    form.append('files', new Blob([typeof data === 'string' ? data : new Uint8Array(data)], { type }), name);
+    return env.req('POST', '/api/admin/media', { token: owner, form });
+  };
+
+  it('stores an image and serves it with safe headers', async () => {
+    const r = await upload('Café logo.png', 'image/png', png);
+    expect(r.status).toBe(200);
+    expect(r.body[0]).toMatchObject({
+      original_name: 'Café logo.png',
+      mime: 'image/png',
+      url: expect.stringMatching(/^\/uploads\/cafe-logo-[0-9a-f]{8}\.png$/),
+    });
+    const file = await fetch(env.base + r.body[0].url);
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-security-policy')).toMatch(/sandbox/);
+    expect(file.headers.get('x-content-type-options')).toBe('nosniff');
+    expect((await env.req('DELETE', `/api/admin/media/${r.body[0].id}`, { token: owner })).status).toBe(200);
+    expect((await fetch(env.base + r.body[0].url)).status).toBe(404);
+  });
+
+  it('rejects a file whose content does not match its type, and unsafe SVG', async () => {
+    const fake = await upload('x.png', 'image/png', '<html><script>alert(1)</script></html>');
+    expect(fake.status).toBe(400);
+    expect(fake.body.error).toBe('« x.png » : le contenu du fichier ne correspond pas à son format.');
+    const svg = await upload(
+      'logo.svg',
+      'image/svg+xml',
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>',
+    );
+    expect(svg.status).toBe(400);
+    expect((await upload('x.html', 'text/html', '<p>')).status).toBe(400);
+    expect((await env.req('GET', '/api/admin/media', { token: owner })).body).toHaveLength(0);
+  });
+});
+
+describe('team and activity log', () => {
+  it('keeps a superadmin: no demoting or deleting yourself', async () => {
+    const me = (await env.req('GET', '/api/auth/me', { token: owner })).body.admin;
+    expect(
+      (await env.req('PATCH', `/api/admin/users/${me.id}`, { token: owner, body: { role: 'editor' } })).status,
+    ).toBe(400);
+    expect((await env.req('DELETE', `/api/admin/users/${me.id}`, { token: owner })).status).toBe(400);
+    expect(
+      (await env.req('PUT', '/api/admin/roles/superadmin', { token: owner, body: { permissions: [] } })).status,
+    ).toBe(400);
+  });
+
+  it('logs content changes and exports the log', async () => {
+    await env.api.flush();
+    const logs = await env.req('GET', '/api/admin/logs?section=pages', { token: owner });
+    expect(logs.body.items.map((x: any) => x.action)).toEqual(
+      expect.arrayContaining(['cpage.create', 'cpage.translate', 'page.blocks']),
+    );
+    const facets = await env.req('GET', '/api/admin/logs-facets', { token: owner });
+    expect(facets.body.total).toBeGreaterThan(0);
+    const csv = await env.req('GET', '/api/admin/logs.csv', { token: owner, headers: { 'accept-language': 'ar' } });
+    expect(csv.body.startsWith('"التاريخ"')).toBe(true);
+  });
+});

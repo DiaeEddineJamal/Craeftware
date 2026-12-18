@@ -1,0 +1,88 @@
+/*
+ * Engine options. The engine reads no environment variables itself (DECISIONS.md D4):
+ * a client's server passes options to createApi, usually built with `configFromEnv()`.
+ */
+import type pg from 'pg';
+import type { Mailer } from './mail.js';
+import type { StorageAdapter } from './storage.js';
+
+export type Logger = Pick<Console, 'log' | 'warn' | 'error'>;
+
+export type ApiOptions = {
+  /** Any PostgreSQL URL (`?sslmode=require` for TLS). Or pass `pool`. */
+  databaseUrl?: string;
+  pool?: pg.Pool;
+  /** Signs sessions and peppers sign-in codes. At least 32 random characters: the API refuses to start otherwise. */
+  jwtSecret: string;
+  /** Session lifetime, in jsonwebtoken's format. Default '7d'. */
+  sessionTtl?: string;
+  /** Origins allowed to call the API (the site and the back office). */
+  corsOrigins?: string[];
+  /** Express "trust proxy": false (default, reached directly), a number of proxies, or addresses. */
+  trustProxy?: boolean | number | string;
+  /** Where uploaded media go. Default: local disk in `./uploads`, served at `/uploads`. */
+  storage?: StorageAdapter;
+  /** Outgoing e-mail (sign-in codes). Required while OTP is on. */
+  mailer?: Mailer;
+  otp?: { enabled?: boolean; ttlMinutes?: number; maxAttempts?: number; maxPerWindow?: number };
+  lockout?: { maxAttempts?: number; lockMinutes?: number };
+  /** Public form flood limits. Default: 8 per IP and 300 overall per 10 minutes. */
+  submissions?: { perIp?: number; global?: number; windowMs?: number };
+  logger?: Logger;
+};
+
+export type ResolvedOptions = Required<
+  Pick<ApiOptions, 'jwtSecret' | 'sessionTtl' | 'corsOrigins' | 'trustProxy' | 'logger'>
+> & {
+  otp: Required<NonNullable<ApiOptions['otp']>>;
+  lockout: Required<NonNullable<ApiOptions['lockout']>>;
+  submissions: Required<NonNullable<ApiOptions['submissions']>>;
+};
+
+/**
+ * There is deliberately no fallback secret: with a known default anyone could forge a session.
+ * Missing, placeholder-looking or short secrets are refused.
+ */
+export function checkSecret(secret: string | undefined): string {
+  const s = (secret ?? '').trim();
+  if (s.length < 32 || /change-?me|dev-secret|secret{2,}|^(.)\1+$/i.test(s)) {
+    throw new Error(
+      'JWT_SECRET is missing or too weak: set a random value of at least 32 characters, e.g. ' +
+        "node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\"",
+    );
+  }
+  return s;
+}
+
+export function resolveOptions(o: ApiOptions): ResolvedOptions {
+  return {
+    jwtSecret: checkSecret(o.jwtSecret),
+    sessionTtl: o.sessionTtl ?? '7d',
+    corsOrigins: o.corsOrigins ?? [],
+    trustProxy: o.trustProxy ?? false,
+    logger: o.logger ?? console,
+    otp: {
+      enabled: o.otp?.enabled ?? true,
+      ttlMinutes: o.otp?.ttlMinutes ?? 10,
+      maxAttempts: o.otp?.maxAttempts ?? 5,
+      maxPerWindow: o.otp?.maxPerWindow ?? 6,
+    },
+    lockout: {
+      maxAttempts: Math.max(1, o.lockout?.maxAttempts ?? 5),
+      lockMinutes: Math.max(1, o.lockout?.lockMinutes ?? 15),
+    },
+    submissions: {
+      perIp: o.submissions?.perIp ?? 8,
+      global: o.submissions?.global ?? 300,
+      windowMs: o.submissions?.windowMs ?? 600_000,
+    },
+  };
+}
+
+/** Express "trust proxy" from an env value: '' / 'false' → false, '1' → 1, else the addresses. */
+export function parseTrustProxy(v: string | undefined): boolean | number | string {
+  const s = (v ?? '').trim();
+  if (!s || s === 'false') return false;
+  if (/^\d+$/.test(s)) return Number(s);
+  return s;
+}
