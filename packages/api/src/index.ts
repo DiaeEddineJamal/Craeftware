@@ -24,6 +24,7 @@ import { contentRoutes } from './routes/content.js';
 import { blockStore, customPageRoutes, publicCustomPageRoutes } from './routes/custom-pages.js';
 import { mediaRoutes } from './routes/media.js';
 import { publicRoutes } from './routes/public.js';
+import { adminRoutes } from './admin.js';
 import { adminPrivacyRoutes, publicPrivacyRoutes } from './routes/privacy.js';
 import { adminSubmissionRoutes, publicSubmissionRoutes } from './routes/submissions.js';
 import { teamRoutes } from './routes/team.js';
@@ -94,6 +95,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
     }),
     permissions,
     permissionKeys: permissions.map((p) => p.key),
+    siteUrl: options.siteUrl,
   };
   const store = contentStore(site, db);
   const blocks = blockStore(ctx);
@@ -133,6 +135,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
   admin.use(customPageRoutes(ctx, store, blocks));
   admin.use(teamRoutes(ctx));
   app.use('/api/admin', admin);
+  if (options.admin) app.use('/admin', adminRoutes(options.admin, options.siteUrl));
 
   app.use(errorHandler(ctx));
 
@@ -190,6 +193,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
 
 export { configFromEnv } from './env.js';
 export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './config.js';
+export type { AdminOptions } from './admin.js';
 export { Db } from './db.js';
 export { smtpMailer, type Mailer, type MailMessage, type SmtpConfig } from './mail.js';
 export { MIGRATIONS, type Migration } from './migrations.js';

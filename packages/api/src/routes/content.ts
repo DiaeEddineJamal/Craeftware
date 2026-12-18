@@ -22,6 +22,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
   r.get('/schema', (_req, res) => {
     res.json({
       name: site.name,
+      siteUrl: ctx.siteUrl ?? null,
       locales: site.locales,
       defaultLocale: site.defaultLocale,
       localizeByDefault: site.localizeByDefault,

@@ -3,6 +3,7 @@
  * a client's server passes options to createApi, usually built with `configFromEnv()`.
  */
 import type pg from 'pg';
+import type { AdminOptions } from './admin.js';
 import type { Mailer } from './mail.js';
 import type { StorageAdapter } from './storage.js';
 
@@ -34,6 +35,10 @@ export type ApiOptions = {
   /** Public form flood limits. Default: 8 per IP and 300 overall per 10 minutes. */
   submissions?: { perIp?: number; global?: number; windowMs?: number };
   logger?: Logger;
+  /** Serve the back office (`@frescokit/admin`'s built files) at /admin (DECISIONS.md D27). */
+  admin?: AdminOptions;
+  /** The client's public site, for previews and "view on the site" links in the back office. */
+  siteUrl?: string;
 };
 
 export type ResolvedOptions = Required<

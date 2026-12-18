@@ -40,6 +40,8 @@ export type Ctx = {
   submissionLimiter: RateLimiter;
   permissions: Permission[];
   permissionKeys: string[];
+  /** The client's public site (previews, "view on the site"). */
+  siteUrl?: string;
 };
 
 /** An error the client should see: a status and a message key, translated for the request. */

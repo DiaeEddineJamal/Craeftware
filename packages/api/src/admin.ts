@@ -1,0 +1,64 @@
+/*
+ * Serves the back office (`@frescokit/admin`, static files) at /admin, on the API's own address
+ * (DECISIONS.md D27). Same address means the session cookie works (D28) and the back office reaches
+ * the API at /api without CORS.
+ */
+import path from 'node:path';
+import express, { Router, type Response } from 'express';
+
+export type AdminOptions = {
+  /** The back office's built files (`dist/` of `@frescokit/admin`). */
+  dir: string;
+};
+
+/**
+ * The back office's CSP. Scripts only from this address. Styles also allow inline <style>
+ * elements, which some UI libraries inject at run time (a much smaller risk than inline scripts).
+ * The client's site may be framed for the live preview.
+ */
+function csp(siteUrl: string | undefined): string {
+  const site = siteUrl ? new URL(siteUrl).origin : '';
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    // TODO(frescokit): add the storage's address when media are served from S3 / R2.
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    `frame-src ${site || "'none'"}`,
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
+export function adminRoutes(o: AdminOptions, siteUrl: string | undefined): Router {
+  const r = Router();
+  const policy = csp(siteUrl);
+  const dir = path.resolve(o.dir);
+  const index = path.join(dir, 'index.html');
+
+  r.use((_req, res, next) => {
+    res.setHeader('Content-Security-Policy', policy);
+    res.setHeader('X-Frame-Options', 'DENY');
+    next();
+  });
+  // file names under assets/ carry a content hash: they never change
+  r.use(
+    '/assets',
+    express.static(path.join(dir, 'assets'), { immutable: true, maxAge: '365d', index: false, fallthrough: false }),
+  );
+  r.use(express.static(dir, { index: false, maxAge: 0 }));
+
+  const sendIndex = (res: Response) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(index);
+  };
+  // every screen address loads the app, which routes in the browser; a missing file stays a 404
+  // so a broken deploy never serves HTML as a script
+  r.get(/.*/, (req, res, next) => (path.extname(req.path) ? next() : sendIndex(res)));
+  return r;
+}

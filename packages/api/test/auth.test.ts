@@ -29,12 +29,14 @@ describe('engine options', () => {
       JWT_SECRET: 's',
       CORS_ORIGINS: 'https://a.test, https://b.test',
       TRUST_PROXY: '1',
+      SITE_URL: 'https://www.example.test',
       OTP_ENABLED: 'false',
       UPLOAD_DIR: 'node_modules/.frescokit-test-uploads',
     });
     expect(o).toMatchObject({
       databaseUrl: 'postgres://db',
       corsOrigins: ['https://a.test', 'https://b.test'],
+      siteUrl: 'https://www.example.test',
       trustProxy: 1,
       otp: { enabled: false },
       mailer: undefined,

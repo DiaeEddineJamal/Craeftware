@@ -25,6 +25,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     jwtSecret: env.JWT_SECRET ?? '',
     sessionTtl: env.SESSION_TTL || undefined,
     corsOrigins: list(env.CORS_ORIGINS),
+    siteUrl: env.SITE_URL || undefined,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     storage: localDiskStorage({ dir: env.UPLOAD_DIR || 'uploads' }),
     mailer: smtpHost
