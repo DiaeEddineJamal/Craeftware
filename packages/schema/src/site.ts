@@ -113,7 +113,7 @@ export type Site = Readonly<{
   form(type: string): FormDef | undefined;
   locale(code: string): Locale | undefined;
   isLocalized(field: Field): boolean;
-  /** Every field of a page, across its sections. */
+  /** The fields of a page's content: one group per section, since page content is stored by section key. */
   pageFields(slug: string): Field[];
 }>;
 
@@ -247,7 +247,13 @@ export function defineSite(input: SiteInput): Site {
     form: (type: string) => forms.find((x) => x.type === type),
     locale: (code: string) => locales.find((l) => l.code === code),
     isLocalized: (field: Field) => isLocalizedField(field, localeContext),
-    pageFields: (slug: string) => pages.find((p) => p.slug === slug)?.sections.flatMap((s) => s.fields) ?? [],
+    pageFields: (slug: string) =>
+      (pages.find((p) => p.slug === slug)?.sections ?? []).map((s): Field => ({
+        type: 'group',
+        name: s.key,
+        label: s.label,
+        fields: s.fields,
+      })),
   });
 }
 

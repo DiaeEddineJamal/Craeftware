@@ -45,7 +45,9 @@ describe('defineSite', () => {
     expect(site.collection('news')?.singular).toBe('Article');
     expect(site.form('contact')).toBeTruthy();
     expect(site.locale('ar')?.dir).toBe('rtl');
-    expect(site.pageFields('home').map((x) => x.name)).toEqual(['title', 'featured']);
+    expect(site.pageFields('home')).toEqual([
+      { type: 'group', name: 'hero', label: 'Hero', fields: site.page('home')!.sections[0]!.fields },
+    ]);
     expect(site.isLocalized(f.text('x', 'X'))).toBe(true);
     expect(site.localeContext).toEqual({ locales: ['fr', 'en', 'ar'], defaultLocale: 'fr', localizeByDefault: true });
   });
