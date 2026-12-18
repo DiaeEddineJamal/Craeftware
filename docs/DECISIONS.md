@@ -254,3 +254,43 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Opening a new submission marks it as read**, as Legacy did.
 - **No client-specific screens** in the back office until phase 4's hooks.
 - **Decided by:** Claude while building phase 3, 2026-12-18. Open to review.
+
+## D36. The back office on the brief's libraries, dark mode on #191919
+
+- **Decision:** the back office's components come from the libraries of BRIEF §4.5 (beUI, ReUI, Bencho, libraries.dev, beautifului), not from stock shadcn; the stock components, the `shadcn` package and its CSS are removed. The replacement list is in `PLAN-phase-4.md` §3. Reverses D35's component choice.
+- **Dark mode:** the page background is `#191919`; surfaces and borders move up around it, and the brand accent is checked against it.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D37. beUI for the basics, small components of our own, Radix only as a fallback
+
+- **Decision:** beUI's components for every basic part; our own few-line components where beUI has none (label, textarea, separator, keyboard key, skeleton, scroll area); Radix, the brief's listed fallback, only inside a component that fails the axe or keyboard tests. beUI's Lucide icons are swapped for Phosphor; its motion is kept within BRIEF §4.3.
+- **Why:** beUI has the basics but no accessibility library underneath; ReUI's components are built on basics it does not ship.
+- **Considered:** beUI only, accepting its gaps.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D38. Client projects carry the engine with them
+
+- **Decision:** a generated project keeps the built `@frescokit/*` packages as `.tgz` files in `core/vendor/`, and its `package.json` points at them. An upgrade replaces them.
+- **Why:** BRIEF §1: every client app builds and deploys with plain npm even if FrescoKit disappeared.
+- **Considered:** a private npm registry (tokens in every client build, publishing each version), a git dependency on this repo.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D39. What is core and what is custom
+
+- **Decision:** `core/` (FrescoKit's, replaced as a whole on upgrade, fingerprinted): the vendored packages, the server entry, the Dockerfile, `check.mjs`, `manifest.json`. Generated outside `core/` and fingerprinted as core: `CLAUDE.md`, the CI workflow, the pre-commit hook. `custom/` (the client's, never overwritten): the site definition, `hooks.ts`, `routes.ts`, assets. The client's too: `package.json` scripts, `.env`.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D40. The first hooks
+
+- **Decision:** `before…` / `after…` for saving an entry, a page, a settings group and a submission; `beforePublish` (entries, new pages); `afterDelete`; the client's own API routes under `/api/custom/`. A `before…` hook may change a save or refuse it with a message in the site's languages; an `after…` hook never undoes a save. No client screens in the back office yet (phase 6).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D41. Core / custom proven on two generated clients
+
+- **Decision:** a test generates a project from the starter and one from Legacy's site definition into temporary folders, installs them from their vendored packages, builds and starts them, and checks that a changed core file fails the check. `clients/legacy` stays as it is for the comparison tests.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D42. The pre-commit check is a plain git hook
+
+- **Decision:** `.githooks/pre-commit` runs `node core/check.mjs`; the project's `prepare` script sets `git config core.hooksPath .githooks`. CI runs the same check. No husky.
+- **Decided by:** Luzi, 2026-12-18.

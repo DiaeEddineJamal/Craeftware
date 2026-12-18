@@ -1,6 +1,6 @@
 # Plan: phase 4 (the back office on the brief's libraries, then core / custom)
 
-Status: **draft, 2026-12-18.** Waiting for your answers to §2 and the go-ahead. No code yet.
+Status: **questions answered 2026-12-18**, all as recommended (DECISIONS D36–D42). Waiting for the go-ahead to start coding.
 
 Based on FrescoKit at `fd1df34` (phase 3 pushed, CI green).
 
@@ -42,7 +42,7 @@ So **"no shadcn" means beUI for every basic component, with ReUI's components re
 
 ---
 
-## 2. Questions for you (each with my recommendation)
+## 2. Questions (answered 2026-12-18: every recommendation taken, D37–D42)
 
 1. **Basic components with no Radix underneath.**
    - **Recommended:** beUI's components everywhere. Ours, a few lines each, where beUI has nothing: label, textarea, separator, keyboard key, skeleton, scroll area. **Radix stays only as the brief's listed fallback**, inside a component, where a beUI one fails the axe or keyboard tests (for example the focus trap of a confirmation dialog). No stock shadcn component remains, and no `shadcn` package. Its CLI is still how beUI and ReUI items are installed (`npx`, not a dependency).
@@ -189,7 +189,7 @@ my-client/
 
 **Part A: the back office**
 
-1. `docs`: D36 (reverses D35's component choice), the licences as they come (D34).
+1. `docs`: the licences as they come (D34); D36–D42 are recorded.
 2. `feat(admin)`: dark mode on `#191919`, surfaces and borders, the accent check.
 3. `feat(admin)`: beUI basics. Button, input, select, checkbox, radio, switch, tabs and tooltip replace the stock ones; Lucide swapped to Phosphor; motion within the rules.
 4. `feat(admin)`: overlays. Dialogs, confirmation (with Bencho's slide to confirm for erasing), drawer, popover, menus, toasts, Ctrl+K palette.
