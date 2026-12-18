@@ -11,6 +11,7 @@ export type UiLocale = 'fr' | 'en' | 'ar';
 const kit: Record<UiLocale, LocaleMessages> = {
   fr: {
     loader: { loading: 'Chargement…' },
+    fileTree: { label: 'Fichiers' },
     animatedToastStack: { dismiss: 'Fermer la notification', region: 'Notifications' },
     animatedSidebar: { label: 'Navigation', toggle: 'Afficher ou masquer le menu', close: 'Fermer le menu' },
     breadcrumb: { label: 'Fil d’Ariane', showHidden: 'Afficher le chemin complet' },
@@ -50,6 +51,7 @@ const kit: Record<UiLocale, LocaleMessages> = {
   },
   en: {
     loader: { loading: 'Loading…' },
+    fileTree: { label: 'Files' },
     centerMorphModal: { close: 'Close', dismiss: 'Close the window' },
     animatedSidebar: { label: 'Navigation', toggle: 'Show or hide the menu', close: 'Close the menu' },
     breadcrumb: { showHidden: 'Show the full path' },
@@ -58,6 +60,7 @@ const kit: Record<UiLocale, LocaleMessages> = {
   },
   ar: {
     loader: { loading: 'جارٍ التحميل…' },
+    fileTree: { label: 'الملفات' },
     animatedToastStack: { dismiss: 'إغلاق الإشعار', region: 'الإشعارات' },
     animatedSidebar: { label: 'التنقل', toggle: 'إظهار القائمة أو إخفاؤها', close: 'إغلاق القائمة' },
     breadcrumb: { label: 'مسار التنقل', showHidden: 'إظهار المسار الكامل' },

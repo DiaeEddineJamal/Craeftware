@@ -291,6 +291,54 @@ export const messages = {
   required: { fr: 'obligatoire', en: 'required', ar: 'إلزامي' },
   refers_to: { fr: 'renvoie à {name}', en: 'refers to {name}', ar: 'يشير إلى {name}' },
   canvas_label: { fr: 'Carte de {name}', en: 'Map of {name}', ar: 'خريطة {name}' },
+  // code tab
+  files: { fr: 'Fichiers', en: 'Files', ar: 'الملفات' },
+  file_saved: { fr: 'Fichier enregistré.', en: 'File saved.', ar: 'تم حفظ الملف.' },
+  core_read_only: { fr: 'Cœur, lecture seule', en: 'Core, read-only', ar: 'النواة، للقراءة فقط' },
+  core_read_only_lead: {
+    fr: 'Ce fichier appartient au cœur de FrescoKit. Mettez votre changement dans custom/ avec un hook, ou mettez à jour le module dans FrescoKit.',
+    en: 'This file belongs to FrescoKit core. Put your change in custom/ using a hook, or upgrade the module in FrescoKit.',
+    ar: 'هذا الملف جزء من نواة FrescoKit. ضع تغييرك في custom/ باستخدام خطاف، أو حدّث الوحدة في FrescoKit.',
+  },
+  open_vscode: { fr: 'Ouvrir dans VS Code', en: 'Open in VS Code', ar: 'فتح في VS Code' },
+  opened_vscode: { fr: 'Ouvert dans VS Code.', en: 'Opened in VS Code.', ar: 'تم الفتح في VS Code.' },
+  choose_file: { fr: 'Choisissez un fichier.', en: 'Choose a file.', ar: 'اختر ملفًا.' },
+  file_binary: {
+    fr: 'Ce fichier ne s’affiche pas ici (binaire ou trop gros).',
+    en: 'This file can’t be shown here (binary or too large).',
+    ar: 'لا يمكن عرض هذا الملف هنا (ثنائي أو كبير جدًا).',
+  },
+  error_file_core: {
+    fr: 'Ce fichier appartient au cœur de FrescoKit : il ne se modifie pas ici.',
+    en: 'This file belongs to FrescoKit core: it is not changed here.',
+    ar: 'هذا الملف جزء من نواة FrescoKit: لا يُعدَّل هنا.',
+  },
+  error_path_outside: {
+    fr: 'Ce chemin sort du projet.',
+    en: 'This path leaves the project.',
+    ar: 'هذا المسار يخرج من المشروع.',
+  },
+  error_file_new_outside_custom: {
+    fr: 'Les nouveaux fichiers vont dans custom/.',
+    en: 'New files go in custom/.',
+    ar: 'الملفات الجديدة توضع في custom/.',
+  },
+  error_file_forbidden: {
+    fr: 'Ce fichier ne se modifie pas ici.',
+    en: 'This file is not changed here.',
+    ar: 'لا يُعدَّل هذا الملف هنا.',
+  },
+  error_file_unknown: { fr: 'Fichier introuvable.', en: 'File not found.', ar: 'الملف غير موجود.' },
+  error_vscode_missing: {
+    fr: 'VS Code introuvable : installez sa commande « code » (Ctrl+Maj+P, « Shell Command »).',
+    en: 'VS Code was not found: install its “code” command (Ctrl+Shift+P, “Shell Command”).',
+    ar: 'لم يُعثر على VS Code: ثبّت الأمر code (Ctrl+Shift+P، Shell Command).',
+  },
+  error_project_missing: {
+    fr: 'Le dossier du projet a disparu.',
+    en: 'The project’s folder is gone.',
+    ar: 'اختفى مجلد المشروع.',
+  },
   // errors from the server
   error_not_a_project: {
     fr: 'Ce dossier n’est pas un projet FrescoKit (pas de core/manifest.json).',

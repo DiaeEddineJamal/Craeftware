@@ -10,7 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { checkSiteOptions, create, frescokitVersion, FRONTENDS, projectName, type SiteOptions } from '@frescokit/cli';
+import { FileError, listFiles, readFile, writeFile } from './files.js';
 import { createJobs, run } from './jobs.js';
+import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
 import type { Home } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
@@ -128,6 +130,40 @@ export function createPlatform({ home, token, uiDir }: PlatformOptions) {
     res.json({ ok: true });
   });
 
+  /** The code tab: the tree, a file, saving one the client may change (files.ts). */
+  const projectRoot = (id: string) => {
+    const root = path.resolve(entry(id).path);
+    if (!isProject(root)) throw new PlatformError(404, 'project_missing');
+    return root;
+  };
+  api.get('/projects/:id/files', (req, res) => {
+    res.json(listFiles(projectRoot(req.params.id!)));
+  });
+  api.get('/projects/:id/file', (req, res) => {
+    res.json(readFile(projectRoot(req.params.id!), String(req.query.path ?? '')));
+  });
+  api.put('/projects/:id/file', (req, res) => {
+    if (typeof req.body?.content !== 'string') throw new PlatformError(400, 'bad_request');
+    res.json(writeFile(projectRoot(req.params.id!), String(req.body?.path ?? ''), req.body.content));
+  });
+  /** "Open in VS Code" (BRIEF §4.1): the `code` command, if it is installed. */
+  api.post('/projects/:id/open', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const child = spawn('code', [root], { shell: process.platform === 'win32', detached: true, stdio: 'ignore' });
+    let answered = false;
+    const answer = (ok: boolean) => {
+      if (answered) return;
+      answered = true;
+      if (ok) res.json({ ok: true });
+      else res.status(400).json({ error: 'vscode_missing' });
+    };
+    child.on('error', () => answer(false));
+    child.on('exit', (code) => answer(code === 0));
+    // VS Code's launcher returns quickly; a still-running one is fine too
+    setTimeout(() => answer(true), 3000).unref();
+    child.unref();
+  });
+
   /**
    * A new client from the wizard (PLAN-phase-5 §3): generated in the projects folder, added to the
    * list, then optionally installed. Answers with a job to follow.
@@ -169,6 +205,7 @@ export function createPlatform({ home, token, uiDir }: PlatformOptions) {
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code, ...err.details });
+    if (err instanceof FileError) return res.status(err.status).json({ error: err.code });
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });

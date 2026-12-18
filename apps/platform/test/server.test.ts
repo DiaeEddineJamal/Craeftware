@@ -208,3 +208,53 @@ describe('a new client from the wizard', () => {
     expect(bad.body.problems).toContain('privacy.email: an e-mail address');
   });
 });
+
+describe('the code tab’s files', () => {
+  let id: string;
+  let root: string;
+  beforeAll(() => {
+    root = path.join(dir, 'new-clients', 'atlas-cafe');
+    id = projectId(root);
+    fs.writeFileSync(path.join(root, '.env'), 'JWT_SECRET=never-shown\n');
+  });
+  const put = (p: string, content: string) =>
+    api(`/api/projects/${id}/file`, { method: 'PUT', body: JSON.stringify({ path: p, content }) });
+
+  it('lists the project’s files, core and fingerprinted ones marked read-only, never .env or node_modules', async () => {
+    const files = (await json(await api(`/api/projects/${id}/files`))).body as { path: string; readOnly: boolean }[];
+    const get = (p: string) => files.find((f) => f.path === p);
+    expect(get('core/server.ts')?.readOnly).toBe(true);
+    expect(get('CLAUDE.md')?.readOnly).toBe(true);
+    expect(get('.githooks/pre-commit')?.readOnly).toBe(true);
+    expect(get('custom/hooks.ts')?.readOnly).toBe(false);
+    expect(get('package.json')?.readOnly).toBe(false);
+    expect(files.some((f) => f.path === '.env' || f.path.startsWith('.git/') || f.path.includes('node_modules'))).toBe(
+      false,
+    );
+  });
+
+  it('reads a file, and refuses .env and paths that leave the project', async () => {
+    const r = (await json(await api(`/api/projects/${id}/file?path=custom/hooks.ts`))).body;
+    expect(r).toMatchObject({ path: 'custom/hooks.ts', readOnly: false, binary: false });
+    expect(r.content).toContain('defineHooks');
+    expect((await api(`/api/projects/${id}/file?path=.env`)).status).toBe(404);
+    expect((await json(await api(`/api/projects/${id}/file?path=../../home/platform.json`))).body).toEqual({
+      error: 'path_outside',
+    });
+  });
+
+  it('saves the client’s files, never core or the fingerprinted ones', async () => {
+    expect((await put('custom/hooks.ts', '// the client’s own\n')).status).toBe(200);
+    expect(fs.readFileSync(path.join(root, 'custom/hooks.ts'), 'utf8')).toBe('// the client’s own\n');
+    expect((await put('custom/lib/crm.ts', 'export {};\n')).status).toBe(200);
+    expect((await json(await put('core/server.ts', '// patched'))).body).toEqual({ error: 'file_core' });
+    expect((await json(await put('CLAUDE.md', 'no rules'))).body).toEqual({ error: 'file_core' });
+    expect((await json(await put('core/extra.ts', ''))).body).toEqual({ error: 'file_core' });
+    expect((await json(await put('scripts/new.sh', ''))).body).toEqual({ error: 'file_new_outside_custom' });
+    expect((await json(await put('../escape.txt', 'x'))).body).toEqual({ error: 'path_outside' });
+    expect((await json(await put('.env', 'x'))).body).toEqual({ error: 'file_forbidden' });
+    expect(fs.existsSync(path.join(dir, 'new-clients', 'escape.txt'))).toBe(false);
+    const p = (await json(await api('/api/projects'))).body.find((x: any) => x.id === id);
+    expect(p.core.intact).toBe(true);
+  });
+});

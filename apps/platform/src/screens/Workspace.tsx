@@ -15,13 +15,16 @@ import {
   useNodesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Cube, Database, FileText, Gear, Lightning, ListChecks, X, type Icon } from '@phosphor-icons/react';
+import { Code, Cube, Database, FileText, Gear, Lightning, ListChecks, X, type Icon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
 import { Loader } from '@frescokit/ui/loader';
+import { Button } from '@frescokit/ui/button';
 import { Badge } from '@frescokit/ui/reui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
+import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, type ProjectSummary } from '@/api';
 import { shortName } from '@/format';
@@ -44,6 +47,9 @@ export type ProjectDetail = ProjectSummary & {
   hooks: string[];
   canvas: Record<string, { x: number; y: number }>;
 };
+
+// Monaco is large: the code tab loads when it is opened
+const CodeTab = lazy(() => import('@/workspace/CodeTab'));
 
 export const useProject = (id: string) =>
   useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>(`/api/projects/${id}`) });
@@ -111,6 +117,11 @@ export function Workspace() {
   const { id = '' } = useParams();
   const { t } = useI18n();
   const project = useProject(id);
+  const [tab, setTab] = useState('canvas');
+  const openInCode = () =>
+    void api(`/api/projects/${id}/open`, { method: 'POST' })
+      .then(() => toast.success(t('opened_vscode')))
+      .catch((e) => toast.error(t(errorKey(e))));
 
   if (project.isPending) return <Loader className="py-24" />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
@@ -124,20 +135,39 @@ export function Workspace() {
             {p.path}
           </p>
         </div>
+        <Button variant="outline" size="sm" className="ms-auto" onClick={openInCode}>
+          <Code />
+          {t('open_vscode')}
+        </Button>
       </header>
-      {!p.site?.ok ? (
-        <p className="m-6 rounded-lg border px-4 py-10 text-center text-muted-foreground">
-          {t(
-            p.site?.reason === 'build-failed'
-              ? 'site_build_failed'
-              : p.site?.reason === 'read-failed'
-                ? 'site_read_failed'
-                : 'site_not_installed',
+      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+        <TabsList className="mx-6 mt-3 w-fit">
+          <TabsTrigger value="canvas">{t('tab_canvas')}</TabsTrigger>
+          <TabsTrigger value="code">{t('tab_code')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="canvas" className="flex min-h-0 flex-1 flex-col">
+          {!p.site?.ok ? (
+            <p className="m-6 rounded-lg border px-4 py-10 text-center text-muted-foreground">
+              {t(
+                p.site?.reason === 'build-failed'
+                  ? 'site_build_failed'
+                  : p.site?.reason === 'read-failed'
+                    ? 'site_read_failed'
+                    : 'site_not_installed',
+              )}
+            </p>
+          ) : (
+            <Canvas project={p} site={p.site.site} />
           )}
-        </p>
-      ) : (
-        <Canvas project={p} site={p.site.site} />
-      )}
+        </TabsContent>
+        <TabsContent value="code" className="flex min-h-0 flex-1 flex-col border-t">
+          {tab === 'code' ? (
+            <Suspense fallback={<Loader className="py-24" />}>
+              <CodeTab projectId={p.id} />
+            </Suspense>
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </main>
   );
 }
