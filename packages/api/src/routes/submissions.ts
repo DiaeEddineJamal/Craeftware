@@ -16,7 +16,16 @@ import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import { checkForm, findVisibleBlock, formFields, type CPSection } from '@frescokit/schema';
 import type { BlockStore } from './custom-pages.js';
-import { body, csv, fail, messageLocale, need, param, sendError, type Ctx } from '../http.js';
+import { body, contentLocale, csv, fail, messageLocale, need, param, sendError, type Ctx } from '../http.js';
+import {
+  BUILDER_FORM,
+  consentProof,
+  formNotice,
+  formPrivacy,
+  newUnsubscribeToken,
+  retainUntilAtCreation,
+  subjectOf,
+} from '../privacy.js';
 import { t } from '../messages.js';
 import { clientIp, plain } from '../security/audit.js';
 import { submissionProblem } from '../security/rate-limit.js';
@@ -30,22 +39,47 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
   const { db, site } = ctx;
   const allowed = (req: Request) => ctx.submissionLimiter.allow(clientIp(req));
 
+  /** What a form must show before it is sent (law 09-08 art. 5). `form`: the page builder's forms. */
+  r.get('/forms/:type/notice', (req, res) => {
+    const p = formPrivacy(site, param(req, 'type')) ?? fail(404, 'type_unknown');
+    res.json(formNotice(site, p, contentLocale(site, req)));
+  });
+
   r.post('/submissions/:type', async (req, res) => {
     const def = site.form(param(req, 'type')) ?? fail(400, 'type_unknown');
     if (!allowed(req)) fail(429, 'too_many_submissions');
-    const data = req.body;
-    if (data && typeof data === 'object' && data.website) return res.json({ ok: true }); // honeypot
-    const problem = submissionProblem(data);
+    const raw = req.body;
+    if (raw && typeof raw === 'object' && raw.website) return res.json({ ok: true }); // honeypot
+    const problem = submissionProblem(raw);
     if (problem) fail(400, problem);
+
+    // keep only the declared fields: nothing else is collected (art. 3)
+    const msg = messageLocale(site, req);
+    const data: Record<string, unknown> = {};
+    const errors: Record<string, string> = {};
+    for (const fd of def.fields) {
+      const v = raw[fd.name];
+      const value = typeof v === 'string' ? v.trim() : v;
+      if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) {
+        if (fd.required) errors[fd.name] = t('field_required', msg);
+        continue;
+      }
+      data[fd.name] = value;
+    }
     for (const k of def.emailFields ?? []) {
-      const v = String(data[k] ?? '').trim();
+      if (data[k] === undefined) continue;
+      const v = String(data[k]);
       if (!EMAIL.test(v)) fail(400, 'email_invalid', {}, { field: k });
       data[k] = v.toLowerCase();
     }
+    const notice = formNotice(site, def, contentLocale(site, req));
+    if (notice.consentRequired && raw.consent !== true) errors.consent = t('consent_required', msg);
+    if (Object.keys(errors).length) return sendError(ctx, req, res, 400, 'form_check_fields', {}, { fields: errors });
+    if (typeof raw.consentVersion === 'string' && raw.consentVersion !== notice.version)
+      fail(409, 'consent_changed', {}, { code: 'consent_changed', version: notice.version });
+
     if (def.uniqueBy) {
-      const v = String(data[def.uniqueBy] ?? '')
-        .trim()
-        .toLowerCase();
+      const v = String(data[def.uniqueBy] ?? '').toLowerCase();
       const dup =
         v &&
         (await db.one('SELECT id FROM submissions WHERE type = $1 AND lower(data->>$2) = $3', [
@@ -56,10 +90,20 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
       if (dup) return res.json({ ok: true });
     }
     const ref = newRef(def.type);
-    const row = await db.one<{ id: number }>('INSERT INTO submissions (type, data) VALUES ($1, $2) RETURNING id', [
-      def.type,
-      JSON.stringify({ ...data, _ref: ref }),
-    ]);
+    const row = await db.one<{ id: number }>(
+      `INSERT INTO submissions (type, data, locale, subject, consent, marketing, retain_until, unsubscribe_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [
+        def.type,
+        JSON.stringify({ ...data, _ref: ref }),
+        notice.locale,
+        subjectOf(data, def.emailFields ?? []),
+        notice.consentRequired ? JSON.stringify(consentProof(notice, notice.consentText)) : null,
+        def.marketingText && raw.marketing === true ? JSON.stringify(consentProof(notice, notice.marketingText)) : null,
+        retainUntilAtCreation(def),
+        def.unsubscribe ? newUnsubscribeToken() : null,
+      ],
+    );
     res.json({ ok: true, id: row?.id, ref });
   });
 
@@ -86,10 +130,12 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
     const block = page ? findVisibleBlock(page.sections, param(req, 'block').slice(0, 40)) : null;
     if (!page || block?.type !== 'form') fail(404, 'form_gone');
 
+    const privacy = formPrivacy(site, BUILDER_FORM) ?? fail(404, 'form_gone');
     const locale = messageLocale(site, req);
     const fields = formFields(block!.data);
     const { values, errors } = checkForm(fields, b.values, locale);
-    const needConsent = !!block!.data?.consent;
+    const notice = formNotice(site, privacy, page!.locale);
+    const needConsent = notice.consentRequired || !!block!.data?.consent;
     if (needConsent && b.consent !== true) errors._consent = t('consent_required', locale);
     if (Object.keys(errors).length) return sendError(ctx, req, res, 400, 'form_check_fields', {}, { fields: errors });
 
@@ -99,13 +145,23 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
       page: page!.route,
       locale: page!.locale,
       ...values,
-      ...(needConsent ? { consent: true } : {}),
       _fields: Object.fromEntries(fields.map((f) => [f.key, f.label])),
       _ref: ref,
     };
-    const row = await db.one<{ id: number }>("INSERT INTO submissions (type, data) VALUES ('form', $1) RETURNING id", [
-      JSON.stringify(data),
-    ]);
+    const consentText = String(block!.data?.consentText ?? '').trim() || notice.consentText;
+    const emailKeys = fields.filter((f) => f.type === 'email').map((f) => f.key);
+    const row = await db.one<{ id: number }>(
+      `INSERT INTO submissions (type, data, locale, subject, consent, retain_until)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [
+        BUILDER_FORM,
+        JSON.stringify(data),
+        page!.locale,
+        subjectOf(values, emailKeys),
+        needConsent ? JSON.stringify(consentProof(notice, consentText)) : null,
+        retainUntilAtCreation(privacy),
+      ],
+    );
     res.json({ ok: true, id: row?.id, ref });
   });
 

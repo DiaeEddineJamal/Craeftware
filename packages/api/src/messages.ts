@@ -169,6 +169,57 @@ const catalogue = {
     ar: 'يرجى تحديد المربع لإرسال النموذج.',
   },
 
+  field_required: { fr: 'Ce champ est obligatoire.', en: 'This field is required.', ar: 'هذا الحقل إلزامي.' },
+  consent_changed: {
+    fr: 'Les conditions de ce formulaire ont changé. Rechargez la page pour les relire.',
+    en: 'This form’s terms have changed. Reload the page to read them again.',
+    ar: 'تغيرت شروط هذا النموذج. أعد تحميل الصفحة لقراءتها من جديد.',
+  },
+  form_type_reserved: { fr: 'Type de formulaire réservé.', en: 'Reserved form type.', ar: 'نوع نموذج محجوز.' },
+
+  // ---- privacy notice (law 09-08)
+  privacy_basis_consent: { fr: 'votre consentement', en: 'your consent', ar: 'موافقتكم' },
+  privacy_basis_contract: {
+    fr: 'l’exécution de votre demande',
+    en: 'carrying out your request',
+    ar: 'تنفيذ طلبكم',
+  },
+  privacy_basis_legal: { fr: 'une obligation légale', en: 'a legal obligation', ar: 'التزام قانوني' },
+  privacy_basis_legitimate: { fr: 'notre intérêt légitime', en: 'our legitimate interest', ar: 'مصلحتنا المشروعة' },
+  privacy_days: { fr: '{n} jours', en: '{n} days', ar: '{n} يوما' },
+  privacy_one_year: { fr: '1 an', en: '1 year', ar: 'سنة واحدة' },
+  privacy_years: { fr: '{n} ans', en: '{n} years', ar: '{n} سنوات' },
+  privacy_retention_created: {
+    fr: 'Vos données sont conservées {span} après l’envoi.',
+    en: 'Your data is kept for {span} after you send it.',
+    ar: 'تحفظ بياناتكم لمدة {span} بعد الإرسال.',
+  },
+  privacy_retention_updated: {
+    fr: 'Vos données sont conservées {span} après notre dernier échange.',
+    en: 'Your data is kept for {span} after our last exchange.',
+    ar: 'تحفظ بياناتكم لمدة {span} بعد آخر تواصل بيننا.',
+  },
+  privacy_retention_status: {
+    fr: 'Vos données sont conservées {span} après la fin de la relation.',
+    en: 'Your data is kept for {span} after our relationship ends.',
+    ar: 'تحفظ بياناتكم لمدة {span} بعد انتهاء العلاقة.',
+  },
+  privacy_retention_unsubscribe: {
+    fr: 'Vos données sont conservées jusqu’à votre désinscription.',
+    en: 'Your data is kept until you unsubscribe.',
+    ar: 'تحفظ بياناتكم إلى حين إلغاء اشتراككم.',
+  },
+  privacy_cndp: {
+    fr: 'Ce traitement a été déclaré à la CNDP sous le n° {receipt}.',
+    en: 'This processing was declared to the CNDP under no. {receipt}.',
+    ar: 'تم التصريح بهذه المعالجة لدى اللجنة الوطنية لمراقبة حماية المعطيات ذات الطابع الشخصي تحت رقم {receipt}.',
+  },
+  privacy_rights: {
+    fr: 'Conformément à la loi 09-08, vous pouvez accéder à vos données, les faire rectifier ou vous opposer à leur traitement en écrivant à {contact}.',
+    en: 'Under law 09-08 you can access your data, have it corrected or object to its processing by writing to {contact}.',
+    ar: 'طبقا للقانون 09-08، يمكنكم الولوج إلى بياناتكم وتصحيحها أو الاعتراض على معالجتها بمراسلة {contact}.',
+  },
+
   // ---- media
   upload_format: {
     fr: '« {name} » : format non pris en charge.',

@@ -131,6 +131,9 @@ describe('defineSite', () => {
         'form "join": held field "x" is not one of its fields',
       ]),
     );
+    expect(problems({ ...base, forms: [{ ...form, type: 'form' }] })).toContain(
+      'form "form": "form" is the type of page builder forms',
+    );
     expect(problems({ ...base, privacy: { ...base.privacy!, builderForms: undefined } })).toContain(
       'privacy.builderForms: privacy settings are required (purpose, legalBasis, retention)',
     );

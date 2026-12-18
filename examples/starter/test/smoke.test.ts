@@ -95,7 +95,7 @@ describe.skipIf(!built)('starter server', () => {
     });
     expect(login.status).toBe(200);
     const sent = await req('POST', '/api/public/submissions/contact', {
-      body: { email: 'visitor@example.test', message: 'مرحبا' },
+      body: { email: 'visitor@example.test', message: 'مرحبا', consent: true },
     });
     expect(sent.body.ok).toBe(true);
     const subs = await req('GET', '/api/admin/submissions?type=contact', { token: login.body.token });

@@ -238,6 +238,7 @@ export function defineSite(input: SiteInput): Site {
   for (const x of forms) {
     const where = `form "${x.type}"`;
     if (!KEY.test(x.type)) problems.push(`${where}: invalid type`);
+    if (x.type === 'form') problems.push(`${where}: "form" is the type of page builder forms`);
     const fieldList = Array.isArray(x.fields) ? x.fields : [];
     if (!fieldList.length) problems.push(`${where}: fields are required`);
     dupes(

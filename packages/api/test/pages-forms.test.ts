@@ -140,7 +140,7 @@ describe('forms', () => {
     expect((await env.req('POST', '/api/public/submissions/nope', { body: {} })).status).toBe(400);
     expect((await env.req('POST', '/api/public/submissions/contact', { body: { email: 'bad' } })).status).toBe(400);
     const ok = await env.req('POST', '/api/public/submissions/contact', {
-      body: { email: 'A@Example.test', message: 'Salam' },
+      body: { email: 'A@Example.test', message: 'Salam', consent: true },
     });
     expect(ok.body).toMatchObject({ ok: true, ref: expect.stringMatching(/^CON-[0-9A-F]{6}$/) });
     const bot = await env.req('POST', '/api/public/submissions/contact', {
@@ -162,8 +162,8 @@ describe('forms', () => {
   });
 
   it('records a newsletter e-mail once', async () => {
-    await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'n@example.test' } });
-    await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'N@example.test ' } });
+    await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'n@example.test', consent: true } });
+    await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'N@example.test ', consent: true } });
     const list = await env.req('GET', '/api/admin/submissions?type=newsletter', { token: owner });
     expect(list.body).toHaveLength(1);
   });
@@ -197,9 +197,14 @@ describe('forms', () => {
       page: '/about',
       locale: 'ar',
       nom: 'سارة',
-      consent: true,
     });
     expect(subs.body[0].data.extra).toBeUndefined();
+    expect(subs.body[0]).toMatchObject({
+      locale: 'ar',
+      subject: 'sara@example.test',
+      consent: { locale: 'ar', version: expect.any(String), text: expect.any(String) },
+    });
+    expect(subs.body[0].retain_until).toBeTruthy();
 
     expect((await env.req('POST', '/api/public/forms/zz', { body: where })).status).toBe(404);
     expect(
@@ -209,7 +214,7 @@ describe('forms', () => {
 
   it('exports CSV without letting a spreadsheet run formulas', async () => {
     await env.req('POST', '/api/public/submissions/contact', {
-      body: { email: 'c@example.test', message: '=HYPERLINK("http://x")' },
+      body: { email: 'c@example.test', message: '=HYPERLINK("http://x")', consent: true },
     });
     const r = await env.req('GET', '/api/admin/submissions.csv?type=contact', {
       token: owner,

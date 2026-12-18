@@ -166,6 +166,53 @@ CREATE TABLE page_blocks (
 );
 `,
   },
+  {
+    id: 2,
+    name: 'privacy',
+    // Law 09-08 (DECISIONS.md D21): consent proof, per-person search, retention, unsubscribe,
+    // and the register of access / rectification / opposition / erasure requests.
+    sql: `
+ALTER TABLE submissions
+  ADD COLUMN locale TEXT,
+  ADD COLUMN subject TEXT,
+  ADD COLUMN consent JSONB,
+  ADD COLUMN marketing JSONB,
+  ADD COLUMN updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ADD COLUMN status_at TIMESTAMPTZ,
+  ADD COLUMN retain_until TIMESTAMPTZ,
+  ADD COLUMN held_until TIMESTAMPTZ,
+  ADD COLUMN anonymised_at TIMESTAMPTZ,
+  ADD COLUMN unsubscribe_token TEXT;
+UPDATE submissions SET updated_at = created_at;
+CREATE INDEX submissions_subject_idx ON submissions (subject);
+CREATE INDEX submissions_retain_idx ON submissions (retain_until);
+CREATE UNIQUE INDEX submissions_unsubscribe_idx ON submissions (unsubscribe_token);
+
+CREATE TABLE suppressions (
+  type TEXT NOT NULL,
+  subject_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (type, subject_hash)
+);
+
+CREATE TABLE privacy_requests (
+  id SERIAL PRIMARY KEY,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  due_at TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  identity_checked BOOLEAN NOT NULL DEFAULT false,
+  outcome TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  closed_at TIMESTAMPTZ,
+  created_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT
+);
+CREATE INDEX privacy_requests_subject_idx ON privacy_requests (subject);
+`,
+  },
 ];
 
 /** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */
