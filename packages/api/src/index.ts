@@ -211,9 +211,13 @@ export function createApi(site: Site, options: ApiOptions): Api {
 
 export { configFromEnv } from './env.js';
 export {
+  composeHooks,
+  composeRoutes,
   defineHooks,
   defineRoutes,
+  defineSlot,
   HookError,
+  type ModuleSlot,
   type CustomRoutes,
   type CustomRoutesContext,
   type HookArgs,

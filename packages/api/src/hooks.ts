@@ -10,7 +10,7 @@
  *   time-out is logged with a reference and never undoes the save.
  */
 import crypto from 'node:crypto';
-import type { NextFunction, Request, Response, Router } from 'express';
+import { Router as newRouter, type NextFunction, type Request, type Response, type Router } from 'express';
 import { labelText, type Label, type Site } from '@frescokit/schema';
 import type { Logger } from './config.js';
 import type { Db } from './db.js';
@@ -139,5 +139,66 @@ export function hookRunner(hooks: Hooks, site: Site, log: Logger, timeoutMs = 50
     async flush() {
       while (pending.size) await Promise.all([...pending]);
     },
+  };
+}
+
+/* ------------------------------------------------------------------ module code slots (D54) */
+
+/** A module's code slot (custom/modules/<name>/slot.ts): its hooks, and routes under /api/custom/<name>/. */
+export type ModuleSlot = { hooks?: Hooks; routes?: CustomRoutes };
+export const defineSlot = (slot: ModuleSlot): ModuleSlot => slot;
+
+/**
+ * Several sets of hooks as one: `before…` hooks run in order, each given the data the previous one
+ * returned; every `after…` hook runs, even when an earlier one failed (the failures are reported
+ * together). One time limit covers the whole chain.
+ */
+export function composeHooks(...sets: (Hooks | undefined)[]): Hooks {
+  const out: Record<string, (args: any) => unknown> = {};
+  const names = new Set(sets.flatMap((s) => Object.keys(s ?? {}))) as Set<HookName>;
+  for (const name of names) {
+    const fns = sets.map((s) => s?.[name]).filter((fn): fn is (a: any) => any => typeof fn === 'function');
+    if (fns.length === 1) {
+      out[name] = fns[0]!;
+      continue;
+    }
+    out[name] = name.includes('.before')
+      ? async (args: any) => {
+          let data = args.data;
+          for (const fn of fns) {
+            const next = await fn({ ...args, data });
+            if (next && typeof next === 'object') data = next;
+          }
+          return data;
+        }
+      : async (args: any) => {
+          const errors: unknown[] = [];
+          for (const fn of fns) {
+            try {
+              await fn(args);
+            } catch (e) {
+              errors.push(e);
+            }
+          }
+          if (errors.length)
+            throw errors.length === 1 ? errors[0] : new AggregateError(errors, `${name}: ${errors.length} failed`);
+        };
+  }
+  return out as Hooks;
+}
+
+/** The project's own routes, then each module slot's, mounted under /<module name>/. */
+export function composeRoutes(
+  main: CustomRoutes | undefined,
+  slots: { name: string; routes?: CustomRoutes }[],
+): CustomRoutes {
+  return (router, ctx) => {
+    main?.(router, ctx);
+    for (const slot of slots) {
+      if (!slot.routes) continue;
+      const sub = newRouter();
+      slot.routes(sub, ctx);
+      router.use(`/${slot.name}`, sub);
+    }
   };
 }
