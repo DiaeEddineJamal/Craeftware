@@ -181,6 +181,7 @@ export function Workspace() {
               <ModulesTab
                 projectId={p.id}
                 frescokit={p.frescokit}
+                backend={p.stacks.backend}
                 locales={p.site?.ok ? p.site.site.locales : UI_DEFAULT_LOCALES}
                 collections={p.site?.ok ? p.site.site.collections.filter((c) => !c.module).map((c) => c.name) : []}
               />

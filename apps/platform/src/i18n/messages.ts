@@ -129,7 +129,22 @@ export const messages = {
     en: 'Recorded in the project. No front end is generated yet: it is built by hand.',
     ar: 'يُسجَّل في المشروع. لا تُنشأ أي واجهة أمامية حاليًا: تُبنى يدويًا.',
   },
-  later_phase: { fr: 'Phase 7', en: 'Phase 7', ar: 'المرحلة 7' },
+  later_phase: {
+    fr: 'Plus tard : quand un client tourne sur Nest',
+    en: 'Later: once a client runs on Nest',
+    ar: 'لاحقًا: عندما يعمل عميل على Nest',
+  },
+  backend_nest_lead: {
+    fr: 'Les modules sont générés en code Nest ; le reste est le moteur partagé.',
+    en: 'Modules are generated as Nest code; the rest is the shared engine.',
+    ar: 'تُولَّد الوحدات كشيفرة Nest؛ والباقي هو المحرك المشترك.',
+  },
+  module_service: { fr: 'Code du module (Nest)', en: 'Module code (Nest)', ar: 'شيفرة الوحدة (Nest)' },
+  module_service_lead: {
+    fr: 'custom/modules/{name}/{name}.service.ts : le service Nest du module, à vous ; écrit une fois, jamais remplacé.',
+    en: 'custom/modules/{name}/{name}.service.ts: the module’s Nest service, yours; written once, never replaced.',
+    ar: 'custom/modules/{name}/{name}.service.ts: خدمة Nest الخاصة بالوحدة، ملكك؛ تُكتب مرة واحدة ولا تُستبدل أبدًا.',
+  },
   fe_by_hand: { fr: 'À décider', en: 'To be decided', ar: 'لم يُحدد بعد' },
   modules_lead: {
     fr: 'Les modules qui existent aujourd’hui. D’autres viendront avec le constructeur de modules.',

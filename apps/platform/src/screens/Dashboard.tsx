@@ -109,7 +109,8 @@ function Line({ ok, icon, children }: { ok?: boolean; icon: React.ReactNode; chi
 function ProjectCard({ project: p }: { project: ProjectSummary }) {
   const { t, locale } = useI18n();
   const [editing, setEditing] = useState<'url' | 'remove' | null>(null);
-  const stack = (s: string) => (s === 'express' ? t('stack_express') : s === 'by-hand' ? t('stack_by_hand') : s);
+  const stack = (s: string) =>
+    s === 'express' ? t('stack_express') : s === 'nest' ? 'Nest' : s === 'by-hand' ? t('stack_by_hand') : s;
 
   return (
     <article className="flex h-full flex-col gap-4 rounded-lg border bg-card p-4">

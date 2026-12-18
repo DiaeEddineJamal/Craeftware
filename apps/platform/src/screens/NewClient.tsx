@@ -85,6 +85,7 @@ export function NewClient() {
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [frontend, setFrontend] = useState<Frontend>('by-hand');
+  const [backend, setBackend] = useState<'express' | 'nest'>('express');
   const [modules, setModules] = useState<Module[]>(['news', 'contact']);
   const [primary, setPrimary] = useState('#2563eb');
   const [font, setFont] = useState('');
@@ -126,6 +127,7 @@ export function NewClient() {
             privacy: { address: address.trim(), email: email.trim() },
           },
           frontend,
+          backend,
           install,
         },
       }),
@@ -196,9 +198,13 @@ export function NewClient() {
           <div className="grid gap-6 sm:grid-cols-2">
             <fieldset className="grid gap-2">
               <legend className="mb-2 text-sm font-medium">{t('backend')}</legend>
-              <RadioGroup value="express" aria-label={t('backend')}>
+              <RadioGroup
+                value={backend}
+                onValueChange={(v) => setBackend(v as 'express' | 'nest')}
+                aria-label={t('backend')}
+              >
                 <RadioGroupItem value="express" label="Express" />
-                <RadioGroupItem value="nest" label="Nest" description={t('later_phase')} disabled />
+                <RadioGroupItem value="nest" label="Nest" description={t('backend_nest_lead')} />
                 <RadioGroupItem value="spring" label="Spring Boot" description={t('later_phase')} disabled />
               </RadioGroup>
             </fieldset>

@@ -11,11 +11,13 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   applyUpgrade,
+  BACKENDS,
   checkSiteOptions,
   CliError,
   create,
   frescokitVersion,
   FRONTENDS,
+  generate,
   REPO,
   planUpgrade,
   projectName,
@@ -230,13 +232,19 @@ export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO
   api.get('/projects/:id/modules', (req, res) => {
     res.json(listModules(projectRoot(req.params.id!)));
   });
-  api.put('/projects/:id/modules/:name', (req, res) => {
+  // a Nest project's modules are generated from their specs after every change (D63)
+  api.put('/projects/:id/modules/:name', async (req, res) => {
     const root = projectRoot(req.params.id!);
     const spec = { ...(req.body?.spec ?? {}), name: req.params.name };
-    res.json(saveModule(root, spec, { slot: req.body?.slot === true, siteCollections: siteCollections(root) }));
+    const saved = saveModule(root, spec, { slot: req.body?.slot === true, siteCollections: siteCollections(root) });
+    await generate(root);
+    res.json(saved);
   });
-  api.delete('/projects/:id/modules/:name', (req, res) => {
-    res.json(removeModule(projectRoot(req.params.id!), req.params.name!));
+  api.delete('/projects/:id/modules/:name', async (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const removed = removeModule(root, req.params.name!);
+    await generate(root);
+    res.json(removed);
   });
   api.post('/projects/:id/modules/:name/promote', (req, res) => {
     res.json(promote(projectRoot(req.params.id!), req.params.name!, libraryDir));
@@ -244,9 +252,11 @@ export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO
   api.get('/library', (_req, res) => {
     res.json(listShared(libraryDir));
   });
-  api.post('/projects/:id/modules/from-library', (req, res) => {
+  api.post('/projects/:id/modules/from-library', async (req, res) => {
     const root = projectRoot(req.params.id!);
-    res.json(addShared(root, String(req.body?.name ?? ''), libraryDir, siteCollections(root)));
+    const added = addShared(root, String(req.body?.name ?? ''), libraryDir, siteCollections(root));
+    await generate(root);
+    res.json(added);
   });
 
   /**
@@ -256,8 +266,10 @@ export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO
   api.post('/projects/new', (req, res) => {
     const site = req.body?.site as SiteOptions;
     const frontend = String(req.body?.frontend ?? 'by-hand');
+    const backend = String(req.body?.backend ?? 'express');
     const problems = site ? checkSiteOptions(site) : ['site is required'];
     if (!(FRONTENDS as readonly string[]).includes(frontend)) problems.push('frontend');
+    if (!(BACKENDS as readonly string[]).includes(backend)) problems.push('backend');
     if (problems.length) throw new PlatformError(400, 'site_invalid', { problems });
     const folder = path.join(home.read().projectsDir, projectName(site.name));
     if (fs.existsSync(folder) && fs.readdirSync(folder).length)
@@ -267,7 +279,10 @@ export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO
       log(`Creating ${folder}`);
       const { root } = await create(folder, {
         site,
-        stacks: { backend: 'express', frontend: frontend as (typeof FRONTENDS)[number] },
+        stacks: {
+          backend: backend as (typeof BACKENDS)[number],
+          frontend: frontend as (typeof FRONTENDS)[number],
+        },
       });
       home.update((d) => void d.projects.push({ path: root }));
       log('Project created, core fingerprinted, git initialised.');

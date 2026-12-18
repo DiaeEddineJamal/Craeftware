@@ -137,12 +137,15 @@ export const atLeast = (version: string | null, min: string) => {
 export default function ModulesTab({
   projectId,
   frescokit,
+  backend = 'express',
   locales,
   collections,
 }: {
   projectId: string;
   /** The project's FrescoKit: modules need 0.2.0's core. */
   frescokit: string | null;
+  /** On Nest, a module's code slot is its generated service's subclass (D60). */
+  backend?: string;
   locales: Locale[];
   /** The site's own collections, for relations. */
   collections: string[];
@@ -190,6 +193,7 @@ export default function ModulesTab({
         locales={locales}
         collections={[...collections, ...modules.data.map((m) => m.spec.name)]}
         taken={[...collections, ...modules.data.map((m) => m.spec.name)]}
+        nest={backend === 'nest'}
         onDone={(saved) => {
           setEditing(null);
           if (saved) changed();
@@ -567,6 +571,7 @@ function ModuleEditor({
   locales,
   collections,
   taken,
+  nest,
   onDone,
 }: {
   projectId: string;
@@ -575,6 +580,7 @@ function ModuleEditor({
   locales: Locale[];
   collections: string[];
   taken: string[];
+  nest: boolean;
   onDone(saved: boolean): void;
 }) {
   const { t } = useI18n();
@@ -733,15 +739,22 @@ function ModuleEditor({
         <p className="text-xs text-muted-foreground">{t('module_editors_lead')}</p>
       </div>
 
-      <div className="grid gap-1">
-        <Checkbox
-          checked={slot}
-          disabled={initial.slot}
-          onCheckedChange={setSlot}
-          label={t('module_slot')}
-          description={t('module_slot_lead')}
-        />
-      </div>
+      {nest ? (
+        <div className="grid gap-1 rounded-md border p-3">
+          <p className="text-sm font-medium">{t('module_service')}</p>
+          <p className="text-xs text-muted-foreground">{t('module_service_lead', { name: spec.name || '…' })}</p>
+        </div>
+      ) : (
+        <div className="grid gap-1">
+          <Checkbox
+            checked={slot}
+            disabled={initial.slot}
+            onCheckedChange={setSlot}
+            label={t('module_slot')}
+            description={t('module_slot_lead')}
+          />
+        </div>
+      )}
     </form>
   );
 }

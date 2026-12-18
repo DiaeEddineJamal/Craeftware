@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { create } from '@frescokit/cli';
+import { checkModule, create } from '@frescokit/cli';
 import { createPlatform } from '../server/app.js';
 import { createHome } from '../server/home.js';
 import { projectId } from '../server/projects.js';
@@ -411,5 +411,36 @@ describe('the module builder', () => {
       }),
     );
     expect(added.body.spec.shared).toEqual({ name: 'test-drives', version: '2.0.0' });
+  });
+});
+
+describe('the module builder on a Nest project', () => {
+  it('generates the module’s Nest code after each change, and keeps the core intact', async () => {
+    const nest = (
+      await create(path.join(dir, 'clients', 'nest-client'), {
+        from: 'starter',
+        stacks: { backend: 'nest', frontend: 'by-hand' },
+        git: false,
+      })
+    ).root;
+    const id = (await json(await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: nest }) }))).body
+      .id;
+    const spec = {
+      label: { fr: 'Concessionnaires' },
+      singular: { fr: 'Concessionnaire' },
+      fields: [{ type: 'text', name: 'name', label: 'Nom' }],
+      screen: { titleField: 'name' },
+      access: { editors: true },
+    };
+    const saved = await api(`/api/projects/${id}/modules/dealers`, { method: 'PUT', body: JSON.stringify({ spec }) });
+    expect(saved.status).toBe(200);
+    const index = fs.readFileSync(path.join(nest, 'core/modules/index.ts'), 'utf8');
+    expect(index).toContain('export const MODULES = [DealersModule];');
+    expect(fs.existsSync(path.join(nest, 'custom/modules/dealers/dealers.service.ts'))).toBe(true);
+    const { checkCore } = await checkModule();
+    expect(checkCore(nest)).toEqual([]);
+    await api(`/api/projects/${id}/modules/dealers`, { method: 'DELETE' });
+    expect(fs.readFileSync(path.join(nest, 'core/modules/index.ts'), 'utf8')).toContain('export const MODULES = [];');
+    expect(checkCore(nest)).toEqual([]);
   });
 });
