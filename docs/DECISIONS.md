@@ -467,3 +467,33 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Not covered yet:** the platform's e2e creates an Express client only (a Nest client's run is covered by `packages/cli/test/projects.test.ts`); an upgrade does not move a Nest project's own Nest dependencies (TODO in upgrade.ts).
 - **Licences:** NestJS (`@nestjs/common`, `core`, `platform-express`) MIT; `reflect-metadata` and `rxjs` Apache-2.0. They are dependencies of generated Nest projects only.
 - **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
+
+## D65. The AI works in a throwaway copy
+
+- **Decision:** a copy of the project's files (without node_modules, dist, .git, uploads, .env), made a git repository to list and diff its changes; the project is untouched until approval.
+- **Considered:** running in the project and rolling back.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D66. What the CLIs may do
+
+- **Decision:** Claude Code in print mode with file tools only (no shell, no web), edits accepted in the copy; Codex `exec` in its `workspace-write` sandbox in the copy. The prompt on stdin, with a preamble of the core/custom rules. One run per project, 10 minutes at most, cancellable.
+- **Considered:** letting them run shell commands (npm, git) in the project.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D67. AI changes are approved file by file
+
+- **Decision:** the changed files with their diff; what the code tab could not write is shown as refused and never applied; Apply writes the rest without committing; Discard drops the copy.
+- **Considered:** applying everything and relying on the core check.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D68. Detecting the CLIs
+
+- **Decision:** installed (`--version`) and signed in (`claude auth status --json`, `codex login status`), checked at start and on demand, cached a minute. None: no button. Both: the user picks, Claude Code first. The sign-in method is shown, never a key.
+- **Considered:** asking for an API key (the brief rules it out).
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D69. AI tests use fake CLIs
+
+- **Decision:** fake `claude` and `codex` commands first on PATH in tests, CI and the e2e platform; a real CLI is never called by a test.
+- **Considered:** recorded real runs.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
