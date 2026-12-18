@@ -1,0 +1,195 @@
+/*
+ * Optional AI on the platform's server (DECISIONS.md D65–D69), with fake CLIs on a PATH that has no
+ * real one: detection, a run in a copy of the project with its activity, the changes with what the
+ * rules refuse, applying only what is allowed and chosen, a failed and a cancelled run.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import type { Server } from 'node:http';
+import { create } from '@frescokit/cli';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPlatform } from '../server/app.js';
+import { createHome } from '../server/home.js';
+// @ts-expect-error: a plain .mjs helper, shared with the e2e platform
+import { fakeAiEnv } from './fake-cli/bin.mjs';
+
+const TOKEN = crypto.randomBytes(16).toString('hex');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ai-'));
+const servers: Server[] = [];
+let root: string;
+afterAll(async () => {
+  for (const s of servers) await new Promise((r) => s.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+async function platform(env: NodeJS.ProcessEnv) {
+  const home = createHome(path.join(dir, `home-${servers.length}`));
+  const server = createPlatform({ home, token: TOKEN, aiEnv: env }).listen(0, '127.0.0.1');
+  servers.push(server);
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://localhost:${(server.address() as AddressInfo).port}`;
+  const api = async (p: string, init: { method?: string; body?: unknown } = {}) => {
+    const r = await fetch(base + p, {
+      method: init.method ?? 'GET',
+      headers: { authorization: `Bearer ${TOKEN}`, ...(init.body ? { 'content-type': 'application/json' } : {}) },
+      body: init.body ? JSON.stringify(init.body) : undefined,
+    });
+    const text = await r.text();
+    let body: any = text;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      /* server-sent events */
+    }
+    return { status: r.status, body };
+  };
+  const id = (await api('/api/projects', { method: 'POST', body: { path: root } })).body.id as string;
+  /** The job's events, once it ended. */
+  const follow = async (job: string) =>
+    (await api(`/api/jobs/${job}/events`)).body
+      .split('\n\n')
+      .filter(Boolean)
+      .map((l: string) => JSON.parse(l.replace(/^data: /, '')));
+  return { api, id, follow };
+}
+
+beforeAll(async () => {
+  root = (await create(path.join(dir, 'client'), { from: 'starter', git: false })).root;
+}, 120_000);
+
+describe('the AI CLIs', () => {
+  it('are found when installed and signed in, with their sign-in method and never a key', async () => {
+    const { api } = await platform(fakeAiEnv().env);
+    const clis = (await api('/api/ai')).body;
+    expect(clis).toEqual([
+      { name: 'claude', label: 'Claude Code', version: '9.9.9', signedIn: true, method: 'claude.ai' },
+      { name: 'codex', label: 'Codex CLI', version: '9.9.9', signedIn: true, method: 'Logged in using ChatGPT' },
+    ]);
+  });
+
+  it('are not offered when missing or signed out', async () => {
+    expect((await (await platform(fakeAiEnv([]).env)).api('/api/ai')).body).toEqual([]);
+    const { api, id } = await platform({ ...fakeAiEnv().env, FAKE_AI_SIGNED_OUT: '1' });
+    expect((await api('/api/ai')).body.map((c: any) => c.signedIn)).toEqual([false, false]);
+    const r = await api(`/api/projects/${id}/ai`, { method: 'POST', body: { cli: 'claude', prompt: 'add a hook' } });
+    expect(r).toMatchObject({ status: 400, body: { error: 'ai_unavailable' } });
+  });
+});
+
+describe('a run', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  beforeAll(async () => {
+    p = await platform(fakeAiEnv().env);
+  });
+
+  it('works in a copy, shows what it does, and returns its changes with what the rules refuse', async () => {
+    const before = fs.readFileSync(path.join(root, 'custom/hooks.ts'), 'utf8');
+    const r = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'add a hook' },
+    });
+    expect(r.status).toBe(200);
+    const events = await p.follow(r.body.job);
+    const lines = events.filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('Looking at the hooks.');
+    expect(lines).toContain('Edit custom/hooks.ts');
+    const done = events.at(-1);
+    expect(done.type).toBe('done');
+    const changes = done.result.changes as any[];
+    expect(changes.map((c) => [c.path, c.kind, c.allowed, c.reason ?? null]).sort()).toEqual(
+      [
+        ['AI.md', 'added', false, 'file_new_outside_custom'],
+        ['core/server.ts', 'changed', false, 'file_core'],
+        ['custom/hooks.ts', 'changed', true, null],
+        ['custom/notes/ai.md', 'added', true, null],
+      ].sort(),
+    );
+    expect(changes.find((c) => c.path === 'custom/hooks.ts').diff).toContain(
+      '+// written by the fake Claude Code: add a hook',
+    );
+    // the project is untouched until it is applied
+    expect(fs.readFileSync(path.join(root, 'custom/hooks.ts'), 'utf8')).toBe(before);
+    expect(fs.existsSync(path.join(root, 'AI.md'))).toBe(false);
+
+    // apply: only what is allowed and chosen
+    const applied = await p.api(`/api/projects/${p.id}/ai/${done.result.run}/apply`, {
+      method: 'POST',
+      body: { files: ['custom/hooks.ts', 'core/server.ts', 'AI.md'] },
+    });
+    expect(applied.body).toEqual({ applied: ['custom/hooks.ts'] });
+    expect(fs.readFileSync(path.join(root, 'custom/hooks.ts'), 'utf8')).toContain('written by the fake Claude Code');
+    expect(fs.readFileSync(path.join(root, 'core/server.ts'), 'utf8')).not.toContain('a quick fix in core');
+    expect(fs.existsSync(path.join(root, 'custom/notes/ai.md'))).toBe(false);
+    // the run is gone once applied
+    expect(
+      (await p.api(`/api/projects/${p.id}/ai/${done.result.run}/apply`, { method: 'POST', body: { files: [] } }))
+        .status,
+    ).toBe(404);
+  });
+
+  it('runs Codex the same way', async () => {
+    const r = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'codex', prompt: 'add a route' },
+    });
+    const done = (await p.follow(r.body.job)).at(-1);
+    expect(done.result.changes.map((c: any) => [c.path, c.allowed])).toEqual([['custom/routes.ts', true]]);
+    await p.api(`/api/projects/${p.id}/ai/${done.result.run}`, { method: 'DELETE' });
+  });
+
+  it('fails cleanly, and can be stopped', async () => {
+    const failed = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'please fail' },
+    });
+    expect((await p.follow(failed.body.job)).at(-1)).toMatchObject({ type: 'failed', error: 'ai_failed' });
+
+    const slow = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'be slow' },
+    });
+    // one run per project at a time
+    const second = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'another' },
+    });
+    expect(second).toMatchObject({ status: 409, body: { error: 'ai_busy' } });
+    let run = '';
+    for (let i = 0; i < 50 && !run; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const events = (await eventsSoFar(slow.body.job)) as any[];
+      run = events.find((e) => e.type === 'line' && e.text.startsWith('run '))?.text.slice(4) ?? '';
+    }
+    expect(run).toBeTruthy();
+    await p.api(`/api/projects/${p.id}/ai/${run}/cancel`, { method: 'POST' });
+    expect((await p.follow(slow.body.job)).at(-1)).toMatchObject({ type: 'failed', error: 'ai_stopped' });
+  }, 30_000);
+
+  it('refuses an empty or unknown request', async () => {
+    expect(
+      (await p.api(`/api/projects/${p.id}/ai`, { method: 'POST', body: { cli: 'claude', prompt: ' ' } })).body.error,
+    ).toBe('ai_prompt');
+    expect(
+      (await p.api(`/api/projects/${p.id}/ai`, { method: 'POST', body: { cli: 'gpt', prompt: 'x' } })).body.error,
+    ).toBe('ai_unknown');
+  });
+});
+
+/** The events of a running job so far (its stream's first chunk). */
+async function eventsSoFar(job: string) {
+  const base = servers.at(-1)!.address() as AddressInfo;
+  const res = await fetch(`http://localhost:${base.port}/api/jobs/${job}/events`, {
+    headers: { authorization: `Bearer ${TOKEN}` },
+  });
+  const reader = res.body!.getReader();
+  const { value } = await reader.read();
+  void reader.cancel();
+  return new TextDecoder()
+    .decode(value)
+    .split('\n\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l.replace(/^data: /, '')));
+}

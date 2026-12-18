@@ -23,6 +23,7 @@ import {
   projectName,
   type SiteOptions,
 } from '@frescokit/cli';
+import { AiError, createAi, type CliName } from './ai.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
 import { addShared, listModules, listShared, ModuleProblem, promote, removeModule, saveModule } from './modules.js';
@@ -42,6 +43,8 @@ export type PlatformOptions = {
   uiDir?: string;
   /** FrescoKit's shared modules (D55). Default: this checkout's modules/ folder. */
   libraryDir?: string;
+  /** The environment the AI CLIs are looked up and run with (tests put fake ones first on PATH, D69). */
+  aiEnv?: NodeJS.ProcessEnv;
 };
 
 /** An error the UI shows: a code it translates, and a status. */
@@ -65,9 +68,16 @@ const fail404 = (): never => {
   throw new PlatformError(404, 'job_unknown');
 };
 
-export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO, 'modules') }: PlatformOptions) {
+export function createPlatform({
+  home,
+  token,
+  uiDir,
+  libraryDir = path.join(REPO, 'modules'),
+  aiEnv,
+}: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
+  const ai = createAi(aiEnv);
   app.disable('x-powered-by');
 
   app.use((req, res, next) => {
@@ -232,6 +242,33 @@ export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO
   api.get('/projects/:id/modules', (req, res) => {
     res.json(listModules(projectRoot(req.params.id!)));
   });
+  /* ---------- optional AI (BRIEF §6, D65–D69) */
+  api.get('/ai', async (req, res) => {
+    res.json(await ai.detect(req.query.refresh === '1'));
+  });
+  api.post('/projects/:id/ai', async (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const cli = String(req.body?.cli ?? '');
+    const prompt = String(req.body?.prompt ?? '');
+    await ai.check(root, cli, prompt);
+    const job = jobs.start('ai', (log) => ai.run(root, cli as CliName, prompt, log));
+    res.json({ job: job.id });
+  });
+  api.post('/projects/:id/ai/:run/cancel', (req, res) => {
+    projectRoot(req.params.id!);
+    ai.cancel(req.params.run!);
+    res.json({ ok: true });
+  });
+  api.post('/projects/:id/ai/:run/apply', (req, res) => {
+    const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
+    res.json(ai.apply(projectRoot(req.params.id!), req.params.run!, files));
+  });
+  api.delete('/projects/:id/ai/:run', (req, res) => {
+    projectRoot(req.params.id!);
+    ai.discard(req.params.run!);
+    res.json({ ok: true });
+  });
+
   // a Nest project's modules are generated from their specs after every change (D63)
   api.put('/projects/:id/modules/:name', async (req, res) => {
     const root = projectRoot(req.params.id!);
@@ -305,7 +342,7 @@ export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code, ...err.details });
-    if (err instanceof FileError) return res.status(err.status).json({ error: err.code });
+    if (err instanceof FileError || err instanceof AiError) return res.status(err.status).json({ error: err.code });
     if (err instanceof ModuleProblem)
       return res
         .status(err.status)

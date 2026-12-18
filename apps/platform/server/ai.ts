@@ -1,0 +1,349 @@
+/*
+ * Optional AI (BRIEF §6, DECISIONS.md D65–D69): Claude Code or the Codex CLI, when installed and
+ * signed in on this machine, run headless on the user's own subscription (FrescoKit never asks for
+ * or sees a key). A run works in a throwaway copy of the project; its changes come back with their
+ * diff, and only the files the code tab may write are applied, after the user approves.
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { isReadOnly, writeFile } from './files.js';
+import type { Log } from './jobs.js';
+
+export const CLIS = ['claude', 'codex'] as const;
+export type CliName = (typeof CLIS)[number];
+export type CliInfo = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
+
+export type Change = {
+  path: string;
+  kind: 'added' | 'changed' | 'deleted';
+  /** Whether Apply may write it (the code tab's rules); else why not. */
+  allowed: boolean;
+  reason?: 'file_core' | 'file_forbidden' | 'file_new_outside_custom' | 'file_delete';
+  diff: string;
+};
+
+export class AiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+const SKIP = new Set(['node_modules', 'dist', '.git', 'uploads']);
+const MAX_PROMPT = 4000;
+const TIME_LIMIT = 10 * 60_000;
+
+/** The rules every run gets first: Codex doesn't read CLAUDE.md, and both get them the same way. */
+export const PREAMBLE = `You are changing a FrescoKit client project. Its rules (CLAUDE.md says the same):
+- Never edit core/, CLAUDE.md, .github/ or .githooks/: they are FrescoKit's and an upgrade replaces them.
+- The client's code goes in custom/: hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/ (core/HOOKS.md explains hooks and routes).
+- Every user-facing text has French, English and Arabic versions.
+- Only edit files; don't run commands.
+
+The request:
+`;
+
+type Exec = { file: string; shell: boolean };
+
+export function createAi(env: NodeJS.ProcessEnv = process.env) {
+  const win = process.platform === 'win32';
+
+  /** The executable for a command on PATH, as spawn needs it (a .cmd shim needs a shell on Windows). */
+  function which(cmd: string): Exec | null {
+    const r = win
+      ? spawnSync('where', [cmd], { env, encoding: 'utf8' })
+      : spawnSync('sh', ['-c', `command -v ${cmd}`], { env, encoding: 'utf8' });
+    if (r.status !== 0) return null;
+    const lines = (r.stdout ?? '').split(/\r?\n/).filter(Boolean);
+    // the first runnable one in PATH order (on Windows an .exe or a .cmd shim, not an npm sh script)
+    const file = win ? lines.find((l) => /\.(exe|cmd|bat)$/i.test(l)) : lines[0];
+    return file ? { file, shell: win && /\.(cmd|bat)$/i.test(file) } : null;
+  }
+
+  /** Run a CLI with fixed arguments (never user text: that goes on stdin). */
+  function start(exec: Exec, args: string[], cwd?: string): ChildProcess {
+    return exec.shell
+      ? spawn(`"${exec.file}"`, args, { cwd, env, shell: true, windowsHide: true })
+      : spawn(exec.file, args, { cwd, env, windowsHide: true });
+  }
+
+  function quick(exec: Exec, args: string[]): Promise<{ code: number | null; out: string }> {
+    return new Promise((resolve) => {
+      const child = start(exec, args);
+      let out = '';
+      child.stdout?.on('data', (d) => (out += d));
+      child.stderr?.on('data', (d) => (out += d));
+      child.stdin?.end();
+      const timer = setTimeout(() => child.kill(), 15_000);
+      child.on('error', () => resolve({ code: -1, out }));
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve({ code, out: out.trim() });
+      });
+    });
+  }
+
+  async function detectOne(name: CliName): Promise<CliInfo | null> {
+    const exec = which(name);
+    if (!exec) return null;
+    const v = await quick(exec, ['--version']);
+    if (v.code !== 0) return null;
+    const version = (/\d+\.\d+\.\d+\S*/.exec(v.out) ?? [v.out.split(/\s+/)[0] ?? ''])[0]!;
+    if (name === 'claude') {
+      const s = await quick(exec, ['auth', 'status', '--json']);
+      let status: { loggedIn?: boolean; authMethod?: string } = {};
+      try {
+        status = JSON.parse(s.out);
+      } catch {
+        /* an older CLI: not signed in, as far as we can tell */
+      }
+      return {
+        name,
+        label: 'Claude Code',
+        version,
+        signedIn: status.loggedIn === true,
+        method: status.authMethod ?? null,
+      };
+    }
+    const s = await quick(exec, ['login', 'status']);
+    const line = s.out.split(/\r?\n/).find((l) => /logged in/i.test(l)) ?? null;
+    return {
+      name,
+      label: 'Codex CLI',
+      version,
+      signedIn: s.code === 0 && !!line && !/not logged in/i.test(line),
+      method: line,
+    };
+  }
+
+  let cache: { at: number; clis: CliInfo[] } | null = null;
+  /** The CLIs installed here, signed in or not; cached a minute. */
+  async function detect(refresh = false): Promise<CliInfo[]> {
+    if (!refresh && cache && Date.now() - cache.at < 60_000) return cache.clis;
+    const clis = (await Promise.all(CLIS.map(detectOne))).filter((c): c is CliInfo => !!c);
+    cache = { at: Date.now(), clis };
+    return clis;
+  }
+
+  type Run = { id: string; root: string; copy: string; child: ChildProcess | null; changes: Change[] | null };
+  const runs = new Map<string, Run>();
+  const busy = new Set<string>();
+
+  /** Stop a CLI and what it started (on Windows a shim's shell has the CLI as its child). */
+  function kill(child: ChildProcess) {
+    if (win && child.pid) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    else child.kill();
+  }
+
+  function discard(id: string) {
+    const run = runs.get(id);
+    if (!run) return;
+    runs.delete(id);
+    fs.rmSync(run.copy, { recursive: true, force: true });
+  }
+
+  /** The project's files, without what it builds or installs, in a new folder made a git repository. */
+  function copyProject(root: string): string {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ai-'));
+    fs.cpSync(root, copy, {
+      recursive: true,
+      filter: (src) => {
+        const rel = path.relative(root, src);
+        if (!rel) return true;
+        const parts = rel.split(path.sep);
+        return !parts.some((p) => SKIP.has(p)) && path.basename(src) !== '.env';
+      },
+    });
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: copy, encoding: 'utf8' });
+    git('init', '--quiet');
+    // the copy's starting point is the index: changes are listed against it, nothing is committed
+    git('add', '-A');
+    return copy;
+  }
+
+  /** What the CLI says it's doing, as short lines for the activity log. */
+  function activity(line: string, copy: string): string[] {
+    let e: any;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      return line.trim() ? [line.trim()] : [];
+    }
+    const rel = (p: unknown) =>
+      typeof p === 'string' ? path.relative(copy, path.resolve(copy, p)).split(path.sep).join('/') : '';
+    const short = (s: string) => (s.length > 300 ? `${s.slice(0, 300)}…` : s);
+    const out: string[] = [];
+    // Claude Code (stream-json)
+    if (e.type === 'assistant' && Array.isArray(e.message?.content))
+      for (const c of e.message.content) {
+        if (c.type === 'text' && c.text?.trim()) out.push(short(c.text.trim()));
+        if (c.type === 'tool_use') out.push(`${c.name} ${rel(c.input?.file_path) || c.input?.pattern || ''}`.trim());
+      }
+    if (e.type === 'result' && e.is_error) throw new AiError(502, 'ai_failed');
+    // Codex (exec --json)
+    if (e.type === 'item.completed' && e.item) {
+      if (e.item.type === 'agent_message' && e.item.text) out.push(short(String(e.item.text)));
+      if (e.item.type === 'file_change' && Array.isArray(e.item.changes))
+        for (const c of e.item.changes) out.push(`${c.kind ?? 'edit'} ${rel(c.path)}`);
+      if (e.item.type === 'command_execution' && e.item.command) out.push(`$ ${short(String(e.item.command))}`);
+    }
+    if (e.type === 'turn.failed' || e.type === 'error') throw new AiError(502, 'ai_failed');
+    return out;
+  }
+
+  /** The copy's changes against its start, each with its diff and whether Apply may write it. */
+  function changes(root: string, copy: string): Change[] {
+    const git = (...args: string[]) =>
+      spawnSync('git', args, { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    git('add', '-A', '--intent-to-add');
+    const names = git('diff', '--name-status', '--no-renames').stdout.split(/\r?\n/).filter(Boolean);
+    return names.map((l) => {
+      const [status, file] = l.split('\t') as [string, string];
+      const kind = status === 'D' ? 'deleted' : fs.existsSync(path.join(root, file)) ? 'changed' : 'added';
+      const diff = git('diff', '--no-color', '--no-renames', '--', file).stdout;
+      let reason: Change['reason'];
+      if (kind === 'deleted') reason = 'file_delete';
+      else if (file === 'core' || file.startsWith('core/') || isReadOnly(root, file)) reason = 'file_core';
+      else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
+      else if (kind === 'added' && !file.startsWith('custom/')) reason = 'file_new_outside_custom';
+      return { path: file, kind, allowed: !reason, ...(reason ? { reason } : {}), diff };
+    });
+  }
+
+  function argsFor(cli: CliName, copy: string): string[] {
+    return cli === 'claude'
+      ? [
+          '-p',
+          '--output-format',
+          'stream-json',
+          '--verbose',
+          '--permission-mode',
+          'acceptEdits',
+          '--allowedTools',
+          'Read,Edit,Write,Glob,Grep',
+          '--disallowedTools',
+          'Bash,WebFetch,WebSearch',
+        ]
+      : ['exec', '--json', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', copy, '-'];
+  }
+
+  return {
+    detect,
+
+    /** Check a request before its job starts: the CLI is here and signed in, the prompt is sane, no run is going. */
+    async check(root: string, cli: string, prompt: string) {
+      if (!(CLIS as readonly string[]).includes(cli)) throw new AiError(400, 'ai_unknown');
+      const info = (await detect()).find((c) => c.name === cli);
+      if (!info?.signedIn) throw new AiError(400, 'ai_unavailable');
+      if (!prompt.trim() || prompt.length > MAX_PROMPT) throw new AiError(400, 'ai_prompt');
+      if (busy.has(root)) throw new AiError(409, 'ai_busy');
+    },
+
+    /** Run the CLI in a copy of the project; returns the run and its changes. */
+    async run(root: string, cli: CliName, prompt: string, log: Log): Promise<{ run: string; changes: Change[] }> {
+      const exec =
+        which(cli) ??
+        (() => {
+          throw new AiError(400, 'ai_unavailable');
+        })();
+      busy.add(root);
+      const run: Run = {
+        id: crypto.randomBytes(8).toString('hex'),
+        root,
+        copy: copyProject(root),
+        child: null,
+        changes: null,
+      };
+      runs.set(run.id, run);
+      log(`run ${run.id}`);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const child = start(exec, argsFor(cli, run.copy), run.copy);
+          run.child = child;
+          let rest = '';
+          let failure: unknown = null;
+          const take = (chunk: Buffer) => {
+            const lines = (rest + chunk.toString('utf8')).split(/\r?\n/);
+            rest = lines.pop() ?? '';
+            for (const l of lines)
+              try {
+                activity(l, run.copy).forEach(log);
+              } catch (e) {
+                failure = e;
+              }
+          };
+          child.stdout!.on('data', take);
+          child.stderr!.on('data', (d: Buffer) =>
+            d
+              .toString('utf8')
+              .split(/\r?\n/)
+              .filter((l) => l.trim())
+              .forEach((l) => log(l)),
+          );
+          const timer = setTimeout(() => {
+            run.child = null;
+            kill(child);
+          }, TIME_LIMIT);
+          child.on('error', (e) => reject(e));
+          child.on('close', (code, signal) => {
+            clearTimeout(timer);
+            if (rest.trim())
+              try {
+                activity(rest, run.copy).forEach(log);
+              } catch (e) {
+                failure = e;
+              }
+            if (run.child === null) reject(new AiError(499, 'ai_stopped'));
+            else if (signal) reject(new AiError(502, 'ai_failed'));
+            else if (failure) reject(failure);
+            else if (code !== 0) reject(new AiError(502, 'ai_failed'));
+            else resolve();
+          });
+          child.stdin!.end(PREAMBLE + prompt);
+        });
+        run.child = null;
+        run.changes = changes(root, run.copy);
+        return { run: run.id, changes: run.changes };
+      } catch (e) {
+        discard(run.id);
+        throw e;
+      } finally {
+        busy.delete(root);
+      }
+    },
+
+    /** Stop a run that is still working. */
+    cancel(id: string) {
+      const run =
+        runs.get(id) ??
+        (() => {
+          throw new AiError(404, 'ai_run_unknown');
+        })();
+      const child = run.child;
+      run.child = null;
+      if (child) kill(child);
+    },
+
+    /** Write the chosen files the rules allow into the project, then drop the copy. */
+    apply(root: string, id: string, files: string[]): { applied: string[] } {
+      const run = runs.get(id);
+      if (!run || run.root !== root || !run.changes) throw new AiError(404, 'ai_run_unknown');
+      const applied: string[] = [];
+      for (const c of run.changes)
+        if (c.allowed && files.includes(c.path)) {
+          writeFile(root, c.path, fs.readFileSync(path.join(run.copy, c.path), 'utf8'));
+          applied.push(c.path);
+        }
+      discard(id);
+      return { applied };
+    },
+
+    discard,
+  };
+}
+export type Ai = ReturnType<typeof createAi>;
