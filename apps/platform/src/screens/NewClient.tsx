@@ -176,7 +176,12 @@ export function NewClient() {
         </StepperNav>
       </Stepper>
 
-      <section className="flex flex-col gap-4 rounded-lg border p-5" aria-label={t(STEPS[step - 1]!)}>
+      <section
+        className="flex flex-col gap-4 rounded-lg border p-5"
+        role="tabpanel"
+        id={`stepper-panel-${step}`}
+        aria-labelledby={`stepper-tab-${step}`}
+      >
         {step === 1 ? (
           <div className="grid gap-1.5">
             <Label htmlFor="client-name">{t('client_name')}</Label>

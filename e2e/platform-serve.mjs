@@ -1,0 +1,26 @@
+/*
+ * The platform the end-to-end tests run against: the built local server and UI (npm run build
+ * first), with its own home and projects folders in a temporary state folder, and a token the
+ * tests read from there (main.ts makes a new one per launch; this script stands in for it).
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createPlatform } from '../apps/platform/dist/server/app.js';
+import { createHome } from '../apps/platform/dist/server/home.js';
+
+const state = process.env.E2E_PLATFORM_STATE ?? path.join(os.tmpdir(), 'frescokit-e2e-platform');
+fs.rmSync(state, { recursive: true, force: true });
+fs.mkdirSync(state, { recursive: true });
+const port = Number(process.env.E2E_PLATFORM_PORT ?? 4302);
+const token = crypto.randomBytes(24).toString('base64url');
+fs.writeFileSync(path.join(state, 'token'), token);
+
+const home = createHome(path.join(state, 'home'));
+home.update((d) => void (d.projectsDir = path.join(state, 'clients')));
+const uiDir = fileURLToPath(new URL('../apps/platform/dist/ui', import.meta.url));
+createPlatform({ home, token, uiDir }).listen(port, '127.0.0.1', () =>
+  console.log(`e2e platform on http://localhost:${port}`),
+);

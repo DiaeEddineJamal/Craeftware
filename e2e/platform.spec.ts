@@ -1,0 +1,113 @@
+/*
+ * The platform end to end (PLAN-phase-5), in a real browser, against e2e/platform-serve.mjs: the
+ * session, the empty dashboard, a new client from the wizard (generated and installed for real),
+ * its canvas and side panel, the code tab's read-only core, the upgrades view, then dark mode and
+ * Arabic, each screen checked with axe.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+const base = `http://localhost:${process.env.E2E_PLATFORM_PORT ?? 4302}`;
+const token = () => fs.readFileSync(path.join(process.env.E2E_PLATFORM_STATE!, 'token'), 'utf8');
+
+test.describe.configure({ mode: 'serial' });
+let page: Page;
+
+test.beforeAll(async ({ browser }) => {
+  page = await (await browser.newContext({ baseURL: base, locale: 'fr-FR' })).newPage();
+});
+test.afterAll(async () => page.context().close());
+
+/** No serious or critical accessibility problem on the screen shown (axe). */
+async function accessible(p: Page) {
+  const r = await new AxeBuilder({ page: p })
+    // the code editor is Monaco's own; toasts are measured while they fade
+    .exclude('.monaco-editor')
+    .exclude('[role="region"][aria-label="Notifications"]')
+    .disableRules(['region'])
+    .analyze();
+  const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
+
+test('says to open the address the terminal printed, without it', async () => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Ouvrez l’adresse du terminal' })).toBeVisible();
+});
+
+test('shows no clients yet, accessibly', async () => {
+  await page.goto(`/?token=${token()}`);
+  await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
+  await expect(page.getByText('Aucun client pour l’instant.', { exact: false })).toBeVisible();
+  await accessible(page);
+});
+
+test('creates a client with the wizard, generated and installed', async () => {
+  test.setTimeout(10 * 60_000);
+  await page.getByRole('link', { name: 'Nouveau client' }).first().click();
+  await page.getByLabel('Nom du client').fill('Atlas Café');
+  await expect(page.getByText(/atlas-cafe$/)).toBeVisible();
+  await accessible(page);
+  const next = page.getByRole('button', { name: 'Suivant' });
+  await next.click(); // stacks
+  await expect(page.getByRole('radio', { name: /Nest/ })).toBeDisabled();
+  await next.click(); // modules
+  await next.click(); // brand
+  await next.click(); // languages
+  await next.click(); // personal data
+  await page.getByLabel('Adresse', { exact: true }).fill('Rabat, Maroc');
+  await page.getByLabel('E-mail pour les droits des personnes').fill('privacy@atlas.example');
+  await next.click(); // generate
+  await accessible(page);
+  await page.getByRole('button', { name: 'Générer le projet' }).click();
+  await page.waitForURL(/\/projects\/[0-9a-f]{12}$/, { timeout: 9 * 60_000 });
+  await expect(page.getByRole('heading', { name: 'atlas-cafe', level: 1 })).toBeVisible();
+});
+
+test('maps the project’s real blocks, and shows one in the side panel', async () => {
+  await expect(page.getByText('Constructeur de pages')).toBeVisible({ timeout: 120_000 });
+  for (const block of ['Connexion', 'Accueil', 'Actualités', 'Contact'])
+    await expect(page.getByText(block).first()).toBeVisible();
+  await page.getByRole('group', { name: /Collection: Actualités/ }).click();
+  const panel = page.getByRole('complementary', { name: 'Actualités' });
+  await expect(panel.getByText('custom/site/index.ts')).toBeVisible();
+  await expect(panel.getByText('slug: text')).toBeVisible();
+  await accessible(page);
+});
+
+test('opens core files read-only in the code tab', async () => {
+  await page.getByRole('tab', { name: 'Code' }).click();
+  await page.getByRole('treeitem', { name: 'CLAUDE.md' }).click();
+  await expect(page.getByText('Cœur, lecture seule')).toBeVisible();
+  await page.getByRole('treeitem', { name: 'custom' }).click();
+  await accessible(page);
+});
+
+test('finds the new project up to date in the upgrades view', async () => {
+  await page.getByRole('tab', { name: 'Mises à jour' }).click();
+  await expect(page.getByText(/Le cœur est à jour avec ce FrescoKit/)).toBeVisible({ timeout: 120_000 });
+  await accessible(page);
+});
+
+test('reads well in dark mode and in Arabic', async () => {
+  await page.evaluate(() => {
+    localStorage.setItem('fk-platform-theme', 'dark');
+    localStorage.setItem('fk-platform-locale', 'ar');
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(25, 25, 25)');
+  await expect(page.getByRole('heading', { name: 'العملاء', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'atlas-cafe' })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('link', { name: 'atlas-cafe' }).first().click();
+  await expect(page.getByText('منشئ الصفحات')).toBeVisible({ timeout: 120_000 });
+  await accessible(page);
+  await page.evaluate(() => {
+    localStorage.setItem('fk-platform-theme', 'light');
+    localStorage.setItem('fk-platform-locale', 'fr');
+  });
+});

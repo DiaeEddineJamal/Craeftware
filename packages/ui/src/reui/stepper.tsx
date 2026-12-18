@@ -177,6 +177,7 @@ function StepperItem({
   return (
     <StepItemContext.Provider value={{ step, state, isDisabled: disabled, isLoading }}>
       <div
+        role="presentation"
         data-slot="stepper-item"
         className={cn(
           'group/step flex items-center justify-center not-last:flex-1 group-data-[orientation=horizontal]/stepper-nav:flex-row group-data-[orientation=vertical]/stepper-nav:flex-col',
@@ -261,7 +262,8 @@ function StepperTrigger({ asChild = false, className, children, tabIndex, ...pro
       role="tab"
       id={id}
       aria-selected={isSelected}
-      aria-controls={panelId}
+      // FrescoKit: only the selected step's panel is on the page
+      aria-controls={isSelected ? panelId : undefined}
       tabIndex={typeof tabIndex === 'number' ? tabIndex : isSelected ? 0 : -1}
       data-slot="stepper-trigger"
       data-state={state}
@@ -350,7 +352,9 @@ function StepperNav({ children, className }: React.ComponentProps<'nav'>) {
   const { activeStep, orientation } = useStepper();
 
   return (
+    // FrescoKit: presentational, so the tabs inside belong to the stepper's tablist (axe)
     <nav
+      role="presentation"
       data-slot="stepper-nav"
       data-state={activeStep}
       data-orientation={orientation}
