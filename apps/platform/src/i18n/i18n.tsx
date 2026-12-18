@@ -1,0 +1,58 @@
+/*
+ * The platform's interface language: chosen by the user, else the browser's, else French.
+ * Sets <html lang dir>, so the whole interface mirrors in Arabic (logical CSS does the rest).
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createTranslate, labelText, negotiateLocale, type Label } from '@frescokit/schema';
+import { messages, UI_LOCALES, type MessageKey, type UiLocale } from './messages';
+
+const translate = createTranslate(messages, 'fr');
+const STORAGE_KEY = 'fk-platform-locale';
+const CODES = UI_LOCALES.map((l) => l.code) as string[];
+
+function initialLocale(): UiLocale {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved && CODES.includes(saved)) return saved as UiLocale;
+  return negotiateLocale(null, navigator.languages.join(','), { locales: CODES, defaultLocale: 'fr' }) as UiLocale;
+}
+
+export type I18n = {
+  locale: UiLocale;
+  dir: 'ltr' | 'rtl';
+  setLocale(l: UiLocale): void;
+  t(key: MessageKey, params?: Record<string, string | number>): string;
+  /** A label from a site definition, in the interface language when it has one. */
+  label(l: Label | undefined): string;
+};
+
+const Ctx = createContext<I18n | null>(null);
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [locale, setState] = useState<UiLocale>(initialLocale);
+  const dir = UI_LOCALES.find((l) => l.code === locale)!.dir;
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = dir;
+  }, [locale, dir]);
+  const setLocale = useCallback((l: UiLocale) => {
+    localStorage.setItem(STORAGE_KEY, l);
+    setState(l);
+  }, []);
+  const value = useMemo<I18n>(
+    () => ({
+      locale,
+      dir,
+      setLocale,
+      t: (key, params) => translate(key, locale, params),
+      label: (l) => labelText(l, locale, 'fr'),
+    }),
+    [locale, dir, setLocale],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useI18n(): I18n {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useI18n outside <I18nProvider>');
+  return v;
+}

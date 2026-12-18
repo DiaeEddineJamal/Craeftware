@@ -1,0 +1,94 @@
+/*
+ * The platform's UI (DECISIONS.md D44): the same UI layer, theme and motion rules as the back office
+ * (packages/ui, D49), its own languages and screens.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'motion/react';
+import { Direction } from 'radix-ui';
+import type { ReactNode } from 'react';
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
+import { KitLocale } from '@frescokit/ui/kit';
+import { SoundProvider } from '@frescokit/ui/lib/sound';
+import { Loader } from '@frescokit/ui/loader';
+import { ThemeProvider } from '@frescokit/ui/theme/theme';
+import { Toaster } from '@frescokit/ui/toast';
+import { TooltipProvider } from '@frescokit/ui/tooltip';
+import { PlatformError, useSession } from '@/api';
+import { I18nProvider, useI18n } from '@/i18n/i18n';
+import { Dashboard } from '@/screens/Dashboard';
+import { Shell } from './Shell';
+
+export const newQueryClient = () =>
+  new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } } });
+
+function Kit({ children }: { children: ReactNode }) {
+  const { locale, dir } = useI18n();
+  return (
+    <Direction.Provider dir={dir}>
+      <KitLocale locale={locale} dir={dir}>
+        {children}
+      </KitLocale>
+    </Direction.Provider>
+  );
+}
+
+export function Providers({ client, children }: { client: QueryClient; children: ReactNode }) {
+  return (
+    <QueryClientProvider client={client}>
+      <I18nProvider>
+        <ThemeProvider storageKey="fk-platform-theme">
+          <MotionConfig reducedMotion="user">
+            {/* BRIEF §4.3: the first tooltip waits, the next ones open at once; no sounds in a tool */}
+            <SoundProvider enabled={false}>
+              <Kit>
+                <TooltipProvider delay={500} skipDelay={400}>
+                  {children}
+                  <Toaster />
+                </TooltipProvider>
+              </Kit>
+            </SoundProvider>
+          </MotionConfig>
+        </ThemeProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  );
+}
+
+/** The UI only works with this launch's session: otherwise, say where the address is. */
+export function RequireSession({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  const session = useSession();
+  if (session.isPending) return <Loader fullscreen />;
+  if (session.error) {
+    const missing = session.error instanceof PlatformError && session.error.status === 401;
+    return (
+      <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-3 p-6">
+        <h1 className="text-lg font-semibold">{missing ? t('no_session_title') : t('error_network')}</h1>
+        {missing ? <p className="text-muted-foreground">{t('no_session_text')}</p> : null}
+      </main>
+    );
+  }
+  return children;
+}
+
+export const routes: RouteObject[] = [
+  {
+    element: (
+      <RequireSession>
+        <Shell />
+      </RequireSession>
+    ),
+    children: [{ index: true, element: <Dashboard /> }],
+  },
+];
+
+const client = newQueryClient();
+const router = createBrowserRouter(routes);
+
+export function App() {
+  return (
+    <Providers client={client}>
+      <RouterProvider router={router} />
+    </Providers>
+  );
+}

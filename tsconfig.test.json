@@ -18,5 +18,5 @@
     "playwright.config.ts",
     "apps/*/test/**/*.ts"
   ],
-  "exclude": ["packages/admin/**", "packages/ui/**"]
+  "exclude": ["packages/admin/**", "packages/ui/**", "apps/platform/src/**"]
 }

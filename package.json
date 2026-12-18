@@ -12,15 +12,16 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -b && npm run build -w @frescokit/admin",
-    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p packages/ui && tsc -p packages/admin",
+    "build": "tsc -b && npm run build -w @frescokit/admin && npm run build -w @frescokit/platform",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p packages/ui && tsc -p packages/admin && tsc -p apps/platform",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "platform": "node apps/platform/dist/server/main.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
