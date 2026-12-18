@@ -19,7 +19,11 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'api',
-          include: ['packages/api/{src,test}/**/*.test.ts', 'examples/*/test/**/*.test.ts'],
+          include: [
+            'packages/api/{src,test}/**/*.test.ts',
+            'examples/*/test/**/*.test.ts',
+            'clients/*/test/api.test.ts',
+          ],
           // a real Postgres for the run: embedded locally, the CI service when TEST_DATABASE_URL is set
           globalSetup: ['packages/api/test/global-setup.ts'],
         },
