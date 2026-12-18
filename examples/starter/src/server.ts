@@ -3,12 +3,18 @@
  * administrator on an empty database, then listen. Deletes what has been kept long enough at start
  * and every day after (law 09-08). Stops cleanly on SIGTERM (Docker, PaaS).
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { adminDir } from '@frescokit/admin';
 import { configFromEnv, createApi } from '@frescokit/api';
 import { site } from './site.js';
 
 const env = process.env;
 const port = Number(env.PORT || 4100);
-const api = createApi(site, configFromEnv(env));
+// the back office, at /admin on this address (DECISIONS.md D27); built by `npm run build`
+const backOffice = fs.existsSync(path.join(adminDir, 'index.html')) ? { dir: adminDir } : undefined;
+if (!backOffice) console.warn('The back office is not built (npm run build): /admin is off.');
+const api = createApi(site, { ...configFromEnv(env), admin: backOffice });
 
 await api.migrate();
 if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {

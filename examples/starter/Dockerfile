@@ -6,12 +6,16 @@ WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/schema/package.json packages/schema/
 COPY packages/api/package.json packages/api/
+COPY packages/admin/package.json packages/admin/
 COPY examples/starter/package.json examples/starter/
-RUN npm ci --workspace @frescokit/starter --include-workspace-root
+# the back office is built here (Vite); only its static files go into the image
+RUN npm ci --workspace @frescokit/starter --workspace @frescokit/admin --include-workspace-root
 COPY packages/schema packages/schema
 COPY packages/api packages/api
+COPY packages/admin packages/admin
 COPY examples/starter examples/starter
 RUN npx tsc -b examples/starter \
+ && npm run build -w @frescokit/admin \
  && npm prune --omit=dev --workspace @frescokit/starter --include-workspace-root
 
 FROM node:22-alpine
@@ -23,6 +27,8 @@ COPY --from=build /repo/packages/schema/package.json packages/schema/
 COPY --from=build /repo/packages/schema/dist packages/schema/dist
 COPY --from=build /repo/packages/api/package.json packages/api/
 COPY --from=build /repo/packages/api/dist packages/api/dist
+COPY --from=build /repo/packages/admin/package.json /repo/packages/admin/server.js packages/admin/
+COPY --from=build /repo/packages/admin/dist packages/admin/dist
 COPY --from=build /repo/examples/starter/package.json examples/starter/
 COPY --from=build /repo/examples/starter/dist examples/starter/dist
 WORKDIR /repo/examples/starter
