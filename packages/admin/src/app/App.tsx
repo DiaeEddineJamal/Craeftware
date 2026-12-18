@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/theme/theme';
 import { Toaster } from '@/ui/base/sonner';
 import { TooltipProvider } from '@/ui/base/tooltip';
 import { Account } from '@/screens/Account';
+import { CollectionItem, CollectionList } from '@/screens/Collections';
 import { Dashboard } from '@/screens/Dashboard';
 import { NotFound, Soon } from '@/screens/Soon';
 import { PageEditor, PagesList } from '@/screens/Pages';
@@ -66,6 +67,8 @@ export const routes: RouteObject[] = [
       { path: 'pages', element: <PagesList /> },
       { path: 'pages/:slug', element: <PageEditor /> },
       { path: 'settings/:key', element: <SettingsEditor /> },
+      { path: 'collections/:name', element: <CollectionList /> },
+      { path: 'collections/:name/:id', element: <CollectionItem /> },
       ...LATER.map((path) => ({ path, element: <Soon /> })),
       { path: '*', element: <NotFound /> },
     ],

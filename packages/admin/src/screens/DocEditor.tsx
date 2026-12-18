@@ -16,13 +16,12 @@ import {
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useBlocker } from 'react-router';
+import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { toast } from 'sonner';
 import type { Field, Label } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
-import { formatDate, timeAgo } from '@/app/format';
 import { EditProvider, type EditContext } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { useI18n } from '@/i18n/i18n';
@@ -37,9 +36,7 @@ import {
   AlertDialogTitle,
 } from '@/ui/base/alert-dialog';
 import { Button } from '@/ui/base/button';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/base/sheet';
 import { Switch } from '@/ui/base/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/ui/base/tabs';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
 
@@ -112,7 +109,7 @@ function Editor({
   const [preview, setPreview] = useState(false);
 
   const save = useCallback(async () => {
-    if (!value || saving) return;
+    if (!value || saving || !dirty) return;
     setSaving(true);
     try {
       const out = await api<Doc>(withLocale(path, locale.code), {
@@ -127,34 +124,10 @@ function Editor({
     } finally {
       setSaving(false);
     }
-  }, [value, saving, path, locale.code, seoFields, qc, t]);
+  }, [value, saving, dirty, path, locale.code, seoFields, qc, t]);
 
-  // Ctrl+S / Cmd+S saves
-  const saveRef = useRef(save);
-  useEffect(() => {
-    saveRef.current = save;
-  }, [save]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        void saveRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  // never lose work: closing the tab asks the browser; leaving the screen asks us
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-  const blocker = useBlocker(
-    ({ currentLocation: a, nextLocation: b }) => dirty && (a.pathname !== b.pathname || a.search !== b.search),
-  );
+  useSaveShortcut(save);
+  const guard = <UnsavedGuard dirty={dirty} />;
 
   const ctx = useMemo<EditContext>(
     () => ({
@@ -185,17 +158,7 @@ function Editor({
           <h1 className="truncate text-lg font-semibold tracking-tight">{title}</h1>
           {header}
         </div>
-        {schema.locales.length > 1 ? (
-          <Tabs value={locale.code} onValueChange={setLocale} aria-label={t('content_language')}>
-            <TabsList>
-              {schema.locales.map((l) => (
-                <TabsTrigger key={l.code} value={l.code} lang={l.code}>
-                  {l.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        ) : null}
+        <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />
         {history ? (
           <Button variant="ghost" size="sm" onClick={() => setShowHistory(true)}>
             <ClockCounterClockwise data-icon="inline-start" />
@@ -320,20 +283,7 @@ function Editor({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={blocker.state === 'blocked'}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('unsaved')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('unsaved_text')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => blocker.reset?.()}>{t('stay')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => blocker.proceed?.()}>
-              {t('leave')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {guard}
       <span className="sr-only" aria-live="polite">
         {dirty ? t('unsaved') : ''}
       </span>
@@ -496,73 +446,5 @@ function Preview({
         )}
       </div>
     </aside>
-  );
-}
-
-function HistorySheet({
-  open,
-  onOpenChange,
-  kind,
-  refId,
-  locale,
-  onLoad,
-}: {
-  open: boolean;
-  onOpenChange(o: boolean): void;
-  kind: string;
-  refId: string;
-  locale: string;
-  onLoad(data: Record<string, any>): void;
-}) {
-  const { t, locale: ui } = useI18n();
-  const list = useQuery({
-    queryKey: ['revisions', kind, refId, locale],
-    queryFn: () =>
-      api<{ id: number; created_at: string; created_by: string | null }[]>(
-        withLocale(`/api/admin/revisions/${kind}/${encodeURIComponent(refId)}`, locale),
-      ),
-    enabled: open,
-  });
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>{t('history')}</SheetTitle>
-          <SheetDescription>{t('history_lead')}</SheetDescription>
-        </SheetHeader>
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
-          {list.isPending ? (
-            <Loader />
-          ) : !list.data?.length ? (
-            <p className="py-6 text-center text-muted-foreground">{t('history_empty')}</p>
-          ) : (
-            <ul className="divide-y rounded-lg border">
-              {list.data.map((r) => (
-                <li key={r.id} className="flex items-center gap-3 px-3 py-2">
-                  <span className="min-w-0 flex-1">
-                    <span className="block" title={formatDate(r.created_at, ui)}>
-                      {timeAgo(r.created_at, ui)}
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">{r.created_by ?? ''}</span>
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      const rev = await api<{ data: Record<string, any> }>(
-                        withLocale(`/api/admin/revision/${r.id}`, locale),
-                      );
-                      onLoad(rev.data);
-                    }}
-                  >
-                    {t('load')}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
   );
 }

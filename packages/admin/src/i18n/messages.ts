@@ -238,6 +238,43 @@ export const messages = {
   preview_desktop: { fr: 'Ordinateur', en: 'Desktop', ar: 'حاسوب' },
   preview_mobile: { fr: 'Mobile', en: 'Mobile', ar: 'جوال' },
   close: { fr: 'Fermer', en: 'Close', ar: 'إغلاق' },
+  // collections
+  new_named: { fr: 'Nouveau : {name}', en: 'New: {name}', ar: 'جديد: {name}' },
+  new: { fr: 'Nouveau', en: 'New', ar: 'جديد' },
+  published: { fr: 'Publié', en: 'Published', ar: 'منشور' },
+  draft: { fr: 'Brouillon', en: 'Draft', ar: 'مسودة' },
+  all: { fr: 'Tous', en: 'All', ar: 'الكل' },
+  status: { fr: 'Statut', en: 'Status', ar: 'الحالة' },
+  untitled: { fr: 'Sans titre', en: 'Untitled', ar: 'بدون عنوان' },
+  items_count: { fr: '{n} éléments', en: '{n} items', ar: '{n} عنصر' },
+  no_items: {
+    fr: 'Rien ici pour l’instant. Créez le premier élément.',
+    en: 'Nothing here yet. Create the first item.',
+    ar: 'لا شيء هنا بعد. أنشئ أول عنصر.',
+  },
+  no_match: { fr: 'Aucun élément ne correspond.', en: 'No item matches.', ar: 'لا يوجد عنصر مطابق.' },
+  reorder_hint: {
+    fr: 'Glissez les lignes pour changer l’ordre sur le site.',
+    en: 'Drag the rows to change the order on the site.',
+    ar: 'اسحب الصفوف لتغيير الترتيب على الموقع.',
+  },
+  reorder_off: {
+    fr: 'Videz la recherche et le filtre pour changer l’ordre.',
+    en: 'Clear the search and filter to change the order.',
+    ar: 'امسح البحث والتصفية لتغيير الترتيب.',
+  },
+  order_saved: { fr: 'Ordre enregistré.', en: 'Order saved.', ar: 'تم حفظ الترتيب.' },
+  delete: { fr: 'Supprimer', en: 'Delete', ar: 'حذف' },
+  delete_title: { fr: 'Supprimer « {name} » ?', en: 'Delete “{name}”?', ar: 'حذف «{name}»؟' },
+  delete_text: {
+    fr: 'L’élément disparaît du site. Une copie reste dans l’historique de la collection.',
+    en: 'The item leaves the site. A copy stays in the collection’s history.',
+    ar: 'يختفي العنصر من الموقع. تبقى نسخة في سجل المجموعة.',
+  },
+  deleted: { fr: 'Supprimé.', en: 'Deleted.', ar: 'تم الحذف.' },
+  duplicated: { fr: 'Copie créée (brouillon).', en: 'Copy created (draft).', ar: 'تم إنشاء نسخة (مسودة).' },
+  more_actions: { fr: 'Plus d’actions', en: 'More actions', ar: 'إجراءات أخرى' },
+  created: { fr: 'Créé.', en: 'Created.', ar: 'تم الإنشاء.' },
 } satisfies Catalogue;
 
 export type MessageKey = keyof typeof messages;
