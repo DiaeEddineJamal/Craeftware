@@ -104,3 +104,75 @@ describe('consent (art. 4)', () => {
     expect(row.retain_until).toBeNull();
   });
 });
+
+describe('retention (art. 3)', () => {
+  const day = 86_400_000;
+  const db = () => env.api.db;
+  const at = (days: number) => new Date(Date.now() + days * day);
+
+  it('deletes answers once their time is up, counted from receipt or from the last exchange', async () => {
+    await send('contact', { email: 'old@example.test', consent: true });
+    const old = await latest('contact');
+    // received two years ago, no exchange since
+    await db().q(
+      "UPDATE submissions SET created_at = now() - interval '730 days', updated_at = now() - interval '730 days' WHERE id = $1",
+      [old.id],
+    );
+    await send('contact', { email: 'busy@example.test', consent: true });
+    const busy = await latest('contact');
+    await db().q(
+      "UPDATE submissions SET created_at = now() - interval '730 days', updated_at = now() - interval '730 days' WHERE id = $1",
+      [busy.id],
+    );
+    // an answer two years ago, but the team wrote back today: the clock restarts
+    await env.req('PATCH', `/api/admin/submissions/${busy.id}`, { token: owner, body: { status: 'answered' } });
+
+    const r = await env.api.purge();
+    expect(r.deleted).toBeGreaterThanOrEqual(1);
+    const ids = (await db().q('SELECT id FROM submissions')).map((x: any) => x.id);
+    expect(ids).not.toContain(old.id);
+    expect(ids).toContain(busy.id);
+  });
+
+  it('starts the clock when the answer reaches its status, and keeps held fields under a legal hold', async () => {
+    await send('membership', { prenom: 'Yasmine', nom: 'Tazi', email: 'yasmine@example.test', marketing: true });
+    const m = await latest('membership');
+    expect(m.retain_until).toBeNull();
+    await env.req('PATCH', `/api/admin/submissions/${m.id}`, { token: owner, body: { status: 'closed' } });
+    const closed = (await db().one('SELECT retain_until FROM submissions WHERE id = $1', [m.id])) as any;
+    expect(Math.round((Date.parse(closed.retain_until) - Date.now()) / day)).toBe(1095);
+
+    // four years later: past the 3 years, inside the 10-year hold
+    expect((await env.api.purge(at(4 * 365))).anonymised).toBe(1);
+    const held = (await db().one('SELECT * FROM submissions WHERE id = $1', [m.id])) as any;
+    expect(held.data).toEqual({ nom: 'Tazi', _ref: m.data._ref });
+    expect(held).toMatchObject({ subject: null, marketing: null, retain_until: null });
+    // eleven years later: the hold is over
+    await env.api.purge(at(11 * 365));
+    expect(await db().one('SELECT id FROM submissions WHERE id = $1', [m.id])).toBeNull();
+  });
+
+  it('keeps newsletter subscribers until they leave', async () => {
+    await send('newsletter', { email: 'loyal@example.test', consent: true });
+    const n = await latest('newsletter');
+    await env.api.purge(at(20 * 365));
+    expect(await db().one('SELECT id FROM submissions WHERE id = $1', [n.id])).not.toBeNull();
+  });
+
+  it('removes IPs and browsers from the activity log after a year, and old rows after two', async () => {
+    await env.api.flush();
+    await db().q(
+      `INSERT INTO audit_logs (action, ip, user_agent, created_at) VALUES
+       ('test.old', '1.2.3.4', 'UA', now() - interval '400 days'),
+       ('test.ancient', '1.2.3.4', 'UA', now() - interval '800 days')`,
+    );
+    const r = await env.api.purge();
+    expect(r.logsAnonymised).toBeGreaterThanOrEqual(1);
+    expect(r.logsDeleted).toBeGreaterThanOrEqual(1);
+    expect(await db().one("SELECT ip, user_agent FROM audit_logs WHERE action = 'test.old'")).toEqual({
+      ip: null,
+      user_agent: null,
+    });
+    expect(await db().one("SELECT id FROM audit_logs WHERE action = 'test.ancient'")).toBeNull();
+  });
+});

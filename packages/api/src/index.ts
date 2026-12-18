@@ -28,6 +28,7 @@ import { adminSubmissionRoutes, publicSubmissionRoutes } from './routes/submissi
 import { teamRoutes } from './routes/team.js';
 import { createAudit } from './security/audit.js';
 import { createLockout } from './security/lockout.js';
+import { purge, type PurgeResult } from './purge.js';
 import { createOtp } from './security/otp.js';
 import { RateLimiter } from './security/rate-limit.js';
 import { ensureRoles, sitePermissions, SUPERADMIN } from './security/rbac.js';
@@ -45,6 +46,11 @@ export type Api = {
   seed(input?: {
     admin?: { email: string; password: string; name?: string };
   }): Promise<{ admin: boolean; entries: number }>;
+  /**
+   * Delete what has been kept long enough (law 09-08): answers past their form's retention, the
+   * end of legal holds, old activity-log details. Run it once a day.
+   */
+  purge(now?: Date): Promise<PurgeResult>;
   /** Wait for pending activity-log writes. */
   flush(): Promise<void>;
   close(): Promise<void>;
@@ -170,6 +176,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
       }
       return { admin, entries };
     },
+    purge: (now) => purge(db, site, now),
     flush: () => audit.flush(),
     async close() {
       await audit.flush();
@@ -183,5 +190,6 @@ export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './co
 export { Db } from './db.js';
 export { smtpMailer, type Mailer, type MailMessage, type SmtpConfig } from './mail.js';
 export { MIGRATIONS, type Migration } from './migrations.js';
+export type { PurgeResult } from './purge.js';
 export { localDiskStorage, type StorageAdapter } from './storage.js';
 export { sitePermissions, SUPERADMIN, type Permission, type SessionUser } from './security/rbac.js';

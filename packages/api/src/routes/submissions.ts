@@ -26,6 +26,7 @@ import {
   retainUntilAtCreation,
   subjectOf,
 } from '../privacy.js';
+import { settleRetention } from '../purge.js';
 import { t } from '../messages.js';
 import { clientIp, plain } from '../security/audit.js';
 import { submissionProblem } from '../security/rate-limit.js';
@@ -196,9 +197,18 @@ export function adminSubmissionRoutes(ctx: Ctx): Router {
   });
   r.patch('/submissions/:id', async (req, res) => {
     const prev =
-      (await db.one<any>('SELECT status FROM submissions WHERE id = $1', [subId(req)])) ?? fail(404, 'not_found');
+      (await db.one<any>('SELECT id, type, status FROM submissions WHERE id = $1', [subId(req)])) ??
+      fail(404, 'not_found');
     const status = String(body(req).status ?? 'read').slice(0, 40);
-    const row = await db.one<any>('UPDATE submissions SET status = $1 WHERE id = $2 RETURNING *', [status, subId(req)]);
+    if (status !== prev.status) {
+      // a new status is a new exchange: it may start or move the retention clock
+      await db.q('UPDATE submissions SET status = $1, status_at = now(), updated_at = now() WHERE id = $2', [
+        status,
+        prev.id,
+      ]);
+      await settleRetention(db, ctx.site, prev.id, prev.type);
+    }
+    const row = await db.one<any>('SELECT * FROM submissions WHERE id = $1', [prev.id]);
     if (prev.status !== row.status)
       audit(req, req.admin, {
         action: 'submission.status',
