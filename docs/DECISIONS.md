@@ -314,3 +314,40 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - `upgrade` refuses while the project's core check fails, so local core edits are never silently lost; it only applies with `--yes`.
   - The two-client test runs in the `api` Vitest project, for its Postgres server.
 - **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
+
+## D44. The platform is a local app
+
+- **Decision:** `npm run platform` starts a server on `127.0.0.1` (port 4400) with the platform UI, on each developer's machine. It reads and writes project folders, runs npm and git there, and opens VS Code. Each launch gets a random token (in the printed address, then an httpOnly cookie); requests must come from `localhost` / `127.0.0.1` (Host and Origin checked, against other sites and DNS rebinding). The team shares projects through git, not through FrescoKit.
+- **Why:** "Open in VS Code" and detecting the user's own Claude Code or Codex CLI (BRIEF §4.1, §6) only work on the user's machine; no sign-in or storage of its own to run.
+- **Considered:** a shared server for the team (no VS Code, no local CLIs, needs its own accounts and storage).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D45. Where projects live
+
+- **Decision:** new projects go in a folder chosen once (default `~/FrescoKit/clients`); any project FrescoKit made can be added by its path. The list, canvas positions and settings live in `~/.frescokit/` as JSON, never in a client's repository.
+- **Considered:** one fixed folder.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D46. Stacks in the wizard: only what exists
+
+- **Decision:** the wizard shows every stack from the brief and lets only existing ones be chosen: back end Express (Nest and Spring Boot marked "phase 7"); front end "built by hand", with the intended stack (Next.js, React, HTML) recorded in the project's manifest. No front-end code is generated in phase 5.
+- **Considered:** a Next.js front-end generator now (a large piece of work of its own).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D47. Only real modules on the platform
+
+- **Decision:** the wizard switches on what the starter has (news, contact form, newsletter, page builder; sign-in, media, privacy and team are always on). The canvas shows a project's real blocks, read from its site definition through the project's own build and engine, with their links; the side panel shows fields, settings, version and the client's hooks. New kinds of block come with the module builder (phase 6). Nothing fake (BRIEF §8).
+- **Considered:** greyed "coming" blocks for future business modules.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D48. The canvas runs on React Flow
+
+- **Decision:** `@xyflow/react` (React Flow, MIT) for dragging, panning, zooming, connecting and keyboard access, drawn in beautifului's flowchart style with Bencho's action node for blocks. An addition to the brief's list (§4.5); its licence goes in D34.
+- **Considered:** beautifului's copy-paste flowchart alone, extended by hand.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D49. One UI package for the back office and the platform
+
+- **Decision:** the back office's UI layer (beUI copies, our components, tokens, fonts, theme, the language machinery) moves to a private workspace package, `packages/ui`, imported by both apps and bundled by Vite into each. Never vendored into client projects (the back office ships built).
+- **Considered:** a copy in the platform (two copies drift).
+- **Decided by:** Luzi, 2026-12-18.

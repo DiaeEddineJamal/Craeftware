@@ -1,6 +1,6 @@
 # Phase 5 plan: the platform UI
 
-Status: **draft, waiting for answers** to the questions in §2.
+Status: **questions answered 2026-12-18**, all as recommended (DECISIONS D44–D49). Waiting for the go-ahead to start coding.
 
 BRIEF §4, §8 step 5: the home dashboard, the new-client wizard, the project workspace (canvas, side panel, code tab with Monaco), the Ctrl+K palette and the upgrades diff.
 
@@ -42,7 +42,7 @@ BRIEF §8 warns: "If the dashboard and canvas are built before real modules exis
 
 ---
 
-## 2. Questions
+## 2. Questions (answered 2026-12-18: every recommendation taken, D44–D49)
 
 1. **Where the platform runs.**
    - **Recommended: a local app** on each developer's machine: `npm run platform` starts a small server on `127.0.0.1` with the UI. It reads and writes project folders, runs npm and git there, and opens VS Code. That's what the brief's "Open in VS Code" and AI detection (phase 8, "on the user's machine") need. The team shares projects through git, not through FrescoKit.
