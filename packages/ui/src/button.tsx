@@ -20,7 +20,8 @@ const BE_VARIANT = {
 } as const;
 
 const VARIANT = {
-  default: '',
+  // hover darkens the brand colour: fading it toward the page (beUI's /90) drops the text's contrast below 4.5:1
+  default: 'hover:bg-[color-mix(in_oklab,var(--primary)_85%,black)]',
   secondary: '',
   outline: '',
   ghost: '',

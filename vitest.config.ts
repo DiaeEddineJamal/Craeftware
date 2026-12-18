@@ -1,4 +1,5 @@
 import { defaultClientConditions, defaultServerConditions } from 'vite';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // Workspace packages export a `source` condition pointing at their TypeScript sources, so tests run
@@ -16,7 +17,12 @@ export default defineConfig({
       // the platform's screens: browser code, its own Vite config (apps/platform/vite.config.ts)
       'apps/platform',
       // the shared UI layer's pure helpers (brand colours)
-      { extends: true, test: { name: 'ui', include: ['packages/ui/src/**/*.test.ts'] } },
+      {
+        extends: true,
+        // the package's own imports, as the apps map them (D49)
+        resolve: { alias: { '@frescokit/ui': fileURLToPath(new URL('packages/ui/src', import.meta.url)) } },
+        test: { name: 'ui', include: ['packages/ui/src/**/*.test.{ts,tsx}'], environment: 'happy-dom' },
+      },
       {
         extends: true,
         test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts', 'clients/*/test/site.test.ts'] },
