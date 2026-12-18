@@ -133,3 +133,26 @@ export function sitePrivacyProblems(p: SitePrivacy | undefined, needed: boolean)
     if (!isDays(v)) out.push(`privacy.requestDays.${k} must be a whole number of days`);
   return out;
 }
+
+/*
+ * Data that needs a CNDP authorisation before it is collected (law 09-08 art. 1, 12 and 21):
+ * national ID numbers, health, religion, ethnic origin, political or union membership, offences,
+ * biometrics. A hint only, from a field's name or label: it catches the obvious cases.
+ */
+const SENSITIVE =
+  /\b(cin|cine|cnie|passport|passeport|carte nationale|national id|sante|health|medic\w*|maladie|religio\w*|confession|ethni\w*|racial|politi\w*|syndica\w*|trade union|casier|criminal|condamnation|biometr\w*|empreinte|genet\w*|handicap|disabilit\w*|sexual\w*|sexuel\w*)\b|البطاقة الوطنية|جواز السفر|الصحة|الصحية|الدين|الديانة|السوابق/;
+
+/** Whether a field name or label looks like sensitive data. */
+export function looksSensitive(text: string): boolean {
+  const plain = text
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_.-]+/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return SENSITIVE.test(plain);
+}
+
+/** The label texts of a field, in every language it has. */
+export const labelTexts = (label: Label | undefined): string[] =>
+  label == null ? [] : typeof label === 'string' ? [label] : Object.values(label);

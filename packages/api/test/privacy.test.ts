@@ -348,3 +348,26 @@ describe('the register of requests', () => {
     expect(file.body.requests.map((x: any) => x.id)).toEqual([r.body.id]);
   });
 });
+
+describe('sensitive data in page forms (art. 21)', () => {
+  it('saves the page but warns the editor', async () => {
+    const form = {
+      id: 'f9',
+      type: 'form',
+      data: {
+        name: 'Dossier',
+        fields: [
+          { label: 'Numéro de CIN', type: 'text' },
+          { label: 'E-mail', type: 'email' },
+        ],
+      },
+    };
+    const r = await env.req('PUT', '/api/admin/page-blocks/about?locale=fr', {
+      token: owner,
+      headers: { 'accept-language': 'fr' },
+      body: { sections: [{ layout: 'one', columns: [[form]] }] },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.warnings).toEqual([expect.stringContaining('« Numéro de CIN »')]);
+  });
+});

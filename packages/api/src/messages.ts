@@ -175,6 +175,11 @@ const catalogue = {
     en: 'This submission is only kept for a legal obligation: it can no longer be changed.',
     ar: 'هذا الطلب محفوظ فقط لالتزام قانوني ولا يمكن تعديله.',
   },
+  sensitive_field_warning: {
+    fr: 'Le champ « {label} » semble demander une donnée sensible (loi 09-08, art. 21) : il faut une autorisation de la CNDP avant de la collecter.',
+    en: 'The field “{label}” seems to ask for sensitive data (law 09-08 art. 21): collecting it needs a CNDP authorisation first.',
+    ar: 'يبدو أن الحقل «{label}» يطلب معطى حساسا (القانون 09-08، المادة 21): يلزم ترخيص من اللجنة الوطنية قبل جمعه.',
+  },
   consent_changed: {
     fr: 'Les conditions de ce formulaire ont changé. Rechargez la page pour les relire.',
     en: 'This form’s terms have changed. Reload the page to read them again.',

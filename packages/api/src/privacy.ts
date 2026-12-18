@@ -4,7 +4,7 @@
  * art. 7-9) and when it must be deleted (art. 3).
  */
 import crypto from 'node:crypto';
-import { labelText, type FormPrivacy, type Site } from '@frescokit/schema';
+import { formFields, labelText, looksSensitive, type CPSection, type FormPrivacy, type Site } from '@frescokit/schema';
 import { t, type MessageKey } from './messages.js';
 
 /** The privacy settings of a form type: a declared form, or `form` for the page builder's forms. */
@@ -87,3 +87,19 @@ export function retainUntilAtCreation(p: FormPrivacy, now = new Date()): Date | 
 }
 
 export const newUnsubscribeToken = () => crypto.randomBytes(24).toString('base64url');
+
+/**
+ * Warnings for an editor who saves a page form that seems to ask for sensitive data the site has no
+ * CNDP authorisation for (art. 21). The page is still saved: the label may be innocent.
+ */
+export function builderFormWarnings(site: Site, sections: readonly CPSection[], locale: string): string[] {
+  if (site.privacy?.builderForms?.sensitive) return [];
+  const out: string[] = [];
+  for (const section of sections)
+    for (const column of section.columns ?? [])
+      for (const block of column ?? [])
+        if (block?.type === 'form')
+          for (const f of formFields(block.data))
+            if (looksSensitive(f.label)) out.push(t('sensitive_field_warning', locale, { label: f.label }));
+  return out;
+}

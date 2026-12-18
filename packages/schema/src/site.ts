@@ -10,6 +10,8 @@ import { LOCALE_CODE, isLocalizedField, type Locale, type LocaleContext } from '
 import { createBuilder, type Builder, type BuilderConfig } from './builder/index.js';
 import {
   formPrivacyProblems,
+  labelTexts,
+  looksSensitive,
   PRIVACY_RESERVED_KEYS,
   sitePrivacyProblems,
   type SiteFormField,
@@ -255,6 +257,12 @@ export function defineSite(input: SiteInput): Site {
     for (const k of [...(x.uniqueBy ? [x.uniqueBy] : []), ...(x.emailFields ?? []), ...(x.senderFields ?? [])])
       if (!names.has(k)) problems.push(`${where}: "${k}" is not one of its fields`);
     if (x.unsubscribe && !x.emailFields?.length) problems.push(`${where}: unsubscribe needs an e-mail field`);
+    if (!x.sensitive)
+      for (const ff of fieldList)
+        if ([ff.name ?? '', ...labelTexts(ff.label)].some(looksSensitive))
+          problems.push(
+            `${where}: field "${ff.name}" looks like sensitive data (law 09-08 art. 21): declare sensitive: { authorisation } with the CNDP authorisation number`,
+          );
     problems.push(...formPrivacyProblems(where, x, defaultLocale, names));
   }
 

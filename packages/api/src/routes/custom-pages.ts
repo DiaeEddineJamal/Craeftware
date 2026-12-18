@@ -27,6 +27,7 @@ import {
 } from '@frescokit/schema';
 import type { ContentStore } from '../content.js';
 import { body, fail, label, messageLocale, need, param, sendError, type Ctx } from '../http.js';
+import { builderFormWarnings } from '../privacy.js';
 import { t } from '../messages.js';
 import { can } from '../security/rbac.js';
 import { cleanContent } from '../security/sanitize.js';
@@ -403,7 +404,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       audit(req, req.admin, { action: published ? 'cpage.publish' : 'cpage.unpublish', ...target, details: { route } });
     if (changes.length)
       audit(req, req.admin, { action: 'cpage.update', ...target, details: { changes, route, from: prev.route } });
-    res.json(out(row));
+    res.json({ ...out(row), warnings: builderFormWarnings(site, doc.sections, messageLocale(site, req)) });
   });
 
   r.post('/custom-pages/:id/duplicate', async (req, res) => {
@@ -494,7 +495,10 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       targetLabel: label(site, def.label),
       details: { locale, sections: sections.length, blocks: blockCount(sections), before: before.length },
     });
-    res.json(blocksOut(def, locale, row));
+    res.json({
+      ...blocksOut(def, locale, row),
+      warnings: builderFormWarnings(site, sections, messageLocale(site, req)),
+    });
   });
 
   return r;

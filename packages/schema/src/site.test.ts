@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { f } from './fields.js';
+import { looksSensitive } from './privacy.js';
 import { defineSite, SiteDefinitionError, type SiteInput } from './site.js';
 
 const base: SiteInput = {
@@ -137,6 +138,26 @@ describe('defineSite', () => {
     expect(problems({ ...base, privacy: { ...base.privacy!, builderForms: undefined } })).toContain(
       'privacy.builderForms: privacy settings are required (purpose, legalBasis, retention)',
     );
+  });
+
+  it('refuses a form field that looks like sensitive data without a CNDP authorisation', () => {
+    const form = base.forms![0]!;
+    const withField = (extra: object) => ({
+      ...base,
+      forms: [
+        {
+          ...form,
+          fields: [...form.fields, { name: 'numeroCin', label: { fr: 'N° de CIN', ar: 'رقم البطاقة الوطنية' } }],
+          ...extra,
+        },
+      ],
+    });
+    expect(() => defineSite(withField({}))).toThrow(/"numeroCin" looks like sensitive data/);
+    expect(() => defineSite(withField({ sensitive: { authorisation: 'A-123/2026' } }))).not.toThrow();
+    expect(looksSensitive('État de santé')).toBe(true);
+    expect(looksSensitive('Religion')).toBe(true);
+    expect(looksSensitive('Cinéma préféré')).toBe(false);
+    expect(looksSensitive('Société')).toBe(false);
   });
 
   it('lists every problem of a broken definition', () => {
