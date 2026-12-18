@@ -275,6 +275,44 @@ export const messages = {
   duplicated: { fr: 'Copie créée (brouillon).', en: 'Copy created (draft).', ar: 'تم إنشاء نسخة (مسودة).' },
   more_actions: { fr: 'Plus d’actions', en: 'More actions', ar: 'إجراءات أخرى' },
   created: { fr: 'Créé.', en: 'Created.', ar: 'تم الإنشاء.' },
+  // media
+  media_lead: {
+    fr: 'Images, vidéos et PDF du site. Glissez des fichiers ici pour les ajouter.',
+    en: 'The site’s images, videos and PDFs. Drop files here to add them.',
+    ar: 'صور الموقع وفيديوهاته وملفات PDF. اسحب الملفات إلى هنا لإضافتها.',
+  },
+  upload: { fr: 'Ajouter des fichiers', en: 'Add files', ar: 'إضافة ملفات' },
+  drop_here: {
+    fr: 'Déposez les fichiers pour les ajouter',
+    en: 'Drop the files to add them',
+    ar: 'أفلت الملفات لإضافتها',
+  },
+  uploading: { fr: 'Envoi en cours…', en: 'Uploading…', ar: 'جارٍ الرفع…' },
+  uploaded: { fr: '{n} fichier(s) ajouté(s).', en: '{n} file(s) added.', ar: 'تمت إضافة {n} ملف.' },
+  kind_all: { fr: 'Tout', en: 'All', ar: 'الكل' },
+  kind_images: { fr: 'Images', en: 'Images', ar: 'صور' },
+  kind_videos: { fr: 'Vidéos', en: 'Videos', ar: 'فيديوهات' },
+  kind_files: { fr: 'Documents', en: 'Documents', ar: 'مستندات' },
+  media_empty: { fr: 'Aucun fichier pour l’instant.', en: 'No files yet.', ar: 'لا توجد ملفات بعد.' },
+  copy_address: { fr: 'Copier l’adresse', en: 'Copy the address', ar: 'نسخ العنوان' },
+  copied: { fr: 'Copié.', en: 'Copied.', ar: 'تم النسخ.' },
+  file_size: { fr: 'Taille', en: 'Size', ar: 'الحجم' },
+  file_type: { fr: 'Type', en: 'Type', ar: 'النوع' },
+  file_added: { fr: 'Ajouté', en: 'Added', ar: 'أضيف' },
+  media_delete_text: {
+    fr: 'Le fichier est supprimé du serveur. Les pages qui l’utilisent afficheront une image manquante.',
+    en: 'The file is removed from the server. Pages that use it will show a missing image.',
+    ar: 'يُحذف الملف من الخادم. ستظهر الصفحات التي تستعمله صورة مفقودة.',
+  },
+  choose_image: { fr: 'Choisir une image', en: 'Choose an image', ar: 'اختر صورة' },
+  choose_video: { fr: 'Choisir une vidéo', en: 'Choose a video', ar: 'اختر فيديو' },
+  choose_file: { fr: 'Choisir un fichier', en: 'Choose a file', ar: 'اختر ملفا' },
+  focus_help: {
+    fr: 'Cliquez sur l’image pour choisir le point qui reste visible quand elle est recadrée.',
+    en: 'Click the image to choose the point that stays visible when it is cropped.',
+    ar: 'انقر على الصورة لاختيار النقطة التي تبقى ظاهرة عند قصها.',
+  },
+  focus_point: { fr: 'Point de cadrage', en: 'Focus point', ar: 'نقطة التأطير' },
 } satisfies Catalogue;
 
 export type MessageKey = keyof typeof messages;

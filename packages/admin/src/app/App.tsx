@@ -8,6 +8,7 @@ import { TooltipProvider } from '@/ui/base/tooltip';
 import { Account } from '@/screens/Account';
 import { CollectionItem, CollectionList } from '@/screens/Collections';
 import { Dashboard } from '@/screens/Dashboard';
+import { MediaLibrary } from '@/screens/Media';
 import { NotFound, Soon } from '@/screens/Soon';
 import { PageEditor, PagesList } from '@/screens/Pages';
 import { SettingsEditor } from '@/screens/Settings';
@@ -40,16 +41,7 @@ export function Providers({ client, children }: { client: QueryClient; children:
   );
 }
 
-const LATER = [
-  'pages/:slug/blocks',
-  'custom-pages/*',
-  'collections/*',
-  'media',
-  'submissions',
-  'privacy/*',
-  'team',
-  'activity',
-];
+const LATER = ['pages/:slug/blocks', 'custom-pages/*', 'submissions', 'privacy/*', 'team', 'activity'];
 
 /** Every screen. A data router, so editors can hold the user back from leaving unsaved work. */
 export const routes: RouteObject[] = [
@@ -69,6 +61,7 @@ export const routes: RouteObject[] = [
       { path: 'settings/:key', element: <SettingsEditor /> },
       { path: 'collections/:name', element: <CollectionList /> },
       { path: 'collections/:name/:id', element: <CollectionItem /> },
+      { path: 'media', element: <MediaLibrary /> },
       ...LATER.map((path) => ({ path, element: <Soon /> })),
       { path: '*', element: <NotFound /> },
     ],

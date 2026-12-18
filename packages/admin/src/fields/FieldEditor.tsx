@@ -2,9 +2,12 @@
  * One editor per field type (the 15 of @frescokit/schema). A localized field is written in the
  * edited language's direction; shared values (addresses, numbers, dates) stay left to right.
  */
-import { Image as ImageIcon } from '@phosphor-icons/react';
+import { Crosshair, Image as ImageIcon } from '@phosphor-icons/react';
+import { useState } from 'react';
 import type { Field, ImageValue, LinkValue, VideoValue } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
+import { FocusPoint, MediaPicker } from '@/media/MediaPicker';
+import { Button } from '@/ui/base/button';
 import { Input } from '@/ui/base/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/base/select';
 import { Switch } from '@/ui/base/switch';
@@ -196,40 +199,80 @@ function SelectEditor({ id, field, value, onChange }: EditorProps<string>) {
 
 function ImageEditor({ id, value, onChange }: EditorProps<ImageValue | undefined>) {
   const { t } = useI18n();
+  const [focus, setFocus] = useState(false);
   const v = value ?? { src: '' };
-  // TODO(frescokit): the media library picker and the focus point arrive in PLAN-phase-3 step 11.
   return (
-    <div className="flex gap-3 rounded-lg border p-3">
-      <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-        {v.src ? (
-          <img
-            src={v.src}
-            alt=""
-            className="size-full object-cover"
-            style={v.position ? { objectPosition: v.position } : undefined}
+    <div className="flex flex-col gap-3 rounded-lg border p-3">
+      <div className="flex gap-3">
+        <MediaPicker
+          kind="image"
+          selected={v.src}
+          onPick={(m) => onChange({ ...v, src: m.url, alt: v.alt || m.alt || '' })}
+        >
+          <button
+            type="button"
+            aria-label={t('choose_image')}
+            className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted hover:ring-2 hover:ring-ring/50"
+          >
+            {v.src ? (
+              <img
+                src={v.src}
+                alt=""
+                className="size-full object-cover"
+                style={v.position ? { objectPosition: v.position } : undefined}
+              />
+            ) : (
+              <ImageIcon className="size-6 text-muted-foreground" />
+            )}
+          </button>
+        </MediaPicker>
+        <div className="grid min-w-0 flex-1 gap-2">
+          <div className="flex gap-2">
+            <Input
+              id={id}
+              dir="ltr"
+              aria-label={t('image_address')}
+              placeholder={t('image_address')}
+              value={v.src}
+              onChange={(e) => onChange({ ...v, src: e.target.value })}
+            />
+            <MediaPicker
+              kind="image"
+              selected={v.src}
+              onPick={(m) => onChange({ ...v, src: m.url, alt: v.alt || m.alt || '' })}
+            >
+              <Button type="button" variant="outline">
+                {t('choose')}
+              </Button>
+            </MediaPicker>
+          </div>
+          <Input
+            aria-label={t('image_alt')}
+            placeholder={t('image_alt')}
+            title={t('image_alt_help')}
+            dir="auto"
+            value={v.alt ?? ''}
+            onChange={(e) => onChange({ ...v, alt: e.target.value })}
           />
-        ) : (
-          <ImageIcon className="size-6 text-muted-foreground" />
-        )}
+          {v.src ? (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="justify-self-start px-0"
+              onClick={() => setFocus((f) => !f)}
+              aria-expanded={focus}
+            >
+              <Crosshair data-icon="inline-start" />
+              {t('focus_point')}
+              {v.position ? ` (${v.position})` : ''}
+            </Button>
+          ) : null}
+        </div>
       </div>
-      <div className="grid min-w-0 flex-1 gap-2">
-        <Input
-          id={id}
-          dir="ltr"
-          aria-label={t('image_address')}
-          placeholder={t('image_address')}
-          value={v.src}
-          onChange={(e) => onChange({ ...v, src: e.target.value })}
-        />
-        <Input
-          aria-label={t('image_alt')}
-          placeholder={t('image_alt')}
-          title={t('image_alt_help')}
-          dir="auto"
-          value={v.alt ?? ''}
-          onChange={(e) => onChange({ ...v, alt: e.target.value })}
-        />
-      </div>
+      {focus && v.src ? (
+        <FocusPoint src={v.src} value={v.position} onChange={(position) => onChange({ ...v, position })} />
+      ) : null}
     </div>
   );
 }
@@ -239,21 +282,35 @@ function VideoEditor({ id, value, onChange }: EditorProps<VideoValue | undefined
   const v = value ?? { src: '' };
   return (
     <div className="grid gap-2 rounded-lg border p-3">
-      <Input
-        id={id}
-        dir="ltr"
-        aria-label={t('video_address')}
-        placeholder={t('video_address')}
-        value={v.src}
-        onChange={(e) => onChange({ ...v, src: e.target.value })}
-      />
-      <Input
-        dir="ltr"
-        aria-label={t('video_poster')}
-        placeholder={t('video_poster')}
-        value={v.poster ?? ''}
-        onChange={(e) => onChange({ ...v, poster: e.target.value })}
-      />
+      <div className="flex gap-2">
+        <Input
+          id={id}
+          dir="ltr"
+          aria-label={t('video_address')}
+          placeholder={t('video_address')}
+          value={v.src}
+          onChange={(e) => onChange({ ...v, src: e.target.value })}
+        />
+        <MediaPicker kind="video" selected={v.src} onPick={(m) => onChange({ ...v, src: m.url })}>
+          <Button type="button" variant="outline">
+            {t('choose')}
+          </Button>
+        </MediaPicker>
+      </div>
+      <div className="flex gap-2">
+        <Input
+          dir="ltr"
+          aria-label={t('video_poster')}
+          placeholder={t('video_poster')}
+          value={v.poster ?? ''}
+          onChange={(e) => onChange({ ...v, poster: e.target.value })}
+        />
+        <MediaPicker kind="image" selected={v.poster} onPick={(m) => onChange({ ...v, poster: m.url })}>
+          <Button type="button" variant="outline">
+            {t('choose')}
+          </Button>
+        </MediaPicker>
+      </div>
     </div>
   );
 }
