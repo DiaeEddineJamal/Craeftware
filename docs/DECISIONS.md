@@ -243,3 +243,14 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - The base components live in `packages/admin/src/ui/base/` as our own source. Their token names are shadcn's (`--primary` is the client's brand colour), so they take our palette as installed. The sheet and sidebar were changed to logical sides, the tooltip waits 500 ms for the first one and opens the next at once (BRIEF §4.3), and sonner follows our theme instead of `next-themes`.
 - ReUI and beUI components are added, with their licences, in the steps that use them.
 - **Decided by:** Claude while building phase 3, 2026-12-18, under BRIEF §4.5. Each later library is added to this table in the commit that installs it.
+
+## D35. Choices made while building the back office
+
+- **Base components:** the stock shadcn components (style `radix-nova`, which ReUI's free core is built on) covered every phase 3 screen. No ReUI-specific component (data grid, tree, stepper, timeline) and no beUI motion component was needed: lists reorder with dnd-kit, and enter / exit animations come from tw-animate-css (D34). They stay the choice when a screen needs them (likely phase 5). **Open to review** against BRIEF §4.5.
+- **Token names** follow shadcn's (`--primary` is the client's brand colour, `--accent` the hover surface), so installed components take our palette unchanged.
+- **Switches without panels** (content language, status, kind of media, builder view) are a segmented control with `aria-pressed`, not tabs: axe flagged tabs without panels.
+- **The builder:** new pages are edited on the outline canvas and previewed in a new tab at the site's `previewRoute`; blocks added to a site page are edited on the live canvas inside the site, as in Legacy. A live canvas for new pages would need a site-side page that renders an unsaved document: left for a client that asks.
+- **Data router** (React Router's `createBrowserRouter`), needed to hold the user back from leaving unsaved work.
+- **Opening a new submission marks it as read**, as Legacy did.
+- **No client-specific screens** in the back office until phase 4's hooks.
+- **Decided by:** Claude while building phase 3, 2026-12-18. Open to review.

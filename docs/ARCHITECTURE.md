@@ -8,15 +8,17 @@ This document describes what exists in the repo today. For where it's going, see
 packages/
   schema/    @frescokit/schema  the content model: fields, defineSite, languages, page-builder core
   api/       @frescokit/api     the Express engine: createApi(site, options)
+  admin/     @frescokit/admin   the back office: a React app built once, served by the API at /admin
 examples/
   starter/   a small fr / en / ar site built on both packages (server, Dockerfile, smoke test)
 clients/
   legacy/       client one: Legacy rebuilt on FrescoKit (site definition, server, tests, copies of Legacy's apps)
 apps/        the FrescoKit platform UI (phase 5)
-docs/        BRIEF, ARCHITECTURE, DECISIONS, ROADMAP
+docs/        BRIEF, ARCHITECTURE, DECISIONS, ROADMAP, preview-protocol
+e2e/         end-to-end tests of the back office (Playwright)
 ```
 
-Each package builds with `tsc -b` to `dist/`. Workspace packages export a `source` condition, so Vitest and the typecheck of tests read the TypeScript sources directly.
+Each package builds with `tsc -b` to `dist/`, and `@frescokit/admin` with Vite (`npm run build` does both). Workspace packages export a `source` condition, so Vitest and the typecheck of tests read the TypeScript sources directly.
 
 ## @frescokit/schema
 
@@ -95,15 +97,41 @@ Every form declares its privacy settings in the site definition: purpose, legal 
 
 ### Security
 
-Lifted from Legacy and kept: no fallback JWT secret, sessions reloaded on every request (role changes apply at once), e-mailed sign-in codes (hashed, single use, attempt and resend limits), account lockout (also for unknown e-mails), permissions per section derived from the site, an activity log of every write and sign-in, allowlist HTML sanitising, uploads checked by magic bytes with SVG script detection and a sandboxing CSP, flood limits and a honeypot on public forms, generic 500s with a reference in the log. New: CSV exports defuse formulas, and messages follow the user's language (D15).
+Lifted from Legacy and kept: no fallback JWT secret, sessions reloaded on every request (role changes apply at once), e-mailed sign-in codes (hashed, single use, attempt and resend limits), account lockout (also for unknown e-mails), permissions per section derived from the site, an activity log of every write and sign-in, allowlist HTML sanitising, uploads checked by magic bytes with SVG script detection and a sandboxing CSP, flood limits and a honeypot on public forms, generic 500s with a reference in the log. New: CSV exports defuse formulas, and messages follow the user's language (D15). The back office's session is an httpOnly `__Host-` cookie (`SameSite=Strict`), and every write made with it must come from the API's own address or an allowed origin (D28); bearer tokens still work for scripts. `/admin` has its own CSP: scripts from this address only, the client's site allowed in frames for previews, never framed itself.
 
 ## Tests
 
-`npm test` runs Vitest with two projects. `schema` is pure unit tests. `api` starts a real Postgres for the run (embedded locally, the CI service container when `TEST_DATABASE_URL` is set, D9); each test file creates its own UTF8 database and an engine on a random port, and talks to it over HTTP. The starter's smoke test runs the compiled `examples/starter/dist/server.js` as its own process. `clients/legacy/test` checks Legacy's site definition and its API end to end; `compare.test.ts` also compares the answers with a local copy of Legacy's own backend when `LEGACY_BACKEND_DIR` is set (never in CI, D18).
+`npm test` runs Vitest with two projects. `schema` is pure unit tests. `api` starts a real Postgres for the run (embedded locally, the CI service container when `TEST_DATABASE_URL` is set, D9); each test file creates its own UTF8 database and an engine on a random port, and talks to it over HTTP. The starter's smoke test runs the compiled `examples/starter/dist/server.js` as its own process. `clients/legacy/test` checks Legacy's site definition and its API end to end; `compare.test.ts` also compares the answers with a local copy of Legacy's own backend when `LEGACY_BACKEND_DIR` is set (never in CI, D18). The `admin` project runs the back office's component tests (happy-dom, Testing Library).
+
+`npm run e2e` runs Playwright against the starter and the built back office (`e2e/serve.mjs`: a fresh database, sign-in codes written to a file): sign-in, editing in Arabic, the mirrored interface, collections, the builder, personal data, and an axe accessibility check. Locally it uses the installed Edge; CI installs Chromium (D32).
+
+## @frescokit/admin
+
+The back office (DECISIONS.md D27): React 19, Vite, Tailwind 4, Radix components installed with the shadcn CLI into `src/ui/base/` and styled with our tokens (D34). It is built once into static files and set up at run time from `GET /api/admin/schema` (the site definition, its `siteUrl` and brand), so one build serves every client and every back-end stack.
+
+```
+src/
+  app/      router (data router, under /admin), shell (sidebar from the schema and permissions,
+            breadcrumbs, Ctrl+K palette), session (cookie), dashboard, branding
+  api/      client (same address, interface language, lost-session event), schema, downloads
+  i18n/     the interface in fr / en / ar (D29); <html lang dir> mirrors the whole interface
+  theme/    tokens (styles.css), dark mode, the brand colour as the accent with checked contrast
+  ui/       base components (shadcn / Radix), loader (thinking-orbs), segmented control
+  fields/   one editor per field type, language direction and default-language hints, rich text (Tiptap)
+  media/    library grid, upload, picker, focus point
+  builder/  document operations, outline canvas, live canvas (docs/preview-protocol.md), inspector
+  screens/  sign-in, account, pages and settings (DocEditor), collections, media, submissions,
+            personal data, team, activity log, new pages, blocks added to site pages
+```
+
+- **Editing one language at a time** (D17): every editor reads and saves with `?locale=`, shows the content language's direction on translated fields and the default language's text as a hint; `?lang=` keeps the choice in the address.
+- **Safety while editing**: Ctrl+S, a guard against leaving unsaved work, history with restore, undo / redo in the builder.
+- **Lint rules** for this package refuse left / right classes and `lucide-react`.
+- `server.js` exports `adminDir` (the built files) for a client's server: `createApi(site, { admin: { dir: adminDir } })`.
 
 ## examples/starter
 
-A site definition in French, English and Arabic (home and contact pages, news, site / header / footer settings, contact form), `server.ts` (environment options, migrate, first administrator, graceful stop), `.env.example` and a `Dockerfile` that builds from the repository root.
+A site definition in French, English and Arabic (home and contact pages, news, site / header / footer settings, contact form), `server.ts` (environment options, migrate, first administrator, the back office at /admin, graceful stop), `.env.example` and a `Dockerfile` that builds from the repository root.
 
 ## clients/legacy
 
@@ -111,4 +139,4 @@ Legacy rebuilt as FrescoKit's first client (D16). Nothing here goes into a `@fre
 
 - `src/site/`: the site definition, written from Legacy's `@legacy/cms`: 21 pages, 7 collections, 3 settings groups, 17 page-builder blocks, the forms and their privacy settings. French only (D19).
 - `src/server.ts`, `.env.example`, `Dockerfile`: like the starter's. `src/import-assets.ts` puts Legacy's design images in the media library.
-- `front/`, `backoffice/`: copies of Legacy's Next.js site and back office with the patches listed in `PLAN-phase-2.md` §1 (D18, D24). Local only: never pushed to Legacy's repositories, and kept out of lint, the build and CI.
+- `front/`, `backoffice/`: copies of Legacy's Next.js site and back office with the patches listed in `PLAN-phase-2.md` §1 (D18, D24). Local only: never pushed to Legacy's repositories, and kept out of lint, the build and CI. The site copy speaks the preview protocol (`fk:*`) with `@frescokit/admin`, which replaces the back-office copy (D33).

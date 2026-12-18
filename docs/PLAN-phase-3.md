@@ -1,6 +1,6 @@
 # Plan: phase 3 (`@frescokit/admin`, the generic back office)
 
-Status: **questions answered 2026-12-18**, all as recommended (DECISIONS D27–D33). Waiting for the go-ahead to start coding.
+Status: **done 2026-12-18** (steps 1–20), answers D27–D33, choices made while building D34–D35. Step 21's removal of `clients/legacy/backoffice` waits for Luzi's OK (D33).
 
 Based on FrescoKit at `6c83360` (phase 2 done) and Legacy's back office at `d4b876e` (read-only in `C:\Users\Luziv\reference\`, and patched locally in `clients/legacy/backoffice`).
 

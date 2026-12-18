@@ -7,7 +7,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                       | done   |
 | 1     | Engine extraction: `@frescokit/schema`, `@frescokit/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                | done   |
 | 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done   |
-| 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   |        |
+| 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   | done   |
 | 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        |        |
 | 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         |        |
 | 6     | Module builder and custom code slots                                                                                                                        |        |
@@ -28,6 +28,14 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - The cookie banner (needs a front end; D21).
 - How long closed rights requests are kept (`privacy_requests`).
 - Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
+
+## Phase 3 notes for phase 4
+
+- The back office has no extension point yet: a client's own screens (the car brand test drives…) need phase 4's hooks and `custom/` slots.
+- Legacy's patched back-office copy (`clients/legacy/backoffice`) is replaced by `@frescokit/admin` and can be removed (D33): waiting for Luzi's OK.
+- The Arabic interface texts need a native speaker's review (D29).
+- Not built on this machine (no Docker): the Dockerfiles, which now also build the back office.
+- The live canvas covers blocks added to site pages; new pages use the outline and a preview tab (D35).
 
 ## Phase 2 notes for phase 3
 
