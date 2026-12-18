@@ -137,3 +137,35 @@ Behaviour that differs from the Legacy code the engine was lifted from:
 
 - **Decision:** nothing in FrescoKit touches Legacy's production: no copy of its database, no cut-over, no change to the agency's repos. The patched Legacy site and back office are local copies that are never pushed back. There is no Legacy data-migration script.
 - **Decided by:** Luzi, 2026-12-18.
+
+## D23. Search reads what visitors read
+
+- **Decision:** site search matches the readable text of text, textarea and rich-text fields. A text field that holds an address (a path, a web address, an anchor, a `mailto:` or `tel:` link) is skipped, and so are the slugs of related items.
+- **Why:** the comparison with Legacy's backend (D18) showed Legacy matching "étude" in every study through its `/etudes` link, and "ftour" in an article that only links to the Ftour article.
+- **Considered:** matching Legacy exactly by walking every stored string with a list of keys to skip (what D15 replaced).
+- **Effect:** FrescoKit's results are a subset of Legacy's. `clients/legacy/test/compare.test.ts` checks that it never finds anything Legacy did not.
+- **Decided by:** Claude while building step 17, 2026-12-18. Open to review.
+
+## D24. Legacy's copied apps keep their own `@legacy/cms`
+
+- **Decision:** the copies of Legacy's site and back office in `clients/legacy/front` and `clients/legacy/backoffice` keep the `@legacy/cms` package they ship with, patched where its values differ from the FrescoKit site definition (D25, the reserved form keys, no consent toggle). They do not read the site definition. Amends `PLAN-phase-2.md` §4.
+- **Why:** 27 files use about 25 helpers from it, several with no FrescoKit counterpart or with other shapes (plain French labels, French category names). An adapter would be several hundred lines for copies that only serve manual checks, and the comparison test already proves that the pages, collections and settings match.
+- **Considered:** an adapter exporting Legacy's names over the site definition, as the plan said.
+- **Decided by:** Claude while building step 18, 2026-12-18. Open to review.
+
+## D25. Logical alignment values in Legacy's blocks
+
+- **Decision:** Legacy's site definition stores `start` / `end` where Legacy stored `left` / `right` (heading and button alignment, image side, text alignment). The copied apps are patched to match.
+- **Why:** the logical-properties rule in `CLAUDE.md`; `text-align: end` is valid CSS as it is; an Arabic version later needs no data change.
+- **Decided by:** Claude while building step 15, 2026-12-18.
+
+## D26. Privacy defaults chosen while building
+
+- **Decision:**
+  - A rights request is due 10 days after it is received unless the site sets `privacy.requestDays`. The law asks for access "sans délais", so a site can set `access` lower.
+  - The activity log's IP address and browser are cleared after 365 days and its rows deleted after 730, unless the site sets `privacy.activityLog`.
+  - `POST /api/public/unsubscribe/:token` always answers `{ ok: true }`, so it cannot be used to test whether an address is subscribed.
+  - Public custom-page reads no longer return who edited the page, when it was created or where it is placed.
+  - The purge runs when a server starts and then once a day (the starter and Legacy's server).
+  - In Legacy's copied site, pressing "subscribe" next to the newsletter note is the consent for the newsletter. **Legacy should confirm** that the note's wording says so (law 09-08 art. 4).
+- **Decided by:** Claude while building steps 9–14 and 18, 2026-12-18. Open to review.

@@ -6,7 +6,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                       | done   |
 | 1     | Engine extraction: `@frescokit/schema`, `@frescokit/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                | done   |
-| 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | next   |
+| 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done   |
 | 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   |        |
 | 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        |        |
 | 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         |        |
@@ -25,9 +25,13 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - Leads and CMI payments (business modules, once two clients need them).
 - Configurable menu and footer shapes for custom-page links (today Legacy's `header.nav` / `footer.columns` / `footer.legal`).
 - Builder form keys from labels in other languages (a form block's keys come from its default-language labels).
+- The cookie banner (needs a front end; D21).
+- How long closed rights requests are kept (`privacy_requests`).
+- Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
 
-## Phase 1 notes for phase 2
+## Phase 2 notes for phase 3
 
-- Legacy's submissions use French data keys (`formulaire`, `consentement`) and the type `formulaire`; FrescoKit uses `form`, `consent` and type `form` (D15). The Legacy rebuild needs a data migration for existing rows.
-- Legacy's content is French-only plain values: they read as the default language, so no content migration is needed to start; translations are added in the back office.
-- The starter's Dockerfile has not been built on this machine (no Docker): first build it in CI or on a machine with Docker.
+- Legacy is a reference only (D22): there is no Legacy data migration and no cut-over. Its rebuild starts from the design content.
+- The back office of phase 3 replaces the patched copy of Legacy's back office in `clients/legacy/backoffice`. Its privacy screens (person search and export, requests register, processing register) have API routes but no screens yet.
+- Neither Dockerfile (starter, Legacy) has been built on this machine (no Docker): build them in CI or on a machine with Docker first.
+- For Legacy to check, not code: the privacy page has no CNDP receipt number, promises answers within 30 days (the law asks for access without delay and 10 days for corrections), keeps audience cookies 13 months (D-939 says 6), and mentions attachments the membership form does not take. The CNDP receipt numbers and retention periods in `clients/legacy/src/site/privacy.ts` are to be confirmed against Legacy's declaration.
