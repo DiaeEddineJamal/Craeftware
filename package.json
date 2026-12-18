@@ -12,8 +12,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p tsconfig.test.json",
+    "build": "tsc -b && npm run build -w @frescokit/admin",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p packages/admin",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -23,10 +23,14 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.8",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
+    "happy-dom": "^21.0.4",
     "prettier": "^3.10.3",
     "typescript": "~5.9",
     "typescript-eslint": "^8.76.0",

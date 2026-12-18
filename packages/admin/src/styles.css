@@ -1,0 +1,106 @@
+/*
+ * FrescoKit back-office tokens (BRIEF §4.2): one neutral grey scale, one accent, one font.
+ * The accent is the client's brand colour, set at run time by theme/brand.ts.
+ * Logical properties only (BRIEF §5): ms-/me-/ps-/pe-/start-/end-, never left/right.
+ */
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg: oklch(1 0 0);
+  --bg-subtle: oklch(0.985 0.001 286);
+  --bg-muted: oklch(0.967 0.002 286);
+  --bg-hover: oklch(0.945 0.003 286);
+  --border: oklch(0.922 0.004 286);
+  --border-strong: oklch(0.871 0.006 286);
+  --fg: oklch(0.21 0.006 286);
+  --fg-muted: oklch(0.442 0.012 286);
+  --fg-subtle: oklch(0.552 0.014 286);
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --accent-soft: color-mix(in oklab, var(--accent) 10%, var(--bg));
+  --ring: color-mix(in oklab, var(--accent) 55%, transparent);
+  --success: oklch(0.527 0.137 150);
+  --warning: oklch(0.6 0.14 70);
+  --danger: oklch(0.55 0.2 27);
+  --shadow-color: 240 6% 10%;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: oklch(0.16 0.004 286);
+  --bg-subtle: oklch(0.185 0.005 286);
+  --bg-muted: oklch(0.215 0.006 286);
+  --bg-hover: oklch(0.25 0.006 286);
+  --border: oklch(0.27 0.006 286);
+  --border-strong: oklch(0.34 0.008 286);
+  --fg: oklch(0.967 0.002 286);
+  --fg-muted: oklch(0.75 0.01 286);
+  --fg-subtle: oklch(0.62 0.012 286);
+  --success: oklch(0.72 0.15 150);
+  --warning: oklch(0.78 0.14 75);
+  --danger: oklch(0.7 0.19 25);
+  --shadow-color: 0 0% 0%;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-bg-muted: var(--bg-muted);
+  --color-bg-hover: var(--bg-hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  /* Inter has no Arabic letters: the browser takes them from IBM Plex Sans Arabic (DECISIONS.md D31) */
+  --font-sans: 'Inter Variable', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  /* motion (BRIEF §4.3): rare, fast, under 300 ms */
+  --default-transition-duration: 150ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  body {
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

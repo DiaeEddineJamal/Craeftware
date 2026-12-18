@@ -210,3 +210,21 @@ Behaviour that differs from the Legacy code the engine was lifted from:
 
 - **Decision:** `clients/legacy/backoffice` stays until `@frescokit/admin` passes the Legacy checklist (`PLAN-phase-3.md` §1), then it is removed in the last commit of phase 3, after asking Luzi.
 - **Decided by:** Luzi, 2026-12-18.
+
+## D34. The back office's libraries and their licences
+
+Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files when installed.
+
+| Package                                                 | Version          | Licence | Why                                                                       |
+| ------------------------------------------------------- | ---------------- | ------- | ------------------------------------------------------------------------- |
+| react, react-dom                                        | 19.3             | MIT     | UI                                                                        |
+| vite, @vitejs/plugin-react                              | 8.4, 6.3         | MIT     | Build (D27)                                                               |
+| tailwindcss, @tailwindcss/vite                          | 4.3              | MIT     | Styling (BRIEF §4.2)                                                      |
+| react-router                                            | 8.5              | MIT     | Screens in the browser, under `/admin`                                    |
+| @tanstack/react-query                                   | 5.108            | MIT     | API data: caching, refetch after saves                                    |
+| @fontsource-variable/inter                              | 5.3              | OFL-1.1 | The font, self-hosted (the CSP allows fonts from this address only) (D31) |
+| @fontsource/ibm-plex-sans-arabic                        | 5.3              | OFL-1.1 | Arabic letters (D31)                                                      |
+| happy-dom, @testing-library/react, @testing-library/dom | 21.0, 16.3, 10.4 | MIT     | Component tests                                                           |
+| eslint-plugin-react-hooks                               | 7.1              | MIT     | Lint                                                                      |
+
+- **Decided by:** Claude while building phase 3, 2026-12-18, under BRIEF §4.5. Each later library is added to this table in the commit that installs it.

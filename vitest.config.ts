@@ -11,6 +11,8 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 120_000,
     projects: [
+      // the back office: browser code, its own Vite config (packages/admin/vite.config.ts)
+      'packages/admin',
       {
         extends: true,
         test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts', 'clients/*/test/site.test.ts'] },

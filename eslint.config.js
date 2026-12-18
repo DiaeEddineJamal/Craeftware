@@ -2,6 +2,11 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+
+// Physical directions break right-to-left layouts (BRIEF §5): use ms-/me-/ps-/pe-/start-/end-.
+const PHYSICAL =
+  '(^|\\s|:)-?(ml|mr|pl|pr|left|right|border-l|border-r|rounded-l|rounded-r|rounded-tl|rounded-tr|rounded-bl|rounded-br|scroll-ml|scroll-mr|text-left|text-right|float-left|float-right|clear-left|clear-right)(-|\\s|$)';
 
 export default tseslint.config(
   {
@@ -24,6 +29,31 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  {
+    files: ['packages/admin/src/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    languageOptions: { globals: { ...globals.browser } },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: 'lucide-react', message: 'Icons are Phosphor only (@phosphor-icons/react).' }] },
+      ],
+      // class names only: in className="…" and in cn() / cva() / clsx() calls
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          `JSXAttribute[name.name='className'] Literal[value=/${PHYSICAL}/]`,
+          `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PHYSICAL}/]`,
+          `CallExpression[callee.name=/^(cn|cva|clsx)$/] Literal[value=/${PHYSICAL}/]`,
+          `CallExpression[callee.name=/^(cn|cva|clsx)$/] TemplateElement[value.raw=/${PHYSICAL}/]`,
+        ].map((selector) => ({
+          selector,
+          message: 'Use logical classes (ms-, me-, ps-, pe-, start-, end-, text-start, text-end), never left/right.',
+        })),
+      ],
     },
   },
   prettier,
