@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { f } from './fields.js';
+import {
+  isLocalizedField,
+  negotiateLocale,
+  normalizeFields,
+  pickLocale,
+  resolveFields,
+  type LocaleContext,
+} from './locales.js';
+import { createTranslate } from './messages.js';
+
+const ctx: LocaleContext = { locales: ['fr', 'en', 'ar'], defaultLocale: 'fr', localizeByDefault: true };
+
+const fields = [
+  f.text('title', 'Title'),
+  f.image('image', 'Image'),
+  f.image('banner', 'Banner', { localized: true }),
+  f.text('code', 'Code', { localized: false }),
+  f.group('hero', 'Hero', [f.textarea('lead', 'Lead'), f.link('cta', 'CTA')]),
+  f.list('items', 'Items', [f.text('label', 'Label'), f.number('n', 'N')]),
+];
+
+describe('isLocalizedField', () => {
+  it('follows the site default for text fields and the field option otherwise', () => {
+    expect(isLocalizedField(f.text('a', 'A'), ctx)).toBe(true);
+    expect(isLocalizedField(f.rich('a', 'A'), ctx)).toBe(true);
+    expect(isLocalizedField(f.image('a', 'A'), ctx)).toBe(false);
+    expect(isLocalizedField(f.image('a', 'A', { localized: true }), ctx)).toBe(true);
+    expect(isLocalizedField(f.text('a', 'A', { localized: false }), ctx)).toBe(false);
+    expect(isLocalizedField(f.text('a', 'A'), { localizeByDefault: false })).toBe(false);
+  });
+});
+
+describe('pickLocale', () => {
+  it('returns the requested language', () => {
+    expect(pickLocale({ fr: 'Bonjour', ar: 'مرحبا' }, 'ar', ctx)).toBe('مرحبا');
+  });
+  it('falls back to the default language when the translation is missing or blank', () => {
+    expect(pickLocale({ fr: 'Bonjour', ar: '' }, 'ar', ctx)).toBe('Bonjour');
+    expect(pickLocale({ fr: '<p>Bonjour</p>', ar: '<p></p>' }, 'ar', ctx)).toBe('<p>Bonjour</p>');
+  });
+  it('falls back to any language when the default is missing too', () => {
+    expect(pickLocale({ en: 'Hello' }, 'ar', ctx)).toBe('Hello');
+  });
+  it('reads a plain value as the default language', () => {
+    expect(pickLocale('Bonjour', 'en', ctx)).toBe('Bonjour');
+  });
+});
+
+describe('resolveFields', () => {
+  const stored = {
+    title: { fr: 'Titre', en: 'Title', ar: 'عنوان' },
+    image: { src: '/a.jpg', alt: '' },
+    banner: { fr: { src: '/fr.jpg' }, ar: { src: '' } },
+    code: 'X1',
+    hero: { lead: { fr: 'Intro', ar: 'مقدمة' }, cta: { label: 'Go', href: '/go' } },
+    items: [{ label: { fr: 'Un', en: 'One' }, n: 1 }, { label: 'Deux' }],
+    extra: 'kept',
+  };
+
+  it('resolves every localized field, recursively', () => {
+    expect(resolveFields(fields, stored, 'ar', ctx)).toEqual({
+      title: 'عنوان',
+      image: { src: '/a.jpg', alt: '' },
+      banner: { src: '/fr.jpg' },
+      code: 'X1',
+      hero: { lead: 'مقدمة', cta: { label: 'Go', href: '/go' } },
+      items: [{ label: 'Un', n: 1 }, { label: 'Deux' }],
+      extra: 'kept',
+    });
+    expect(resolveFields(fields, stored, 'en', ctx).items).toEqual([{ label: 'One', n: 1 }, { label: 'Deux' }]);
+  });
+
+  it('does not change the stored object', () => {
+    const copy = structuredClone(stored);
+    resolveFields(fields, stored, 'ar', ctx);
+    expect(stored).toEqual(copy);
+  });
+});
+
+describe('normalizeFields', () => {
+  it('turns localized values into maps limited to the site languages', () => {
+    const out = normalizeFields(
+      fields,
+      { title: 'Titre', banner: { src: '/x.jpg' }, items: [{ label: { en: 'One', de: 'Eins' } }] },
+      ctx,
+    );
+    expect(out).toEqual({
+      title: { fr: 'Titre' },
+      banner: { fr: { src: '/x.jpg' } },
+      items: [{ label: { en: 'One' } }],
+    });
+  });
+  it('does not mistake a plain object for a language map', () => {
+    expect(normalizeFields([f.image('i', 'I', { localized: true })], { i: { src: '/a', alt: '' } }, ctx)).toEqual({
+      i: { fr: { src: '/a', alt: '' } },
+    });
+  });
+});
+
+describe('negotiateLocale', () => {
+  it('prefers ?locale=, then Accept-Language by quality, then the default', () => {
+    expect(negotiateLocale('ar', 'en', ctx)).toBe('ar');
+    expect(negotiateLocale(undefined, 'de;q=0.9, en-GB;q=0.8, ar;q=0.5', ctx)).toBe('en');
+    expect(negotiateLocale('xx', 'fr-MA,fr;q=0.9', ctx)).toBe('fr');
+    expect(negotiateLocale(undefined, 'de', ctx)).toBe('fr');
+    expect(negotiateLocale(undefined, 'ar;q=0, en;q=0.1', ctx)).toBe('en');
+  });
+});
+
+describe('createTranslate', () => {
+  const t = createTranslate({
+    hello: { fr: 'Bonjour {name}', en: 'Hello {name}', ar: 'مرحبا {name}' },
+    only: { fr: 'Seul' },
+  });
+  it('translates with fallback to English, then any language-less key', () => {
+    expect(t('hello', 'ar', { name: 'Luzi' })).toBe('مرحبا Luzi');
+    expect(t('hello', 'fr-MA', { name: 'Luzi' })).toBe('Bonjour Luzi');
+    expect(t('hello', 'es', { name: 'Luzi' })).toBe('Hello Luzi');
+    expect(t('only', 'en')).toBe('only');
+  });
+});
