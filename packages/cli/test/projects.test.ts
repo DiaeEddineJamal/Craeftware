@@ -1,0 +1,166 @@
+/*
+ * Core / custom proven on two generated clients (DECISIONS.md D41): the starter and Legacy's site
+ * definition are generated into temporary folders outside this repository, installed from their
+ * vendored engine packages, built, and started on a database. Each proves:
+ * - it runs without FrescoKit's monorepo (nothing resolves outside the project);
+ * - the client's code in custom/ runs (a route of its own, a hook);
+ * - a change to a core file fails the check and the pre-commit hook.
+ *
+ * Runs in the `api` vitest project, for its Postgres server. Needs network or npm's cache for the
+ * engine's own dependencies (express, pg…).
+ */
+import { execSync, spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { createTestDatabase } from '../../api/test/helpers.js';
+import { REPO } from '../src/core.js';
+import { create } from '../src/create.js';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-projects-'));
+const cleanup: (() => unknown)[] = [];
+afterAll(async () => {
+  for (const f of cleanup.reverse()) await f();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const srv = net.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+
+const sh = (cmd: string, cwd: string) => execSync(cmd, { cwd, encoding: 'utf8', stdio: 'pipe', timeout: 300_000 });
+
+const CUSTOM_ROUTES = `import { defineRoutes } from '@frescokit/api';
+
+export default defineRoutes((r, { site }) => {
+  r.get('/hello', (_req, res) => void res.json({ hello: site.name }));
+});
+`;
+const CUSTOM_HOOKS = `import { defineHooks, HookError } from '@frescokit/api';
+
+export default defineHooks({
+  'submission.beforeSave': ({ data }) => {
+    if (String(Object.values(data).join(' ')).includes('refuse-me')) throw new HookError({ fr: 'Refusé par le client.', en: 'Refused by the client.' });
+  },
+});
+`;
+
+async function startServer(root: string) {
+  const db = await createTestDatabase();
+  cleanup.push(db.drop);
+  const port = await freePort();
+  const admin = { email: 'owner@example.test', password: crypto.randomBytes(12).toString('base64url') };
+  const child: ChildProcess = spawn(process.execPath, ['dist/core/server.js'], {
+    cwd: root,
+    env: {
+      PATH: process.env.PATH,
+      SYSTEMROOT: process.env.SYSTEMROOT,
+      PORT: String(port),
+      DATABASE_URL: db.url,
+      JWT_SECRET: crypto.randomBytes(48).toString('base64url'),
+      OTP_ENABLED: 'false',
+      ADMIN_EMAIL: admin.email,
+      ADMIN_PASSWORD: admin.password,
+      UPLOAD_DIR: path.join(root, 'uploads'),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout!.on('data', (d) => (output += d));
+  child.stderr!.on('data', (d) => (output += d));
+  const stopped = new Promise((r) => child.once('exit', r));
+  cleanup.push(async () => {
+    child.kill();
+    await stopped;
+  });
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) throw new Error(`the server stopped:\n${output}`);
+    try {
+      if ((await fetch(`${base}/api/health`)).ok) return { base, admin, output: () => output };
+    } catch {
+      /* not listening yet */
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`the server did not start:\n${output}`);
+}
+
+const CLIENTS = [
+  { label: 'the starter', from: 'starter', name: 'Starter', form: 'contact' },
+  { label: 'Legacy', from: path.join(REPO, 'clients', 'legacy', 'src', 'site'), name: 'Legacy', form: null },
+];
+
+describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, form }) => {
+  let root: string;
+
+  it('is generated outside FrescoKit, installs from its vendored engine and builds', async () => {
+    root = (await create(path.join(dir, crypto.randomBytes(4).toString('hex')), { from })).root;
+    expect(path.relative(REPO, root).startsWith('..')).toBe(true);
+    fs.writeFileSync(path.join(root, 'custom', 'routes.ts'), CUSTOM_ROUTES);
+    fs.writeFileSync(path.join(root, 'custom', 'hooks.ts'), CUSTOM_HOOKS);
+    sh('npm install --prefer-offline --no-audit --no-fund', root);
+    // the engine comes from core/vendor, and only once
+    const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+    const engine = Object.entries<any>(lock.packages).filter(([k]) => k.includes('node_modules/@frescokit/'));
+    expect(engine.map(([k]) => k).sort()).toEqual([
+      'node_modules/@frescokit/admin',
+      'node_modules/@frescokit/api',
+      'node_modules/@frescokit/schema',
+    ]);
+    for (const [, p] of engine) expect(p.resolved).toMatch(/^file:core\/vendor\/frescokit-.*\.tgz$/);
+    sh('npm run build', root);
+    expect(fs.existsSync(path.join(root, 'dist', 'core', 'server.js'))).toBe(true);
+  }, 600_000);
+
+  it('runs on a database, with the client’s own route and hook', async () => {
+    const { base, admin } = await startServer(root);
+    expect(await (await fetch(`${base}/api/custom/hello`)).json()).toEqual({ hello: name });
+    const login = await (
+      await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(admin),
+      })
+    ).json();
+    const schema = await (
+      await fetch(`${base}/api/admin/schema`, { headers: { authorization: `Bearer ${login.token}` } })
+    ).json();
+    expect(schema.name).toBe(name);
+    if (form) {
+      const refused = await fetch(`${base}/api/public/submissions/${form}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'accept-language': 'en' },
+        body: JSON.stringify({ email: 'a@example.test', message: 'refuse-me', consent: true }),
+      });
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).error).toBe('Refused by the client.');
+    }
+    // the back office is there when FrescoKit's was built before generating
+    if (fs.existsSync(path.join(REPO, 'packages', 'admin', 'dist', 'index.html')))
+      expect((await fetch(`${base}/admin/`)).status).toBe(200);
+  }, 120_000);
+
+  it('fails its check, and refuses a commit, when a core file is changed', () => {
+    expect(sh('node core/check.mjs', root)).toContain('intact');
+    fs.appendFileSync(path.join(root, 'core', 'server.ts'), '\n// a quick fix in core\n');
+    let failure = '';
+    try {
+      sh('node core/check.mjs', root);
+    } catch (e: any) {
+      failure = String(e.stderr);
+    }
+    expect(failure).toContain('core/server.ts: changed');
+    expect(failure).toContain('This file belongs to FrescoKit core.');
+    sh('git add -A', root);
+    expect(() => sh('git -c user.email=t@example.test -c user.name=Test commit -qm "patch core"', root)).toThrow();
+    expect(sh('git rev-list --all --count', root).trim()).toBe('0');
+  }, 60_000);
+});

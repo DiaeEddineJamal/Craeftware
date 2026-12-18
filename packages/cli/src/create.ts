@@ -68,6 +68,7 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
     fs.copyFileSync(path.join(TEMPLATES, 'root', 'gitignore'), path.join(root, '.gitignore'));
 
     const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+    const apiPkg = JSON.parse(fs.readFileSync(path.join(REPO, 'packages', 'api', 'package.json'), 'utf8'));
     const pkg = pointAtVendor(
       {
         name,
@@ -84,6 +85,8 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
         },
         dependencies: {},
         devDependencies: {
+          // custom/routes.ts writes Express handlers: the engine's Express types
+          '@types/express': apiPkg.devDependencies['@types/express'],
           '@types/node': rootPkg.devDependencies['@types/node'],
           typescript: rootPkg.devDependencies.typescript,
         },

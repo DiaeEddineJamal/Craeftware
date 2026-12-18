@@ -18,7 +18,14 @@ export default defineConfig({
         test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts', 'clients/*/test/site.test.ts'] },
       },
       // the CLI: generates projects into temporary folders (packs the built engine)
-      { extends: true, test: { name: 'cli', include: ['packages/cli/test/**/*.test.ts'] } },
+      {
+        extends: true,
+        test: {
+          name: 'cli',
+          include: ['packages/cli/test/**/*.test.ts'],
+          exclude: ['packages/cli/test/projects.test.ts'],
+        },
+      },
       {
         extends: true,
         test: {
@@ -27,6 +34,8 @@ export default defineConfig({
             'packages/api/{src,test}/**/*.test.ts',
             'examples/*/test/**/*.test.ts',
             'clients/*/test/{api,compare}.test.ts',
+            // two generated client projects, run on this Postgres (DECISIONS.md D41)
+            'packages/cli/test/projects.test.ts',
           ],
           // a real Postgres for the run: embedded locally, the CI service when TEST_DATABASE_URL is set
           globalSetup: ['packages/api/test/global-setup.ts'],
