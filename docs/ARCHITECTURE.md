@@ -139,4 +139,4 @@ Legacy rebuilt as FrescoKit's first client (D16). Nothing here goes into a `@fre
 
 - `src/site/`: the site definition, written from Legacy's `@legacy/cms`: 21 pages, 7 collections, 3 settings groups, 17 page-builder blocks, the forms and their privacy settings. French only (D19).
 - `src/server.ts`, `.env.example`, `Dockerfile`: like the starter's. `src/import-assets.ts` puts Legacy's design images in the media library.
-- `front/`, `backoffice/`: copies of Legacy's Next.js site and back office with the patches listed in `PLAN-phase-2.md` §1 (D18, D24). Local only: never pushed to Legacy's repositories, and kept out of lint, the build and CI. The site copy speaks the preview protocol (`fk:*`) with `@frescokit/admin`, which replaces the back-office copy (D33).
+- `front/`: a copy of Legacy's Next.js site and back office with the patches listed in `PLAN-phase-2.md` §1 (D18, D24). Local only: never pushed to Legacy's repositories, and kept out of lint, the build and CI. It speaks the preview protocol (`fk:*`) with `@frescokit/admin`, which replaced the copy of Legacy's back office (removed, D33).

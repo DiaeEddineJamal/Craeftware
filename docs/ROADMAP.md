@@ -32,7 +32,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 ## Phase 3 notes for phase 4
 
 - The back office has no extension point yet: a client's own screens (the car brand test drives…) need phase 4's hooks and `custom/` slots.
-- Legacy's patched back-office copy (`clients/legacy/backoffice`) is replaced by `@frescokit/admin` and can be removed (D33): waiting for Luzi's OK.
+- Legacy's patched back-office copy was replaced by `@frescokit/admin` and removed (D33).
 - The Arabic interface texts need a native speaker's review (D29).
 - Not built on this machine (no Docker): the Dockerfiles, which now also build the back office.
 - The live canvas covers blocks added to site pages; new pages use the outline and a preview tab (D35).
@@ -40,6 +40,6 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 ## Phase 2 notes for phase 3
 
 - Legacy is a reference only (D22): there is no Legacy data migration and no cut-over. Its rebuild starts from the design content.
-- The back office of phase 3 replaces the patched copy of Legacy's back office in `clients/legacy/backoffice`. Its privacy screens (person search and export, requests register, processing register) have API routes but no screens yet.
+- The back office of phase 3 replaces the patched copy of Legacy's back office (done: removed in phase 3). Its privacy screens (person search and export, requests register, processing register) have API routes but no screens yet.
 - Neither Dockerfile (starter, Legacy) has been built on this machine (no Docker): build them in CI or on a machine with Docker first.
 - For Legacy to check, not code: the privacy page has no CNDP receipt number, promises answers within 30 days (the law asks for access without delay and 10 days for corrections), keeps audience cookies 13 months (D-939 says 6), and mentions attachments the membership form does not take. The CNDP receipt numbers and retention periods in `clients/legacy/src/site/privacy.ts` are to be confirmed against Legacy's declaration.

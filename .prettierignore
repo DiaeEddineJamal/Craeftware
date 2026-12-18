@@ -3,6 +3,5 @@ node_modules
 coverage
 package-lock.json
 docs/BRIEF.md
-# Legacy's site and back office, copied as they are (D18): their own style
+# Legacy's site, copied as it is (D18): its own style
 clients/legacy/front
-clients/legacy/backoffice

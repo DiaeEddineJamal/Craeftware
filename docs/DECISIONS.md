@@ -208,7 +208,7 @@ Behaviour that differs from the Legacy code the engine was lifted from:
 
 ## D33. Legacy's patched back office goes once the new one matches it
 
-- **Decision:** `clients/legacy/backoffice` stays until `@frescokit/admin` passes the Legacy checklist (`PLAN-phase-3.md` §1), then it is removed in the last commit of phase 3, after asking Luzi.
+- **Decision:** `clients/legacy/backoffice` stays until `@frescokit/admin` passes the Legacy checklist (`PLAN-phase-3.md` §1), then it is removed in the last commit of phase 3, after asking Luzi. **Done** 2026-12-18, with Luzi's OK.
 - **Decided by:** Luzi, 2026-12-18.
 
 ## D34. The back office's libraries and their licences

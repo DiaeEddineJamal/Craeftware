@@ -17,7 +17,6 @@ export default tseslint.config(
       '**/uploads/**',
       '**/.pgdata/**',
       'clients/legacy/front/**',
-      'clients/legacy/backoffice/**',
     ],
   },
   js.configs.recommended,
