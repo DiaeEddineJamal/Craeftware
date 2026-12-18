@@ -420,3 +420,39 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **The canvas** is made anew when the project's blocks change (React Flow keeps its nodes as its own state).
 - **The accent badge** in dark mode uses a lighter mix of the accent for its text (contrast); the info (violet) badge is not used in the platform, to keep one accent.
 - **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
+
+## D58. Phase 7 covers the spec tests and Nest
+
+- **Decision:** the spec test suite and the Nest generator; Spring Boot is its own phase once a real client runs on Nest (BRIEF §2.4), starting from the JHipster notes in PLAN-phase-7 §5.
+- **Considered:** Spring Boot now as well (against the brief's rule; no Java on this machine).
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D59. A Nest project hosts the engine and generates its modules
+
+- **Decision:** a Nest 11 app that hosts the shared Node engine for everything but modules, and serves each module with generated Nest code (module, controller on the same contract, service on the engine's content store).
+- **Considered:** generating the whole engine as Nest code (two engines to keep in step).
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D60. Generated code: generation gap
+
+- **Decision:** `core/modules/<name>/` is regenerated from the spec (fingerprinted, `frescokit generate` updates the manifest); `custom/modules/<name>/<name>.service.ts` subclasses the generated service once and is the Nest code slot.
+- **Considered:** generating into `custom/` once (no regeneration when the spec changes).
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D61. One spec test suite for every stack
+
+- **Decision:** `packages/spec-tests` (private): `specSuite(spec, target)` builds the tests from the spec alone and runs against Express and Nest projects.
+- **Considered:** tests per stack.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D62. Express stays interpreted
+
+- **Decision:** on Express the engine is the generated code (`withModules`); the spec tests prove both stacks agree.
+- **Considered:** generating Express code too.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D63. Choosing the back-end stack
+
+- **Decision:** `frescokit create --backend express|nest` (express by default), kept in the manifest; the wizard's Nest choice turns on; the platform generates after a module is saved in a Nest project. No switching an existing project's stack.
+- **Considered:** a stack switch command (not needed yet).
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
