@@ -1,5 +1,8 @@
 import type { Field } from './fields.js';
 
+/** A value that is an address rather than text: a path, a web address, an anchor, an e-mail or phone link. */
+const ADDRESS = /^(\/|https?:\/\/|#|mailto:|tel:)\S*$/i;
+
 const stripTags = (html: string) =>
   html
     .replace(/<[^>]+>/g, ' ')
@@ -16,7 +19,8 @@ const stripTags = (html: string) =>
  * Pass content already resolved to one language.
  *
  * Legacy walked every string and skipped a hard-coded list of keys (`src`, `href`, `variant`…);
- * walking the field schema needs no list.
+ * walking the field schema needs no list. A text field that holds an address (`/etudes`,
+ * `https://…`, `mailto:…`) is not readable text and is skipped, as Legacy did.
  */
 export function plainText(fields: readonly Field[], data: any): string {
   const out: string[] = [];
@@ -25,7 +29,7 @@ export function plainText(fields: readonly Field[], data: any): string {
     for (const field of fs) {
       const v = d[field.name];
       if (field.type === 'text' || field.type === 'textarea' || field.type === 'richtext') {
-        if (typeof v === 'string') out.push(stripTags(v));
+        if (typeof v === 'string' && !ADDRESS.test(v.trim())) out.push(stripTags(v));
       } else if (field.type === 'link') {
         if (typeof v?.label === 'string') out.push(v.label);
       } else if (field.type === 'group') walk(field.fields, v);
