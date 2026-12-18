@@ -62,6 +62,17 @@ export function sitePermissions(site: Site): Permission[] {
       group: management,
       groupKey: 'management',
     },
+    {
+      key: 'privacy',
+      label: { en: 'Personal data', fr: 'Données personnelles', ar: 'المعطيات الشخصية' },
+      group: management,
+      groupKey: 'management',
+      description: {
+        en: 'Answer access, correction and erasure requests (law 09-08) and see the processing register.',
+        fr: 'Répondre aux demandes d’accès, de rectification et d’effacement (loi 09-08) et consulter le registre des traitements.',
+        ar: 'الرد على طلبات الولوج والتصحيح والمحو (القانون 09-08) والاطلاع على سجل المعالجات.',
+      },
+    },
   ];
 }
 

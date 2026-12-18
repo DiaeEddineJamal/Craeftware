@@ -34,7 +34,7 @@ export type Ctx = {
   log: Logger;
   storage: StorageAdapter;
   mailer?: Mailer;
-  audit: Audit;
+  audit: Audit & { flush(): Promise<void> };
   lockout: Lockout;
   otp: Otp;
   submissionLimiter: RateLimiter;

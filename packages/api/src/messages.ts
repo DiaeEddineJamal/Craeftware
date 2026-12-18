@@ -170,6 +170,11 @@ const catalogue = {
   },
 
   field_required: { fr: 'Ce champ est obligatoire.', en: 'This field is required.', ar: 'هذا الحقل إلزامي.' },
+  submission_held: {
+    fr: 'Cette demande n’est plus conservée que pour une obligation légale : elle ne peut plus être modifiée.',
+    en: 'This submission is only kept for a legal obligation: it can no longer be changed.',
+    ar: 'هذا الطلب محفوظ فقط لالتزام قانوني ولا يمكن تعديله.',
+  },
   consent_changed: {
     fr: 'Les conditions de ce formulaire ont changé. Rechargez la page pour les relire.',
     en: 'This form’s terms have changed. Reload the page to read them again.',

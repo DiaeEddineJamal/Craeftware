@@ -27,6 +27,7 @@ import {
   subjectOf,
 } from '../privacy.js';
 import { settleRetention } from '../purge.js';
+import { subjectHash } from './privacy.js';
 import { t } from '../messages.js';
 import { clientIp, plain } from '../security/audit.js';
 import { submissionProblem } from '../security/rate-limit.js';
@@ -91,6 +92,11 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
       if (dup) return res.json({ ok: true });
     }
     const ref = newRef(def.type);
+    const subject = subjectOf(data, def.emailFields ?? []);
+    const marketing = def.marketingText && raw.marketing === true ? consentProof(notice, notice.marketingText) : null;
+    // subscribing again with consent lifts an earlier unsubscribe
+    if (def.unsubscribe && subject)
+      await db.q('DELETE FROM suppressions WHERE type = $1 AND subject_hash = $2', [def.type, subjectHash(subject)]);
     const row = await db.one<{ id: number }>(
       `INSERT INTO submissions (type, data, locale, subject, consent, marketing, retain_until, unsubscribe_token)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
@@ -98,11 +104,11 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
         def.type,
         JSON.stringify({ ...data, _ref: ref }),
         notice.locale,
-        subjectOf(data, def.emailFields ?? []),
+        subject,
         notice.consentRequired ? JSON.stringify(consentProof(notice, notice.consentText)) : null,
-        def.marketingText && raw.marketing === true ? JSON.stringify(consentProof(notice, notice.marketingText)) : null,
+        marketing && JSON.stringify(marketing),
         retainUntilAtCreation(def),
-        def.unsubscribe ? newUnsubscribeToken() : null,
+        def.unsubscribe || marketing ? newUnsubscribeToken() : null,
       ],
     );
     res.json({ ok: true, id: row?.id, ref });
@@ -195,11 +201,59 @@ export function adminSubmissionRoutes(ctx: Ctx): Router {
         : await db.q('SELECT * FROM submissions ORDER BY created_at DESC'),
     );
   });
+  /**
+   * Correct a person's answers (law 09-08 art. 8): only the form's own fields, e-mails checked.
+   * Values are not logged, only which fields changed.
+   */
+  async function rectify(req: Request, prev: any, incoming: unknown) {
+    if (prev.anonymised_at) fail(409, 'submission_held');
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) fail(400, 'form_invalid');
+    const def = ctx.site.form(prev.type);
+    const keys = def ? def.fields.map((f) => f.name) : Object.keys(prev.data?._fields ?? {});
+    const emails = new Set(def?.emailFields ?? []);
+    const next = { ...prev.data };
+    const changed: string[] = [];
+    let subject: string | null = prev.subject;
+    for (const k of keys) {
+      if (!(k in (incoming as object))) continue;
+      let v = (incoming as Record<string, unknown>)[k];
+      if (typeof v === 'string') v = v.trim();
+      if (v !== null && !['string', 'number', 'boolean'].includes(typeof v))
+        fail(400, 'form_invalid', {}, { field: k });
+      if (typeof v === 'string' && v.length > 5000) fail(400, 'form_field_too_long', {}, { field: k });
+      const wasSubject = typeof next[k] === 'string' && next[k].toLowerCase() === prev.subject;
+      if (emails.has(k) || wasSubject) {
+        if (v && !EMAIL.test(String(v))) fail(400, 'email_invalid', {}, { field: k });
+        if (v) v = String(v).toLowerCase();
+      }
+      if (JSON.stringify(next[k] ?? null) === JSON.stringify(v ?? null)) continue;
+      if (v === '' || v === null) delete next[k];
+      else next[k] = v;
+      changed.push(k);
+      if (wasSubject) subject = (v as string) || null;
+    }
+    if (def) subject = subjectOf(next, def.emailFields ?? []);
+    if (!changed.length) return;
+    await db.q('UPDATE submissions SET data = $1, subject = $2, updated_at = now() WHERE id = $3', [
+      JSON.stringify(next),
+      subject,
+      prev.id,
+    ]);
+    await settleRetention(db, ctx.site, prev.id, prev.type);
+    audit(req, req.admin, {
+      action: 'submission.edit',
+      section: 'submissions',
+      targetId: prev.id,
+      targetLabel: senderOf(ctx.site, { ...prev, data: next }),
+      details: { type: prev.type, fields: changed },
+    });
+  }
+
   r.patch('/submissions/:id', async (req, res) => {
-    const prev =
-      (await db.one<any>('SELECT id, type, status FROM submissions WHERE id = $1', [subId(req)])) ??
-      fail(404, 'not_found');
-    const status = String(body(req).status ?? 'read').slice(0, 40);
+    const prev = (await db.one<any>('SELECT * FROM submissions WHERE id = $1', [subId(req)])) ?? fail(404, 'not_found');
+    const b = body(req);
+    if (b.data !== undefined) await rectify(req, prev, b.data);
+    const status = String(b.status ?? prev.status).slice(0, 40);
     if (status !== prev.status) {
       // a new status is a new exchange: it may start or move the retention clock
       await db.q('UPDATE submissions SET status = $1, status_at = now(), updated_at = now() WHERE id = $2', [

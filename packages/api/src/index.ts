@@ -24,6 +24,7 @@ import { contentRoutes } from './routes/content.js';
 import { blockStore, customPageRoutes, publicCustomPageRoutes } from './routes/custom-pages.js';
 import { mediaRoutes } from './routes/media.js';
 import { publicRoutes } from './routes/public.js';
+import { adminPrivacyRoutes, publicPrivacyRoutes } from './routes/privacy.js';
 import { adminSubmissionRoutes, publicSubmissionRoutes } from './routes/submissions.js';
 import { teamRoutes } from './routes/team.js';
 import { createAudit } from './security/audit.js';
@@ -121,12 +122,14 @@ export function createApi(site: Site, options: ApiOptions): Api {
   app.use('/api/public', publicRoutes(ctx, store, blocks));
   app.use('/api/public', publicCustomPageRoutes(ctx, blocks));
   app.use('/api/public', publicSubmissionRoutes(ctx, blocks));
+  app.use('/api/public', publicPrivacyRoutes(ctx));
 
   const admin = express.Router();
   admin.use(authenticate(ctx));
   admin.use(contentRoutes(ctx, store));
   admin.use(mediaRoutes(ctx));
   admin.use(adminSubmissionRoutes(ctx));
+  admin.use(adminPrivacyRoutes(ctx));
   admin.use(customPageRoutes(ctx, store, blocks));
   admin.use(teamRoutes(ctx));
   app.use('/api/admin', admin);

@@ -101,3 +101,37 @@ export async function purge(db: Db, site: Site, now = new Date()): Promise<Purge
   ).length;
   return out;
 }
+
+/**
+ * Erase answers now (an erasure request, art. 9): each is deleted, or reduced to its held fields
+ * when a legal hold still runs. Activity-log rows about them lose the sender's name.
+ */
+export async function eraseSubmissions(db: Db, site: Site, ids: number[], now = new Date()) {
+  let anonymised = 0;
+  const rows = await db.q<{ id: number; type: string }>('SELECT id, type FROM submissions WHERE id = ANY($1)', [ids]);
+  for (const type of new Set(rows.map((r) => r.type))) {
+    const hold = formPrivacy(site, type)?.retention;
+    if (!hold?.legalHoldDays) continue;
+    anonymised += (
+      await db.q(
+        `UPDATE submissions
+            SET data = (SELECT coalesce(jsonb_object_agg(key, value), '{}'::jsonb)
+                          FROM jsonb_each(data) WHERE key = ANY($3::text[])),
+                subject = NULL, consent = NULL, marketing = NULL, unsubscribe_token = NULL,
+                anonymised_at = $5, retain_until = NULL,
+                held_until = created_at + make_interval(days => $4::int)
+          WHERE id = ANY($1) AND type = $2 AND created_at + make_interval(days => $4::int) > $5
+          RETURNING id`,
+        [ids, type, ['_ref', ...(hold.heldFields ?? [])], hold.legalHoldDays, now],
+      )
+    ).length;
+  }
+  const deleted = (
+    await db.q('DELETE FROM submissions WHERE id = ANY($1) AND anonymised_at IS NULL RETURNING id', [ids])
+  ).length;
+  await db.q(
+    "UPDATE audit_logs SET target_label = NULL WHERE section = 'submissions' AND target_id = ANY($1::text[])",
+    [ids.map(String)],
+  );
+  return { deleted, anonymised };
+}

@@ -176,3 +176,107 @@ describe('retention (art. 3)', () => {
     expect(await db().one("SELECT id FROM audit_logs WHERE action = 'test.ancient'")).toBeNull();
   });
 });
+
+describe('the rights of the people who send forms (art. 7-10)', () => {
+  it('finds and exports everything held about a person, and logs that it did', async () => {
+    await send('contact', { email: 'Nadia@Example.test', message: 'Bonjour', consent: true });
+    await send('newsletter', { email: 'nadia@example.test', consent: true });
+    const file = await env.req('GET', '/api/admin/privacy/subject?email=NADIA@example.test', {
+      token: owner,
+      headers: { 'accept-language': 'fr' },
+    });
+    expect(file.body.submissions.map((s: any) => s.type).sort()).toEqual(['contact', 'newsletter']);
+    const contact = file.body.submissions.find((s: any) => s.type === 'contact');
+    expect(contact.answers).toContainEqual({ key: 'message', label: 'Message', value: 'Bonjour' });
+    expect(contact.consent.text).toBeTruthy();
+
+    const exp = await env.req('GET', '/api/admin/privacy/subject/export?email=nadia@example.test', { token: owner });
+    expect(exp.headers.get('content-disposition')).toMatch(/attachment/);
+    await env.api.flush();
+    const logs = await env.req('GET', '/api/admin/logs?section=privacy', { token: owner });
+    expect(logs.body.items.map((l: any) => l.action)).toEqual(['privacy.export', 'privacy.lookup']);
+    expect(logs.body.items[0].target_label).toBe('n•••a@example.test');
+    expect((await env.req('GET', '/api/admin/privacy/subject?email=bad', { token: owner })).status).toBe(400);
+  });
+
+  it('keeps personal data away from roles without the privacy permission', async () => {
+    const editor = await env.userWithRole('editor', owner);
+    expect(
+      (await env.req('GET', '/api/admin/privacy/subject?email=nadia@example.test', { token: editor.token })).status,
+    ).toBe(403);
+  });
+
+  it('corrects answers, checks e-mails and logs only which fields changed (art. 8)', async () => {
+    await send('contact', { email: 'karim@example.test', message: 'Salut', consent: true });
+    const row = await latest('contact');
+    const bad = await env.req('PATCH', `/api/admin/submissions/${row.id}`, {
+      token: owner,
+      body: { data: { email: 'not-an-email' } },
+    });
+    expect(bad.status).toBe(400);
+    const ok = await env.req('PATCH', `/api/admin/submissions/${row.id}`, {
+      token: owner,
+      body: { data: { email: 'Karim.B@example.test', message: 'Salut !', _ref: 'forged', extra: 'x' } },
+    });
+    expect(ok.body).toMatchObject({
+      status: row.status,
+      subject: 'karim.b@example.test',
+      data: { email: 'karim.b@example.test', message: 'Salut !', _ref: row.data._ref },
+    });
+    expect(ok.body.data.extra).toBeUndefined();
+    await env.api.flush();
+    const logs = await env.req('GET', '/api/admin/logs?section=submissions', { token: owner });
+    expect(logs.body.items[0]).toMatchObject({ action: 'submission.edit', details: { fields: ['email', 'message'] } });
+    expect(JSON.stringify(logs.body.items[0].details)).not.toContain('karim');
+  });
+
+  it('erases a person, keeping only what a legal hold requires (art. 9)', async () => {
+    await send('membership', { prenom: 'Leila', nom: 'Fassi', email: 'leila@example.test' });
+    const m = await latest('membership');
+    await send('contact', { email: 'leila@example.test', message: 'Question', consent: true });
+    const c = await latest('contact');
+    await env.req('PATCH', `/api/admin/submissions/${c.id}`, { token: owner, body: { status: 'read' } });
+
+    const r = await env.req('POST', '/api/admin/privacy/subject/erase', {
+      token: owner,
+      body: { email: 'leila@example.test' },
+    });
+    expect(r.body).toEqual({ deleted: 1, anonymised: 1 });
+    expect(await env.api.db.one('SELECT id FROM submissions WHERE id = $1', [c.id])).toBeNull();
+    const held = (await env.api.db.one('SELECT data, subject FROM submissions WHERE id = $1', [m.id])) as any;
+    expect(held).toEqual({ data: { nom: 'Fassi', _ref: m.data._ref }, subject: null });
+    // the activity log no longer names her either
+    const labels = await env.api.db.q(
+      "SELECT target_label FROM audit_logs WHERE target_id = $1 AND section = 'submissions'",
+      [String(c.id)],
+    );
+    expect(labels.every((l: any) => l.target_label === null)).toBe(true);
+    // a held answer can no longer be edited
+    expect(
+      (await env.req('PATCH', `/api/admin/submissions/${m.id}`, { token: owner, body: { data: { nom: 'X' } } })).status,
+    ).toBe(409);
+  });
+
+  it('unsubscribes in one click: a newsletter address is deleted, a member keeps membership but no offers', async () => {
+    await send('newsletter', { email: 'bye@example.test', consent: true });
+    const n = await latest('newsletter');
+    expect((await env.req('POST', `/api/public/unsubscribe/${n.unsubscribe_token}`)).body).toEqual({ ok: true });
+    expect(await env.api.db.one('SELECT id FROM submissions WHERE id = $1', [n.id])).toBeNull();
+    // a second click is fine
+    expect((await env.req('POST', `/api/public/unsubscribe/${n.unsubscribe_token}`)).body).toEqual({ ok: true });
+    const file = await env.req('GET', '/api/admin/privacy/subject?email=bye@example.test', { token: owner });
+    expect(file.body.unsubscribedFrom).toEqual(['newsletter']);
+    // subscribing again with consent lifts it
+    await send('newsletter', { email: 'bye@example.test', consent: true });
+    const again = await env.req('GET', '/api/admin/privacy/subject?email=bye@example.test', { token: owner });
+    expect(again.body.unsubscribedFrom).toEqual([]);
+
+    await send('membership', { prenom: 'Sami', nom: 'Idrissi', email: 'sami@example.test', marketing: true });
+    const m = await latest('membership');
+    await env.req('POST', `/api/public/unsubscribe/${m.unsubscribe_token}`);
+    expect(await env.api.db.one('SELECT marketing, unsubscribe_token FROM submissions WHERE id = $1', [m.id])).toEqual({
+      marketing: null,
+      unsubscribe_token: null,
+    });
+  });
+});
