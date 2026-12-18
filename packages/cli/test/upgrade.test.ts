@@ -1,0 +1,104 @@
+/*
+ * `frescokit upgrade`: shows what moving a project's core to this FrescoKit changes (files, diff,
+ * the packages' upgrade notes), applies it only when asked, never touches custom/, and refuses
+ * while the project's core has local changes.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkModule, readManifest } from '../src/core.js';
+import { create } from '../src/create.js';
+import { applyUpgrade, compareVersions, notesBetween, planUpgrade } from '../src/upgrade.js';
+
+let dir: string;
+let root: string;
+const file = (f: string) => path.join(root, f);
+
+/** Make the project look like one made by an older FrescoKit, with a valid manifest. */
+async function makeOld() {
+  const { fingerprint } = await checkModule();
+  const m = readManifest(root);
+  fs.appendFileSync(file('core/server.ts'), '\n// the older core\n');
+  m.files['core/server.ts'] = fingerprint(file('core/server.ts'));
+  fs.rmSync(file('core/HOOKS.md'));
+  delete m.files['core/HOOKS.md'];
+  const api = m.packages['@frescokit/api']!;
+  fs.renameSync(file(`core/vendor/${api.file}`), file('core/vendor/frescokit-api-0.1.0.tgz'));
+  m.files['core/vendor/frescokit-api-0.1.0.tgz'] = m.files[`core/vendor/${api.file}`]!;
+  delete m.files[`core/vendor/${api.file}`];
+  m.packages['@frescokit/api'] = { version: '0.1.0', file: 'frescokit-api-0.1.0.tgz' };
+  m.frescokit = '0.0.9';
+  fs.writeFileSync(file('core/manifest.json'), JSON.stringify(m, null, 2));
+  const pkg = JSON.parse(fs.readFileSync(file('package.json'), 'utf8'));
+  pkg.dependencies['@frescokit/api'] = 'file:core/vendor/frescokit-api-0.1.0.tgz';
+  pkg.scripts.lint = 'echo the client’s own script';
+  fs.writeFileSync(file('package.json'), JSON.stringify(pkg, null, 2));
+  fs.appendFileSync(file('custom/hooks.ts'), '\n// the client’s own hook\n');
+}
+
+beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-upgrade-test-'));
+  root = (await create(path.join(dir, 'client'), { from: 'starter', git: false })).root;
+  await makeOld();
+}, 120_000);
+afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+describe('upgrade notes', () => {
+  const md = '# Upgrading\n\n## 0.3.0\n\nThree.\n\n## 0.2.0\n\nTwo.\n\n## 0.1.0\n\nOne.\n';
+  it('keeps the versions after the old one, up to the new one', () => {
+    expect(notesBetween(md, '0.1.0', '0.2.0')).toBe('## 0.2.0\n\nTwo.');
+    expect(notesBetween(md, null, '0.1.0')).toBe('## 0.1.0\n\nOne.');
+    expect(notesBetween(md, '0.3.0', '0.3.0')).toBe('');
+  });
+  it('compares versions number by number', () => {
+    expect(compareVersions('0.10.0', '0.9.1')).toBe(1);
+    expect(compareVersions('1.0.0', '1.0')).toBe(0);
+    expect(compareVersions('0.2.0', '0.2.1')).toBe(-1);
+  });
+});
+
+describe('frescokit upgrade', () => {
+  it('shows the changed core files, a diff and the notes, without changing anything', async () => {
+    const before = fs.readFileSync(file('core/server.ts'), 'utf8');
+    const p = await planUpgrade(root);
+    expect(p.from).toBe('0.0.9');
+    expect(p.changes).toEqual(
+      expect.arrayContaining([
+        { file: 'core/server.ts', kind: 'changed' },
+        { file: 'core/HOOKS.md', kind: 'added' },
+        { file: 'core/vendor/frescokit-api-0.2.0.tgz', kind: 'added' },
+        { file: 'core/vendor/frescokit-api-0.1.0.tgz', kind: 'removed' },
+      ]),
+    );
+    expect(p.changes.some((c) => c.file.startsWith('custom/'))).toBe(false);
+    expect(p.diff).toContain('--- a/core/server.ts');
+    expect(p.diff).toContain('-// the older core');
+    const api = p.notes.find((n) => n.package === '@frescokit/api')!;
+    expect(api).toMatchObject({ from: '0.1.0', to: '0.2.0' });
+    expect(api.text).toMatch(/^## 0\.2\.0/);
+    expect(api.text).not.toContain('## 0.1.0');
+    expect(p.notes.find((n) => n.package === '@frescokit/schema')).toBeUndefined();
+    expect(fs.readFileSync(file('core/server.ts'), 'utf8')).toBe(before);
+  }, 120_000);
+
+  it('refuses while a core file has local changes', async () => {
+    const keep = fs.readFileSync(file('core/Dockerfile'), 'utf8');
+    fs.appendFileSync(file('core/Dockerfile'), '\nRUN echo patched\n');
+    await expect(planUpgrade(root)).rejects.toThrow(/core\/Dockerfile: changed/);
+    fs.writeFileSync(file('core/Dockerfile'), keep);
+  });
+
+  it('applies: a new core, the package pointed at it, custom/ and the client’s scripts kept', async () => {
+    await applyUpgrade(root);
+    expect((await checkModule()).checkCore(root)).toEqual([]);
+    expect(fs.readFileSync(file('core/server.ts'), 'utf8')).not.toContain('the older core');
+    expect(fs.existsSync(file('core/vendor/frescokit-api-0.1.0.tgz'))).toBe(false);
+    const pkg = JSON.parse(fs.readFileSync(file('package.json'), 'utf8'));
+    expect(pkg.dependencies['@frescokit/api']).toBe('file:core/vendor/frescokit-api-0.2.0.tgz');
+    expect(pkg.scripts.lint).toBe('echo the client’s own script');
+    expect(fs.readFileSync(file('custom/hooks.ts'), 'utf8')).toContain('the client’s own hook');
+    expect(readManifest(root).packages['@frescokit/api']!.version).toBe('0.2.0');
+    expect((await planUpgrade(root)).changes).toEqual([]);
+  }, 120_000);
+});
