@@ -1,0 +1,202 @@
+/*
+ * The upgrades view (BRIEF §2.3, §4.1): before an upgrade, what this FrescoKit would change in the
+ * project's core (the files, a diff, each package's upgrade notes); applying it after a
+ * confirmation, as a job (upgrade, npm install, build, core check); and the project's history.
+ */
+import { ArrowCircleUp, CheckCircle, GitCommit } from '@phosphor-icons/react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Button } from '@frescokit/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@frescokit/ui/dialog';
+import { Loader } from '@frescokit/ui/loader';
+import { Checkbox } from '@frescokit/ui/motion/checkbox';
+import { Badge } from '@frescokit/ui/reui/badge';
+import { toast } from '@frescokit/ui/toast';
+import { api, errorKey } from '@/api';
+import { relativeTime, shortName } from '@/format';
+import { useI18n } from '@/i18n/i18n';
+import { JobLog, useJob } from '@/jobs';
+
+type Plan = {
+  from: string;
+  to: string;
+  changes: { file: string; kind: 'added' | 'removed' | 'changed' }[];
+  notes: { package: string; from: string | null; to: string; text: string }[];
+  diff: string;
+};
+type HistoryEntry = {
+  commit: string;
+  date: string;
+  subject: string;
+  frescokit: string | null;
+  packages: Record<string, string>;
+};
+
+/** A unified diff, its added and removed lines marked. */
+export function DiffView({ diff }: { diff: string }) {
+  return (
+    <pre
+      className="max-h-[28rem] overflow-auto rounded-md border bg-background-subtle py-2 text-xs leading-5"
+      dir="ltr"
+    >
+      {diff.split('\n').map((line, i) => {
+        const tone =
+          line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')
+            ? 'font-semibold text-foreground'
+            : line.startsWith('@@')
+              ? 'text-muted-foreground'
+              : line.startsWith('+')
+                ? 'bg-success/10 text-success'
+                : line.startsWith('-')
+                  ? 'bg-destructive/10 text-destructive'
+                  : 'text-foreground';
+        return (
+          <code key={i} className={`block px-3 whitespace-pre ${tone}`}>
+            {line || ' '}
+          </code>
+        );
+      })}
+    </pre>
+  );
+}
+
+export default function UpgradesTab({ projectId, name }: { projectId: string; name: string }) {
+  const { t, locale } = useI18n();
+  const qc = useQueryClient();
+  const plan = useQuery({
+    queryKey: ['upgrade', projectId],
+    queryFn: () => api<Plan>(`/api/projects/${projectId}/upgrade`),
+    retry: false,
+  });
+  const history = useQuery({
+    queryKey: ['history', projectId],
+    queryFn: () => api<HistoryEntry[]>(`/api/projects/${projectId}/history`),
+  });
+  const [confirming, setConfirming] = useState(false);
+  const [install, setInstall] = useState(true);
+  const job = useJob((e) => {
+    void qc.invalidateQueries({ queryKey: ['upgrade', projectId] });
+    void qc.invalidateQueries({ queryKey: ['project', projectId] });
+    void qc.invalidateQueries({ queryKey: ['projects'] });
+    if (e.type === 'done') toast.success(t('upgrade_done'));
+    else toast.error(t('upgrade_failed'));
+  });
+  const apply = () =>
+    void api<{ job: string }>(`/api/projects/${projectId}/upgrade`, { method: 'POST', body: { install } })
+      .then(({ job: id }) => job.follow(id))
+      .catch((e) => toast.error(t(errorKey(e))));
+
+  const kind = { added: t('kind_added'), removed: t('kind_removed'), changed: t('kind_changed') };
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
+      {plan.isPending ? (
+        <Loader className="py-16" />
+      ) : plan.error ? (
+        <p className="rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">{t(errorKey(plan.error))}</p>
+      ) : !plan.data.changes.length ? (
+        <p className="flex items-center gap-2 rounded-lg border p-4 text-sm">
+          <CheckCircle className="size-5 text-success" weight="fill" />
+          {t('upgrade_none', { version: plan.data.to })}
+        </p>
+      ) : (
+        <>
+          <header className="flex flex-wrap items-center gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold" dir="ltr">
+              <ArrowCircleUp className="size-5 text-primary" />
+              {t('upgrade_title', { from: plan.data.from, to: plan.data.to })}
+            </h2>
+            <Button className="ms-auto" disabled={job.running} onClick={() => setConfirming(true)}>
+              {job.running ? t('upgrading') : t('upgrade_apply')}
+            </Button>
+          </header>
+          <JobLog lines={job.lines} />
+          <section className="grid gap-2">
+            <h3 className="text-sm font-medium">{t('upgrade_files')}</h3>
+            <ul className="grid gap-1 text-sm" dir="ltr">
+              {plan.data.changes.map((c) => (
+                <li key={c.file} className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      c.kind === 'removed' ? 'destructive-light' : c.kind === 'added' ? 'success-light' : 'outline'
+                    }
+                  >
+                    {kind[c.kind]}
+                  </Badge>
+                  <code className="text-xs">{c.file}</code>
+                </li>
+              ))}
+            </ul>
+          </section>
+          {plan.data.notes.length ? (
+            <section className="grid gap-3">
+              <h3 className="text-sm font-medium">{t('upgrade_notes')}</h3>
+              {plan.data.notes.map((n) => (
+                <article key={n.package} className="rounded-lg border p-4">
+                  <h4 className="mb-2 text-sm font-semibold" dir="ltr">
+                    {shortName(n.package)} {n.from ?? '–'} → {n.to}
+                  </h4>
+                  <p className="text-sm whitespace-pre-wrap text-muted-foreground" dir="ltr">
+                    {n.text || t('upgrade_no_notes')}
+                  </p>
+                </article>
+              ))}
+            </section>
+          ) : null}
+          {plan.data.diff ? (
+            <section className="grid gap-2">
+              <h3 className="text-sm font-medium">{t('upgrade_diff')}</h3>
+              <DiffView diff={plan.data.diff} />
+            </section>
+          ) : null}
+        </>
+      )}
+
+      <section className="grid gap-3">
+        <h3 className="text-sm font-medium">{t('history_title')}</h3>
+        {!history.data?.length ? (
+          <p className="text-sm text-muted-foreground">{t('history_none')}</p>
+        ) : (
+          <ol className="grid gap-4 border-s ps-5">
+            {history.data.map((h) => (
+              <li key={h.commit} className="relative">
+                <GitCommit className="absolute -start-[1.85rem] top-0.5 size-5 rounded-full bg-background text-muted-foreground" />
+                <p className="text-sm font-medium">{h.subject}</p>
+                <p className="text-xs text-muted-foreground">
+                  {relativeTime(h.date, locale)} · <span dir="ltr">FrescoKit {h.frescokit ?? '?'}</span>
+                </p>
+                <p className="text-xs text-muted-foreground" dir="ltr">
+                  {Object.entries(h.packages)
+                    .map(([n, v]) => `${shortName(n)} ${v}`)
+                    .join(' · ')}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('upgrade_confirm_title', { name })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('upgrade_confirm_text')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <Checkbox checked={install} onCheckedChange={setInstall} label={t('upgrade_install')} />
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={apply}>{t('upgrade_apply')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

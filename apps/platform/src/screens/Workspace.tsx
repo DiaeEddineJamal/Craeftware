@@ -50,6 +50,7 @@ export type ProjectDetail = ProjectSummary & {
 
 // Monaco is large: the code tab loads when it is opened
 const CodeTab = lazy(() => import('@/workspace/CodeTab'));
+const UpgradesTab = lazy(() => import('@/workspace/UpgradesTab'));
 
 export const useProject = (id: string) =>
   useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>(`/api/projects/${id}`) });
@@ -144,6 +145,10 @@ export function Workspace() {
         <TabsList className="mx-6 mt-3 w-fit">
           <TabsTrigger value="canvas">{t('tab_canvas')}</TabsTrigger>
           <TabsTrigger value="code">{t('tab_code')}</TabsTrigger>
+          <TabsTrigger value="upgrades">
+            {t('tab_upgrades')}
+            {p.upgrade.available ? <span aria-hidden className="ms-1.5 size-1.5 rounded-full bg-primary" /> : null}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="canvas" className="flex min-h-0 flex-1 flex-col">
           {!p.site?.ok ? (
@@ -164,6 +169,13 @@ export function Workspace() {
           {tab === 'code' ? (
             <Suspense fallback={<Loader className="py-24" />}>
               <CodeTab projectId={p.id} />
+            </Suspense>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="upgrades" className="flex min-h-0 flex-1 flex-col border-t">
+          {tab === 'upgrades' ? (
+            <Suspense fallback={<Loader className="py-24" />}>
+              <UpgradesTab projectId={p.id} name={p.name} />
             </Suspense>
           ) : null}
         </TabsContent>

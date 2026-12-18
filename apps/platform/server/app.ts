@@ -9,7 +9,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { checkSiteOptions, create, frescokitVersion, FRONTENDS, projectName, type SiteOptions } from '@frescokit/cli';
+import {
+  applyUpgrade,
+  checkSiteOptions,
+  CliError,
+  create,
+  frescokitVersion,
+  FRONTENDS,
+  planUpgrade,
+  projectName,
+  type SiteOptions,
+} from '@frescokit/cli';
+import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
 import { createJobs, run } from './jobs.js';
 import { spawn } from 'node:child_process';
@@ -162,6 +173,41 @@ export function createPlatform({ home, token, uiDir }: PlatformOptions) {
     // VS Code's launcher returns quickly; a still-running one is fine too
     setTimeout(() => answer(true), 3000).unref();
     child.unref();
+  });
+
+  /**
+   * The upgrades view (BRIEF §2.3, §4.1): what this FrescoKit would change in the project's core,
+   * with the diff and the upgrade notes; applying it as a job (upgrade, install, build, check); and
+   * the project's past upgrades, from git.
+   */
+  api.get('/projects/:id/upgrade', async (req, res) => {
+    const root = projectRoot(req.params.id!);
+    try {
+      res.json(await planUpgrade(root));
+    } catch (e) {
+      // the core was changed locally: the upgrade would lose it
+      if (e instanceof CliError) throw new PlatformError(409, 'core_changed', { detail: e.message });
+      throw e;
+    }
+  });
+  api.post('/projects/:id/upgrade', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const install = req.body?.install !== false;
+    const job = jobs.start('upgrade', async (log) => {
+      log(`Upgrading ${root}`);
+      const plan = await applyUpgrade(root);
+      log(`FrescoKit ${plan.from} -> ${plan.to}: ${plan.changes.length} file(s) changed.`);
+      if (install) {
+        await run('npm install --no-audit --no-fund', root, log);
+        await run('npm run build', root, log);
+      }
+      await run('node core/check.mjs', root, log);
+      return { from: plan.from, to: plan.to, changes: plan.changes.length };
+    });
+    res.json({ job: job.id });
+  });
+  api.get('/projects/:id/history', (req, res) => {
+    res.json(upgradeHistory(projectRoot(req.params.id!)));
   });
 
   /**

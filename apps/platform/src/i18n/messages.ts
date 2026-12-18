@@ -339,6 +339,50 @@ export const messages = {
     en: 'The project’s folder is gone.',
     ar: 'اختفى مجلد المشروع.',
   },
+  // upgrades
+  upgrade_title: { fr: 'FrescoKit {from} → {to}', en: 'FrescoKit {from} → {to}', ar: 'FrescoKit {from} ← {to}' },
+  upgrade_none: {
+    fr: 'Le cœur est à jour avec ce FrescoKit ({version}).',
+    en: 'The core is up to date with this FrescoKit ({version}).',
+    ar: 'النواة محدّثة مع هذا الإصدار من FrescoKit ({version}).',
+  },
+  upgrade_files: { fr: 'Fichiers du cœur qui changent', en: 'Core files that change', ar: 'ملفات النواة التي تتغير' },
+  upgrade_notes: { fr: 'Notes de mise à jour', en: 'Upgrade notes', ar: 'ملاحظات التحديث' },
+  upgrade_no_notes: { fr: '(aucune note)', en: '(no notes)', ar: '(لا توجد ملاحظات)' },
+  upgrade_diff: { fr: 'Différences', en: 'Diff', ar: 'الفروق' },
+  kind_added: { fr: 'ajouté', en: 'added', ar: 'مضاف' },
+  kind_removed: { fr: 'retiré', en: 'removed', ar: 'محذوف' },
+  kind_changed: { fr: 'modifié', en: 'changed', ar: 'معدل' },
+  upgrade_apply: { fr: 'Mettre à jour le cœur', en: 'Upgrade the core', ar: 'تحديث النواة' },
+  upgrade_confirm_title: {
+    fr: 'Mettre à jour le cœur de {name} ?',
+    en: 'Upgrade {name}’s core?',
+    ar: 'تحديث نواة {name}؟',
+  },
+  upgrade_confirm_text: {
+    fr: 'core/ et les fichiers générés sont remplacés ; custom/ n’est pas touché. Commitez votre travail avant, pour pouvoir revenir en arrière.',
+    en: 'core/ and the generated files are replaced; custom/ is not touched. Commit your work first, so you can go back.',
+    ar: 'تُستبدل core/ والملفات المولدة؛ ولا يُمس custom/. ثبّت عملك أولًا لتتمكن من التراجع.',
+  },
+  upgrade_install: {
+    fr: 'Puis npm install et npm run build',
+    en: 'Then npm install and npm run build',
+    ar: 'ثم npm install و npm run build',
+  },
+  upgrade_done: { fr: 'Cœur mis à jour. Commitez-le.', en: 'Core upgraded. Commit it.', ar: 'تم تحديث النواة. ثبّتها.' },
+  upgrade_failed: { fr: 'La mise à jour a échoué.', en: 'The upgrade failed.', ar: 'فشل التحديث.' },
+  upgrading: { fr: 'Mise à jour…', en: 'Upgrading…', ar: 'جارٍ التحديث…' },
+  error_core_changed: {
+    fr: 'Le cœur a été modifié dans ce projet : une mise à jour perdrait ces changements. Déplacez-les dans custom/ (un hook) ou restaurez les fichiers depuis git.',
+    en: 'The core was changed in this project: an upgrade would lose those changes. Move them into custom/ (a hook) or restore the files from git.',
+    ar: 'عُدّلت النواة في هذا المشروع: سيُفقد التحديث هذه التغييرات. انقلها إلى custom/ (خطاف) أو استعد الملفات من git.',
+  },
+  history_title: { fr: 'Historique', en: 'History', ar: 'السجل' },
+  history_none: {
+    fr: 'Pas encore d’historique : le projet n’a aucun commit.',
+    en: 'No history yet: the project has no commit.',
+    ar: 'لا يوجد سجل بعد: لا توجد عمليات تثبيت في المشروع.',
+  },
   // errors from the server
   error_not_a_project: {
     fr: 'Ce dossier n’est pas un projet FrescoKit (pas de core/manifest.json).',

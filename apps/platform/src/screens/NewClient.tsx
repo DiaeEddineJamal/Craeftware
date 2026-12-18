@@ -7,7 +7,7 @@ import { Check, FileArrowUp } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BorderBeam } from 'border-beam';
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
@@ -28,6 +28,7 @@ import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { JobLog, useJob } from '@/jobs';
 import { UI_LOCALES, type MessageKey } from '@/i18n/messages';
 
 type Locale = 'fr' | 'en' | 'ar';
@@ -93,9 +94,6 @@ export function NewClient() {
   const [address, setAddress] = useState('');
   const [email, setEmail] = useState('');
   const [install, setInstall] = useState(true);
-  const [lines, setLines] = useState<string[]>([]);
-  const [running, setRunning] = useState(false);
-  const logEnd = useRef<HTMLLIElement>(null);
 
   const folder = `${session.data?.projectsDir ?? ''}/${slug(name)}`.replace(/\\/g, '/');
   const valid: Record<number, boolean> = {
@@ -108,8 +106,13 @@ export function NewClient() {
   };
   const ready = Object.values(valid).every(Boolean);
 
-  useEffect(() => logEnd.current?.scrollIntoView({ block: 'nearest' }), [lines]);
-
+  const { lines, running, follow } = useJob((e) => {
+    void qc.invalidateQueries({ queryKey: ['projects'] });
+    if (e.type === 'done') {
+      toast.success(t('generated', { name: name.trim() }));
+      navigate(`/projects/${e.result.id}`);
+    } else toast.error(t('generate_failed'));
+  });
   const generate = useMutation({
     mutationFn: () =>
       api<{ job: string }>('/api/projects/new', {
@@ -126,27 +129,7 @@ export function NewClient() {
           install,
         },
       }),
-    onSuccess: ({ job }) => {
-      setLines([]);
-      setRunning(true);
-      const events = new EventSource(`/api/jobs/${job}/events`);
-      events.onmessage = (m) => {
-        const e = JSON.parse(m.data);
-        if (e.type === 'line') setLines((l) => [...l, e.text]);
-        else {
-          events.close();
-          setRunning(false);
-          void qc.invalidateQueries({ queryKey: ['projects'] });
-          if (e.type === 'done') {
-            toast.success(t('generated', { name: name.trim() }));
-            navigate(`/projects/${e.result.id}`);
-          } else {
-            setLines((l) => [...l, e.error]);
-            toast.error(t('generate_failed'));
-          }
-        }
-      };
-    },
+    onSuccess: ({ job }) => follow(job),
   });
 
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
@@ -353,20 +336,7 @@ export function NewClient() {
             </BorderBeam>
             <Checkbox checked={install} onCheckedChange={setInstall} label={t('install_too')} disabled={running} />
             {generate.error ? <p className="text-sm text-destructive">{t(errorKey(generate.error))}</p> : null}
-            {lines.length ? (
-              <ol
-                className="max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs"
-                dir="ltr"
-                aria-live="polite"
-              >
-                {lines.map((l, i) => (
-                  <li key={i} className="whitespace-pre-wrap">
-                    {l}
-                  </li>
-                ))}
-                <li ref={logEnd} aria-hidden />
-              </ol>
-            ) : null}
+            <JobLog lines={lines} />
           </div>
         )}
       </section>

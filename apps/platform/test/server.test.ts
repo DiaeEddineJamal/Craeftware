@@ -258,3 +258,60 @@ describe('the code tab’s files', () => {
     expect(p.core.intact).toBe(true);
   });
 });
+
+describe('the upgrades view', () => {
+  let id: string;
+  let root: string;
+  beforeAll(() => {
+    root = path.join(dir, 'new-clients', 'atlas-cafe');
+    id = projectId(root);
+  });
+  const manifestFile = () => path.join(root, 'core', 'manifest.json');
+
+  it('has nothing to do on a project made by this FrescoKit', async () => {
+    const plan = (await json(await api(`/api/projects/${id}/upgrade`))).body;
+    expect(plan.changes).toEqual([]);
+    expect(plan.notes).toEqual([]);
+  }, 120_000);
+
+  it('shows what an older core would get: the files, the diff', async () => {
+    const { fingerprint } = await import('@frescokit/cli').then((m) => m.checkModule());
+    fs.appendFileSync(path.join(root, 'core', 'server.ts'), '\n// an older core\n');
+    const m = JSON.parse(fs.readFileSync(manifestFile(), 'utf8'));
+    m.files['core/server.ts'] = fingerprint(path.join(root, 'core', 'server.ts'));
+    fs.writeFileSync(manifestFile(), JSON.stringify(m, null, 2));
+    const plan = (await json(await api(`/api/projects/${id}/upgrade`))).body;
+    expect(plan.changes).toEqual([{ file: 'core/server.ts', kind: 'changed' }]);
+    expect(plan.diff).toContain('-// an older core');
+  }, 120_000);
+
+  it('refuses while the core has local changes', async () => {
+    fs.appendFileSync(path.join(root, 'core', 'Dockerfile'), '\n# patched here\n');
+    const r = await json(await api(`/api/projects/${id}/upgrade`));
+    expect(r).toMatchObject({ status: 409, body: { error: 'core_changed' } });
+    expect(r.body.detail).toContain('core/Dockerfile: changed');
+    fs.writeFileSync(
+      path.join(root, 'core', 'Dockerfile'),
+      fs.readFileSync(path.join(root, 'core', 'Dockerfile'), 'utf8').replace('\n# patched here\n', ''),
+    );
+  }, 120_000);
+
+  it('applies it as a job, and lists the project’s upgrades from git', async () => {
+    const git = (cmd: string) =>
+      execSync(`git -c user.email=t@example.test -c user.name=Test ${cmd}`, { cwd: root, stdio: 'ignore' });
+    git('add -A');
+    git('commit -qm "first version" --no-verify');
+    const r = (
+      await json(await api(`/api/projects/${id}/upgrade`, { method: 'POST', body: JSON.stringify({ install: false }) }))
+    ).body;
+    const end = await platform.jobs.wait(r.job);
+    expect(end).toMatchObject({ type: 'done', result: { changes: 1 } });
+    expect(fs.readFileSync(path.join(root, 'core', 'server.ts'), 'utf8')).not.toContain('an older core');
+    git('add -A');
+    git('commit -qm "FrescoKit upgrade" --no-verify');
+    const history = (await json(await api(`/api/projects/${id}/history`))).body;
+    expect(history.map((h: any) => h.subject)).toEqual(['FrescoKit upgrade', 'first version']);
+    expect(history[0].frescokit).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(history[0].packages['@frescokit/api']).toMatch(/^\d+\.\d+\.\d+$/);
+  }, 120_000);
+});
