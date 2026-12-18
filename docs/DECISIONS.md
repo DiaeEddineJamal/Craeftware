@@ -215,16 +215,26 @@ Behaviour that differs from the Legacy code the engine was lifted from:
 
 Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files when installed.
 
-| Package                                                 | Version          | Licence | Why                                                                       |
-| ------------------------------------------------------- | ---------------- | ------- | ------------------------------------------------------------------------- |
-| react, react-dom                                        | 19.3             | MIT     | UI                                                                        |
-| vite, @vitejs/plugin-react                              | 8.4, 6.3         | MIT     | Build (D27)                                                               |
-| tailwindcss, @tailwindcss/vite                          | 4.3              | MIT     | Styling (BRIEF §4.2)                                                      |
-| react-router                                            | 8.5              | MIT     | Screens in the browser, under `/admin`                                    |
-| @tanstack/react-query                                   | 5.108            | MIT     | API data: caching, refetch after saves                                    |
-| @fontsource-variable/inter                              | 5.3              | OFL-1.1 | The font, self-hosted (the CSP allows fonts from this address only) (D31) |
-| @fontsource/ibm-plex-sans-arabic                        | 5.3              | OFL-1.1 | Arabic letters (D31)                                                      |
-| happy-dom, @testing-library/react, @testing-library/dom | 21.0, 16.3, 10.4 | MIT     | Component tests                                                           |
-| eslint-plugin-react-hooks                               | 7.1              | MIT     | Lint                                                                      |
+| Package                                                 | Version          | Licence    | Why                                                                                               |
+| ------------------------------------------------------- | ---------------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| react, react-dom                                        | 19.3             | MIT        | UI                                                                                                |
+| vite, @vitejs/plugin-react                              | 8.4, 6.3         | MIT        | Build (D27)                                                                                       |
+| tailwindcss, @tailwindcss/vite                          | 4.3              | MIT        | Styling (BRIEF §4.2)                                                                              |
+| react-router                                            | 8.5              | MIT        | Screens in the browser, under `/admin`                                                            |
+| @tanstack/react-query                                   | 5.108            | MIT        | API data: caching, refetch after saves                                                            |
+| @fontsource-variable/inter                              | 5.3              | OFL-1.1    | The font, self-hosted (the CSP allows fonts from this address only) (D31)                         |
+| @fontsource/ibm-plex-sans-arabic                        | 5.3              | OFL-1.1    | Arabic letters (D31)                                                                              |
+| happy-dom, @testing-library/react, @testing-library/dom | 21.0, 16.3, 10.4 | MIT        | Component tests                                                                                   |
+| eslint-plugin-react-hooks                               | 7.1              | MIT        | Lint                                                                                              |
+| shadcn (CLI, and its `tailwind.css` variants)           | 4.24             | MIT        | Installs the base components, style `radix-nova`, with RTL and Phosphor icons (`components.json`) |
+| radix-ui                                                | 1.9              | MIT        | The primitives under the base components (Radix rather than Base UI: PLAN-phase-3 §3)             |
+| cn                                                      | 0.5              | MIT        | shadcn's class-name merge (by shadcn, repo shadcn-ui/cn)                                          |
+| class-variance-authority                                | 0.7              | Apache-2.0 | Component variants                                                                                |
+| cmdk                                                    | 1.1              | MIT        | The Ctrl+K command palette                                                                        |
+| sonner                                                  | 2.0              | MIT        | Toasts                                                                                            |
+| @phosphor-icons/react                                   | 2.1              | MIT        | Icons (BRIEF §4.4)                                                                                |
+| tw-animate-css                                          | 1.5              | MIT        | Enter and exit animations, with logical `start` / `end` slides                                    |
 
+- The base components live in `packages/admin/src/ui/base/` as our own source. Their token names are shadcn's (`--primary` is the client's brand colour), so they take our palette as installed. The sheet and sidebar were changed to logical sides, the tooltip waits 500 ms for the first one and opens the next at once (BRIEF §4.3), and sonner follows our theme instead of `next-themes`.
+- ReUI and beUI components are added, with their licences, in the steps that use them.
 - **Decided by:** Claude while building phase 3, 2026-12-18, under BRIEF §4.5. Each later library is added to this table in the commit that installs it.

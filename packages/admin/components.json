@@ -1,0 +1,26 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "radix-nova",
+  "rsc": false,
+  "tsx": true,
+  "rtl": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/styles.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "phosphor",
+  "aliases": {
+    "components": "@/ui",
+    "ui": "@/ui/base",
+    "utils": "@/ui/utils",
+    "lib": "@/lib",
+    "hooks": "@/ui/hooks"
+  },
+  "registries": {
+    "@reui": "https://reui.io/r/radix-nova/{name}.json",
+    "@beui": "https://beui.dev/r/{name}.json"
+  }
+}

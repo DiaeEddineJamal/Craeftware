@@ -60,6 +60,6 @@ export function accentFor(brand: string | undefined, background: string, neutral
 export function applyBrand(primary: string | undefined, dark: boolean) {
   const a = accentFor(primary, dark ? '#141416' : '#ffffff');
   const root = document.documentElement.style;
-  root.setProperty('--accent', a.accent);
-  root.setProperty('--accent-fg', a.foreground);
+  root.setProperty('--primary', a.accent);
+  root.setProperty('--primary-foreground', a.foreground);
 }
