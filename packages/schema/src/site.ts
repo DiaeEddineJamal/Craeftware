@@ -8,6 +8,14 @@
 import { FIELD_NAME, FIELD_TYPES, labelText, type Field, type Label } from './fields.js';
 import { LOCALE_CODE, isLocalizedField, type Locale, type LocaleContext } from './locales.js';
 import { createBuilder, type Builder, type BuilderConfig } from './builder/index.js';
+import {
+  formPrivacyProblems,
+  PRIVACY_RESERVED_KEYS,
+  sitePrivacyProblems,
+  type SiteFormField,
+  type FormPrivacy,
+  type SitePrivacy,
+} from './privacy.js';
 
 export type Section = {
   key: string;
@@ -67,10 +75,15 @@ export type SettingsDef = {
   public?: boolean;
 };
 
-/** A kind of form the public site posts to `/api/public/submissions/:type` (contact, newsletter…). */
-export type FormDef = {
+/**
+ * A kind of form the public site posts to `/api/public/submissions/:type` (contact, newsletter…),
+ * with its privacy settings (law 09-08). Answers keep only the declared fields.
+ */
+export type FormDef = FormPrivacy & {
   type: string;
   label: Label;
+  /** The form's fields: anything else a request sends is dropped (art. 3, only what is needed). */
+  fields: SiteFormField[];
   /** Answers with the same value in this field are recorded once (e.g. a newsletter e-mail). */
   uniqueBy?: string;
   /** Fields that must be a valid e-mail address. */
@@ -104,6 +117,8 @@ export type SiteInput = {
   forms?: FormDef[];
   builder?: BuilderConfig;
   brand?: Brand;
+  /** The data controller and privacy settings. Required as soon as the site has a form. */
+  privacy?: SitePrivacy;
 };
 
 export type Site = Readonly<{
@@ -117,6 +132,7 @@ export type Site = Readonly<{
   forms: readonly FormDef[];
   builder: Builder;
   brand: Brand;
+  privacy: SitePrivacy | undefined;
   /** What `resolveFields` and `normalizeFields` need. */
   localeContext: LocaleContext;
   page(slug: string): PageDef | undefined;
@@ -219,7 +235,27 @@ export function defineSite(input: SiteInput): Site {
     'form',
     problems,
   );
-  for (const x of forms) if (!KEY.test(x.type)) problems.push(`form "${x.type}": invalid type`);
+  for (const x of forms) {
+    const where = `form "${x.type}"`;
+    if (!KEY.test(x.type)) problems.push(`${where}: invalid type`);
+    const fieldList = Array.isArray(x.fields) ? x.fields : [];
+    if (!fieldList.length) problems.push(`${where}: fields are required`);
+    dupes(
+      fieldList.map((ff) => ff.name),
+      `${where} field`,
+      problems,
+    );
+    for (const ff of fieldList) {
+      if (!FIELD_NAME.test(ff.name ?? '')) problems.push(`${where}: invalid field name "${ff.name}"`);
+      if ((PRIVACY_RESERVED_KEYS as readonly string[]).includes(ff.name))
+        problems.push(`${where}: "${ff.name}" is reserved by the engine`);
+    }
+    const names = new Set(fieldList.map((ff) => ff.name));
+    for (const k of [...(x.uniqueBy ? [x.uniqueBy] : []), ...(x.emailFields ?? []), ...(x.senderFields ?? [])])
+      if (!names.has(k)) problems.push(`${where}: "${k}" is not one of its fields`);
+    if (x.unsubscribe && !x.emailFields?.length) problems.push(`${where}: unsubscribe needs an e-mail field`);
+    problems.push(...formPrivacyProblems(where, x, defaultLocale, names));
+  }
 
   let builder: Builder | undefined;
   try {
@@ -233,6 +269,11 @@ export function defineSite(input: SiteInput): Site {
   } catch (e) {
     problems.push(`builder: ${(e as Error).message}`);
   }
+
+  const hasFormBlock = !!builder?.blocks.some((bl) => bl.type === 'form');
+  problems.push(...sitePrivacyProblems(input.privacy, forms.length > 0 || hasFormBlock));
+  if (hasFormBlock && input.privacy)
+    problems.push(...formPrivacyProblems('privacy.builderForms', input.privacy.builderForms, defaultLocale));
 
   if (problems.length) throw new SiteDefinitionError(problems);
 
@@ -253,6 +294,7 @@ export function defineSite(input: SiteInput): Site {
     forms,
     builder: builder!,
     brand: input.brand ?? { name: input.name },
+    privacy: input.privacy,
     localeContext,
     page: (slug: string) => pages.find((p) => p.slug === slug),
     collection: (name: string) => collections.find((c) => c.name === name),

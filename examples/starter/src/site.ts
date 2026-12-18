@@ -157,5 +157,39 @@ export const site = defineSite({
     },
   ],
 
-  forms: [{ type: 'contact', label: { fr: 'Contact', en: 'Contact', ar: 'اتصل بنا' }, emailFields: ['email'] }],
+  privacy: {
+    controller: { name: 'Starter', address: 'Casablanca, Maroc', email: 'privacy@starter.test' },
+    rightsContact: 'privacy@starter.test',
+    hosting: { country: 'MA' },
+    builderForms: {
+      purpose: { fr: 'Répondre à votre demande', en: 'Answer your request', ar: 'الرد على طلبكم' },
+      legalBasis: 'consent',
+      retention: { days: 365 },
+      consentText: {
+        fr: 'J’accepte que mes données servent à répondre à ma demande.',
+        en: 'I agree that my data is used to answer my request.',
+        ar: 'أوافق على استخدام بياناتي للرد على طلبي.',
+      },
+    },
+  },
+  forms: [
+    {
+      type: 'contact',
+      label: { fr: 'Contact', en: 'Contact', ar: 'اتصل بنا' },
+      fields: [
+        { name: 'name', label: { fr: 'Nom', en: 'Name', ar: 'الاسم' } },
+        { name: 'email', label: { fr: 'E-mail', en: 'E-mail', ar: 'البريد الإلكتروني' }, required: true },
+        { name: 'message', label: { fr: 'Message', en: 'Message', ar: 'الرسالة' }, required: true },
+      ],
+      emailFields: ['email'],
+      purpose: { fr: 'Répondre à vos messages', en: 'Answer your messages', ar: 'الرد على رسائلكم' },
+      legalBasis: 'consent',
+      retention: { days: 365, from: 'updated' },
+      consentText: {
+        fr: 'J’accepte que mes données servent à répondre à mon message.',
+        en: 'I agree that my data is used to answer my message.',
+        ar: 'أوافق على استخدام بياناتي للرد على رسالتي.',
+      },
+    },
+  ],
 });

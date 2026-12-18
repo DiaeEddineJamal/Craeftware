@@ -33,7 +33,28 @@ const base: SiteInput = {
     },
   ],
   settings: [{ key: 'site', label: 'Site', fields: [f.text('name', 'Name')], defaults: {}, public: true }],
-  forms: [{ type: 'contact', label: 'Contact', emailFields: ['email'] }],
+  privacy: {
+    controller: { name: 'Demo', email: 'privacy@example.test' },
+    rightsContact: 'privacy@example.test',
+    builderForms: {
+      purpose: 'Answer requests',
+      legalBasis: 'consent',
+      retention: { days: 365 },
+      consentText: 'I agree.',
+    },
+  },
+  forms: [
+    {
+      type: 'contact',
+      label: 'Contact',
+      fields: [{ name: 'email', label: 'E-mail', required: true }],
+      emailFields: ['email'],
+      purpose: 'Answer messages',
+      legalBasis: 'consent',
+      retention: { days: 365 },
+      consentText: 'I agree to be contacted.',
+    },
+  ],
 };
 
 describe('defineSite', () => {
@@ -70,6 +91,49 @@ describe('defineSite', () => {
     });
     expect(site.builder.routeProblem('/search')).toMatch(/already used/);
     expect(site.builder.routeProblem('/faq/more')).toMatch(/already used/);
+  });
+
+  it('requires privacy settings on every form (law 09-08)', () => {
+    const problems = (input: SiteInput) => {
+      try {
+        defineSite(input);
+        return [];
+      } catch (e) {
+        return (e as SiteDefinitionError).problems;
+      }
+    };
+    expect(problems({ ...base, privacy: undefined })).toContain(
+      'privacy is required when the site has forms (controller, rightsContact)',
+    );
+    const form = base.forms![0]!;
+    const out = problems({
+      ...base,
+      forms: [
+        { ...form, consentText: undefined, retention: { days: null } },
+        {
+          ...form,
+          type: 'join',
+          fields: [{ name: 'consent', label: 'C' }],
+          legalBasis: 'contract',
+          uniqueBy: 'phone',
+          retention: { days: 30, from: 'status', heldFields: ['x'] },
+        },
+      ],
+    });
+    expect(out).toEqual(
+      expect.arrayContaining([
+        'form "contact": consentText is required when the legal basis is consent',
+        'form "contact": retention.days can only be null ("until unsubscribe") with unsubscribe: true',
+        'form "join": "consent" is reserved by the engine',
+        'form "join": "phone" is not one of its fields',
+        'form "join": retention.status is required with from: \'status\'',
+        'form "join": retention.heldFields needs legalHoldDays',
+        'form "join": held field "x" is not one of its fields',
+      ]),
+    );
+    expect(problems({ ...base, privacy: { ...base.privacy!, builderForms: undefined } })).toContain(
+      'privacy.builderForms: privacy settings are required (purpose, legalBasis, retention)',
+    );
   });
 
   it('lists every problem of a broken definition', () => {
