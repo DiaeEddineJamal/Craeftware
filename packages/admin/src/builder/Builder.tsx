@@ -4,7 +4,7 @@
  * layout pickers, undo / redo, and the keyboard (Ctrl+Z, Ctrl+Shift+Z, Delete, Escape).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import type { CPSection } from '@frescokit/schema';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';

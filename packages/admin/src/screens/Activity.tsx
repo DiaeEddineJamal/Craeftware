@@ -2,18 +2,18 @@
 import { DownloadSimple, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useCrumbs } from '@/app/crumbs';
 import { formatDate } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
-import { Loader } from '@/ui/loader';
-import { cn } from '@/lib/utils';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
+import { Loader } from '@frescokit/ui/loader';
+import { cn } from '@frescokit/ui/lib/utils';
 
 type Log = {
   id: number;

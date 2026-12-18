@@ -1,13 +1,13 @@
 /* My account: display name and password. The e-mail and role are managed by a superadmin. */
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Label } from '@/ui/label';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Label } from '@frescokit/ui/label';
 
 export function Account() {
   const { t } = useI18n();

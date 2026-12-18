@@ -6,10 +6,10 @@ import type { CPBlock, CPSection } from '@frescokit/schema';
 import { useSchema } from '@/api/schema';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { useI18n } from '@/i18n/i18n';
-import { Input } from '@/ui/input';
-import { Label } from '@/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
-import { Switch } from '@/ui/switch';
+import { Input } from '@frescokit/ui/input';
+import { Label } from '@frescokit/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
+import { Switch } from '@frescokit/ui/switch';
 import { BlockIcon } from './BlockIcon';
 import { withLayout } from './model';
 

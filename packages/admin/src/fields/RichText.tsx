@@ -28,11 +28,11 @@ import { useEffect, useState } from 'react';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
-import { cn } from '@/lib/utils';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
+import { cn } from '@frescokit/ui/lib/utils';
 
 /** Browsers write colours as rgb(); the stored HTML uses hex. */
 export const hexColors = (html: string) =>

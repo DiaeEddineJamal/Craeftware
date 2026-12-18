@@ -6,7 +6,7 @@ import { DownloadSimple, MagnifyingGlass, PencilSimple, Trash } from '@phosphor-
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -23,14 +23,14 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/dialog';
-import { Badge } from '@/ui/reui/badge';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
-import { Textarea } from '@/ui/textarea';
-import { Loader } from '@/ui/loader';
-import { cn } from '@/lib/utils';
+} from '@frescokit/ui/dialog';
+import { Badge } from '@frescokit/ui/reui/badge';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
+import { Textarea } from '@frescokit/ui/textarea';
+import { Loader } from '@frescokit/ui/loader';
+import { cn } from '@frescokit/ui/lib/utils';
 import { submitterOf } from './Dashboard';
 
 type Proof = { at: string; locale: string; version: string; text: string } | null;

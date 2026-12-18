@@ -13,6 +13,8 @@ export default defineConfig({
     projects: [
       // the back office: browser code, its own Vite config (packages/admin/vite.config.ts)
       'packages/admin',
+      // the shared UI layer's pure helpers (brand colours)
+      { extends: true, test: { name: 'ui', include: ['packages/ui/src/**/*.test.ts'] } },
       {
         extends: true,
         test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts', 'clients/*/test/site.test.ts'] },

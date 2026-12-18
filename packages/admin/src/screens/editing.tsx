@@ -19,11 +19,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/dialog';
-import { Button } from '@/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/sheet';
-import { Segmented } from '@/ui/segmented';
-import { Loader } from '@/ui/loader';
+} from '@frescokit/ui/dialog';
+import { Button } from '@frescokit/ui/button';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@frescokit/ui/sheet';
+import { Segmented } from '@frescokit/ui/segmented';
+import { Loader } from '@frescokit/ui/loader';
 
 /** Ctrl+S / Cmd+S calls the latest `save`. */
 export function useSaveShortcut(save: () => unknown) {

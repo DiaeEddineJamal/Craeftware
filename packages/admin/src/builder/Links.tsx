@@ -9,9 +9,9 @@ import { useQuery } from '@tanstack/react-query';
 import { uid, type CPPlacement } from '@frescokit/schema';
 import { api } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 
 type Targets = {
   nav: { label: string; href: string; key?: string }[];

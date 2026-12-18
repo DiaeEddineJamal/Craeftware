@@ -17,7 +17,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import type { Field, Label } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -34,11 +34,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/dialog';
-import { Button } from '@/ui/button';
-import { Switch } from '@/ui/switch';
-import { Loader } from '@/ui/loader';
-import { cn } from '@/lib/utils';
+} from '@frescokit/ui/dialog';
+import { Button } from '@frescokit/ui/button';
+import { Switch } from '@frescokit/ui/switch';
+import { Loader } from '@frescokit/ui/loader';
+import { cn } from '@frescokit/ui/lib/utils';
 
 export type DocSection = { key: string; label: Label; description?: Label; fields: Field[] };
 export type Doc = { data: Record<string, any>; seo?: Record<string, any> };

@@ -4,14 +4,14 @@
  */
 import { File as FileIcon, FilmStrip, MagnifyingGlass, UploadSimple } from '@phosphor-icons/react';
 import { useRef, useState, type ReactNode } from 'react';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Segmented } from '@/ui/segmented';
-import { Loader } from '@/ui/loader';
-import { cn } from '@/lib/utils';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Segmented } from '@frescokit/ui/segmented';
+import { Loader } from '@frescokit/ui/loader';
+import { cn } from '@frescokit/ui/lib/utils';
 import { isImage, isVideo, useMedia, useUpload, type Media, type MediaKind } from './media';
 
 export const ACCEPT = 'image/*,video/mp4,video/webm,application/pdf';

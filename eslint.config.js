@@ -31,7 +31,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/admin/src/**/*.{ts,tsx}'],
+    files: ['packages/admin/src/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}', 'apps/platform/src/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     languageOptions: { globals: { ...globals.browser } },
     rules: {
@@ -58,7 +58,7 @@ export default tseslint.config(
   {
     // beUI's source, copied as the libraries ship it (D37): React's newer compiler-style rules are
     // not applied to it. Phosphor-only icons and logical classes still are.
-    files: ['packages/admin/src/ui/motion/**', 'packages/admin/src/lib/**'],
+    files: ['packages/ui/src/motion/**', 'packages/ui/src/lib/**'],
     rules: {
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',

@@ -13,7 +13,8 @@ export default defineConfig({
   base: '/admin/',
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@': path.join(here, 'src') },
+    // @frescokit/ui is read from its sources and bundled in (DECISIONS.md D49)
+    alias: { '@': path.join(here, 'src'), '@frescokit/ui': path.join(here, '../ui/src') },
     // workspace packages are read from their TypeScript sources
     conditions: ['source', ...defaultClientConditions],
   },

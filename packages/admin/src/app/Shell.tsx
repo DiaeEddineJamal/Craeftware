@@ -21,8 +21,8 @@ import { api } from '@/api/client';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
-import { useTheme } from '@/theme/theme';
-import { Button, buttonClass } from '@/ui/button';
+import { useTheme } from '@frescokit/ui/theme/theme';
+import { Button, buttonClass } from '@frescokit/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,8 +32,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/ui/dropdown-menu';
-import { Loader } from '@/ui/loader';
+} from '@frescokit/ui/dropdown-menu';
+import { Loader } from '@frescokit/ui/loader';
 import {
   AnimatedSidebar,
   AnimatedSidebarContent,
@@ -49,7 +49,7 @@ import {
   AnimatedSidebarRail,
   AnimatedSidebarTrigger,
   useAnimatedSidebar,
-} from '@/ui/motion/animated-sidebar';
+} from '@frescokit/ui/motion/animated-sidebar';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -57,8 +57,8 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from '@/ui/motion/breadcrumb';
-import { Kbd, Separator } from '@/ui/small';
+} from '@frescokit/ui/motion/breadcrumb';
+import { Kbd, Separator } from '@frescokit/ui/small';
 import { useBranding } from './branding';
 import { CommandPalette, useCommandPalette } from './CommandPalette';
 import { CrumbsProvider, useCrumbList } from './crumbs';

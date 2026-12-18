@@ -8,9 +8,9 @@ import { useSchema } from '@/api/schema';
 import { useCrumbs } from '@/app/crumbs';
 import { timeAgo } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Loader } from '@/ui/loader';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Loader } from '@frescokit/ui/loader';
 import { DocEditor } from './DocEditor';
 import { NotFound } from './Soon';
 

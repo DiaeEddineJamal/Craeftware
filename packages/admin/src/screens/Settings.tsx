@@ -3,7 +3,7 @@ import { useParams } from 'react-router';
 import { useSchema } from '@/api/schema';
 import { useCrumbs } from '@/app/crumbs';
 import { useI18n } from '@/i18n/i18n';
-import { Loader } from '@/ui/loader';
+import { Loader } from '@frescokit/ui/loader';
 import { DocEditor } from './DocEditor';
 import { NotFound } from './Soon';
 

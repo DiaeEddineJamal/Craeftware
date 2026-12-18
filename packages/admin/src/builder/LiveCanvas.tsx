@@ -5,11 +5,11 @@
  */
 import { DeviceMobile, Monitor } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import type { CPSection } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/button';
-import { cn } from '@/lib/utils';
+import { Button } from '@frescokit/ui/button';
+import { cn } from '@frescokit/ui/lib/utils';
 import type { BuilderApi } from './Builder';
 import type { Zone } from './Inspector';
 import { locate, updateBlock, type BlockTarget, type Sel } from './model';

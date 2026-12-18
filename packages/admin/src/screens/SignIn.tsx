@@ -10,10 +10,10 @@ import { api, ApiError } from '@/api/client';
 import { useBranding } from '@/app/branding';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
-import { Label } from '@/ui/label';
-import { Loader } from '@/ui/loader';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Label } from '@frescokit/ui/label';
+import { Loader } from '@frescokit/ui/loader';
 
 type Challenge = { challenge: string; expiresIn: number; resendIn: number; email: string };
 type LoginAnswer = { admin: Admin } | ({ otpRequired: true } & Challenge);

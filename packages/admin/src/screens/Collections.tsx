@@ -33,7 +33,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import type { CollectionDef } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -53,21 +53,21 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/dialog';
-import { Badge } from '@/ui/reui/badge';
-import { Button } from '@/ui/button';
+} from '@frescokit/ui/dialog';
+import { Badge } from '@frescokit/ui/reui/badge';
+import { Button } from '@frescokit/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/ui/dropdown-menu';
-import { Input } from '@/ui/input';
-import { Switch } from '@/ui/switch';
-import { Segmented } from '@/ui/segmented';
-import { Loader } from '@/ui/loader';
-import { cn } from '@/lib/utils';
+} from '@frescokit/ui/dropdown-menu';
+import { Input } from '@frescokit/ui/input';
+import { Switch } from '@frescokit/ui/switch';
+import { Segmented } from '@frescokit/ui/segmented';
+import { Loader } from '@frescokit/ui/loader';
+import { cn } from '@frescokit/ui/lib/utils';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { NotFound } from './Soon';
 

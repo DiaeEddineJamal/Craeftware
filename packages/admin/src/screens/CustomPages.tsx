@@ -16,7 +16,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import type { CPDoc, CPPlacement, CPSection, CustomPage } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -38,23 +38,30 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/dialog';
-import { Badge } from '@/ui/reui/badge';
-import { Button } from '@/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/dialog';
+} from '@frescokit/ui/dialog';
+import { Badge } from '@frescokit/ui/reui/badge';
+import { Button } from '@frescokit/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@frescokit/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/ui/dropdown-menu';
-import { Input } from '@/ui/input';
-import { Label } from '@/ui/label';
-import { Switch } from '@/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
-import { Loader } from '@/ui/loader';
-import { cn } from '@/lib/utils';
+} from '@frescokit/ui/dropdown-menu';
+import { Input } from '@frescokit/ui/input';
+import { Label } from '@frescokit/ui/label';
+import { Switch } from '@frescokit/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
+import { Loader } from '@frescokit/ui/loader';
+import { cn } from '@frescokit/ui/lib/utils';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 
 type Row = CustomPage & { sections: number; blocks: number };

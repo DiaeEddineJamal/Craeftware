@@ -24,8 +24,8 @@ import { ArrowDown, ArrowUp, CaretDown, Copy, DotsSixVertical, Plus, Trash } fro
 import { useState } from 'react';
 import type { Field } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@/ui/button';
-import { cn } from '@/lib/utils';
+import { Button } from '@frescokit/ui/button';
+import { cn } from '@frescokit/ui/lib/utils';
 import type { EditorProps } from './FieldEditor';
 import { FieldsForm } from './FieldsForm';
 

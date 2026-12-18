@@ -1,7 +1,14 @@
 /* A dialog to choose an image, a video or a file from the library (or upload one) for a field. */
 import { useState, type ReactElement } from 'react';
 import { useI18n } from '@/i18n/i18n';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@frescokit/ui/dialog';
 import { MediaGrid } from './MediaGrid';
 import type { Media, MediaKind } from './media';
 

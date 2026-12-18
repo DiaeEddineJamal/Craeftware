@@ -7,7 +7,7 @@ import { DownloadSimple, MagnifyingGlass, Plus, Trash, WarningCircle } from '@ph
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { toast } from '@/ui/toast';
+import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useCrumbs } from '@/app/crumbs';
@@ -23,17 +23,24 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/dialog';
-import { Badge } from '@/ui/reui/badge';
-import { Button } from '@/ui/button';
-import { Checkbox } from '@/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/dialog';
-import { Input } from '@/ui/input';
-import { Label } from '@/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
-import { Textarea } from '@/ui/textarea';
-import { Loader } from '@/ui/loader';
+} from '@frescokit/ui/dialog';
+import { Badge } from '@frescokit/ui/reui/badge';
+import { Button } from '@frescokit/ui/button';
+import { Checkbox } from '@frescokit/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@frescokit/ui/dialog';
+import { Input } from '@frescokit/ui/input';
+import { Label } from '@frescokit/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
+import { Textarea } from '@frescokit/ui/textarea';
+import { Loader } from '@frescokit/ui/loader';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
 const KINDS: [string, MessageKey][] = [

@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Direction } from 'radix-ui';
-import { SoundProvider } from '@/lib/sound';
+import { SoundProvider } from '@frescokit/ui/lib/sound';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
-import { KitLocale } from '@/i18n/kit';
-import { ThemeProvider } from '@/theme/theme';
-import { Toaster } from '@/ui/toast';
-import { TooltipProvider } from '@/ui/tooltip';
+import { KitLocale } from '@frescokit/ui/kit';
+import { ThemeProvider } from '@frescokit/ui/theme/theme';
+import { Toaster } from '@frescokit/ui/toast';
+import { TooltipProvider } from '@frescokit/ui/tooltip';
 import { Account } from '@/screens/Account';
 import { CollectionItem, CollectionList } from '@/screens/Collections';
 import { Dashboard } from '@/screens/Dashboard';
@@ -36,17 +36,17 @@ export function Providers({ client, children }: { client: QueryClient; children:
   return (
     <QueryClientProvider client={client}>
       <I18nProvider>
-        <ThemeProvider>
+        <ThemeProvider storageKey="fk-admin-theme">
           <RadixDirection>
             {/* BRIEF §4.3: the first tooltip waits, the next ones open at once; no sounds in a back office */}
             <MotionConfig reducedMotion="user">
               <SoundProvider enabled={false}>
-                <KitLocale>
+                <Kit>
                   <TooltipProvider delay={500} skipDelay={400}>
                     {children}
                     <Toaster />
                   </TooltipProvider>
-                </KitLocale>
+                </Kit>
               </SoundProvider>
             </MotionConfig>
           </RadixDirection>
@@ -126,6 +126,16 @@ export function App() {
 }
 
 /** Radix components (tabs, menus, sliders) follow the interface direction, for layout and arrow keys. */
+/** beUI's and our loader's built-in texts, in the interface language and direction. */
+function Kit({ children }: { children: React.ReactNode }) {
+  const { locale, dir } = useI18n();
+  return (
+    <KitLocale locale={locale} dir={dir}>
+      {children}
+    </KitLocale>
+  );
+}
+
 function RadixDirection({ children }: { children: React.ReactNode }) {
   const { dir } = useI18n();
   return <Direction.Provider dir={dir}>{children}</Direction.Provider>;

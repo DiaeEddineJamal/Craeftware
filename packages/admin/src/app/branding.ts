@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api } from '@/api/client';
-import { useTheme } from '@/theme/theme';
+import { useTheme } from '@frescokit/ui/theme/theme';
 
 export type Brand = { name: string; logo?: string; colors?: Record<string, string>; font?: string };
 
