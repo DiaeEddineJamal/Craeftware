@@ -1,8 +1,8 @@
 /*
  * The platform end to end (PLAN-phase-5), in a real browser, against e2e/platform-serve.mjs: the
  * session, the empty dashboard, a new client from the wizard (generated and installed for real),
- * its canvas and side panel, the code tab's read-only core, the upgrades view, then dark mode and
- * Arabic, each screen checked with axe.
+ * its canvas and side panel, the code tab's read-only core, the upgrades view, a module built with
+ * the module builder and shown on the canvas, then dark mode and Arabic, each screen checked with axe.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -91,6 +91,27 @@ test('finds the new project up to date in the upgrades view', async () => {
   await accessible(page);
 });
 
+test('builds a module, and finds it on the canvas', async () => {
+  test.setTimeout(3 * 60_000);
+  await page.getByRole('tab', { name: 'Modules' }).click();
+  await expect(page.getByText('Aucun module pour l’instant.')).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Nouveau module' }).click();
+  await page.getByLabel('Identifiant').fill('test-drives');
+  await page.getByLabel('Nom (pluriel) (Français)').fill('Essais');
+  await page.getByLabel('Nom (singulier) (Français)').fill('Essai');
+  await page.getByLabel('Libellé (Français)').fill('Client');
+  await accessible(page);
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('test-drives · v1.0.0')).toBeVisible({ timeout: 120_000 });
+  await page.getByRole('tab', { name: 'Carte' }).click();
+  await expect(page.getByText('module v1.0.0')).toBeVisible({ timeout: 120_000 });
+  await page.getByRole('group', { name: /Collection: Essais/ }).click();
+  await expect(
+    page.getByRole('complementary', { name: 'Essais' }).getByText('custom/modules/test-drives.module.json · v1.0.0'),
+  ).toBeVisible();
+});
+
 test('reads well in dark mode and in Arabic', async () => {
   await page.evaluate(() => {
     localStorage.setItem('fk-platform-theme', 'dark');
@@ -105,6 +126,9 @@ test('reads well in dark mode and in Arabic', async () => {
   await accessible(page);
   await page.getByRole('link', { name: 'atlas-cafe' }).first().click();
   await expect(page.getByText('منشئ الصفحات')).toBeVisible({ timeout: 120_000 });
+  await accessible(page);
+  await page.getByRole('tab', { name: 'الوحدات' }).click();
+  await expect(page.getByText('test-drives · v1.0.0')).toBeVisible();
   await accessible(page);
   await page.evaluate(() => {
     localStorage.setItem('fk-platform-theme', 'light');

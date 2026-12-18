@@ -21,6 +21,6 @@ fs.writeFileSync(path.join(state, 'token'), token);
 const home = createHome(path.join(state, 'home'));
 home.update((d) => void (d.projectsDir = path.join(state, 'clients')));
 const uiDir = fileURLToPath(new URL('../apps/platform/dist/ui', import.meta.url));
-createPlatform({ home, token, uiDir }).listen(port, '127.0.0.1', () =>
+createPlatform({ home, token, uiDir, libraryDir: path.join(state, 'library') }).listen(port, '127.0.0.1', () =>
   console.log(`e2e platform on http://localhost:${port}`),
 );

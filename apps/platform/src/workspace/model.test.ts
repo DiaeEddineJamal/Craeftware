@@ -55,6 +55,26 @@ const site: SiteSummary = {
 };
 
 describe('a project’s map', () => {
+  it('marks a module’s collection with its version', () => {
+    const withModule = {
+      ...site,
+      collections: [
+        ...site.collections,
+        {
+          name: 'leads',
+          label: 'Leads',
+          singular: 'Lead',
+          titleField: 'name',
+          fields: [],
+          module: { version: '1.2.0' },
+        },
+      ],
+    };
+    const leads = buildGraph(withModule, []).blocks.find((b) => b.id === 'collection:leads')!;
+    expect(leads).toMatchObject({ provider: 'module', module: { version: '1.2.0' } });
+    expect(buildGraph(withModule, []).blocks.find((b) => b.id === 'collection:news')!.provider).toBe('site');
+  });
+
   it('has the platform modules and every block the site declares', () => {
     const { blocks } = buildGraph(site, []);
     expect(blocks.map((b) => b.id)).toEqual([

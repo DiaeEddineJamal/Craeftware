@@ -32,6 +32,7 @@ type Plan = {
   changes: { file: string; kind: 'added' | 'removed' | 'changed' }[];
   notes: { package: string; from: string | null; to: string; text: string }[];
   diff: string;
+  scaffold: string[];
 };
 type HistoryEntry = {
   commit: string;
@@ -102,7 +103,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
         <Loader className="py-16" />
       ) : plan.error ? (
         <p className="rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">{t(errorKey(plan.error))}</p>
-      ) : !plan.data.changes.length ? (
+      ) : !plan.data.changes.length && !plan.data.scaffold.length ? (
         <p className="flex items-center gap-2 rounded-lg border p-4 text-sm">
           <CheckCircle className="size-5 text-success" weight="fill" />
           {t('upgrade_none', { version: plan.data.to })}
@@ -136,6 +137,18 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
               ))}
             </ul>
           </section>
+          {plan.data.scaffold.length ? (
+            <section className="grid gap-2">
+              <h3 className="text-sm font-medium">{t('upgrade_scaffold')}</h3>
+              <ul className="grid gap-1 text-sm" dir="ltr">
+                {plan.data.scaffold.map((f) => (
+                  <li key={f}>
+                    <code className="text-xs">{f}</code>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {plan.data.notes.length ? (
             <section className="grid gap-3">
               <h3 className="text-sm font-medium">{t('upgrade_notes')}</h3>

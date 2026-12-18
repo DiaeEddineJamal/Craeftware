@@ -29,7 +29,15 @@ export type SiteSummary = {
     blocks: boolean;
     sections: { key: string; label: Label; fields: FieldSummary[] }[];
   }[];
-  collections: { name: string; label: Label; singular: Label; titleField: string; fields: FieldSummary[] }[];
+  collections: {
+    name: string;
+    label: Label;
+    singular: Label;
+    titleField: string;
+    fields: FieldSummary[];
+    module?: { version: string; shared?: { name: string; version: string } };
+    editors?: false;
+  }[];
   settings: { key: string; label: Label; fields: FieldSummary[] }[];
   forms: { type: string; label: Label; fields: { name: string; label: Label; required: boolean }[] }[];
   builder: { blocks: number; templates: number };
@@ -47,8 +55,10 @@ export type Block = {
   fields: { group?: Label; fields: FieldSummary[] }[];
   formFields?: { name: string; label: Label; required: boolean }[];
   hooks: string[];
-  /** Who provides it: the engine, or the client's own site definition. */
-  provider: 'engine' | 'site';
+  /** Who provides it: the engine, the client's site definition, or one of its modules. */
+  provider: 'engine' | 'site' | 'module';
+  /** For a module's collection: its version, and the shared module it came from. */
+  module?: { version: string; shared?: { name: string; version: string } };
 };
 export type Link = { id: string; source: string; target: string };
 
@@ -107,7 +117,8 @@ export function buildGraph(site: SiteSummary, hooks: string[]): { blocks: Block[
       title: { label: c.label },
       fields: [{ fields: c.fields }],
       hooks: hooksFor('collection'),
-      provider: 'site',
+      provider: c.module ? 'module' : 'site',
+      ...(c.module ? { module: c.module } : {}),
     })),
     ...site.forms.map((f): Block => ({
       id: `form:${f.type}`,

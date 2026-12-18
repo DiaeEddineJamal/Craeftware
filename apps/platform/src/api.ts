@@ -9,6 +9,8 @@ export class PlatformError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** The rest of the error's answer (a module's problems, for example). */
+    readonly details: Record<string, any> = {},
   ) {
     super(code);
   }
@@ -27,7 +29,7 @@ export async function api<T = unknown>(path: string, o: { method?: string; body?
     throw new PlatformError(0, 'network');
   }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new PlatformError(res.status, String(json.error ?? 'server'));
+  if (!res.ok) throw new PlatformError(res.status, String(json.error ?? 'server'), json);
   return json as T;
 }
 

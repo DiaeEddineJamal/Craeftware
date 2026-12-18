@@ -51,6 +51,12 @@ export type ProjectDetail = ProjectSummary & {
 // Monaco is large: the code tab loads when it is opened
 const CodeTab = lazy(() => import('@/workspace/CodeTab'));
 const UpgradesTab = lazy(() => import('@/workspace/UpgradesTab'));
+const ModulesTab = lazy(() => import('@/workspace/ModulesTab'));
+const UI_DEFAULT_LOCALES = [
+  { code: 'fr', label: 'Français', dir: 'ltr' as const },
+  { code: 'en', label: 'English', dir: 'ltr' as const },
+  { code: 'ar', label: 'العربية', dir: 'rtl' as const },
+];
 
 export const useProject = (id: string) =>
   useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>(`/api/projects/${id}`) });
@@ -97,9 +103,10 @@ function BlockCard({ data }: NodeProps<BlockNode>) {
         <span className="truncate">{t(KIND[b.kind])}</span>
       </div>
       <p className="truncate text-sm font-medium">{text(b)}</p>
-      {n || b.hooks.length ? (
+      {n || b.hooks.length || b.module ? (
         <div className="flex flex-wrap gap-1">
           {n ? <Badge variant="outline">{t('fields_n', { n })}</Badge> : null}
+          {b.module ? <Badge variant="primary-light">{t('module_badge', { version: b.module.version })}</Badge> : null}
           {b.hooks.length ? (
             <Badge variant="primary-light">
               <Lightning />
@@ -144,6 +151,7 @@ export function Workspace() {
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <TabsList className="mx-6 mt-3 w-fit">
           <TabsTrigger value="canvas">{t('tab_canvas')}</TabsTrigger>
+          <TabsTrigger value="modules">{t('tab_modules')}</TabsTrigger>
           <TabsTrigger value="code">{t('tab_code')}</TabsTrigger>
           <TabsTrigger value="upgrades">
             {t('tab_upgrades')}
@@ -162,8 +170,22 @@ export function Workspace() {
               )}
             </p>
           ) : (
-            <Canvas project={p} site={p.site.site} />
+            // a new map when the project's blocks change (a module saved, the site edited): the
+            // nodes are React Flow's own state, made once from the graph
+            <Canvas key={JSON.stringify([p.site.site, p.hooks])} project={p} site={p.site.site} />
           )}
+        </TabsContent>
+        <TabsContent value="modules" className="flex min-h-0 flex-1 flex-col border-t">
+          {tab === 'modules' ? (
+            <Suspense fallback={<Loader className="py-24" />}>
+              <ModulesTab
+                projectId={p.id}
+                frescokit={p.frescokit}
+                locales={p.site?.ok ? p.site.site.locales : UI_DEFAULT_LOCALES}
+                collections={p.site?.ok ? p.site.site.collections.filter((c) => !c.module).map((c) => c.name) : []}
+              />
+            </Suspense>
+          ) : null}
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 flex-1 flex-col border-t">
           {tab === 'code' ? (
@@ -332,7 +354,9 @@ function SidePanel({
           <dd dir="ltr">
             {block.provider === 'engine'
               ? `${shortName('@frescokit/api')} ${project.packages['@frescokit/api'] ?? ''}`
-              : 'custom/site/index.ts'}
+              : block.provider === 'module'
+                ? `custom/modules/${block.id.split(':')[1]}.module.json · v${block.module?.version}`
+                : 'custom/site/index.ts'}
           </dd>
         </div>
         {block.fields.some((g) => g.fields.length) || block.formFields?.length ? (
