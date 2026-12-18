@@ -70,13 +70,16 @@ export const contentLocale = (site: Site, req: Request) =>
   negotiateLocale(queryLocale(req), req.headers['accept-language'], site.localeContext);
 
 /**
- * The language of the API's own messages (errors, e-mails): among the engine's languages, the one
- * the request asks for, else the site's default language when the engine has it, else English.
+ * The language of the API's own messages (errors, e-mails): one of the site's languages that the
+ * engine has messages in (DECISIONS.md D20), the one the request asks for, else the site's default.
+ * A French-only site always answers in French. A site with none of the engine's languages gets English.
  */
 export function messageLocale(site: Site, req: Request): string {
   const engine = ENGINE_LOCALES as readonly string[];
-  const defaultLocale = engine.includes(site.defaultLocale) ? site.defaultLocale : 'en';
-  return negotiateLocale(queryLocale(req), req.headers['accept-language'], { locales: engine, defaultLocale });
+  const locales = site.locales.map((l) => l.code).filter((c) => engine.includes(c));
+  if (!locales.length) return 'en';
+  const defaultLocale = locales.includes(site.defaultLocale) ? site.defaultLocale : locales[0]!;
+  return negotiateLocale(queryLocale(req), req.headers['accept-language'], { locales, defaultLocale });
 }
 
 /** A label in the site's default language (activity log, CSV headers). */

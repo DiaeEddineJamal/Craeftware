@@ -4,7 +4,7 @@ import { startApi } from './helpers.js';
 let env: Awaited<ReturnType<typeof startApi>>;
 let owner: string;
 beforeAll(async () => {
-  env = await startApi({ options: { submissions: { perIp: 10, global: 100, windowMs: 60_000 } } });
+  env = await startApi({ options: { submissions: { perIp: 12, global: 100, windowMs: 60_000 } } });
   owner = await env.login();
 });
 afterAll(() => env.close());
@@ -151,6 +151,16 @@ describe('forms', () => {
     expect(bad.status).toBe(400);
   });
 
+  it("names the sender in the activity log with the form's sender fields", async () => {
+    await env.req('POST', '/api/public/submissions/membership', {
+      body: { prenom: 'Salma', nom: 'Idrissi', email: 'salma@example.test' },
+    });
+    const list = await env.req('GET', '/api/admin/submissions?type=membership', { token: owner });
+    await env.req('PATCH', `/api/admin/submissions/${list.body[0].id}`, { token: owner, body: { status: 'read' } });
+    const logs = await env.req('GET', '/api/admin/logs?section=submissions', { token: owner });
+    expect(logs.body.items[0].target_label).toBe('Salma Idrissi');
+  });
+
   it('records a newsletter e-mail once', async () => {
     await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'n@example.test' } });
     await env.req('POST', '/api/public/submissions/newsletter', { body: { email: 'N@example.test ' } });
@@ -211,8 +221,9 @@ describe('forms', () => {
   });
 
   it('limits submissions per IP', async () => {
+    // the earlier tests in this file used part of the budget of 12
     let last = 0;
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < 13 && last !== 429; i++)
       last = (await env.req('POST', '/api/public/submissions/contact', { body: { email: `r${i}@example.test` } }))
         .status;
     expect(last).toBe(429);

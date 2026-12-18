@@ -75,6 +75,11 @@ export type FormDef = {
   uniqueBy?: string;
   /** Fields that must be a valid e-mail address. */
   emailFields?: string[];
+  /**
+   * Fields that name the sender in the activity log, joined with a space (e.g. `['firstName', 'lastName']`).
+   * Default: `name`, else `firstName lastName`, else `company`, else `email`.
+   */
+  senderFields?: string[];
 };
 
 /** The client's brand, from the designer: the back office and the e-mails take on this look. */

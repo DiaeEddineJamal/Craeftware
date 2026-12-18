@@ -81,6 +81,7 @@ export const siteInput: SiteInput = {
   forms: [
     { type: 'contact', label: 'Contact', emailFields: ['email'] },
     { type: 'newsletter', label: 'Newsletter', uniqueBy: 'email', emailFields: ['email'] },
+    { type: 'membership', label: 'Membership', emailFields: ['email'], senderFields: ['prenom', 'nom'] },
   ],
 };
 

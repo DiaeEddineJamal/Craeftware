@@ -112,15 +112,17 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
   return r;
 }
 
-/** Who sent a form, for log labels. */
-const senderOf = (s: any) =>
-  plain(
-    s?.data?.name ||
-      [s?.data?.firstName, s?.data?.lastName].filter(Boolean).join(' ') ||
-      s?.data?.company ||
-      s?.data?.email ||
-      `#${s?.id}`,
+/** Who sent a form, for log labels: the form's `senderFields`, else the usual name fields. */
+const senderOf = (site: Ctx['site'], s: any) => {
+  const d = s?.data ?? {};
+  const own = (site.form(s?.type)?.senderFields ?? [])
+    .map((k) => (typeof d[k] === 'string' ? d[k].trim() : ''))
+    .filter(Boolean)
+    .join(' ');
+  return plain(
+    own || d.name || [d.firstName, d.lastName].filter(Boolean).join(' ') || d.company || d.email || `#${s?.id}`,
   );
+};
 
 export function adminSubmissionRoutes(ctx: Ctx): Router {
   const r = Router();
@@ -146,7 +148,7 @@ export function adminSubmissionRoutes(ctx: Ctx): Router {
         action: 'submission.status',
         section: 'submissions',
         targetId: row.id,
-        targetLabel: senderOf(row),
+        targetLabel: senderOf(ctx.site, row),
         details: { type: row.type, from: prev.status, to: row.status },
       });
     res.json(row);
@@ -159,7 +161,7 @@ export function adminSubmissionRoutes(ctx: Ctx): Router {
         action: 'submission.delete',
         section: 'submissions',
         targetId: prev.id,
-        targetLabel: senderOf(prev),
+        targetLabel: senderOf(ctx.site, prev),
         details: { type: prev.type, ref: prev.data?._ref },
       });
     }

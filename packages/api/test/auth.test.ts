@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkSecret, configFromEnv, createApi } from '../src/index.js';
 import { OWNER, startApi } from './helpers.js';
-import { site } from './site.js';
+import { defineSite } from '@frescokit/schema';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { site, siteInput } from './site.js';
 
 type Env = Awaited<ReturnType<typeof startApi>>;
 
@@ -35,6 +39,17 @@ describe('engine options', () => {
       otp: { enabled: false },
       mailer: undefined,
     });
+  });
+
+  it('reads sign-in code limits and the e-mail logo file', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-logo-'));
+    const file = path.join(dir, 'logo.png');
+    fs.writeFileSync(file, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const o = configFromEnv({ OTP_MAX_ATTEMPTS: '3', OTP_MAX_PER_WINDOW: '4', MAIL_LOGO: file });
+    expect(o.otp).toMatchObject({ maxAttempts: 3, maxPerWindow: 4 });
+    expect(o.emailLogo?.contentType).toBe('image/png');
+    expect(() => configFromEnv({ MAIL_LOGO: path.join(dir, 'logo.gif') })).toThrow(/MAIL_LOGO/);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
 
@@ -135,6 +150,33 @@ describe('sign-in without codes', () => {
       ).status,
     ).toBe(200);
     await env.login(u.email, 'new-password-1');
+  });
+});
+
+describe('a French-only site with a logo', () => {
+  let env: Env;
+  beforeAll(async () => {
+    const site = defineSite({ ...siteInput, locales: [{ code: 'fr', label: 'Français', dir: 'ltr' }] });
+    const logo = { content: new Uint8Array([0x89, 0x50, 0x4e, 0x47]), contentType: 'image/png' as const };
+    env = await startApi({ site, options: { otp: { enabled: true }, emailLogo: logo } });
+  });
+  afterAll(() => env.close());
+
+  it('answers in French whatever the browser asks, and puts the logo in the e-mail', async () => {
+    const wrong = await env.req('POST', '/api/auth/login', {
+      body: { email: OWNER.email, password: 'nope-nope-nope' },
+      headers: { 'accept-language': 'en, ar;q=0.8' },
+    });
+    expect(wrong.body.error).toMatch(/mot de passe/i);
+    await env.req('POST', '/api/auth/login', {
+      body: { email: OWNER.email, password: OWNER.password },
+      headers: { 'accept-language': 'ar' },
+    });
+    const mail = env.mails.at(-1)!;
+    expect(mail.subject).toMatch(/^Votre code de connexion/);
+    expect(mail.html).toContain('dir="ltr"');
+    expect(mail.html).toContain('src="cid:brand-logo"');
+    expect(mail.attachments?.[0]).toMatchObject({ cid: 'brand-logo', contentType: 'image/png' });
   });
 });
 

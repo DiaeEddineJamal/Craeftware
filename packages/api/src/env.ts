@@ -2,6 +2,8 @@
  * Engine options from environment variables, for a client's server. The engine itself never reads
  * the environment (DECISIONS.md D4). The variables are listed in examples/starter/.env.example.
  */
+import { readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { parseTrustProxy, type ApiOptions } from './config.js';
 import { smtpMailer } from './mail.js';
 import { localDiskStorage } from './storage.js';
@@ -33,10 +35,26 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
           password: env.SMTP_PASSWORD,
           auth: bool(env.SMTP_AUTH, true),
           startTls: bool(env.SMTP_STARTTLS, true),
+          startTlsRequired: env.SMTP_STARTTLS_REQUIRED ? bool(env.SMTP_STARTTLS_REQUIRED, true) : undefined,
           from: { address: env.MAIL_FROM || env.SMTP_USER || '', name: env.MAIL_FROM_NAME },
         })
       : undefined,
-    otp: { enabled: otpEnabled, ttlMinutes: num(env.OTP_TTL_MINUTES) },
+    emailLogo: logoFile(env.MAIL_LOGO),
+    otp: {
+      enabled: otpEnabled,
+      ttlMinutes: num(env.OTP_TTL_MINUTES),
+      maxAttempts: num(env.OTP_MAX_ATTEMPTS),
+      maxPerWindow: num(env.OTP_MAX_PER_WINDOW),
+    },
     lockout: { maxAttempts: num(env.LOGIN_MAX_ATTEMPTS), lockMinutes: num(env.LOGIN_LOCK_MINUTES) },
   };
+}
+
+/** MAIL_LOGO: path to a PNG or JPEG file shown at the top of the e-mails. */
+function logoFile(path: string | undefined): ApiOptions['emailLogo'] {
+  if (!path?.trim()) return undefined;
+  const ext = extname(path).toLowerCase();
+  const contentType = ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : undefined;
+  if (!contentType) throw new Error('MAIL_LOGO must be a .png or .jpg file');
+  return { content: readFileSync(path.trim()), contentType };
 }

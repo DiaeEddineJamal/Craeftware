@@ -24,6 +24,11 @@ export type ApiOptions = {
   storage?: StorageAdapter;
   /** Outgoing e-mail (sign-in codes). Required while OTP is on. */
   mailer?: Mailer;
+  /**
+   * The client's logo for e-mails, sent inline with each message (remote images are often blocked).
+   * PNG or JPEG. Without it the e-mail shows the brand name.
+   */
+  emailLogo?: { content: Uint8Array; contentType: 'image/png' | 'image/jpeg' };
   otp?: { enabled?: boolean; ttlMinutes?: number; maxAttempts?: number; maxPerWindow?: number };
   lockout?: { maxAttempts?: number; lockMinutes?: number };
   /** Public form flood limits. Default: 8 per IP and 300 overall per 10 minutes. */

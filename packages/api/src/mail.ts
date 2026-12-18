@@ -4,7 +4,9 @@
  */
 import nodemailer, { type Transporter } from 'nodemailer';
 
-export type MailMessage = { to: string; subject: string; html: string; text: string };
+/** An inline image, shown in the HTML with `<img src="cid:<cid>">`. */
+export type MailAttachment = { filename: string; content: Uint8Array; contentType: string; cid: string };
+export type MailMessage = { to: string; subject: string; html: string; text: string; attachments?: MailAttachment[] };
 export type Mailer = { send(message: MailMessage): Promise<void> };
 
 export type SmtpConfig = {
@@ -37,7 +39,11 @@ export function smtpMailer(cfg: SmtpConfig): Mailer {
     }));
   return {
     async send(m) {
-      await transport().sendMail({ from: { name: cfg.from.name ?? '', address: cfg.from.address }, ...m });
+      await transport().sendMail({
+        from: { name: cfg.from.name ?? '', address: cfg.from.address },
+        ...m,
+        attachments: m.attachments?.map((a) => ({ ...a, content: Buffer.from(a.content) })),
+      });
     },
   };
 }

@@ -51,6 +51,7 @@ export type Otp = ReturnType<typeof createOtp>;
 export function createOtp(deps: {
   db: Db;
   mailer?: Mailer;
+  logo?: { content: Uint8Array; contentType: string };
   site: Site;
   secret: string;
   ttlMinutes: number;
@@ -77,13 +78,27 @@ export function createOtp(deps: {
 <body style="margin:0;padding:24px;background:#f4f4f5;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:32px" dir="${dir}">
-<tr><td style="font-size:14px;font-weight:600;color:${esc(accent)}">${esc(brand.name)}</td></tr>
+<tr><td style="font-size:14px;font-weight:600;color:${esc(accent)}">${
+      deps.logo
+        ? `<img src="cid:brand-logo" alt="${esc(brand.name)}" height="32" style="display:block;height:32px;border:0">`
+        : esc(brand.name)
+    }</td></tr>
 <tr><td style="padding-top:24px;font-size:15px;line-height:1.6">${esc(hello)}<br>${esc(body)}</td></tr>
 <tr><td style="padding:24px 0;font-family:'SF Mono',Consolas,'Courier New',monospace;font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;direction:ltr">${code}</td></tr>
 <tr><td style="font-size:13px;line-height:1.6;color:#71717a">${esc(ignore)}</td></tr>
 </table></td></tr></table></body></html>`;
     const text = `${hello}\n\n${body}\n\n${code}\n\n${ignore}`;
-    return { subject: t('otp_email_subject', locale, { code }), html, text };
+    const attachments = deps.logo
+      ? [
+          {
+            filename: deps.logo.contentType === 'image/png' ? 'logo.png' : 'logo.jpg',
+            content: deps.logo.content,
+            contentType: deps.logo.contentType,
+            cid: 'brand-logo',
+          },
+        ]
+      : undefined;
+    return { subject: t('otp_email_subject', locale, { code }), html, text, ...(attachments ? { attachments } : {}) };
   }
 
   async function mailCode(user: { email: string; name?: string | null }, code: string, locale: string) {

@@ -71,7 +71,15 @@ export function createApi(site: Site, options: ApiOptions): Api {
     mailer: options.mailer,
     audit,
     lockout: createLockout(db, opts.lockout),
-    otp: createOtp({ db, mailer: options.mailer, site, secret: opts.jwtSecret, ...opts.otp, log: log.error }),
+    otp: createOtp({
+      db,
+      mailer: options.mailer,
+      logo: options.emailLogo,
+      site,
+      secret: opts.jwtSecret,
+      ...opts.otp,
+      log: log.error,
+    }),
     submissionLimiter: new RateLimiter({
       perKey: opts.submissions.perIp,
       global: opts.submissions.global,
