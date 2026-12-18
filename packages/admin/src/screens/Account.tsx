@@ -1,7 +1,7 @@
 /* My account: display name and password. The e-mail and role are managed by a superadmin. */
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';

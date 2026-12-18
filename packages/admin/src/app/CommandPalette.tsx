@@ -1,38 +1,20 @@
 /*
- * Ctrl+K (Cmd+K): every screen and the common actions, by typing. It opens instantly: nothing
- * triggered from the keyboard is animated (BRIEF §4.3).
+ * Ctrl+K (Cmd+K): every screen and the common actions, by typing. beUI's command palette, which
+ * listens for the shortcut itself; it opens instantly: nothing triggered from the keyboard is
+ * animated (BRIEF §4.3).
  */
 import { Desktop, Moon, SignOut, Sun, Translate } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { useTheme } from '@/theme/theme';
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from '@/ui/base/command';
+import { CommandPalette as BeCommandPalette, type CommandItem } from '@/ui/motion/command-palette';
 import { navLabel, type NavGroup } from './nav';
 import { useSignOut } from './session';
 
 export function useCommandPalette() {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setOpen((o) => !o);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   return { open, setOpen };
 }
 
@@ -50,65 +32,60 @@ export function CommandPalette({
   const { setMode } = useTheme();
   const navigate = useNavigate();
   const signOut = useSignOut();
-  const run = (fn: () => void) => () => {
-    onOpenChange(false);
-    fn();
-  };
+  const go = t('palette_go');
+  const actions = t('palette_actions');
+
+  const items: CommandItem[] = [
+    ...nav.flatMap((g) =>
+      g.items.map((item) => ({
+        id: `go:${item.to}`,
+        label: navLabel(item.label, i18n),
+        group: go,
+        keywords: [item.to],
+        icon: item.icon,
+        onSelect: () => navigate(item.to),
+      })),
+    ),
+    {
+      id: 'theme:light',
+      label: `${t('theme')}: ${t('theme_light')}`,
+      group: actions,
+      icon: Sun,
+      onSelect: () => setMode('light'),
+    },
+    {
+      id: 'theme:dark',
+      label: `${t('theme')}: ${t('theme_dark')}`,
+      group: actions,
+      icon: Moon,
+      onSelect: () => setMode('dark'),
+    },
+    {
+      id: 'theme:system',
+      label: `${t('theme')}: ${t('theme_system')}`,
+      group: actions,
+      icon: Desktop,
+      onSelect: () => setMode('system'),
+    },
+    ...UI_LOCALES.filter((l) => l.code !== locale).map((l) => ({
+      id: `language:${l.code}`,
+      label: t('switch_language', { language: l.label }),
+      group: actions,
+      keywords: ['language', 'langue', 'لغة'],
+      icon: Translate,
+      onSelect: () => setLocale(l.code),
+    })),
+    { id: 'sign-out', label: t('sign_out'), group: actions, icon: SignOut, onSelect: () => void signOut() },
+  ];
 
   return (
-    <CommandDialog
+    <BeCommandPalette
+      items={items}
       open={open}
       onOpenChange={onOpenChange}
-      title={t('palette_title')}
-      description={t('palette_placeholder')}
-      // instant: no enter or exit animation for a keyboard-opened dialog
-      className="animate-none! data-closed:animate-none! data-open:animate-none!"
-    >
-      <Command>
-        <CommandInput placeholder={t('palette_placeholder')} />
-        <CommandList>
-          <CommandEmpty>{t('palette_none')}</CommandEmpty>
-          <CommandGroup heading={t('palette_go')}>
-            {nav.flatMap((g) =>
-              g.items.map((item) => {
-                const label = navLabel(item.label, i18n);
-                const Icon = item.icon;
-                return (
-                  <CommandItem key={item.to} value={`${label} ${item.to}`} onSelect={run(() => navigate(item.to))}>
-                    <Icon />
-                    {label}
-                  </CommandItem>
-                );
-              }),
-            )}
-          </CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading={t('palette_actions')}>
-            <CommandItem onSelect={run(() => setMode('light'))}>
-              <Sun />
-              {t('theme')}: {t('theme_light')}
-            </CommandItem>
-            <CommandItem onSelect={run(() => setMode('dark'))}>
-              <Moon />
-              {t('theme')}: {t('theme_dark')}
-            </CommandItem>
-            <CommandItem onSelect={run(() => setMode('system'))}>
-              <Desktop />
-              {t('theme')}: {t('theme_system')}
-            </CommandItem>
-            {UI_LOCALES.filter((l) => l.code !== locale).map((l) => (
-              <CommandItem key={l.code} value={`language ${l.label}`} onSelect={run(() => setLocale(l.code))}>
-                <Translate />
-                {t('switch_language', { language: l.label })}
-              </CommandItem>
-            ))}
-            <CommandItem onSelect={run(() => void signOut())}>
-              <SignOut />
-              {t('sign_out')}
-            </CommandItem>
-          </CommandGroup>
-        </CommandList>
-      </Command>
-    </CommandDialog>
+      placeholder={t('palette_placeholder')}
+      emptyMessage={t('palette_none')}
+      labels={{ dialog: t('palette_title') }}
+    />
   );
 }

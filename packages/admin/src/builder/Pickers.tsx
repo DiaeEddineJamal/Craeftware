@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/ui/base/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/ui/dialog';
 import { Input } from '@/ui/input';
 import { BlockIcon } from './BlockIcon';
 

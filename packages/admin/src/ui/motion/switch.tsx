@@ -48,7 +48,7 @@ export function Switch({
   useEffect(() => {
     if (!thumbRef.current || reduce) return;
     if (disabled && isPressed) {
-      animate(thumbRef.current, { x: [0, -2, 2, -1, 0] }, { delay: 0.2, duration: 0.6 });
+      animate(thumbRef.current, { x: [0, -2, 2, -1, 0] }, { duration: 0.25 });
     }
   }, [disabled, isPressed, reduce]);
 

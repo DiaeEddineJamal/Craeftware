@@ -4,8 +4,9 @@ import { Direction } from 'radix-ui';
 import { SoundProvider } from '@/lib/sound';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
+import { KitLocale } from '@/i18n/kit';
 import { ThemeProvider } from '@/theme/theme';
-import { Toaster } from '@/ui/base/sonner';
+import { Toaster } from '@/ui/toast';
 import { TooltipProvider as OldTooltipProvider } from '@/ui/base/tooltip';
 import { TooltipProvider } from '@/ui/tooltip';
 import { Account } from '@/screens/Account';
@@ -41,13 +42,15 @@ export function Providers({ client, children }: { client: QueryClient; children:
             {/* BRIEF §4.3: the first tooltip waits, the next ones open at once; no sounds in a back office */}
             <MotionConfig reducedMotion="user">
               <SoundProvider enabled={false}>
-                <TooltipProvider delay={500} skipDelay={400}>
-                  {/* TODO(frescokit): the old sidebar's Radix tooltips; removed with it (PLAN-phase-4 step 5) */}
-                  <OldTooltipProvider>
-                    {children}
-                    <Toaster />
-                  </OldTooltipProvider>
-                </TooltipProvider>
+                <KitLocale>
+                  <TooltipProvider delay={500} skipDelay={400}>
+                    {/* TODO(frescokit): the old sidebar's Radix tooltips; removed with it (PLAN-phase-4 step 5) */}
+                    <OldTooltipProvider>
+                      {children}
+                      <Toaster />
+                    </OldTooltipProvider>
+                  </TooltipProvider>
+                </KitLocale>
               </SoundProvider>
             </MotionConfig>
           </RadixDirection>

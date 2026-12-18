@@ -2,7 +2,7 @@
 import { DownloadSimple, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useCrumbs } from '@/app/crumbs';

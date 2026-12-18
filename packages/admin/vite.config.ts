@@ -22,5 +22,10 @@ export default defineConfig({
     proxy: { '/api': 'http://localhost:4100', '/uploads': 'http://localhost:4100' },
   },
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: true },
-  test: { name: 'admin', environment: 'happy-dom', include: ['src/**/*.test.{ts,tsx}'] },
+  test: {
+    name: 'admin',
+    environment: 'happy-dom',
+    include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/test/setup.ts'],
+  },
 });

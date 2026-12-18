@@ -181,7 +181,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
               strokeLinejoin="round"
               initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}
               animate={{ pathLength: 1 }}
-              transition={{ duration: 0.35, ease: EASE_OUT }}
+              transition={{ duration: 0.25, ease: EASE_OUT }}
             />
           </motion.svg>
         ) : rightSlot ? (

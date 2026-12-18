@@ -129,6 +129,7 @@ test('finds and erases a person’s data (law 09-08)', async () => {
   await expect(page.getByText('1 envoi(s) trouvé(s).')).toBeVisible();
   await page.getByRole('button', { name: 'Effacer ses données' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Effacer ses données' }).click();
-  await expect(page.getByText(/1 supprimé/)).toBeVisible();
+  // the toast (its screen-reader copy says it again outside the region)
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByText(/1 supprimé/)).toBeVisible();
   await expect(page.getByText('Aucune donnée pour cette adresse.')).toBeVisible();
 });

@@ -4,7 +4,7 @@
  */
 import { File as FileIcon, FilmStrip, MagnifyingGlass, UploadSimple } from '@phosphor-icons/react';
 import { useRef, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@/ui/button';

@@ -65,6 +65,7 @@ export default tseslint.config(
       'react-hooks/preserve-manual-memoization': 'off',
       'react-hooks/immutability': 'off',
       'react-hooks/exhaustive-deps': 'off',
+      'react-hooks/incompatible-library': 'off',
     },
   },
   prettier,

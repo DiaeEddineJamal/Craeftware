@@ -6,7 +6,7 @@ import { DownloadSimple, MagnifyingGlass, PencilSimple, Trash } from '@phosphor-
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -23,7 +23,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/base/alert-dialog';
+} from '@/ui/dialog';
 import { Badge } from '@/ui/reui/badge';
 import { Button } from '@/ui/button';
 import { Input } from '@/ui/input';

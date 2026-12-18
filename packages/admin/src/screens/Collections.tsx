@@ -33,7 +33,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import type { CollectionDef } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -53,7 +53,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/base/alert-dialog';
+} from '@/ui/dialog';
 import { Badge } from '@/ui/reui/badge';
 import { Button } from '@/ui/button';
 import {
@@ -62,7 +62,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/ui/base/dropdown-menu';
+} from '@/ui/dropdown-menu';
 import { Input } from '@/ui/input';
 import { Switch } from '@/ui/switch';
 import { Segmented } from '@/ui/segmented';
@@ -325,11 +325,11 @@ function Row({
             {t('duplicate')}
           </DropdownMenuItem>
           {href && siteUrl ? (
-            <DropdownMenuItem asChild>
-              <a href={siteUrl.replace(/\/$/, '') + href} target="_blank" rel="noreferrer">
-                <ArrowSquareOut />
-                {t('view_site')}
-              </a>
+            <DropdownMenuItem
+              onSelect={() => window.open(siteUrl.replace(/\/$/, '') + href, '_blank', 'noopener,noreferrer')}
+            >
+              <ArrowSquareOut />
+              {t('view_site')}
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />

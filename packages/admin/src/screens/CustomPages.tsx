@@ -16,7 +16,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import type { CPDoc, CPPlacement, CPSection, CustomPage } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -38,17 +38,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/base/alert-dialog';
+} from '@/ui/dialog';
 import { Badge } from '@/ui/reui/badge';
 import { Button } from '@/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/base/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/ui/base/dropdown-menu';
+} from '@/ui/dropdown-menu';
 import { Input } from '@/ui/input';
 import { Label } from '@/ui/label';
 import { Switch } from '@/ui/switch';
@@ -159,11 +159,13 @@ export function CustomPagesList() {
                     {t('duplicate')}
                   </DropdownMenuItem>
                   {p.published && schema.siteUrl ? (
-                    <DropdownMenuItem asChild>
-                      <a href={siteHref(schema.siteUrl, p.route)} target="_blank" rel="noreferrer">
-                        <ArrowSquareOut />
-                        {t('view_site')}
-                      </a>
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        window.open(siteHref(schema.siteUrl ?? '', p.route), '_blank', 'noopener,noreferrer')
+                      }
+                    >
+                      <ArrowSquareOut />
+                      {t('view_site')}
                     </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuSeparator />
@@ -554,6 +556,7 @@ function Translations({
   onTranslate(code: string): void;
 }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   if (schema.locales.length < 2) return null;
   return (
     <DropdownMenu>
@@ -566,13 +569,15 @@ function Translations({
         {schema.locales.map((l) => {
           const v = page.translations.find((x) => x.locale === l.code);
           return v ? (
-            <DropdownMenuItem key={l.code} asChild disabled={v.id === page.id}>
-              <Link to={`/custom-pages/${v.id}`} lang={l.code}>
-                {l.label}
-                <span className="ms-auto ps-3 text-xs text-muted-foreground" dir="ltr">
-                  {v.route}
-                </span>
-              </Link>
+            <DropdownMenuItem
+              key={l.code}
+              disabled={v.id === page.id}
+              onSelect={() => navigate(`/custom-pages/${v.id}`)}
+            >
+              <span lang={l.code}>{l.label}</span>
+              <span className="ms-auto ps-3 text-xs text-muted-foreground" dir="ltr">
+                {v.route}
+              </span>
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem key={l.code} onSelect={() => onTranslate(l.code)}>

@@ -5,7 +5,7 @@
  */
 import { DeviceMobile, Monitor } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import type { CPSection } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@/ui/button';

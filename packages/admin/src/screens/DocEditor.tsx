@@ -17,7 +17,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
-import { toast } from 'sonner';
+import { toast } from '@/ui/toast';
 import type { Field, Label } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
@@ -34,7 +34,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/ui/base/alert-dialog';
+} from '@/ui/dialog';
 import { Button } from '@/ui/button';
 import { Switch } from '@/ui/switch';
 import { Loader } from '@/ui/loader';

@@ -244,6 +244,7 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 | motion                                                            | 15.0                            | MIT                          | beUI's animations (respects reduced motion; `MotionConfig reducedMotion="user"`)                                                                                                                           |
 | @floating-ui/dom                                                  | 1.8                             | MIT                          | beUI's popover and tooltip positioning                                                                                                                                                                     |
 | clsx, tailwind-merge                                              | 2.1, 3.7                        | MIT                          | beUI's class merging (`src/lib/utils.ts`)                                                                                                                                                                  |
+| @tanstack/react-virtual                                           | 3.15                            | MIT                          | beUI's command palette list                                                                                                                                                                                |
 
 - The base components live in `packages/admin/src/ui/base/` as our own source. Their token names are shadcn's (`--primary` is the client's brand colour), so they take our palette as installed. The sheet and sidebar were changed to logical sides, the tooltip waits 500 ms for the first one and opens the next at once (BRIEF §4.3), and sonner follows our theme instead of `next-themes`.
 - ReUI and beUI components are added, with their licences, in the steps that use them.
@@ -272,6 +273,7 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Why:** beUI has the basics but no accessibility library underneath; ReUI's components are built on basics it does not ship.
 - **Considered:** beUI only, accepting its gaps.
 - **Decided by:** Luzi, 2026-12-18.
+- **In practice (phase 4, steps 3 and 4):** beUI's source is copied into `packages/admin/src/ui/motion` and `src/lib` and edited there: Lucide → Phosphor; timings cut to 300 ms or less (the modal unfolds in 240 ms, the drawer slides in 280 ms, the Ctrl+K palette and its highlight have no animation); left / right made logical (switch margins, drawer side, menu alignment); our radius and density; an `aria-labelledby` name for the modal and the drawer, `alertdialog` for confirmations. Screens import a thin layer of ours (`src/ui/*.tsx`), so a later swap touches one file. beUI's built-in texts come from our catalogue (`i18n/kit.tsx`). Its only popovers are the gooey and morph showcase effects, so the one small form popover (rich-text link) is Radix's, without animation.
 
 ## D38. Client projects carry the engine with them
 

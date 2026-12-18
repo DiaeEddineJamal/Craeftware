@@ -5,7 +5,7 @@
 import { ArrowSquareOut, CaretUpDown, Desktop, MagnifyingGlass, Moon, SignOut, Sun, User } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment } from 'react';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '@/api/client';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
@@ -29,7 +29,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/ui/base/dropdown-menu';
+} from '@/ui/dropdown-menu';
 import { Kbd } from '@/ui/small';
 import { Separator } from '@/ui/small';
 import {
@@ -208,6 +208,7 @@ function UserMenu() {
   const { mode, setMode } = useTheme();
   const { data: me } = useSession();
   const signOut = useSignOut();
+  const navigate = useNavigate();
   if (!me) return null;
   return (
     <SidebarMenu>
@@ -232,11 +233,9 @@ function UserMenu() {
             <DropdownMenuLabel className="truncate font-normal text-muted-foreground" dir="ltr">
               {me.email}
             </DropdownMenuLabel>
-            <DropdownMenuItem asChild>
-              <Link to="/account">
-                <User />
-                {t('account')}
-              </Link>
+            <DropdownMenuItem onSelect={() => navigate('/account')}>
+              <User />
+              {t('account')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>{t('theme')}</DropdownMenuLabel>
