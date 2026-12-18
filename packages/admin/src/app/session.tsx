@@ -1,0 +1,73 @@
+/*
+ * Who is signed in: GET /api/auth/me through the cookie. Every guarded screen waits for it.
+ * A lost session (401 anywhere) sends the user back to sign-in, then to where they were.
+ */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, type ReactNode } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router';
+import { api, ApiError, SESSION_LOST } from '@/api/client';
+import { Loader } from '@/ui/loader';
+
+export type Admin = {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  roleLabel: string;
+  permissions: string[];
+};
+
+export const SUPERADMIN = 'superadmin';
+export const can = (a: Admin | null | undefined, perm: string) =>
+  !!a && (a.role === SUPERADMIN || a.permissions.includes(perm));
+
+export function useSession() {
+  return useQuery({
+    queryKey: ['me'],
+    queryFn: async () => {
+      try {
+        return (await api<{ admin: Admin }>('/api/auth/me')).admin;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null;
+        throw e;
+      }
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useSignOut() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return async () => {
+    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    qc.clear();
+    qc.setQueryData(['me'], null);
+    navigate('/sign-in', { replace: true });
+  };
+}
+
+/** Renders its children for a signed-in user, else goes to sign-in and comes back afterwards. */
+export function RequireSession({ children }: { children: ReactNode }) {
+  const { data, isPending } = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    const lost = () => {
+      qc.clear();
+      qc.setQueryData(['me'], null);
+      navigate(`/sign-in?expired=1&next=${encodeURIComponent(location.pathname + location.search)}`, {
+        replace: true,
+      });
+    };
+    window.addEventListener(SESSION_LOST, lost);
+    return () => window.removeEventListener(SESSION_LOST, lost);
+  }, [qc, navigate, location]);
+
+  if (isPending) return <Loader fullscreen />;
+  if (!data)
+    return <Navigate to={`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  return children;
+}

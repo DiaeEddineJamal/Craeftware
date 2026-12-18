@@ -6,31 +6,57 @@ import { UI_LOCALES } from '@/i18n/messages';
 import { ThemeProvider, useTheme, type ThemeMode } from '@/theme/theme';
 import { Toaster } from '@/ui/base/sonner';
 import { TooltipProvider } from '@/ui/base/tooltip';
+import { Account } from '@/screens/Account';
+import { SignIn } from '@/screens/SignIn';
 import { Kit } from './Kit';
+import { RequireSession, useSignOut } from './session';
+import { useBranding } from './branding';
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
-});
+export const newQueryClient = () =>
+  new QueryClient({
+    defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
+  });
+const queryClient = newQueryClient();
 
-export function App() {
+/** Everything around the screens: data, language, theme, direction, tooltips, toasts. */
+export function Providers({ client, children }: { client: QueryClient; children: React.ReactNode }) {
   return (
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={client}>
       <I18nProvider>
         <ThemeProvider>
           <RadixDirection>
             <TooltipProvider>
-              <BrowserRouter basename="/admin">
-                <Routes>
-                  {import.meta.env.DEV ? <Route path="_kit" element={<Kit />} /> : null}
-                  <Route path="*" element={<Placeholder />} />
-                </Routes>
-              </BrowserRouter>
+              {children}
               <Toaster />
             </TooltipProvider>
           </RadixDirection>
         </ThemeProvider>
       </I18nProvider>
     </QueryClientProvider>
+  );
+}
+
+export function App() {
+  return (
+    <Providers client={queryClient}>
+      <BrowserRouter basename="/admin">
+        <Routes>
+          {import.meta.env.DEV ? <Route path="_kit" element={<Kit />} /> : null}
+          <Route path="sign-in" element={<SignIn />} />
+          <Route
+            path="*"
+            element={
+              <RequireSession>
+                <Routes>
+                  <Route path="account" element={<Account />} />
+                  <Route path="*" element={<Placeholder />} />
+                </Routes>
+              </RequireSession>
+            }
+          />
+        </Routes>
+      </BrowserRouter>
+    </Providers>
   );
 }
 
@@ -42,6 +68,8 @@ function RadixDirection({ children }: { children: React.ReactNode }) {
 
 // TODO(frescokit): replaced by the sign-in screen and the shell (PLAN-phase-3 steps 5 and 6).
 function Placeholder() {
+  useBranding();
+  const signOut = useSignOut();
   const { t, locale, setLocale } = useI18n();
   const { mode, setMode } = useTheme();
   return (
@@ -73,7 +101,12 @@ function Placeholder() {
           <option value="dark">{t('theme_dark')}</option>
         </select>
       </label>
-      <button className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground">{t('app_name')}</button>
+      <a className="underline" href="/admin/account">
+        {t('account')}
+      </a>
+      <button className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground" onClick={signOut}>
+        {t('sign_out')}
+      </button>
     </main>
   );
 }

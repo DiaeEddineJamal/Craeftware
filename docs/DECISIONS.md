@@ -234,6 +234,7 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 | sonner                                                  | 2.0              | MIT        | Toasts                                                                                            |
 | @phosphor-icons/react                                   | 2.1              | MIT        | Icons (BRIEF §4.4)                                                                                |
 | tw-animate-css                                          | 1.5              | MIT        | Enter and exit animations, with logical `start` / `end` slides                                    |
+| thinking-orbs (libraries.dev)                           | 0.3              | MIT        | The one loader, 20 px (BRIEF §4.5); a still frame under reduced motion                            |
 
 - The base components live in `packages/admin/src/ui/base/` as our own source. Their token names are shadcn's (`--primary` is the client's brand colour), so they take our palette as installed. The sheet and sidebar were changed to logical sides, the tooltip waits 500 ms for the first one and opens the next at once (BRIEF §4.3), and sonner follows our theme instead of `next-themes`.
 - ReUI and beUI components are added, with their licences, in the steps that use them.

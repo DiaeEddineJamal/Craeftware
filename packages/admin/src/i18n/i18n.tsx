@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createTranslate, labelText, negotiateLocale, type Label } from '@frescokit/schema';
+import { setApiLocale } from '@/api/client';
 import { messages, UI_LOCALES, type MessageKey, type UiLocale } from './messages';
 
 const translate = createTranslate(messages, 'fr');
@@ -32,6 +33,7 @@ const Ctx = createContext<I18n | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setState] = useState<UiLocale>(initialLocale);
   const dir = UI_LOCALES.find((l) => l.code === locale)!.dir;
+  setApiLocale(locale);
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = dir;
