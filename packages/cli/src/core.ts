@@ -21,8 +21,12 @@ export const frescokitVersion = (): string =>
 /** Files outside core/ that FrescoKit generates and fingerprints. */
 export const GENERATED = ['CLAUDE.md', '.github/workflows/frescokit.yml', '.githooks/pre-commit'] as const;
 
+export type Stacks = { backend: 'express'; frontend: 'by-hand' | 'nextjs' | 'react' | 'html' };
+
 export type Manifest = {
   frescokit: string;
+  /** The project's stacks; the front end is the intended one, built by hand for now (D46). */
+  stacks?: Stacks;
   /** Each engine package's version, and its file in core/vendor. */
   packages: Record<string, { version: string; file: string }>;
   /** Every core file, project-relative with `/`, and its fingerprint. */
@@ -77,7 +81,7 @@ export function writeCore(root: string, vars: { name: string }): Manifest['packa
 }
 
 /** Fingerprint every core file and the generated ones into core/manifest.json. */
-export async function writeManifest(root: string, packages: Manifest['packages']): Promise<Manifest> {
+export async function writeManifest(root: string, packages: Manifest['packages'], stacks?: Stacks): Promise<Manifest> {
   const { fingerprint } = await checkModule();
   const walk = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -89,7 +93,7 @@ export async function writeManifest(root: string, packages: Manifest['packages']
     const rel = path.relative(root, abs).split(path.sep).join('/');
     if (rel !== 'core/manifest.json') files[rel] = fingerprint(abs);
   }
-  const manifest: Manifest = { frescokit: frescokitVersion(), packages, files };
+  const manifest: Manifest = { frescokit: frescokitVersion(), ...(stacks ? { stacks } : {}), packages, files };
   fs.writeFileSync(path.join(root, 'core', 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return manifest;
 }

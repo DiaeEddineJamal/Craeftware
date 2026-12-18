@@ -17,6 +17,7 @@ export default tseslint.config(
       '**/uploads/**',
       '**/.pgdata/**',
       'clients/legacy/front/**',
+      'packages/cli/test/.generated-*/**',
     ],
   },
   js.configs.recommended,

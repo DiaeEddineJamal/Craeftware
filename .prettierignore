@@ -5,3 +5,4 @@ package-lock.json
 docs/BRIEF.md
 # Legacy's site, copied as it is (D18): its own style
 clients/legacy/front
+packages/cli/test/.generated-*

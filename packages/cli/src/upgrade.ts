@@ -92,7 +92,7 @@ async function prepare(root: string) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-upgrade-'));
   const packages = writeCore(tmp, { name: pkg.name });
-  const next = await writeManifest(tmp, packages);
+  const next = await writeManifest(tmp, packages, old.stacks);
   return { old, next, tmp, pkg };
 }
 

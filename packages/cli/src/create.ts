@@ -9,11 +9,25 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CliError, pointAtVendor, REPO, TEMPLATES, writeCore, writeManifest, type Manifest } from './core.js';
+import {
+  CliError,
+  pointAtVendor,
+  REPO,
+  TEMPLATES,
+  writeCore,
+  writeManifest,
+  type Manifest,
+  type Stacks,
+} from './core.js';
+import { siteSource, type SiteOptions } from './site-template.js';
 
 export type CreateOptions = {
   /** `starter`, or the path to a site definition: a folder with index.ts, or one .ts file. */
-  from: string;
+  from?: string;
+  /** Or a new site definition from the wizard's choices (site-template.ts). */
+  site?: SiteOptions;
+  /** Default: Express, front end built by hand. */
+  stacks?: Stacks;
   /** Run `git init` and stage the files (default true). */
   git?: boolean;
   /** Run `npm install` (default false). */
@@ -48,11 +62,16 @@ function copySite(from: string, dest: string) {
 export async function create(folder: string, o: CreateOptions): Promise<{ root: string; manifest: Manifest }> {
   const root = path.resolve(folder);
   if (fs.existsSync(root) && fs.readdirSync(root).length) throw new CliError(`${root} is not empty.`);
+  if (o.site) siteSource(o.site); // throws on invalid options, before anything is written
   const name = projectName(root);
   fs.mkdirSync(root, { recursive: true });
 
   try {
-    copySite(o.from, path.join(root, 'custom', 'site'));
+    if (o.site) {
+      fs.mkdirSync(path.join(root, 'custom', 'site'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'custom', 'site', 'index.ts'), siteSource(o.site));
+    } else if (o.from) copySite(o.from, path.join(root, 'custom', 'site'));
+    else throw new CliError('Give a site: --from starter, a path, or the site options.');
     for (const f of ['hooks.ts', 'routes.ts'])
       fs.copyFileSync(path.join(TEMPLATES, 'custom', f), path.join(root, 'custom', f));
     fs.mkdirSync(path.join(root, 'custom', 'assets'), { recursive: true });
@@ -94,7 +113,7 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
       packages,
     );
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
-    const manifest = await writeManifest(root, packages);
+    const manifest = await writeManifest(root, packages, o.stacks ?? { backend: 'express', frontend: 'by-hand' });
 
     if (o.git !== false) {
       const git = (cmd: string) => execSync(`git ${cmd}`, { cwd: root, stdio: 'ignore' });

@@ -1,0 +1,111 @@
+/*
+ * The new client wizard's site definitions (site-template.ts): every choice gives a definition the
+ * engine accepts (it is imported and run through defineSite), in the chosen languages only.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import type { Site } from '@frescokit/schema';
+import { readManifest } from '../src/core.js';
+import { create } from '../src/create.js';
+import { checkSiteOptions, siteSource, type SiteOptions } from '../src/site-template.js';
+
+// inside the repository, so the generated file resolves @frescokit/schema
+const tmp = fs.mkdtempSync(path.join(import.meta.dirname, '.generated-'));
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const base: SiteOptions = {
+  name: 'Acmé Motors',
+  locales: ['fr', 'en', 'ar'],
+  defaultLocale: 'fr',
+  modules: ['news', 'contact', 'newsletter'],
+  brand: { primary: '#0F766E', font: 'Inter', logo: 'https://cdn.acme.ma/logo.svg' },
+  privacy: { address: 'Casablanca, Maroc', email: 'privacy@acme.ma' },
+};
+
+let n = 0;
+async function load(o: SiteOptions): Promise<{ site: Site; source: string }> {
+  const source = siteSource(o);
+  const file = path.join(tmp, `site-${n++}.ts`);
+  fs.writeFileSync(file, source);
+  return { site: (await import(file)).site, source };
+}
+
+describe('the wizard’s site definitions', () => {
+  it('with every module, in three languages: what the engine accepts', async () => {
+    const { site } = await load(base);
+    expect(site.name).toBe('Acmé Motors');
+    expect(site.locales.map((l) => [l.code, l.dir])).toEqual([
+      ['fr', 'ltr'],
+      ['en', 'ltr'],
+      ['ar', 'rtl'],
+    ]);
+    expect(site.pages.map((p) => p.slug)).toEqual(['home', 'contact']);
+    expect(site.collections.map((c) => c.name)).toEqual(['news']);
+    expect(site.forms.map((f) => f.type)).toEqual(['contact', 'newsletter']);
+    expect(site.settings.map((s) => s.key)).toEqual(['site', 'header', 'footer']);
+    expect(site.settingsDef('header')!.defaults.nav).toHaveLength(2);
+    expect(site.brand).toEqual({
+      name: 'Acmé Motors',
+      colors: { primary: '#0f766e' },
+      font: 'Inter',
+      logo: 'https://cdn.acme.ma/logo.svg',
+    });
+    expect(site.privacy?.controller.email).toBe('privacy@acme.ma');
+  });
+
+  it('with nothing chosen, in one language: a home page and the always-on parts only', async () => {
+    const { site, source } = await load({ ...base, locales: ['ar'], defaultLocale: 'ar', modules: [] });
+    expect(site.pages.map((p) => p.slug)).toEqual(['home']);
+    expect(site.collections).toEqual([]);
+    expect(site.forms).toEqual([]);
+    expect(site.settingsDef('header')!.defaults.nav).toEqual([]);
+    expect(source).not.toMatch(/\b(fr|en): '/);
+    expect(source).toContain("ar: 'الرئيسية'");
+  });
+
+  it('keeps quotes in names working', async () => {
+    const { site } = await load({ ...base, name: "L'Atelier d'Ali", modules: ['contact'] });
+    expect(site.name).toBe("L'Atelier d'Ali");
+    expect(site.brand.name).toBe("L'Atelier d'Ali");
+  });
+
+  it('says what is wrong with the choices', () => {
+    expect(
+      checkSiteOptions({
+        ...base,
+        name: ' ',
+        locales: ['fr'],
+        defaultLocale: 'en',
+        brand: { primary: 'blue' },
+        privacy: { address: '', email: 'nope' },
+      }),
+    ).toEqual([
+      'name is required',
+      'defaultLocale must be one of the locales',
+      'brand.primary: a colour like #2563eb',
+      'privacy.address is required',
+      'privacy.email: an e-mail address',
+    ]);
+  });
+
+  it('creates a project from them, its stacks in the manifest, and refuses bad ones before writing', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-wizard-'));
+    try {
+      const { root } = await create(path.join(dir, 'acme'), {
+        site: base,
+        stacks: { backend: 'express', frontend: 'nextjs' },
+        git: false,
+      });
+      expect(readManifest(root).stacks).toEqual({ backend: 'express', frontend: 'nextjs' });
+      expect(fs.readFileSync(path.join(root, 'custom/site/index.ts'), 'utf8')).toContain("name: 'Acmé Motors'");
+      await expect(
+        create(path.join(dir, 'bad'), { site: { ...base, privacy: { address: '', email: '' } }, git: false }),
+      ).rejects.toThrow(/privacy.address is required/);
+      expect(fs.existsSync(path.join(dir, 'bad'))).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+});

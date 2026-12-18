@@ -6,13 +6,17 @@
  */
 import { parseArgs } from 'node:util';
 import path from 'node:path';
-import { checkModule, CliError } from './core.js';
+import { checkModule, CliError, type Stacks } from './core.js';
 import { create } from './create.js';
+import { FRONTENDS, type SiteOptions } from './site-template.js';
 import { applyUpgrade, formatPlan, planUpgrade } from './upgrade.js';
 
 const USAGE = `FrescoKit
 
   frescokit create <folder> --from <starter|path to a site>   a new client project
+  frescokit create <folder> --name "Acme Motors" --locales fr,ar --modules news,contact
+      --privacy-email privacy@acme.ma --privacy-address "Casablanca" [--default fr]
+      [--primary #2563eb] [--font Inter] [--logo https://…] [--frontend by-hand|nextjs|react|html]
       --install    run npm install
       --no-git     do not run git init
   frescokit check [folder]   is the project's core intact? (same as its own node core/check.mjs)
@@ -26,11 +30,46 @@ async function run(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
       args: rest,
       allowPositionals: true,
-      options: { from: { type: 'string' }, install: { type: 'boolean' }, 'no-git': { type: 'boolean' } },
+      options: {
+        from: { type: 'string' },
+        install: { type: 'boolean' },
+        'no-git': { type: 'boolean' },
+        name: { type: 'string' },
+        locales: { type: 'string' },
+        default: { type: 'string' },
+        modules: { type: 'string' },
+        primary: { type: 'string' },
+        font: { type: 'string' },
+        logo: { type: 'string' },
+        'privacy-email': { type: 'string' },
+        'privacy-address': { type: 'string' },
+        frontend: { type: 'string' },
+      },
     });
-    if (positionals.length !== 1 || !values.from) throw new CliError(USAGE);
+    if (positionals.length !== 1 || (!values.from && !values.name)) throw new CliError(USAGE);
+    const list = (s?: string) =>
+      s
+        ? s
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
+    const locales = list(values.locales ?? 'fr,en,ar') as SiteOptions['locales'];
+    const frontend = (values.frontend ?? 'by-hand') as Stacks['frontend'];
+    if (!FRONTENDS.includes(frontend)) throw new CliError(`--frontend: one of ${FRONTENDS.join(', ')}`);
     const { root, manifest } = await create(positionals[0]!, {
       from: values.from,
+      stacks: { backend: 'express', frontend },
+      site: values.from
+        ? undefined
+        : {
+            name: values.name!,
+            locales,
+            defaultLocale: (values.default ?? locales[0]) as SiteOptions['defaultLocale'],
+            modules: list(values.modules) as SiteOptions['modules'],
+            brand: { primary: values.primary ?? '#2563eb', font: values.font, logo: values.logo },
+            privacy: { email: values['privacy-email'] ?? '', address: values['privacy-address'] ?? '' },
+          },
       install: !!values.install,
       git: !values['no-git'],
     });
