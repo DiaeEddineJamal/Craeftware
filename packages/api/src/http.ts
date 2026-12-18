@@ -1,6 +1,7 @@
 /*
  * What every route module shares: the engine context, errors, languages and the auth guards.
  */
+import { HookError, HookFailure, hookMessage, type HookArgs, type HookName, type HookRunner } from './hooks.js';
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
@@ -42,6 +43,8 @@ export type Ctx = {
   permissionKeys: string[];
   /** The client's public site (previews, "view on the site"). */
   siteUrl?: string;
+  /** The client's hooks (custom/hooks.ts), D40. */
+  hooks: HookRunner;
 };
 
 /** An error the client should see: a status and a message key, translated for the request. */
@@ -213,6 +216,14 @@ const UPLOAD_ERRORS: Record<string, [number, MessageKey]> = {
  */
 export const errorHandler = (ctx: Ctx) => (err: any, req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof HttpError) return sendError(ctx, req, res, err.status, err.key, err.params, err.extra);
+  // a client's hook or route refused: its own message, in the reader's language
+  if (err instanceof HookError)
+    return res.status(err.status).json({
+      error: hookMessage(err, messageLocale(ctx.site, req), ctx.site.defaultLocale),
+      ...(err.field ? { field: err.field } : {}),
+    });
+  if (err instanceof HookFailure)
+    return sendError(ctx, req, res, 500, 'hook_failed', { ref: err.ref }, { ref: err.ref });
   if (err instanceof multer.MulterError) {
     const [status, key] = UPLOAD_ERRORS[err.code] ?? [400, 'upload_invalid'];
     return sendError(ctx, req, res, status, key);
@@ -226,3 +237,27 @@ export const errorHandler = (ctx: Ctx) => (err: any, req: Request, res: Response
   ctx.log.error(`[error ${ref}] ${req.method} ${req.originalUrl}`, err);
   sendError(ctx, req, res, 500, 'server_error', { ref }, { ref });
 };
+
+/**
+ * Run a client's `before…` hook for a back-office save: the data to store. A refusal is written to
+ * the activity log, then sent to the user (DECISIONS.md D40).
+ */
+export async function runBefore<K extends HookName>(
+  ctx: Ctx,
+  req: Request,
+  name: K,
+  args: Omit<HookArgs[K], 'site' | 'log'>,
+  target: { section: string; targetId?: string | number | null; targetLabel?: string | null },
+): Promise<Record<string, any> | undefined> {
+  try {
+    return await ctx.hooks.before(name, args);
+  } catch (e) {
+    if (e instanceof HookError || e instanceof HookFailure)
+      ctx.audit(req, req.admin, {
+        action: 'hook.refuse',
+        ...target,
+        details: { hook: name, ...(e instanceof HookError ? { message: e.message } : { ref: e.ref }) },
+      });
+    throw e;
+  }
+}

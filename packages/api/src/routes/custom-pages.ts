@@ -26,7 +26,7 @@ import {
   type CustomPage,
 } from '@frescokit/schema';
 import type { ContentStore } from '../content.js';
-import { body, fail, label, messageLocale, need, param, sendError, type Ctx } from '../http.js';
+import { body, fail, label, messageLocale, need, param, sendError, type Ctx, runBefore } from '../http.js';
 import { builderFormWarnings } from '../privacy.js';
 import { t } from '../messages.js';
 import { can } from '../security/rbac.js';
@@ -358,6 +358,14 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     const doc = cleanContent(b.cleanDoc(x.doc ?? prev.doc));
     const placements = cleanContent(cleanPlacements(x.placements ?? prev.placements));
     const published = typeof x.published === 'boolean' ? x.published : prev.published;
+    if (published && !prev.published)
+      await runBefore(
+        ctx,
+        req,
+        'customPage.beforePublish',
+        { id, title, route, locale: prev.locale, doc, user: req.admin ?? null },
+        { section: 'pages', targetId: id, targetLabel: title },
+      );
 
     // links in the menu or the footer change the site's appearance: they need those permissions too
     for (const [kind, key] of [
@@ -448,6 +456,13 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
         targetId: prev.id,
         targetLabel: prev.title,
         details: { route: prev.route, locale: prev.locale },
+      });
+      ctx.hooks.after('customPage.afterDelete', {
+        id: prev.id,
+        title: prev.title,
+        route: prev.route,
+        locale: prev.locale,
+        user: req.admin ?? null,
       });
     }
     res.json({ ok: true });

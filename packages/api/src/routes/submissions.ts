@@ -91,8 +91,12 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
         ]));
       if (dup) return res.json({ ok: true });
     }
+    // the client's hook may adjust the answer or refuse it (custom/hooks.ts)
+    const hooked =
+      (await ctx.hooks.before('submission.beforeSave', { type: def.type, data, locale: notice.locale, user: null })) ??
+      data;
     const ref = newRef(def.type);
-    const subject = subjectOf(data, def.emailFields ?? []);
+    const subject = subjectOf(hooked, def.emailFields ?? []);
     const marketing = def.marketingText && raw.marketing === true ? consentProof(notice, notice.marketingText) : null;
     // subscribing again with consent lifts an earlier unsubscribe
     if (def.unsubscribe && subject)
@@ -102,7 +106,7 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [
         def.type,
-        JSON.stringify({ ...data, _ref: ref }),
+        JSON.stringify({ ...hooked, _ref: ref }),
         notice.locale,
         subject,
         notice.consentRequired ? JSON.stringify(consentProof(notice, notice.consentText)) : null,
@@ -112,6 +116,14 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
       ],
     );
     res.json({ ok: true, id: row?.id, ref });
+    ctx.hooks.after('submission.afterSave', {
+      type: def.type,
+      id: row!.id,
+      ref,
+      data: { ...hooked, _ref: ref },
+      locale: notice.locale,
+      user: null,
+    });
   });
 
   /** Sections of the page a builder form lives on, and its public address. */
@@ -147,14 +159,21 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
     if (Object.keys(errors).length) return sendError(ctx, req, res, 400, 'form_check_fields', {}, { fields: errors });
 
     const ref = newRef('FRM');
-    const data = {
+    const answer = {
       form: plain(block!.data?.name || block!.data?.title || t('form_default_name', page!.locale), 120),
       page: page!.route,
       locale: page!.locale,
       ...values,
       _fields: Object.fromEntries(fields.map((f) => [f.key, f.label])),
-      _ref: ref,
     };
+    const hooked =
+      (await ctx.hooks.before('submission.beforeSave', {
+        type: BUILDER_FORM,
+        data: answer,
+        locale: page!.locale,
+        user: null,
+      })) ?? answer;
+    const data = { ...hooked, _ref: ref };
     const consentText = String(block!.data?.consentText ?? '').trim() || notice.consentText;
     const emailKeys = fields.filter((f) => f.type === 'email').map((f) => f.key);
     const row = await db.one<{ id: number }>(
@@ -164,12 +183,20 @@ export function publicSubmissionRoutes(ctx: Ctx, blocks: BlockStore): Router {
         BUILDER_FORM,
         JSON.stringify(data),
         page!.locale,
-        subjectOf(values, emailKeys),
+        subjectOf(hooked, emailKeys),
         needConsent ? JSON.stringify(consentProof(notice, consentText)) : null,
         retainUntilAtCreation(privacy),
       ],
     );
     res.json({ ok: true, id: row?.id, ref });
+    ctx.hooks.after('submission.afterSave', {
+      type: BUILDER_FORM,
+      id: row!.id,
+      ref,
+      data,
+      locale: page!.locale,
+      user: null,
+    });
   });
 
   return r;

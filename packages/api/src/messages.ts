@@ -337,6 +337,11 @@ const catalogue = {
   // ---- errors
   bad_request: { fr: 'Requête invalide.', en: 'Invalid request.', ar: 'طلب غير صالح.' },
   payload_too_large: { fr: 'Contenu trop volumineux.', en: 'Content too large.', ar: 'المحتوى كبير جدا.' },
+  hook_failed: {
+    fr: 'Une vérification propre à ce site a échoué : rien n’a été enregistré. Réessayez ou contactez un administrateur (réf. {ref}).',
+    en: 'A check specific to this site failed: nothing was saved. Try again or contact an administrator (ref. {ref}).',
+    ar: 'فشل تحقق خاص بهذا الموقع: لم يُحفظ شيء. أعد المحاولة أو تواصل مع المسؤول (المرجع {ref}).',
+  },
   server_error: {
     fr: 'Erreur serveur. Réessayez ou contactez un administrateur (réf. {ref}).',
     en: 'Server error. Try again or contact an administrator (ref. {ref}).',

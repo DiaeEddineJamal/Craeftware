@@ -7,6 +7,7 @@
  *   /api/auth/*            sign-in (password, e-mailed code), profile, password
  *   /api/public/*          what the site reads, in one language, and its forms
  *   /api/admin/*           the back office (signed in, permission per section)
+ *   /api/custom/*          the client's own endpoints (custom/routes.ts)
  *   /uploads/*             media, when stored on local disk
  */
 import bcrypt from 'bcryptjs';
@@ -17,7 +18,8 @@ import { withDefaults, type Site } from '@frescokit/schema';
 import { resolveOptions, type ApiOptions } from './config.js';
 import { contentStore } from './content.js';
 import { Db } from './db.js';
-import { authenticate, errorHandler, type Ctx } from './http.js';
+import { hookRunner } from './hooks.js';
+import { authenticate, errorHandler, need, type Ctx } from './http.js';
 import { migrate, MIGRATIONS } from './migrations.js';
 import { authRoutes } from './routes/auth.js';
 import { contentRoutes } from './routes/content.js';
@@ -53,7 +55,7 @@ export type Api = {
    * end of legal holds, old activity-log details. Run it once a day.
    */
   purge(now?: Date): Promise<PurgeResult>;
-  /** Wait for pending activity-log writes. */
+  /** Wait for the client's `after…` hooks still running and pending activity-log writes. */
   flush(): Promise<void>;
   close(): Promise<void>;
 };
@@ -96,6 +98,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
     permissions,
     permissionKeys: permissions.map((p) => p.key),
     siteUrl: options.siteUrl,
+    hooks: hookRunner(options.hooks ?? {}, site, log, options.hookTimeoutMs),
   };
   const store = contentStore(site, db);
   const blocks = blockStore(ctx);
@@ -135,6 +138,17 @@ export function createApi(site: Site, options: ApiOptions): Api {
   admin.use(customPageRoutes(ctx, store, blocks));
   admin.use(teamRoutes(ctx));
   app.use('/api/admin', admin);
+  if (options.routes) {
+    const custom = express.Router();
+    options.routes(custom, {
+      site,
+      db,
+      log,
+      signedIn: authenticate(ctx),
+      need: (permission) => need(ctx, permission),
+    });
+    app.use('/api/custom', custom);
+  }
   if (options.admin) app.use('/admin', adminRoutes(options.admin, options.siteUrl));
 
   app.use(errorHandler(ctx));
@@ -183,8 +197,12 @@ export function createApi(site: Site, options: ApiOptions): Api {
       return { admin, entries };
     },
     purge: (now) => purge(db, site, now),
-    flush: () => audit.flush(),
+    async flush() {
+      await ctx.hooks.flush();
+      await audit.flush();
+    },
     async close() {
+      await ctx.hooks.flush();
       await audit.flush();
       await db.close();
     },
@@ -192,6 +210,16 @@ export function createApi(site: Site, options: ApiOptions): Api {
 }
 
 export { configFromEnv } from './env.js';
+export {
+  defineHooks,
+  defineRoutes,
+  HookError,
+  type CustomRoutes,
+  type CustomRoutesContext,
+  type HookArgs,
+  type HookName,
+  type Hooks,
+} from './hooks.js';
 export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './config.js';
 export type { AdminOptions } from './admin.js';
 export { Db } from './db.js';

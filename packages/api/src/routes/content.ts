@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import type { ContentStore } from '../content.js';
-import { body, fail, label, messageLocale, need, param, type Ctx } from '../http.js';
+import { body, fail, label, messageLocale, need, param, runBefore, type Ctx } from '../http.js';
 import { t } from '../messages.js';
 import { changedKeys, plain } from '../security/audit.js';
 import { can } from '../security/rbac.js';
@@ -101,18 +101,24 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     const def = site.settingsDef(param(req, 'key')) ?? fail(404, 'settings_unknown');
     const locale = editLocale(req);
     const before = await store.readSettings(def.key);
+    const merged = store.prepareSettings(def.fields, store.merge(def.fields, body(req).data, before, locale));
+    const hooked = await runBefore(
+      ctx,
+      req,
+      'settings.beforeSave',
+      { key: def.key, data: merged, user: req.admin ?? null },
+      { section: `settings:${def.key}`, targetId: def.key, targetLabel: label(site, def.label) },
+    );
+    const data = hooked === merged || !hooked ? merged : store.prepareSettings(def.fields, hooked);
     const prev = await db.one<any>('SELECT data FROM settings WHERE key = $1', [def.key]);
     if (prev) await store.saveRevision('settings', def.key, prev.data, by(req));
     await db.q(
       `INSERT INTO settings (key, data, updated_at, updated_by) VALUES ($1, $2, now(), $3)
        ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-      [
-        def.key,
-        JSON.stringify(store.prepareSettings(def.fields, store.merge(def.fields, body(req).data, before, locale))),
-        by(req),
-      ],
+      [def.key, JSON.stringify(data), by(req)],
     );
     const after = await store.readSettings(def.key);
+    ctx.hooks.after('settings.afterSave', { key: def.key, data: after, user: req.admin ?? null });
     const changes = changedKeys(before, after, fieldsLabels(def.fields));
     if (changes.length)
       audit(req, req.admin, {
@@ -153,24 +159,27 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     const def = site.page(param(req, 'slug')) ?? fail(404, 'page_unknown');
     const locale = editLocale(req);
     const before = await store.readPage(def.slug);
+    const b = body(req);
+    const fields = site.pageFields(def.slug);
+    const merged = store.prepare(fields, store.merge(fields, b.data, before.data, locale));
+    const seo = store.prepare(site.builder.seoFields, store.merge(site.builder.seoFields, b.seo, before.seo, locale));
+    const hooked = await runBefore(
+      ctx,
+      req,
+      'page.beforeSave',
+      { page: def.slug, data: merged, seo, user: req.admin ?? null },
+      { section: 'pages', targetId: def.slug, targetLabel: label(site, def.label) },
+    );
+    const data = hooked === merged || !hooked ? merged : store.prepare(fields, hooked);
     const prev = await db.one<any>('SELECT data FROM pages WHERE slug = $1', [def.slug]);
     if (prev) await store.saveRevision('page', def.slug, prev.data, by(req));
-    const b = body(req);
     await db.q(
       `INSERT INTO pages (slug, data, seo, updated_at, updated_by) VALUES ($1, $2, $3, now(), $4)
        ON CONFLICT (slug) DO UPDATE SET data = EXCLUDED.data, seo = EXCLUDED.seo, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-      [
-        def.slug,
-        JSON.stringify(
-          store.prepare(site.pageFields(def.slug), store.merge(site.pageFields(def.slug), b.data, before.data, locale)),
-        ),
-        JSON.stringify(
-          store.prepare(site.builder.seoFields, store.merge(site.builder.seoFields, b.seo, before.seo, locale)),
-        ),
-        by(req),
-      ],
+      [def.slug, JSON.stringify(data), JSON.stringify(seo), by(req)],
     );
     const after = await store.readPage(def.slug);
+    ctx.hooks.after('page.afterSave', { page: def.slug, data: after.data, seo: after.seo, user: req.admin ?? null });
     const changes = changedKeys(
       before.data,
       after.data,
@@ -308,14 +317,49 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     ]);
   };
 
-  const cleanEntry = (req: Request, stored?: any) => {
-    const def = collectionDef(req);
-    const { id: _id, _published, _sort, _updatedAt, ...raw } = body(req);
-    const data = store.prepare(def.fields, store.merge(def.fields, raw, stored, editLocale(req)));
+  const withSlug = (def: NonNullable<ReturnType<typeof site.collection>>, data: any) => {
     const slug = store.entrySlug(def, data);
     if (slug !== null) data.slug = slug;
-    return { def, data, slug, published: _published !== false };
+    return { data, slug };
   };
+  /**
+   * The entry to store: the request merged over what is stored, then the client's hooks
+   * (`entry.beforeSave`, and `entry.beforePublish` when it goes online).
+   */
+  const cleanEntry = async (req: Request, id: number | null, stored?: { data: any; published: boolean }) => {
+    const def = collectionDef(req);
+    const { id: _id, _published, _sort, _updatedAt, ...raw } = body(req);
+    const published = _published !== false;
+    const merged = store.prepare(def.fields, store.merge(def.fields, raw, stored?.data, editLocale(req)));
+    withSlug(def, merged);
+    const user = req.admin ?? null;
+    const target = {
+      section: `collection:${def.name}`,
+      targetId: id,
+      targetLabel: plain(store.entryTitle(def, merged)),
+    };
+    const hooked = await runBefore(
+      ctx,
+      req,
+      'entry.beforeSave',
+      { collection: def.name, id, data: merged, published, user },
+      target,
+    );
+    const { data, slug } =
+      hooked === merged || !hooked ? withSlug(def, merged) : withSlug(def, store.prepare(def.fields, hooked));
+    if (published && !stored?.published)
+      await runBefore(ctx, req, 'entry.beforePublish', { collection: def.name, id, data, user }, target);
+    return { def, data, slug, published };
+  };
+  const afterEntry = (req: Request, row: any, created: boolean) =>
+    ctx.hooks.after('entry.afterSave', {
+      collection: row.collection,
+      id: row.id,
+      data: row.data,
+      published: row.published,
+      created,
+      user: req.admin ?? null,
+    });
 
   r.get('/collections/:name', async (req, res) => {
     const def = collectionDef(req);
@@ -331,7 +375,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     res.json(store.entryOut(row, def, editLocale(req)));
   });
   r.post('/collections/:name', collPerm, async (req, res) => {
-    const { def, data, slug, published } = cleanEntry(req);
+    const { def, data, slug, published } = await cleanEntry(req, null);
     const max = await db.one<{ m: number }>(
       'SELECT coalesce(max(sort), 0)::int AS m FROM entries WHERE collection = $1',
       [def.name],
@@ -343,6 +387,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
       ),
     );
     logEntry(req, 'entry.create', row, { published });
+    afterEntry(req, row, true);
     res.json(store.entryOut(row, def, editLocale(req)));
   });
   r.post('/collections/:name/reorder', collPerm, async (req, res) => {
@@ -367,7 +412,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
         entryId(req),
         collectionDef(req).name,
       ])) ?? fail(404, 'not_found');
-    const { def, data, slug, published } = cleanEntry(req, prev.data);
+    const { def, data, slug, published } = await cleanEntry(req, entryId(req), prev);
     await store.saveRevision('entry', String(entryId(req)), prev.data, by(req));
     const row = await fillSlug(
       await db.one(
@@ -378,6 +423,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     const changes = changedKeys(prev.data, row.data, fieldsLabels(def.fields));
     if (published !== prev.published) logEntry(req, published ? 'entry.publish' : 'entry.unpublish', row);
     if (changes.length) logEntry(req, 'entry.update', row, { changes });
+    afterEntry(req, row, false);
     res.json(store.entryOut(row, def, editLocale(req)));
   });
   r.post('/collections/:name/:id/duplicate', collPerm, async (req, res) => {
@@ -408,6 +454,12 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
       await store.saveRevision('deleted-entry', def.name, { ...prev.data }, by(req));
       await db.q('DELETE FROM entries WHERE id = $1 AND collection = $2', [prev.id, def.name]);
       logEntry(req, 'entry.delete', prev);
+      ctx.hooks.after('entry.afterDelete', {
+        collection: def.name,
+        id: prev.id,
+        data: prev.data,
+        user: req.admin ?? null,
+      });
     }
     res.json({ ok: true });
   });

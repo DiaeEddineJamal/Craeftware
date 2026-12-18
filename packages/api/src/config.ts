@@ -4,6 +4,7 @@
  */
 import type pg from 'pg';
 import type { AdminOptions } from './admin.js';
+import type { CustomRoutes, Hooks } from './hooks.js';
 import type { Mailer } from './mail.js';
 import type { StorageAdapter } from './storage.js';
 
@@ -39,6 +40,12 @@ export type ApiOptions = {
   admin?: AdminOptions;
   /** The client's public site, for previews and "view on the site" links in the back office. */
   siteUrl?: string;
+  /** The client's hooks around saves (`custom/hooks.ts`, DECISIONS.md D40, docs/hooks.md). */
+  hooks?: Hooks;
+  /** The client's own endpoints, mounted under /api/custom/ (`custom/routes.ts`). */
+  routes?: CustomRoutes;
+  /** How long a hook may run before it counts as failed, in ms. Default 5000. */
+  hookTimeoutMs?: number;
 };
 
 export type ResolvedOptions = Required<
