@@ -1,6 +1,6 @@
 # Plan: phase 4 (the back office on the brief's libraries, then core / custom)
 
-Status: **in progress** (questions answered 2026-12-18, D36–D42). Part A done: steps 1–5, 7 and 8; step 6 replaced by keeping beUI lists (D37, Luzi 2026-12-18). Part B next.
+Status: **done 2026-12-18.** Part A: steps 1–5, 7 and 8; step 6 replaced by keeping beUI lists (D37). Part B: steps 9–15 (D43 records the calls made while building).
 
 Based on FrescoKit at `fd1df34` (phase 3 pushed, CI green).
 

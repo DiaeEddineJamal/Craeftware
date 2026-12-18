@@ -297,3 +297,20 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 
 - **Decision:** `.githooks/pre-commit` runs `node core/check.mjs`; the project's `prepare` script sets `git config core.hooksPath .githooks`. CI runs the same check. No husky.
 - **Decided by:** Luzi, 2026-12-18.
+
+## D43. How hooks and the CLI behave (Claude's calls while building phase 4 part B, open to review)
+
+- **Hooks (`@frescokit/api`, docs/hooks.md):**
+  - Twelve named hooks: `entry.beforeSave / beforePublish / afterSave / afterDelete`, `page.beforeSave / afterSave`, `settings.beforeSave / afterSave`, `submission.beforeSave / afterSave`, `customPage.beforePublish / afterDelete`. Not hooked: duplicates (draft copies), reordering, blocks on site pages, media, users.
+  - Data a `before…` hook returns is cleaned again against the fields' definitions.
+  - **A `before…` hook that throws anything but a `HookError`, or times out, refuses the save** (500 with a logged reference, `hook_failed`): a broken check never lets data through. Alternative: let the save through and log, rejected because a check that silently stops checking is worse.
+  - `after…` hooks run after the answer is sent, so a slow CRM never slows the back office; `api.flush()` waits for them.
+  - A `HookError`'s message is shown in the request's message language (as the engine's own errors), else the site's default.
+- **CLI (`@frescokit/cli`):**
+  - Runs from this checkout and packs the built workspace packages with `npm pack`; packing is reproducible, so an upgrade with nothing new shows no change.
+  - Its version is the FrescoKit version recorded in a project's manifest.
+  - Generated projects get npm `overrides` (`"$@frescokit/…"`) so the engine packages' dependencies on each other resolve to the vendored files, and `@types/express` for typing `custom/routes.ts`.
+  - The core check compares text files with Unix line endings, so Windows checkouts with `autocrlf` still pass.
+  - `upgrade` refuses while the project's core check fails, so local core edits are never silently lost; it only applies with `--yes`.
+  - The two-client test runs in the `api` Vitest project, for its Postgres server.
+- **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.

@@ -2,24 +2,23 @@
 
 Engine first, then the platform UI (see `BRIEF.md` §8).
 
-| Phase | What                                                                                                                                                        | Status                                                             |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                       | done                                                               |
-| 1     | Engine extraction: `@frescokit/schema`, `@frescokit/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                | done                                                               |
-| 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done                                                               |
-| 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   | done                                                               |
-| 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        | in progress: back office on beUI done (part A); hooks and CLI next |
-| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         |                                                                    |
-| 6     | Module builder and custom code slots                                                                                                                        |                                                                    |
-| 7     | Generators: Nest, then Spring Boot (look at JHipster first); spec tests on every stack                                                                      |                                                                    |
-| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  |                                                                    |
-| 9     | Later: DevOps platform hand-off, importing existing projects                                                                                                |                                                                    |
+| Phase | What                                                                                                                                                        | Status |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                       | done   |
+| 1     | Engine extraction: `@frescokit/schema`, `@frescokit/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                | done   |
+| 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done   |
+| 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   | done   |
+| 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        | done   |
+| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         |        |
+| 6     | Module builder and custom code slots                                                                                                                        |        |
+| 7     | Generators: Nest, then Spring Boot (look at JHipster first); spec tests on every stack                                                                      |        |
+| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  |        |
+| 9     | Later: DevOps platform hand-off, importing existing projects                                                                                                |        |
 
 ## Deliberately left for later
 
 These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(frescokit)"` to list them.
 
-- Hooks API (phase 4).
 - S3 / R2 storage adapter: interface plus local disk only for now.
 - Shared rate limits and lockout counters (Redis or Postgres) for several instances behind a load balancer.
 - Leads and CMI payments (business modules, once two clients need them).
@@ -28,6 +27,14 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - The cookie banner (needs a front end; D21).
 - How long closed rights requests are kept (`privacy_requests`).
 - Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
+
+## Phase 4 notes for phase 5
+
+- The platform UI drives `@frescokit/cli` as a library (`create`, `planUpgrade`, `applyUpgrade`, `readManifest`); `planUpgrade` already returns the changed files, a diff and the upgrade notes for an upgrades screen.
+- The CLI runs from this checkout (it packs the workspace packages). Publishing it, or the engine, to a registry is not done and needs Luzi's OK (D38).
+- A generated project's Dockerfile has not been built (no Docker on this machine), like the starter's.
+- The back office's lists stay on beUI; ReUI's self-contained parts are taken when a screen needs one (D37).
+- D43 lists calls made while building hooks and the CLI, open to review.
 
 ## Phase 3 notes for phase 4
 

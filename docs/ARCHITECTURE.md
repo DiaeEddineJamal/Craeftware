@@ -9,6 +9,7 @@ packages/
   schema/    @frescokit/schema  the content model: fields, defineSite, languages, page-builder core
   api/       @frescokit/api     the Express engine: createApi(site, options)
   admin/     @frescokit/admin   the back office: a React app built once, served by the API at /admin
+  cli/       @frescokit/cli     frescokit create / check / upgrade: generates and upgrades client projects
 examples/
   starter/   a small fr / en / ar site built on both packages (server, Dockerfile, smoke test)
 clients/
@@ -62,6 +63,7 @@ src/
   privacy.ts        form notices, consent proof, retention at creation, builder-form warnings
   purge.ts          retention: settle, purge (delete, legal holds, activity log), erase one person
   routes/           auth, content (admin), public, media, submissions, custom-pages, team, privacy
+  hooks.ts          the client's hooks around saves and its /api/custom routes (D40, D43, docs/hooks.md)
 ```
 
 `createApi` also returns `purge(now?)`, which a client's server runs at start and once a day.
@@ -101,7 +103,7 @@ Lifted from Legacy and kept: no fallback JWT secret, sessions reloaded on every 
 
 ## Tests
 
-`npm test` runs Vitest with two projects. `schema` is pure unit tests. `api` starts a real Postgres for the run (embedded locally, the CI service container when `TEST_DATABASE_URL` is set, D9); each test file creates its own UTF8 database and an engine on a random port, and talks to it over HTTP. The starter's smoke test runs the compiled `examples/starter/dist/server.js` as its own process. `clients/legacy/test` checks Legacy's site definition and its API end to end; `compare.test.ts` also compares the answers with a local copy of Legacy's own backend when `LEGACY_BACKEND_DIR` is set (never in CI, D18). The `admin` project runs the back office's component tests (happy-dom, Testing Library).
+`npm test` runs Vitest with four projects: `schema`, `api`, `admin` and `cli`. `schema` is pure unit tests. `api` starts a real Postgres for the run (embedded locally, the CI service container when `TEST_DATABASE_URL` is set, D9); each test file creates its own UTF8 database and an engine on a random port, and talks to it over HTTP. The starter's smoke test runs the compiled `examples/starter/dist/server.js` as its own process. `clients/legacy/test` checks Legacy's site definition and its API end to end; `compare.test.ts` also compares the answers with a local copy of Legacy's own backend when `LEGACY_BACKEND_DIR` is set (never in CI, D18). The `admin` project runs the back office's component tests (happy-dom, Testing Library).
 
 `npm run e2e` runs Playwright against the starter and the built back office (`e2e/serve.mjs`: a fresh database, sign-in codes written to a file): sign-in, editing in Arabic, the mirrored interface, collections, the builder, personal data, and an axe accessibility check. Locally it uses the installed Edge; CI installs Chromium (D32).
 
@@ -128,6 +130,27 @@ src/
 - **Safety while editing**: Ctrl+S, a guard against leaving unsaved work, history with restore, undo / redo in the builder.
 - **Lint rules** for this package refuse left / right classes and `lucide-react`.
 - `server.js` exports `adminDir` (the built files) for a client's server: `createApi(site, { admin: { dir: adminDir } })`.
+
+## @frescokit/cli and client projects
+
+`frescokit create <folder> --from <starter|path to a site>` generates a client project that builds and deploys with plain npm, without FrescoKit (D38, D39, D42):
+
+```
+my-client/
+  core/                  FrescoKit's, replaced as a whole by an upgrade
+    vendor/              @frescokit/schema, api, admin as .tgz; package.json points at them (with overrides)
+    server.ts            createApi(site, { hooks, routes }) from custom/
+    tsconfig.json  Dockerfile  HOOKS.md
+    check.mjs            the core check (no dependencies)
+    manifest.json        FrescoKit and package versions, a sha256 per core file
+  custom/                the client's: site/ (index.ts exports site), hooks.ts, routes.ts, assets/
+  CLAUDE.md  .github/workflows/frescokit.yml  .githooks/pre-commit   FrescoKit's, fingerprinted
+  package.json  .env.example  .gitignore                              the client's
+```
+
+- `core/check.mjs` (run by the pre-commit hook, which the `prepare` script turns on, and by CI) fails when a fingerprinted file is changed or missing, or a file is added to `core/`. `frescokit check` runs the same code.
+- `frescokit upgrade` builds the new core in a temporary folder and shows the changed files, a diff and the packages' `UPGRADE.md` notes; `--yes` applies it. `custom/` is never touched (D43).
+- `packages/cli/test/projects.test.ts` generates the starter and Legacy, installs, builds, starts them and checks the core guard (D41).
 
 ## examples/starter
 
