@@ -25,10 +25,18 @@ export type LocaleContext = {
   localizeByDefault: boolean;
 };
 
+/**
+ * Whether a field's value is stored per language. For a link field this means its label (the
+ * text of the link): the address is shared, like an image's.
+ */
 export function isLocalizedField(field: Field, ctx: Pick<LocaleContext, 'localizeByDefault'>): boolean {
   if (field.type === 'group' || field.type === 'list') return false; // their own fields decide
+  if (field.type === 'link') return field.localized ?? ctx.localizeByDefault;
   return field.localized ?? (ctx.localizeByDefault && TEXT_FIELD_TYPES.has(field.type));
 }
+
+/** Stands for the label of a link field when it is read or stored per language. */
+const LINK_LABEL: Field = { type: 'text', name: 'label', label: 'label' };
 
 const isPlainObject = (v: unknown): v is Record<string, any> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
@@ -90,10 +98,16 @@ export function resolveFields(fields: readonly Field[], data: any, locale: strin
     if (field.type === 'group') out[field.name] = resolveFields(field.fields, v, locale, ctx);
     else if (field.type === 'list')
       out[field.name] = Array.isArray(v) ? v.map((item) => resolveFields(field.fields, item, locale, ctx)) : v;
-    else if (isLocalizedField(field, ctx)) out[field.name] = pickLocale(v, locale, ctx, field);
+    else if (field.type === 'link') {
+      if (isLocalizedField(field, ctx) && isPlainObject(v))
+        out[field.name] = { ...v, label: pickLocale(v.label, locale, ctx, LINK_LABEL) ?? '' };
+    } else if (isLocalizedField(field, ctx)) out[field.name] = pickLocale(v, locale, ctx, field);
   }
   return out;
 }
+
+const onlySiteLocales = (map: Record<string, any>, ctx: LocaleContext) =>
+  Object.fromEntries(ctx.locales.filter((c) => c in map).map((c) => [c, map[c]]));
 
 /**
  * Content ready to store: every localized field becomes a per-language map limited to the site's
@@ -108,10 +122,10 @@ export function normalizeFields(fields: readonly Field[], data: any, ctx: Locale
     if (field.type === 'group') out[field.name] = normalizeFields(field.fields, v, ctx);
     else if (field.type === 'list')
       out[field.name] = Array.isArray(v) ? v.map((item) => normalizeFields(field.fields, item, ctx)) : v;
-    else if (isLocalizedField(field, ctx)) {
-      const map = localeMap(v, ctx, field);
-      out[field.name] = Object.fromEntries(ctx.locales.filter((c) => c in map).map((c) => [c, map[c]]));
-    }
+    else if (field.type === 'link') {
+      if (isLocalizedField(field, ctx) && isPlainObject(v) && v.label !== undefined)
+        out[field.name] = { ...v, label: onlySiteLocales(localeMap(v.label, ctx, LINK_LABEL), ctx) };
+    } else if (isLocalizedField(field, ctx)) out[field.name] = onlySiteLocales(localeMap(v, ctx, field), ctx);
   }
   return out;
 }

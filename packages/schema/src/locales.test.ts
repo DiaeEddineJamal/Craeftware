@@ -121,3 +121,27 @@ describe('createTranslate', () => {
     expect(t('only', 'en')).toBe('only');
   });
 });
+
+describe('link fields', () => {
+  const link = [f.link('cta', 'CTA'), f.link('fixed', 'Fixed', { localized: false })];
+
+  it('store and resolve the label per language, the address once', () => {
+    const stored = normalizeFields(
+      link,
+      { cta: { label: { fr: 'Écrire', ar: 'راسلونا', de: 'x' }, href: '/contact' }, fixed: { label: 'Go', href: '/' } },
+      ctx,
+    );
+    expect(stored).toEqual({
+      cta: { label: { fr: 'Écrire', ar: 'راسلونا' }, href: '/contact' },
+      fixed: { label: 'Go', href: '/' },
+    });
+    expect(resolveFields(link, stored, 'ar', ctx).cta).toEqual({ label: 'راسلونا', href: '/contact' });
+    expect(resolveFields(link, stored, 'en', ctx).cta).toEqual({ label: 'Écrire', href: '/contact' });
+    expect(normalizeFields(link, { cta: { label: 'Plain', href: '/' } }, ctx).cta).toEqual({
+      label: { fr: 'Plain' },
+      href: '/',
+    });
+    expect(isLocalizedField(link[0]!, ctx)).toBe(true);
+    expect(isLocalizedField(link[1]!, ctx)).toBe(false);
+  });
+});
