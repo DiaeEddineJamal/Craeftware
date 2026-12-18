@@ -40,6 +40,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
         sectionSpacing: site.builder.sectionSpacing,
         heroStyles: site.builder.heroStyles,
         textStyle: site.builder.textStyle,
+        previewRoute: site.builder.previewRoute,
         templates: site.builder.templates.map(({ key, label: l, description }) => ({ key, label: l, description })),
         heroFields: site.builder.heroFields,
         seoFields: site.builder.seoFields,

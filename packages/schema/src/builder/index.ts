@@ -58,6 +58,11 @@ export type BuilderConfig = {
   templates?: TemplateDef[];
   /** First URL segments a custom page cannot use, on top of the engine's and the site's own routes. */
   reservedSegments?: string[];
+  /**
+   * Where the site shows an unsaved custom page from the back office: `<previewRoute>?t=<token>`
+   * (docs/preview-protocol.md). Default `/preview`. Its first segment is reserved.
+   */
+  previewRoute?: string;
 };
 
 export type Builder = ReturnType<typeof createBuilder>;
@@ -125,8 +130,14 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
   const sectionSpacing = config.sectionSpacing ?? DEFAULT_SECTION_SPACING;
   const heroStyles = config.heroStyles ?? DEFAULT_HERO_STYLES;
   const textStyle: TextStyleConfig = { ...DEFAULT_TEXT_STYLE, ...config.textStyle };
+  const previewRoute = '/' + (config.previewRoute ?? '/preview').replace(/^\/+|\/+$/g, '');
   const reservedSegments = Array.from(
-    new Set([...ENGINE_RESERVED_SEGMENTS, ...(config.reservedSegments ?? []), ...(opts.reservedSegments ?? [])]),
+    new Set([
+      ...ENGINE_RESERVED_SEGMENTS,
+      previewRoute.split('/')[1]!,
+      ...(config.reservedSegments ?? []),
+      ...(opts.reservedSegments ?? []),
+    ]),
   );
 
   // ---- checks: a broken builder config fails at start-up, like the rest of the site definition
@@ -342,6 +353,7 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
     heroStyles,
     textStyle,
     reservedSegments,
+    previewRoute,
     heroFields: HERO_FIELDS,
     seoFields: SEO_FIELDS,
     getLayout,

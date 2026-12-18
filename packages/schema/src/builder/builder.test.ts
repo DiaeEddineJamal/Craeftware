@@ -29,6 +29,13 @@ describe('createBuilder', () => {
     expect(b.cleanDoc({}).hero.style).toBe('deep');
   });
 
+  it('reserves the address where the site previews unsaved pages', () => {
+    expect(createBuilder().previewRoute).toBe('/preview');
+    const b = createBuilder({ previewRoute: 'apercu/' });
+    expect(b.previewRoute).toBe('/apercu');
+    expect(b.reservedSegments).toContain('apercu');
+  });
+
   it('rejects a broken config', () => {
     expect(() => createBuilder({ layouts: [{ key: 'x', label: 'X', cols: [5, 5] }] })).toThrow(/add up to 12/);
     expect(() =>
