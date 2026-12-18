@@ -5,8 +5,13 @@
     "declaration": false,
     "declarationMap": false,
     "noEmit": true,
-    "customConditions": ["source"],
-    "lib": ["ES2023", "DOM"]
+    "customConditions": [
+      "source"
+    ],
+    "lib": [
+      "ES2023",
+      "DOM"
+    ]
   },
   "include": [
     "packages/*/src/**/*.test.ts",
@@ -17,5 +22,7 @@
     "e2e/**/*.ts",
     "playwright.config.ts"
   ],
-  "exclude": ["packages/admin/**"]
+  "exclude": [
+    "packages/admin/**"
+  ]
 }

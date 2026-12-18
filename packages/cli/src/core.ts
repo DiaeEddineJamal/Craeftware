@@ -113,6 +113,7 @@ type CheckModule = {
   fingerprint(file: string): string;
   checkCore(root: string): { file: string; problem: 'changed' | 'missing' | 'added' }[];
   MESSAGE: string;
+  main(root: string): number;
 };
 /** The same check a project runs (templates/core/check.mjs), so they can never disagree. */
 export const checkModule = (): Promise<CheckModule> =>

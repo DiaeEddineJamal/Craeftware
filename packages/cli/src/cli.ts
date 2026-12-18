@@ -5,7 +5,8 @@
  * frescokit upgrade [folder] [--yes]
  */
 import { parseArgs } from 'node:util';
-import { CliError } from './core.js';
+import path from 'node:path';
+import { checkModule, CliError } from './core.js';
 import { create } from './create.js';
 
 const USAGE = `FrescoKit
@@ -13,6 +14,7 @@ const USAGE = `FrescoKit
   frescokit create <folder> --from <starter|path to a site>   a new client project
       --install    run npm install
       --no-git     do not run git init
+  frescokit check [folder]   is the project's core intact? (same as its own node core/check.mjs)
 `;
 
 async function run(argv: string[]): Promise<number> {
@@ -33,6 +35,10 @@ async function run(argv: string[]): Promise<number> {
     console.log(`Created ${root} (FrescoKit ${manifest.frescokit}: ${versions.join(', ')}).`);
     console.log('Next: npm install, copy .env.example to .env, npm run build, npm start.');
     return 0;
+  }
+  if (command === 'check') {
+    const { main } = await checkModule();
+    return main(path.resolve(rest[0] ?? '.'));
   }
   console.log(USAGE);
   return command && command !== 'help' && command !== '--help' ? 1 : 0;
