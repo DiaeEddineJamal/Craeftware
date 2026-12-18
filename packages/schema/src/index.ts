@@ -6,3 +6,4 @@ export * from './text.js';
 export * from './privacy.js';
 export * from './site.js';
 export * from './builder/index.js';
+export { checkModuleSpec, moduleCollection, ModuleError, withModules, type ModuleSpec } from './modules.js';

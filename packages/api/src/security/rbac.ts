@@ -76,8 +76,13 @@ export function sitePermissions(site: Site): Permission[] {
   ];
 }
 
-export function defaultRoles(keys: string[], locale: string) {
-  const content = keys.filter((k) => k === 'pages' || k === 'media' || k.startsWith('collection:'));
+/**
+ * The built-in roles. `notForEditors`: collection keys of modules editors don't see (D53).
+ */
+export function defaultRoles(keys: string[], locale: string, notForEditors: ReadonlySet<string> = new Set()) {
+  const content = keys.filter(
+    (k) => (k === 'pages' || k === 'media' || k.startsWith('collection:')) && !notForEditors.has(k),
+  );
   const l = (label: Label) => labelText(label, locale);
   return [
     {
@@ -144,13 +149,40 @@ export async function sessionUser(db: Db, id: number, keys: string[]): Promise<S
  * Seeds the default roles (existing ones are kept) and makes sure a superadmin exists: the oldest
  * administrator is promoted when there is none.
  */
-export async function ensureRoles(db: Db, keys: string[], locale: string, log: (msg: string) => void) {
-  for (const r of defaultRoles(keys, locale)) {
+/** Collection keys the editor role doesn't get by default: modules that say so (D53). */
+export const notForEditors = (site: Site) =>
+  new Set(site.collections.filter((c) => c.editors === false).map((c) => `collection:${c.name}`));
+
+export async function ensureRoles(
+  db: Db,
+  keys: string[],
+  locale: string,
+  log: (msg: string) => void,
+  hidden: ReadonlySet<string> = new Set(),
+) {
+  const roles = defaultRoles(keys, locale, hidden);
+  for (const r of roles) {
     await db.q(
       'INSERT INTO roles (key, label, description, rank, permissions) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING',
       [r.key, r.label, r.description, r.rank, JSON.stringify(r.permissions)],
     );
   }
+  // Keys new since the last start (a module added) go to the built-in roles that would have them.
+  // Known keys are left alone, so a permission a superadmin took away stays away.
+  const known = new Set((await db.q<{ key: string }>('SELECT key FROM permission_keys')).map((x) => x.key));
+  const added = known.size ? keys.filter((k) => !known.has(k)) : [];
+  for (const r of roles) {
+    const grant = added.filter((k) => r.permissions.includes(k));
+    if (!grant.length) continue;
+    await db.q(
+      `UPDATE roles SET permissions = (
+         SELECT jsonb_agg(DISTINCT k) FROM jsonb_array_elements_text(permissions || $2::jsonb) AS k
+       ) WHERE key = $1`,
+      [r.key, JSON.stringify(grant)],
+    );
+    log(`${r.key}: given ${grant.join(', ')}`);
+  }
+  for (const k of keys) await db.q('INSERT INTO permission_keys (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [k]);
   const hasSuper = await db.one('SELECT id FROM admins WHERE role = $1 LIMIT 1', [SUPERADMIN]);
   if (!hasSuper) {
     const first = await db.one<{ id: number; email: string }>(

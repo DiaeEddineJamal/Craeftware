@@ -65,6 +65,10 @@ export type CollectionDef = {
   hrefField?: string;
   fields: Field[];
   defaults: Record<string, any>[];
+  /** Whether the editor role sees it; admins always do (DECISIONS.md D53). Default: true. */
+  editors?: boolean;
+  /** Set when the collection comes from a module spec (modules.ts). */
+  module?: { version: string; shared?: { name: string; version: string } };
 };
 
 export type SettingsDef = {
@@ -124,6 +128,8 @@ export type SiteInput = {
 };
 
 export type Site = Readonly<{
+  /** What the site was defined from (withModules re-defines it with more collections). */
+  input: SiteInput;
   name: string;
   locales: readonly Locale[];
   defaultLocale: string;
@@ -293,6 +299,7 @@ export function defineSite(input: SiteInput): Site {
   };
 
   return Object.freeze({
+    input,
     name: input.name,
     locales,
     defaultLocale,

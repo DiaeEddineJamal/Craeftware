@@ -35,7 +35,7 @@ import { createLockout } from './security/lockout.js';
 import { purge, type PurgeResult } from './purge.js';
 import { createOtp } from './security/otp.js';
 import { RateLimiter } from './security/rate-limit.js';
-import { ensureRoles, sitePermissions, SUPERADMIN } from './security/rbac.js';
+import { ensureRoles, notForEditors, sitePermissions, SUPERADMIN } from './security/rbac.js';
 import { localDiskStorage } from './storage.js';
 
 export type Api = {
@@ -158,7 +158,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
     db,
     async migrate() {
       const applied = await migrate(db, MIGRATIONS);
-      await ensureRoles(db, ctx.permissionKeys, site.defaultLocale, (m) => log.log(m));
+      await ensureRoles(db, ctx.permissionKeys, site.defaultLocale, (m) => log.log(m), notForEditors(site));
       return applied;
     },
     async seed(input = {}) {

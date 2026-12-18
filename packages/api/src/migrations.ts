@@ -213,6 +213,18 @@ CREATE TABLE privacy_requests (
 CREATE INDEX privacy_requests_subject_idx ON privacy_requests (subject);
 `,
   },
+  {
+    id: 3,
+    name: 'permission keys seen',
+    // the permission keys the engine knew at its last start: a key new since then (a module added
+    // to the site) is given to the built-in roles that would have it (security/rbac.ts)
+    sql: `
+CREATE TABLE permission_keys (
+  key TEXT PRIMARY KEY,
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
 ];
 
 /** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */
