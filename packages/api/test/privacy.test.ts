@@ -280,3 +280,39 @@ describe('the rights of the people who send forms (art. 7-10)', () => {
     });
   });
 });
+
+describe('the processing register and what the public sees', () => {
+  it('lists every form with its purpose, basis, retention, fields and how many answers are held', async () => {
+    const reg = (
+      await env.req('GET', '/api/admin/privacy/register', { token: owner, headers: { 'accept-language': 'en' } })
+    ).body;
+    expect(reg.controller.name).toBe('Demo SARL');
+    expect(reg.processings.map((p: any) => p.type)).toEqual(['contact', 'newsletter', 'membership', 'form']);
+    const membership = reg.processings.find((p: any) => p.type === 'membership');
+    expect(membership).toMatchObject({
+      name: 'Membership',
+      legalBasis: 'contract',
+      retention: 'Your data is kept for 3 years after our relationship ends.',
+      marketing: true,
+      fields: expect.arrayContaining([{ name: 'nom', label: 'Nom', required: true }]),
+    });
+    expect(membership.held).toBeGreaterThan(0);
+    expect(reg.processings.at(-1).name).toBe('Page forms');
+  });
+
+  it('does not show who edited a custom page', async () => {
+    const created = await env.req('POST', '/api/admin/custom-pages', {
+      token: owner,
+      body: { title: 'Mentions', route: '/mentions', locale: 'fr' },
+    });
+    await env.req('PUT', `/api/admin/custom-pages/${created.body.id}`, {
+      token: owner,
+      body: { ...created.body, published: true },
+    });
+    const pub = await env.req('GET', '/api/public/custom-pages/resolve?path=/mentions');
+    expect(pub.status).toBe(200);
+    expect(pub.body.updatedBy).toBeUndefined();
+    expect(pub.body.createdAt).toBeUndefined();
+    expect(pub.body.placements).toBeUndefined();
+  });
+});

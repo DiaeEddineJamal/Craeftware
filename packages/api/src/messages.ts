@@ -183,6 +183,11 @@ const catalogue = {
   form_type_reserved: { fr: 'Type de formulaire réservé.', en: 'Reserved form type.', ar: 'نوع نموذج محجوز.' },
 
   // ---- privacy notice (law 09-08)
+  register_builder_forms: {
+    fr: 'Formulaires des pages',
+    en: 'Page forms',
+    ar: 'نماذج الصفحات',
+  },
   privacy_basis_consent: { fr: 'votre consentement', en: 'your consent', ar: 'موافقتكم' },
   privacy_basis_contract: {
     fr: 'l’exécution de votre demande',

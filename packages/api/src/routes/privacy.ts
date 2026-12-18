@@ -11,8 +11,10 @@
  */
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
-import { labelText } from '@frescokit/schema';
+import { labelText, type FormPrivacy, type Label } from '@frescokit/schema';
 import { body, fail, messageLocale, need, type Ctx } from '../http.js';
+import { t } from '../messages.js';
+import { BUILDER_FORM, formNotice } from '../privacy.js';
 import { eraseSubmissions } from '../purge.js';
 import { maskEmail } from '../security/otp.js';
 
@@ -145,6 +147,76 @@ export function adminPrivacyRoutes(ctx: Ctx): Router {
       details: result,
     });
     res.json(result);
+  });
+
+  /**
+   * The processing register: every form, why and how its data is processed and kept, and how many
+   * answers are held now. What the client declares to the CNDP and shows an inspector.
+   */
+  r.get('/privacy/register', async (req, res) => {
+    const locale = messageLocale(site, req);
+    const counts = new Map(
+      (
+        await db.q<any>(
+          `SELECT type, count(*)::int AS held, count(*) FILTER (WHERE anonymised_at IS NOT NULL)::int AS "legalHold",
+                  min(created_at) AS oldest
+             FROM submissions GROUP BY type`,
+        )
+      ).map((c) => [c.type, c]),
+    );
+    const entry = (
+      type: string,
+      name: string,
+      p: FormPrivacy,
+      fields: { name: string; label: string; required: boolean }[],
+    ) => {
+      const n = formNotice(site, p, locale);
+      return {
+        type,
+        name,
+        purpose: n.purpose,
+        legalBasis: n.legalBasis,
+        legalBasisText: n.legalBasisText,
+        recipients: n.recipients ?? null,
+        retention: n.retention,
+        retentionRule: p.retention,
+        cndpReceipt: p.cndpReceipt ?? null,
+        sensitive: p.sensitive ?? null,
+        marketing: !!p.marketingText,
+        unsubscribe: !!(p as { unsubscribe?: boolean }).unsubscribe,
+        fields,
+        held: counts.get(type)?.held ?? 0,
+        legalHold: counts.get(type)?.legalHold ?? 0,
+        oldest: counts.get(type)?.oldest ?? null,
+      };
+    };
+    const text = (l: Label) => labelText(l, locale, site.defaultLocale);
+    const builder = site.privacy?.builderForms;
+    res.json({
+      controller: site.privacy?.controller ?? null,
+      rightsContact: site.privacy?.rightsContact ?? null,
+      hosting: site.privacy?.hosting
+        ? {
+            country: site.privacy.hosting.country,
+            processors: (site.privacy.hosting.processors ?? []).map((x) => ({ ...x, role: text(x.role) })),
+          }
+        : null,
+      processings: [
+        ...site.forms.map((f) =>
+          entry(
+            f.type,
+            text(f.label),
+            f,
+            f.fields.map((x) => ({ name: x.name, label: text(x.label), required: !!x.required })),
+          ),
+        ),
+        ...(builder ? [entry(BUILDER_FORM, t('register_builder_forms', locale), builder, [])] : []),
+      ],
+      activityLog: {
+        anonymiseAfterDays: site.privacy?.activityLog?.anonymiseAfterDays ?? 365,
+        deleteAfterDays: site.privacy?.activityLog?.deleteAfterDays ?? 730,
+      },
+    });
   });
 
   return r;

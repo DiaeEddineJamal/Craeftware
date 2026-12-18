@@ -515,7 +515,9 @@ export function publicCustomPageRoutes(ctx: Ctx, blocks: BlockStore): Router {
       [page.translationGroup, page.id],
     );
     res.setHeader('Content-Language', page.locale);
-    res.json({ ...page, dir: site.locale(page.locale)?.dir ?? 'ltr', translations });
+    // the public gets the page, not who edited it or where its blocks are placed in the back office
+    const { updatedBy: _by, createdAt: _at, placements: _pl, ...pub } = page;
+    res.json({ ...pub, dir: site.locale(page.locale)?.dir ?? 'ltr', translations });
   });
 
   r.get('/custom-pages/preview/:token', async (req, res) => {
