@@ -22,7 +22,7 @@ import {
 } from '@/ui/base/alert-dialog';
 import { Button } from '@/ui/base/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/base/sheet';
-import { Tabs, TabsList, TabsTrigger } from '@/ui/base/tabs';
+import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
 
 /** Ctrl+S / Cmd+S calls the latest `save`. */
@@ -87,15 +87,12 @@ export function LanguageTabs({
   const { t } = useI18n();
   if (locales.length < 2) return null;
   return (
-    <Tabs value={value} onValueChange={onChange} aria-label={t('content_language')}>
-      <TabsList>
-        {locales.map((l) => (
-          <TabsTrigger key={l.code} value={l.code} lang={l.code}>
-            {l.label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <Segmented
+      label={t('content_language')}
+      value={value}
+      onChange={onChange}
+      options={locales.map((l) => ({ value: l.code, label: l.label, lang: l.code }))}
+    />
   );
 }
 

@@ -20,7 +20,7 @@ import type { Sel } from '@/builder/model';
 import { EditProvider } from '@/fields/context';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@/ui/base/button';
-import { Tabs, TabsList, TabsTrigger } from '@/ui/base/tabs';
+import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { NotFound } from './Soon';
@@ -131,12 +131,15 @@ function Editor({
         </div>
         <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />
         {live ? (
-          <Tabs value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-            <TabsList>
-              <TabsTrigger value="live">{t('live_canvas')}</TabsTrigger>
-              <TabsTrigger value="outline">{t('outline')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <Segmented
+            label={t('live_canvas')}
+            value={mode}
+            onChange={(v) => setMode(v as typeof mode)}
+            options={[
+              { value: 'live', label: t('live_canvas') },
+              { value: 'outline', label: t('outline') },
+            ]}
+          />
         ) : null}
         <Button variant="ghost" size="sm" onClick={() => setHistory(true)}>
           <ClockCounterClockwise data-icon="inline-start" />

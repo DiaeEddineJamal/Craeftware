@@ -54,11 +54,9 @@ describe('collections', () => {
     });
     renderAt('/collections/news', routes);
     expect(await screen.findByText('Un')).toBeTruthy();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Brouillon' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Brouillon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Brouillon' }));
     await waitFor(() => expect(screen.queryByText('Un')).toBeNull());
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tous' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Tous' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tous' }));
     const row = (await screen.findByText('Un')).closest('li')!;
     fireEvent.click(within(row).getByRole('switch', { name: 'Publié' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));

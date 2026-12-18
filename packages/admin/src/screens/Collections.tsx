@@ -65,7 +65,7 @@ import {
 } from '@/ui/base/dropdown-menu';
 import { Input } from '@/ui/base/input';
 import { Switch } from '@/ui/base/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/ui/base/tabs';
+import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
@@ -192,13 +192,16 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
             className="ps-8"
           />
         </div>
-        <Tabs value={status} onValueChange={(v) => setStatus(v as typeof status)} aria-label={t('status')}>
-          <TabsList>
-            <TabsTrigger value="all">{t('all')}</TabsTrigger>
-            <TabsTrigger value="published">{t('published')}</TabsTrigger>
-            <TabsTrigger value="draft">{t('draft')}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <Segmented
+          label={t('status')}
+          value={status}
+          onChange={(v) => setStatus(v as typeof status)}
+          options={[
+            { value: 'all', label: t('all') },
+            { value: 'published', label: t('published') },
+            { value: 'draft', label: t('draft') },
+          ]}
+        />
         <p className="ms-auto text-xs text-muted-foreground">
           {canReorder ? t('reorder_hint') : q || status !== 'all' ? t('reorder_off') : ''}
         </p>

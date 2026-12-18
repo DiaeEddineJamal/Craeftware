@@ -129,9 +129,7 @@ function AddSection({ onClick, prominent }: { onClick(): void; prominent?: boole
       onClick={onClick}
       className={cn(
         'group flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground',
-        prominent
-          ? 'justify-center rounded-lg border border-dashed py-4'
-          : 'h-4 opacity-60 hover:opacity-100 focus-visible:opacity-100',
+        prominent ? 'justify-center rounded-lg border border-dashed py-4' : 'h-4',
       )}
     >
       {prominent ? null : <span className="h-px flex-1 bg-border group-hover:bg-border-strong" />}

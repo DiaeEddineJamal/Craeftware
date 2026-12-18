@@ -86,6 +86,8 @@ export function RichText({
         id,
         role: 'textbox',
         'aria-multiline': 'true',
+        // a <label for> cannot name a div: the field's label names it by id (FieldsForm)
+        'aria-labelledby': `${id}-label`,
         ...(lang ? { lang } : {}),
         ...(describedBy ? { 'aria-describedby': describedBy } : {}),
         ...(placeholder ? { 'data-placeholder': placeholder } : {}),

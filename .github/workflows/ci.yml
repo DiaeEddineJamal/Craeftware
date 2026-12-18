@@ -39,5 +39,14 @@ jobs:
         run: npm run format:check
       - name: Tests
         run: npm test
+      - name: Build
+        run: npm run build
+      - name: Browser for the end-to-end tests
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests (back office)
+        run: npm run e2e
+        env:
+          # e2e/serve.mjs creates its own database on this server
+          E2E_DATABASE_URL: postgresql://frescokit:frescokit@localhost:5432/frescokit_test
       - name: Dependency scan
         run: npm audit --audit-level=high

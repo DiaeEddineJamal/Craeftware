@@ -70,7 +70,7 @@ export function FieldLabel({ htmlFor, text, localized }: { htmlFor?: string; tex
   const { locale } = useEdit();
   return (
     <div className="flex items-center gap-1.5">
-      <label htmlFor={htmlFor} className="text-sm font-medium">
+      <label htmlFor={htmlFor} id={htmlFor ? `${htmlFor}-label` : undefined} className="text-sm font-medium">
         {text}
       </label>
       {localized ? (

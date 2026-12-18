@@ -9,7 +9,7 @@ import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@/ui/base/button';
 import { Input } from '@/ui/base/input';
-import { Tabs, TabsList, TabsTrigger } from '@/ui/base/tabs';
+import { Segmented } from '@/ui/segmented';
 import { Loader } from '@/ui/loader';
 import { cn } from 'cn';
 import { isImage, isVideo, useMedia, useUpload, type Media, type MediaKind } from './media';
@@ -73,14 +73,17 @@ export function MediaGrid({
     >
       <div className="flex flex-wrap items-center gap-2">
         {fixedKind ? null : (
-          <Tabs value={kind || 'all'} onValueChange={(v) => setKind(v === 'all' ? '' : (v as MediaKind))}>
-            <TabsList>
-              <TabsTrigger value="all">{t('kind_all')}</TabsTrigger>
-              <TabsTrigger value="image">{t('kind_images')}</TabsTrigger>
-              <TabsTrigger value="video">{t('kind_videos')}</TabsTrigger>
-              <TabsTrigger value="file">{t('kind_files')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <Segmented
+            label={t('kind_all')}
+            value={kind || 'all'}
+            onChange={(v) => setKind(v === 'all' ? '' : (v as MediaKind))}
+            options={[
+              { value: 'all', label: t('kind_all') },
+              { value: 'image', label: t('kind_images') },
+              { value: 'video', label: t('kind_videos') },
+              { value: 'file', label: t('kind_files') },
+            ]}
+          />
         )}
         <div className="relative w-full sm:w-56">
           <MagnifyingGlass className="pointer-events-none absolute inset-y-0 start-2.5 my-auto text-muted-foreground" />
