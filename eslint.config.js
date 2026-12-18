@@ -66,6 +66,7 @@ export default tseslint.config(
       'react-hooks/immutability': 'off',
       'react-hooks/exhaustive-deps': 'off',
       'react-hooks/incompatible-library': 'off',
+      '@typescript-eslint/no-empty-object-type': 'off',
     },
   },
   prettier,

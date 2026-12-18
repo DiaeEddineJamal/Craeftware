@@ -1,25 +1,28 @@
 /*
- * The frame around every screen: a sidebar built from the schema and permissions, a header with the
- * breadcrumbs, search (Ctrl+K) and "view the site". Collapses to icons; a sheet on small screens.
+ * The frame around every screen: beUI's animated sidebar built from the schema and permissions
+ * (folds to an icon rail, a focus-managed sheet on small screens), a header with the breadcrumbs,
+ * search (Ctrl+K) and "view the site".
  */
-import { ArrowSquareOut, CaretUpDown, Desktop, MagnifyingGlass, Moon, SignOut, Sun, User } from '@phosphor-icons/react';
+import {
+  ArrowSquareOut,
+  CaretUpDown,
+  Desktop,
+  MagnifyingGlass,
+  Moon,
+  SidebarSimple,
+  SignOut,
+  Sun,
+  User,
+} from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import type { ReactNode } from 'react';
+import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
 import { api } from '@/api/client';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { useTheme } from '@/theme/theme';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@/ui/base/breadcrumb';
-import { Button } from '@/ui/button';
+import { Button, buttonClass } from '@/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,25 +33,32 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/ui/dropdown-menu';
-import { Kbd } from '@/ui/small';
-import { Separator } from '@/ui/small';
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarRail,
-  SidebarTrigger,
-} from '@/ui/base/sidebar';
 import { Loader } from '@/ui/loader';
+import {
+  AnimatedSidebar,
+  AnimatedSidebarContent,
+  AnimatedSidebarFooter,
+  AnimatedSidebarGroup,
+  AnimatedSidebarGroupLabel,
+  AnimatedSidebarHeader,
+  AnimatedSidebarInset,
+  AnimatedSidebarMenu,
+  AnimatedSidebarMenuButton,
+  AnimatedSidebarMenuItem,
+  AnimatedSidebarProvider,
+  AnimatedSidebarRail,
+  AnimatedSidebarTrigger,
+  useAnimatedSidebar,
+} from '@/ui/motion/animated-sidebar';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/ui/motion/breadcrumb';
+import { Kbd, Separator } from '@/ui/small';
 import { useBranding } from './branding';
 import { CommandPalette, useCommandPalette } from './CommandPalette';
 import { CrumbsProvider, useCrumbList } from './crumbs';
@@ -83,56 +93,66 @@ export function Shell() {
 
   return (
     <CrumbsProvider>
-      <SidebarProvider>
-        <Sidebar collapsible="icon">
-          <SidebarHeader>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton size="lg" asChild>
-                  <Link to="/">
-                    {brand?.logo ? (
-                      <img src={brand.logo} alt="" className="size-8 rounded-md object-contain" />
+      <AnimatedSidebarProvider>
+        <AnimatedSidebar collapsible="icon">
+          <AnimatedSidebarHeader>
+            <AnimatedSidebarMenu>
+              <AnimatedSidebarMenuItem>
+                <NavButton
+                  to="/"
+                  className="font-semibold text-foreground"
+                  icon={
+                    brand?.logo ? (
+                      <img src={brand.logo} alt="" className="size-6 rounded-md object-contain" />
                     ) : (
-                      <span aria-hidden className="size-8 shrink-0 rounded-md bg-primary" />
-                    )}
-                    <span className="truncate font-semibold">{schema.data.name}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarHeader>
-          <SidebarContent>
+                      <span aria-hidden className="size-6 rounded-md bg-primary" />
+                    )
+                  }
+                >
+                  {schema.data.name}
+                </NavButton>
+              </AnimatedSidebarMenuItem>
+            </AnimatedSidebarMenu>
+          </AnimatedSidebarHeader>
+          <AnimatedSidebarContent>
             {nav.map((g) => (
-              <SidebarGroup key={g.key}>
-                {g.label ? <SidebarGroupLabel>{t(g.label)}</SidebarGroupLabel> : null}
-                <SidebarMenu>
+              <AnimatedSidebarGroup key={g.key}>
+                {g.label ? (
+                  <AnimatedSidebarGroupLabel className="h-6 text-xs tracking-normal normal-case">
+                    {t(g.label)}
+                  </AnimatedSidebarGroupLabel>
+                ) : null}
+                <AnimatedSidebarMenu>
                   {g.items.map((item) => {
-                    const label = navLabel(item.label, i18n);
+                    const on = active(item.to);
                     const Icon = item.icon;
                     return (
-                      <SidebarMenuItem key={item.to}>
-                        <SidebarMenuButton asChild isActive={active(item.to)} tooltip={label}>
-                          <Link to={item.to}>
-                            <Icon weight={active(item.to) ? 'fill' : 'regular'} />
-                            <span>{label}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                        {item.badge ? <SidebarMenuBadge>{item.badge}</SidebarMenuBadge> : null}
-                      </SidebarMenuItem>
+                      <AnimatedSidebarMenuItem key={item.to}>
+                        <NavButton
+                          to={item.to}
+                          isActive={on}
+                          icon={<Icon className="size-4" weight={on ? 'fill' : 'regular'} />}
+                          badge={item.badge ? <span className="tabular-nums">{item.badge}</span> : undefined}
+                        >
+                          {navLabel(item.label, i18n)}
+                        </NavButton>
+                      </AnimatedSidebarMenuItem>
                     );
                   })}
-                </SidebarMenu>
-              </SidebarGroup>
+                </AnimatedSidebarMenu>
+              </AnimatedSidebarGroup>
             ))}
-          </SidebarContent>
-          <SidebarFooter>
+          </AnimatedSidebarContent>
+          <AnimatedSidebarFooter className="p-2">
             <UserMenu />
-          </SidebarFooter>
-          <SidebarRail />
-        </Sidebar>
-        <SidebarInset>
+          </AnimatedSidebarFooter>
+          <AnimatedSidebarRail />
+        </AnimatedSidebar>
+        <AnimatedSidebarInset>
           <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur">
-            <SidebarTrigger aria-label={t('toggle_sidebar')} />
+            <AnimatedSidebarTrigger className={buttonClass('ghost', 'icon-sm')}>
+              <SidebarSimple className="size-4" />
+            </AnimatedSidebarTrigger>
             <Separator orientation="vertical" className="h-4" />
             <Crumbs />
             <div className="ms-auto flex items-center gap-1">
@@ -171,11 +191,28 @@ export function Shell() {
               <Outlet />
             </ErrorBoundary>
           </div>
-        </SidebarInset>
+        </AnimatedSidebarInset>
         <CommandPalette nav={nav} open={palette.open} onOpenChange={palette.setOpen} />
-      </SidebarProvider>
+      </AnimatedSidebarProvider>
     </CrumbsProvider>
   );
+}
+
+/** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
+function NavButton({
+  to,
+  ...rest
+}: {
+  to: string;
+  icon?: ReactNode;
+  badge?: ReactNode;
+  isActive?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const href = useHref(to);
+  const navigate = useNavigate();
+  return <AnimatedSidebarMenuButton href={href} navigate={() => navigate(to)} {...rest} />;
 }
 
 function Crumbs() {
@@ -183,20 +220,18 @@ function Crumbs() {
   if (!crumbs.length) return null;
   return (
     <Breadcrumb className="min-w-0">
-      <BreadcrumbList className="flex-nowrap">
+      <BreadcrumbList className="flex-nowrap gap-x-0" maxItems={Infinity}>
         {crumbs.map((c, i) => (
-          <Fragment key={i}>
+          <BreadcrumbItem key={`${i}:${c.label}`} className="min-w-0">
             {i > 0 ? <BreadcrumbSeparator /> : null}
-            <BreadcrumbItem className="min-w-0">
-              {c.to && i < crumbs.length - 1 ? (
-                <BreadcrumbLink asChild>
-                  <Link to={c.to}>{c.label}</Link>
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage className="truncate">{c.label}</BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-          </Fragment>
+            {c.to && i < crumbs.length - 1 ? (
+              <BreadcrumbLink className="min-h-7 rounded-md px-2" render={(props) => <Link {...props} to={c.to!} />}>
+                {c.label}
+              </BreadcrumbLink>
+            ) : (
+              <BreadcrumbPage className="min-h-7 truncate rounded-md px-2">{c.label}</BreadcrumbPage>
+            )}
+          </BreadcrumbItem>
         ))}
       </BreadcrumbList>
     </Breadcrumb>
@@ -209,67 +244,73 @@ function UserMenu() {
   const { data: me } = useSession();
   const signOut = useSignOut();
   const navigate = useNavigate();
+  const sidebar = useAnimatedSidebar();
   if (!me) return null;
+  const folded = sidebar.state === 'collapsed' && !sidebar.isMobile;
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg">
-              <span
-                aria-hidden
-                className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted font-medium uppercase"
-              >
-                {(me.name || me.email).slice(0, 1)}
-              </span>
-              <span className="grid min-w-0 flex-1 text-start leading-tight">
+    <DropdownMenu>
+      <DropdownMenuTrigger>
+        <button
+          type="button"
+          aria-label={folded ? me.name || me.email : undefined}
+          className="flex w-full min-w-0 items-center gap-2 rounded-md p-1.5 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span
+            aria-hidden
+            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted font-medium uppercase"
+          >
+            {(me.name || me.email).slice(0, 1)}
+          </span>
+          {folded ? null : (
+            <>
+              <span className="grid min-w-0 flex-1 leading-tight">
                 <span className="truncate font-medium">{me.name || me.email}</span>
                 <span className="truncate text-xs text-muted-foreground">{me.roleLabel}</span>
               </span>
-              <CaretUpDown className="ms-auto" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
-            <DropdownMenuLabel className="truncate font-normal text-muted-foreground" dir="ltr">
-              {me.email}
-            </DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => navigate('/account')}>
-              <User />
-              {t('account')}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>{t('theme')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-              <DropdownMenuRadioItem value="light">
-                <Sun />
-                {t('theme_light')}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="dark">
-                <Moon />
-                {t('theme_dark')}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="system">
-                <Desktop />
-                {t('theme_system')}
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>{t('language')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={locale} onValueChange={(v) => setLocale(v as typeof locale)}>
-              {UI_LOCALES.map((l) => (
-                <DropdownMenuRadioItem key={l.code} value={l.code} lang={l.code}>
-                  {l.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => void signOut()}>
-              <SignOut />
-              {t('sign_out')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+              <CaretUpDown className="ms-auto size-4 shrink-0 text-muted-foreground" />
+            </>
+          )}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="min-w-56">
+        <DropdownMenuLabel className="truncate font-normal text-muted-foreground" dir="ltr">
+          {me.email}
+        </DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => navigate('/account')}>
+          <User />
+          {t('account')}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>{t('theme')}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
+          <DropdownMenuRadioItem value="light">
+            <Sun />
+            {t('theme_light')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="dark">
+            <Moon />
+            {t('theme_dark')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="system">
+            <Desktop />
+            {t('theme_system')}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>{t('language')}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={locale} onValueChange={(v) => setLocale(v as typeof locale)}>
+          {UI_LOCALES.map((l) => (
+            <DropdownMenuRadioItem key={l.code} value={l.code} lang={l.code}>
+              {l.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void signOut()}>
+          <SignOut />
+          {t('sign_out')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

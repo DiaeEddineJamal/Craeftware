@@ -66,7 +66,7 @@ test('mirrors the whole interface in Arabic', async () => {
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { name: /مرحبا/ })).toBeVisible();
-  const sidebar = await page.locator('[data-slot="sidebar-container"]').boundingBox();
+  const sidebar = await page.locator('[data-slot="sidebar"]').boundingBox();
   const main = await page.locator('main').boundingBox();
   expect(sidebar!.x).toBeGreaterThan(main!.x);
   await page.evaluate(() => localStorage.setItem('fk-admin-locale', 'fr'));

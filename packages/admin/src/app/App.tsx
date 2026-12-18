@@ -7,7 +7,6 @@ import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { KitLocale } from '@/i18n/kit';
 import { ThemeProvider } from '@/theme/theme';
 import { Toaster } from '@/ui/toast';
-import { TooltipProvider as OldTooltipProvider } from '@/ui/base/tooltip';
 import { TooltipProvider } from '@/ui/tooltip';
 import { Account } from '@/screens/Account';
 import { CollectionItem, CollectionList } from '@/screens/Collections';
@@ -44,11 +43,8 @@ export function Providers({ client, children }: { client: QueryClient; children:
               <SoundProvider enabled={false}>
                 <KitLocale>
                   <TooltipProvider delay={500} skipDelay={400}>
-                    {/* TODO(frescokit): the old sidebar's Radix tooltips; removed with it (PLAN-phase-4 step 5) */}
-                    <OldTooltipProvider>
-                      {children}
-                      <Toaster />
-                    </OldTooltipProvider>
+                    {children}
+                    <Toaster />
                   </TooltipProvider>
                 </KitLocale>
               </SoundProvider>

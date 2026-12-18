@@ -10,6 +10,8 @@ import type { UiLocale } from './messages';
 const kit: Record<UiLocale, LocaleMessages> = {
   fr: {
     animatedToastStack: { dismiss: 'Fermer la notification', region: 'Notifications' },
+    animatedSidebar: { label: 'Navigation', toggle: 'Afficher ou masquer le menu', close: 'Fermer le menu' },
+    breadcrumb: { label: 'Fil d’Ariane', showHidden: 'Afficher le chemin complet' },
     centerMorphModal: { close: 'Fermer', dismiss: 'Fermer la fenêtre' },
     checkbox: { checked: 'Coché', indeterminate: 'Coché en partie' },
     combobox: {
@@ -46,11 +48,15 @@ const kit: Record<UiLocale, LocaleMessages> = {
   },
   en: {
     centerMorphModal: { close: 'Close', dismiss: 'Close the window' },
+    animatedSidebar: { label: 'Navigation', toggle: 'Show or hide the menu', close: 'Close the menu' },
+    breadcrumb: { showHidden: 'Show the full path' },
     commandPalette: { placeholder: 'Go to…', dialog: 'Go to', select: 'Open' },
     tabs: { scrollLeft: 'Previous tabs', scrollRight: 'Next tabs' },
   },
   ar: {
     animatedToastStack: { dismiss: 'إغلاق الإشعار', region: 'الإشعارات' },
+    animatedSidebar: { label: 'التنقل', toggle: 'إظهار القائمة أو إخفاؤها', close: 'إغلاق القائمة' },
+    breadcrumb: { label: 'مسار التنقل', showHidden: 'إظهار المسار الكامل' },
     centerMorphModal: { close: 'إغلاق', dismiss: 'إغلاق النافذة' },
     checkbox: { checked: 'محدد', indeterminate: 'محدد جزئيا' },
     combobox: {
