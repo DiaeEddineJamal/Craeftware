@@ -533,6 +533,88 @@ export const messages = {
     ar: 'يحتوي FrescoKit وحدة بهذا الاسم بالفعل.',
   },
   error_module_unknown: { fr: 'Module introuvable.', en: 'Module not found.', ar: 'الوحدة غير موجودة.' },
+  // optional AI (BRIEF §6)
+  ai_help: { fr: 'Aide-moi à l’écrire', en: 'Help me write this', ar: 'ساعدني في كتابتها' },
+  ai_lead: {
+    fr: 'L’IA travaille sur une copie du projet, avec votre propre abonnement. Vous voyez chaque changement avant qu’il n’arrive dans le projet ; le cœur n’est jamais modifié.',
+    en: 'The AI works on a copy of the project, with your own subscription. You see every change before it reaches the project; the core is never changed.',
+    ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. ترى كل تغيير قبل أن يصل إلى المشروع؛ ولا تُعدَّل النواة أبدًا.',
+  },
+  ai_prompt: { fr: 'Ce que vous voulez', en: 'What you want', ar: 'ما تريده' },
+  ai_placeholder: {
+    fr: 'Par exemple : un hook qui envoie un e-mail à chaque nouvel essai',
+    en: 'For example: a hook that sends an e-mail for every new test drive',
+    ar: 'مثلًا: خطاف يرسل بريدًا إلكترونيًا عند كل تجربة قيادة جديدة',
+  },
+  ai_with: { fr: 'Avec', en: 'With', ar: 'باستخدام' },
+  ai_signed_in: { fr: 'Connecté : {method}', en: 'Signed in: {method}', ar: 'متصل: {method}' },
+  ai_start: { fr: 'Lancer', en: 'Start', ar: 'ابدأ' },
+  ai_working: { fr: '{cli} travaille sur une copie…', en: '{cli} is working on a copy…', ar: 'يعمل {cli} على نسخة…' },
+  ai_stop: { fr: 'Arrêter', en: 'Stop', ar: 'إيقاف' },
+  ai_review: { fr: 'Changements proposés', en: 'Proposed changes', ar: 'التغييرات المقترحة' },
+  ai_review_lead: {
+    fr: 'Cochez ce qui doit arriver dans le projet. Rien n’est commité.',
+    en: 'Tick what should reach the project. Nothing is committed.',
+    ar: 'حدّد ما يجب أن يصل إلى المشروع. لا يُثبَّت شيء.',
+  },
+  ai_no_changes: { fr: 'L’IA n’a rien changé.', en: 'The AI changed nothing.', ar: 'لم يغيّر الذكاء الاصطناعي شيئًا.' },
+  ai_kind_added: { fr: 'ajouté', en: 'added', ar: 'مضاف' },
+  ai_kind_changed: { fr: 'modifié', en: 'changed', ar: 'معدَّل' },
+  ai_kind_deleted: { fr: 'supprimé', en: 'deleted', ar: 'محذوف' },
+  ai_reason_file_core: {
+    fr: 'Le cœur de FrescoKit : jamais modifié ici.',
+    en: 'FrescoKit’s core: never changed here.',
+    ar: 'نواة FrescoKit: لا تُعدَّل هنا أبدًا.',
+  },
+  ai_reason_file_forbidden: { fr: 'Fichier interdit.', en: 'A forbidden file.', ar: 'ملف ممنوع.' },
+  ai_reason_file_new_outside_custom: {
+    fr: 'Un nouveau fichier va dans custom/.',
+    en: 'A new file goes in custom/.',
+    ar: 'الملف الجديد يوضع في custom/.',
+  },
+  ai_reason_file_delete: {
+    fr: 'Les suppressions ne sont pas appliquées.',
+    en: 'Deletions are not applied.',
+    ar: 'لا تُطبَّق عمليات الحذف.',
+  },
+  ai_apply: { fr: 'Appliquer ({n})', en: 'Apply ({n})', ar: 'تطبيق ({n})' },
+  ai_discard: { fr: 'Abandonner', en: 'Discard', ar: 'تجاهل' },
+  ai_applied: {
+    fr: '{n} fichier(s) écrit(s) dans le projet. Relisez-les et commitez-les.',
+    en: '{n} file(s) written to the project. Review and commit them.',
+    ar: 'كُتب {n} ملف في المشروع. راجعها ثم ثبّتها.',
+  },
+  error_ai_unavailable: {
+    fr: 'Cet outil n’est pas installé ou pas connecté.',
+    en: 'That tool isn’t installed or signed in.',
+    ar: 'هذه الأداة غير مثبتة أو غير متصلة.',
+  },
+  error_ai_busy: {
+    fr: 'Une demande est déjà en cours pour ce projet.',
+    en: 'A request is already running for this project.',
+    ar: 'هناك طلب قيد التنفيذ لهذا المشروع بالفعل.',
+  },
+  error_ai_prompt: {
+    fr: 'Décrivez ce que vous voulez (4 000 caractères au plus).',
+    en: 'Describe what you want (4,000 characters at most).',
+    ar: 'صف ما تريده (4000 حرف على الأكثر).',
+  },
+  error_ai_unknown: { fr: 'Outil inconnu.', en: 'Unknown tool.', ar: 'أداة غير معروفة.' },
+  error_ai_failed: {
+    fr: 'L’IA s’est arrêtée sur une erreur. Le projet n’a pas changé.',
+    en: 'The AI stopped on an error. The project didn’t change.',
+    ar: 'توقف الذكاء الاصطناعي بسبب خطأ. لم يتغير المشروع.',
+  },
+  error_ai_stopped: {
+    fr: 'Arrêté. Le projet n’a pas changé.',
+    en: 'Stopped. The project didn’t change.',
+    ar: 'تم الإيقاف. لم يتغير المشروع.',
+  },
+  error_ai_run_unknown: {
+    fr: 'Cette proposition n’existe plus.',
+    en: 'This proposal no longer exists.',
+    ar: 'هذا الاقتراح لم يعد موجودًا.',
+  },
   // errors from the server
   error_not_a_project: {
     fr: 'Ce dossier n’est pas un projet FrescoKit (pas de core/manifest.json).',

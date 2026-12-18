@@ -2,7 +2,7 @@
  * The platform end to end (PLAN-phase-5), in a real browser, against e2e/platform-serve.mjs: the
  * session, the empty dashboard, a new client from the wizard (generated and installed for real),
  * its canvas and side panel, the code tab's read-only core, the upgrades view, a module built with
- * the module builder and shown on the canvas, then dark mode and Arabic, each screen checked with axe.
+ * the module builder and shown on the canvas, a (fake) AI CLI's proposal applied, then dark mode and Arabic, each screen checked with axe.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,6 +111,24 @@ test('builds a module, and finds it on the canvas', async () => {
   await expect(
     page.getByRole('complementary', { name: 'Essais' }).getByText('custom/modules/test-drives.module.json · v1.0.0'),
   ).toBeVisible();
+});
+
+test('helps write code with a (fake) AI CLI, applying only what the rules allow', async () => {
+  test.setTimeout(2 * 60_000);
+  await page.getByRole('button', { name: 'Aide-moi à l’écrire' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Aide-moi à l’écrire' });
+  await expect(sheet.getByRole('group', { name: 'Avec' })).toBeVisible();
+  await sheet.getByLabel('Ce que vous voulez').fill('un hook pour les essais');
+  await accessible(page);
+  await sheet.getByRole('button', { name: 'Lancer' }).click();
+  await expect(sheet.getByText('Changements proposés')).toBeVisible({ timeout: 60_000 });
+  await expect(sheet.getByRole('checkbox', { name: 'custom/hooks.ts' })).toBeChecked();
+  await expect(sheet.getByRole('checkbox', { name: 'core/server.ts' })).toBeDisabled();
+  await expect(sheet.getByText('Le cœur de FrescoKit : jamais modifié ici.')).toBeVisible();
+  await expect(sheet.getByText('+// written by the fake Claude Code: un hook pour les essais')).toBeVisible();
+  await accessible(page);
+  await sheet.getByRole('button', { name: 'Appliquer (2)' }).click();
+  await expect(page.getByText('2 fichier(s) écrit(s) dans le projet.', { exact: false }).first()).toBeVisible();
 });
 
 test('reads well in dark mode and in Arabic', async () => {

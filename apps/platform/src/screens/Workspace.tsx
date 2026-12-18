@@ -28,6 +28,7 @@ import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, type ProjectSummary } from '@/api';
 import { shortName } from '@/format';
+import { AiHelper } from '@/workspace/AiHelper';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import {
@@ -143,10 +144,13 @@ export function Workspace() {
             {p.path}
           </p>
         </div>
-        <Button variant="outline" size="sm" className="ms-auto" onClick={openInCode}>
-          <Code />
-          {t('open_vscode')}
-        </Button>
+        <div className="ms-auto flex gap-2">
+          <AiHelper projectId={p.id} />
+          <Button variant="outline" size="sm" onClick={openInCode}>
+            <Code />
+            {t('open_vscode')}
+          </Button>
+        </div>
       </header>
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <TabsList className="mx-6 mt-3 w-fit">

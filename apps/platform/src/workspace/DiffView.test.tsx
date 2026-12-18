@@ -1,8 +1,8 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { DiffView } from './UpgradesTab';
+import { DiffView } from './DiffView';
 
-describe('the upgrade diff', () => {
+describe('a unified diff', () => {
   it('marks added and removed lines, and keeps headers and context plain', () => {
     const { container } = render(
       <DiffView

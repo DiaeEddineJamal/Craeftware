@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPlatform } from '../apps/platform/dist/server/app.js';
 import { createHome } from '../apps/platform/dist/server/home.js';
+import { fakeAiEnv } from '../apps/platform/test/fake-cli/bin.mjs';
 
 const state = process.env.E2E_PLATFORM_STATE ?? path.join(os.tmpdir(), 'frescokit-e2e-platform');
 fs.rmSync(state, { recursive: true, force: true });
@@ -21,6 +22,9 @@ fs.writeFileSync(path.join(state, 'token'), token);
 const home = createHome(path.join(state, 'home'));
 home.update((d) => void (d.projectsDir = path.join(state, 'clients')));
 const uiDir = fileURLToPath(new URL('../apps/platform/dist/ui', import.meta.url));
-createPlatform({ home, token, uiDir, libraryDir: path.join(state, 'library') }).listen(port, '127.0.0.1', () =>
-  console.log(`e2e platform on http://localhost:${port}`),
+// fake Claude Code and Codex CLIs (D69): the AI flow runs without a real one or a subscription
+createPlatform({ home, token, uiDir, libraryDir: path.join(state, 'library'), aiEnv: fakeAiEnv().env }).listen(
+  port,
+  '127.0.0.1',
+  () => console.log(`e2e platform on http://localhost:${port}`),
 );
