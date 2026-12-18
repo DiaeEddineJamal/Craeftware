@@ -53,15 +53,16 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.16 0.004 286);
-  --background-subtle: oklch(0.185 0.005 286);
-  --foreground: oklch(0.967 0.002 286);
-  --foreground-subtle: oklch(0.62 0.012 286);
-  --muted: oklch(0.215 0.006 286);
-  --muted-foreground: oklch(0.75 0.01 286);
-  --accent: oklch(0.25 0.006 286);
-  --border: oklch(0.27 0.006 286);
-  --border-strong: oklch(0.34 0.008 286);
+  /* the page is #191919 (DECISIONS.md D36): one neutral grey scale, surfaces a step above it */
+  --background: #191919;
+  --background-subtle: oklch(0.235 0 0);
+  --foreground: oklch(0.967 0 0);
+  --foreground-subtle: oklch(0.66 0 0);
+  --muted: oklch(0.255 0 0);
+  --muted-foreground: oklch(0.77 0 0);
+  --accent: oklch(0.285 0 0);
+  --border: oklch(0.31 0 0);
+  --border-strong: oklch(0.37 0 0);
   --destructive: oklch(0.7 0.19 25);
   --success: oklch(0.72 0.15 150);
   --warning: oklch(0.78 0.14 75);

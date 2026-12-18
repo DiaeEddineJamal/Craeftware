@@ -74,6 +74,19 @@ test('mirrors the whole interface in Arabic', async () => {
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });
 
+test('reads well in dark mode, on #191919', async () => {
+  await page.goto('');
+  await page.evaluate(() => localStorage.setItem('fk-admin-theme', 'dark'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(25, 25, 25)');
+  await accessible(page);
+  await page.goto('pages/home');
+  await expect(page.getByLabel('Titre').first()).toBeVisible();
+  await accessible(page);
+  await page.evaluate(() => localStorage.setItem('fk-admin-theme', 'light'));
+});
+
 test('creates a news item and finds it in the list', async () => {
   await page.goto('collections/news/new');
   await page.getByLabel('Titre').first().fill('Une première actualité');

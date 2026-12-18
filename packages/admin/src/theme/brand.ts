@@ -58,7 +58,7 @@ export function accentFor(brand: string | undefined, background: string, neutral
 
 /** Light and dark accents, written as CSS variables on <html>. */
 export function applyBrand(primary: string | undefined, dark: boolean) {
-  const a = accentFor(primary, dark ? '#141416' : '#ffffff');
+  const a = accentFor(primary, dark ? '#191919' : '#ffffff');
   const root = document.documentElement.style;
   root.setProperty('--primary', a.accent);
   root.setProperty('--primary-foreground', a.foreground);

@@ -10,9 +10,9 @@ describe('brand accent', () => {
   });
 
   it('lightens a dark brand colour on the dark theme until it stands out', () => {
-    const a = accentFor('#314371', '#141416');
+    const a = accentFor('#314371', '#191919');
     expect(a.adjusted).toBe(true);
-    expect(contrast(c(a.accent), c('#141416'))).toBeGreaterThanOrEqual(3);
+    expect(contrast(c(a.accent), c('#191919'))).toBeGreaterThanOrEqual(3);
     expect(contrast(c(a.accent), c(a.foreground))).toBeGreaterThanOrEqual(4.5);
   });
 
