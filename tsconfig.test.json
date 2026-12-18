@@ -15,7 +15,8 @@
     "vitest.config.ts",
     "clients/*/test/**/*.ts",
     "e2e/**/*.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "apps/*/test/**/*.ts"
   ],
   "exclude": ["packages/admin/**", "packages/ui/**"]
 }

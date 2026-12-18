@@ -1,0 +1,161 @@
+/*
+ * The platform's local server (DECISIONS.md D44, D45, D47): who may reach it, the project list,
+ * and what it reads from a generated project (versions, git, core check, the site definition).
+ */
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { create } from '@frescokit/cli';
+import { createPlatform } from '../server/app.js';
+import { createHome } from '../server/home.js';
+import { projectId } from '../server/projects.js';
+
+const TOKEN = 'test-token-0123456789';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-platform-'));
+let base: string;
+let server: ReturnType<ReturnType<typeof createPlatform>['listen']>;
+let acme: string;
+
+const api = (p: string, init: RequestInit & { token?: string | null } = {}) => {
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
+  if (init.token !== null) headers.authorization = `Bearer ${init.token ?? TOKEN}`;
+  if (init.body) headers['content-type'] = 'application/json';
+  return fetch(base + p, { ...init, headers });
+};
+const json = async (r: Response) => ({ status: r.status, body: await r.json() });
+
+beforeAll(async () => {
+  acme = (await create(path.join(dir, 'clients', 'acme'), { from: 'starter' })).root;
+  const app = createPlatform({ home: createHome(path.join(dir, 'home')), token: TOKEN });
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://localhost:${(server.address() as AddressInfo).port}`;
+}, 120_000);
+afterAll(async () => {
+  await new Promise((r) => server.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe('who may reach it', () => {
+  it('needs this launch’s token, given once in the address and then kept in a cookie', async () => {
+    expect((await api('/api/projects', { token: null })).status).toBe(401);
+    expect((await api('/api/projects', { token: 'wrong' })).status).toBe(401);
+    const r = await fetch(`${base}/?token=${TOKEN}`, { redirect: 'manual' });
+    expect(r.status).toBe(302);
+    const cookie = r.headers.get('set-cookie')!;
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+    const withCookie = await fetch(`${base}/api/session`, { headers: { cookie: cookie.split(';')[0]! } });
+    expect(withCookie.status).toBe(200);
+  });
+
+  it('refuses other sites and other host names (DNS rebinding), even with the token', async () => {
+    expect((await api('/api/session', { headers: { origin: 'https://evil.example' } })).status).toBe(403);
+    const port = new URL(base).port;
+    // fetch can't set Host; node:http can, as a rebinding page's request would arrive
+    const rebound = await new Promise<number>((resolve, reject) =>
+      http
+        .get(
+          {
+            host: '127.0.0.1',
+            port,
+            path: '/api/session',
+            headers: { host: 'evil.example', authorization: `Bearer ${TOKEN}` },
+          },
+          (r) => {
+            r.resume();
+            resolve(r.statusCode!);
+          },
+        )
+        .on('error', reject),
+    );
+    expect(rebound).toBe(403);
+    expect((await api('/api/session', { headers: { origin: base } })).status).toBe(200);
+  });
+});
+
+describe('the project list', () => {
+  it('adds a project by its folder, and refuses a folder FrescoKit did not make', async () => {
+    expect(
+      (await json(await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: dir }) }))).body,
+    ).toEqual({
+      error: 'not_a_project',
+    });
+    const added = await json(await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: acme }) }));
+    expect(added.status).toBe(200);
+    expect(added.body).toMatchObject({ id: projectId(acme), name: 'acme', found: true });
+    // adding it twice keeps one
+    await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: acme }) });
+    expect((await json(await api('/api/projects'))).body).toHaveLength(1);
+  });
+
+  it('shows versions, stacks, git state, an intact core, no upgrade, no health without an address', async () => {
+    const [p] = (await json(await api('/api/projects'))).body;
+    expect(p.packages['@frescokit/api']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(p.stacks).toEqual({ backend: 'express', frontend: 'by-hand' });
+    expect(p.git).toMatchObject({ lastCommit: null });
+    expect(p.git.changes).toBeGreaterThan(0);
+    expect(p.core).toEqual({ intact: true, problems: [] });
+    expect(p.upgrade.available).toBe(false);
+    expect(p.health).toBeNull();
+    expect(p.installed).toBe(false);
+  });
+
+  it('notices a changed core, and an unreachable production address', async () => {
+    const server = path.join(acme, 'core', 'server.ts');
+    const keep = fs.readFileSync(server, 'utf8');
+    fs.appendFileSync(server, '\n// patched\n');
+    expect(
+      (
+        await json(
+          await api(`/api/projects/${projectId(acme)}`, { method: 'PATCH', body: JSON.stringify({ url: 'nope' }) }),
+        )
+      ).body,
+    ).toEqual({ error: 'url_invalid' });
+    await api(`/api/projects/${projectId(acme)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ url: 'http://127.0.0.1:9' }),
+    });
+    const [p] = (await json(await api('/api/projects'))).body;
+    expect(p.core.problems).toEqual([{ file: 'core/server.ts', problem: 'changed' }]);
+    expect(p.health).toMatchObject({ url: 'http://127.0.0.1:9', ok: false });
+    fs.writeFileSync(server, keep);
+  });
+});
+
+describe('reading a project’s site definition', () => {
+  it('says when the project is not installed yet', async () => {
+    const p = (await json(await api(`/api/projects/${projectId(acme)}`))).body;
+    expect(p.site).toMatchObject({ ok: false, reason: 'not-installed' });
+    expect(p.hooks).toEqual([]);
+  });
+
+  it('reads it through the project’s own build: pages, collections, forms, languages, hooks', async () => {
+    execSync('npm install --prefer-offline --no-audit --no-fund', { cwd: acme, stdio: 'ignore', timeout: 300_000 });
+    fs.writeFileSync(
+      path.join(acme, 'custom', 'hooks.ts'),
+      `import { defineHooks } from '@frescokit/api';\nexport default defineHooks({\n  // 'entry.afterDelete': () => {},\n  'submission.afterSave': () => {},\n});\n`,
+    );
+    const p = (await json(await api(`/api/projects/${projectId(acme)}`))).body;
+    expect(p.site.ok).toBe(true);
+    const site = p.site.site;
+    expect(site.name).toBe('Starter');
+    expect(site.locales.map((l: any) => l.code)).toEqual(['fr', 'en', 'ar']);
+    expect(site.pages.map((x: any) => x.slug)).toContain('home');
+    expect(site.collections.map((x: any) => x.name)).toContain('news');
+    expect(site.forms.map((x: any) => x.type)).toContain('contact');
+    expect(site.builder.blocks).toBeGreaterThan(0);
+    expect(p.hooks).toEqual(['submission.afterSave']);
+  }, 400_000);
+
+  it('takes a project off the list without touching its folder', async () => {
+    expect((await api(`/api/projects/${projectId(acme)}`, { method: 'DELETE' })).status).toBe(200);
+    expect((await json(await api('/api/projects'))).body).toEqual([]);
+    expect(fs.existsSync(path.join(acme, 'core', 'manifest.json'))).toBe(true);
+    expect((await api(`/api/projects/${projectId(acme)}`)).status).toBe(404);
+  });
+});

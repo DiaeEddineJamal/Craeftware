@@ -19,6 +19,8 @@ export default defineConfig({
         extends: true,
         test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts', 'clients/*/test/site.test.ts'] },
       },
+      // the platform's local server, against generated projects
+      { extends: true, test: { name: 'platform', include: ['apps/platform/{server,test}/**/*.test.ts'] } },
       // the CLI: generates projects into temporary folders (packs the built engine)
       {
         extends: true,

@@ -1,0 +1,19 @@
+/*
+ * `npm run platform`: FrescoKit's platform on http://localhost:4400 (DECISIONS.md D44). Prints the
+ * address to open, with this launch's token; a new launch means a new token.
+ */
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createPlatform } from './app.js';
+import { createHome, defaultHome } from './home.js';
+
+const port = Number(process.env.PLATFORM_PORT || 4400);
+const token = crypto.randomBytes(24).toString('base64url');
+const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
+const app = createPlatform({ home: createHome(defaultHome()), token, uiDir });
+
+app.listen(port, '127.0.0.1', () => {
+  console.log(`FrescoKit platform: http://localhost:${port}/?token=${token}`);
+  console.log('Only this machine can reach it. Stop with Ctrl+C.');
+});
