@@ -11,7 +11,10 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 120_000,
     projects: [
-      { extends: true, test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts'] } },
+      {
+        extends: true,
+        test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts', 'clients/*/test/site.test.ts'] },
+      },
       {
         extends: true,
         test: {

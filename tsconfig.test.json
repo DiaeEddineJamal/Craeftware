@@ -8,5 +8,11 @@
     "customConditions": ["source"],
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["packages/*/src/**/*.test.ts", "packages/*/test/**/*.ts", "examples/*/test/**/*.ts", "vitest.config.ts"]
+  "include": [
+    "packages/*/src/**/*.test.ts",
+    "packages/*/test/**/*.ts",
+    "examples/*/test/**/*.ts",
+    "vitest.config.ts",
+    "clients/*/test/**/*.ts"
+  ]
 }

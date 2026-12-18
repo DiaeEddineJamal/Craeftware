@@ -1,4 +1,17 @@
 {
   "files": [],
-  "references": [{ "path": "packages/schema" }, { "path": "packages/api" }, { "path": "examples/starter" }]
+  "references": [
+    {
+      "path": "packages/schema"
+    },
+    {
+      "path": "packages/api"
+    },
+    {
+      "path": "examples/starter"
+    },
+    {
+      "path": "clients/legacy"
+    }
+  ]
 }
