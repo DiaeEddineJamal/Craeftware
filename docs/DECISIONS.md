@@ -369,5 +369,6 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - its image-generation effect (`three` for one moment); the border beam marks generating instead;
   - beUI's file diff and beautifului's diff block: a small unified-diff view of ours;
   - Bencho's slide to confirm, palette and action node (copy-paste only, no install path): a confirmation dialog, a native colour input, our own block card.
+- **A dependency override:** Monaco 0.58 pins DOMPurify 3.4.17, which has a high advisory (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j); the root `package.json` overrides it to `^3.5.1` (same API). Remove the override once Monaco moves past it.
 - **Accessibility fixes to copied components:** ReUI's stepper made a proper tab widget (presentational wrappers, a step names its panel only when selected); beUI's file tree and ReUI's stepper mirror their arrow keys in Arabic.
 - **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
