@@ -12,7 +12,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         | done   |
 | 6     | Module builder and custom code slots                                                                                                                        | done   |
 | 7     | Generators: Nest; spec tests on every stack                                                                                                                 | done   |
-| 7b    | Spring Boot (look at JHipster first, PLAN-phase-7 §5), once a real client runs on Nest (BRIEF §2.4)                                                         |        |
+| 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                      |        |
 | 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  | done   |
 | 9     | Later: DevOps platform hand-off, importing existing projects                                                                                                |        |
 

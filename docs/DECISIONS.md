@@ -508,3 +508,51 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Contrast:** the accent badge's text in light mode and the diff's added and removed lines are darkened (axe, light mode).
 - **Not covered:** a real CLI run (by design, D69); the AI sheet is axe-checked in French and light mode only.
 - **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
+
+## D71. Spring Boot starts before a real client runs on Nest
+
+- **Decision:** phase 7b (Spring Boot) starts now, on Luzi's word; BRIEF §2.4's order rule is set aside for this stack only.
+- **Considered:** waiting for a real client on Nest (the brief's rule, D58).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D72. A Spring Boot project is the same split as Nest
+
+- **Decision:** the Node engine stays the front door and runs everything that isn't a module (sign-in, team and roles, media, pages and the page builder, forms, privacy, the back office). Each module is generated Java in a Spring Boot app on the same `entries` table. After its session check, the engine forwards a module's contract requests to Spring on a local port, with the user (id, email, permissions) and an internal secret in headers; Spring listens on localhost only and trusts nothing else. The client's code is Java: `custom/modules/<name>/<Name>Service.java` extends the generated service.
+- **Considered:** Spring as the front door forwarding the rest to Node (more Java plumbing for uploads, cookies, origin checks); the whole engine in Java (a second engine to keep in step).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D73. Java 25, Spring Boot 4.1, JdbcClient
+
+- **Decision:** Java 25 (the current LTS), Spring Boot 4.1 (the current stable line; 4.0's support ends 31 December 2026), Spring Web MVC, `JdbcClient` on PostgreSQL and Jackson. No JPA: an item is a JSON document.
+- **Considered:** Spring Boot 4.0 (JHipster 9.2's), JPA entities with a table per module (breaks references, the page builder and public reads that go through `entries`).
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D74. Maven with its wrapper
+
+- **Decision:** Maven, with `mvnw` in the project, so a developer only needs a JDK.
+- **Considered:** Gradle.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D75. What the Spring generator writes
+
+- **Decision:** our own small generator (JHipster checked, PLAN-phase-7b §2: its JDL entities, REST shape and sign-in don't fit, and its output is too large to own; ideas only). `core/spring/` holds the build, the application, the internal-header filter, the error handler in the contract's shape, the message lookup and the `entries` store; `core/modules/<name>/` holds the item's validation from the spec, a base service and the controller; error messages come from the engine's catalogue as `.properties` files; `custom/modules/<name>/<Name>Service.java` is written once. Audit and revisions go to the engine's tables in the engine's shape.
+- **Considered:** a JHipster blueprint.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D76. One command starts both
+
+- **Decision:** `npm start` starts the Node host, which starts the Spring jar as a child process, waits for it and stops it on exit; `npm run build` also runs `mvnw package`; the Dockerfile adds a Java runtime. Deployment stays phase 9.
+- **Considered:** two processes started separately.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D77. A JDK on the development machine
+
+- **Decision:** Eclipse Temurin JDK 25 installed with winget; the Spring tests run locally and are skipped where no JDK is found; CI gets Java from `actions/setup-java`.
+- **Considered:** Java in CI only.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D78. Choosing Spring Boot
+
+- **Decision:** `frescokit create --backend spring`; the wizard's Spring Boot choice turns on; the platform runs `generate` after a module is saved; the Modules tab names the Java service. Switching an existing project's stack is still not built.
+- **Considered:** nothing else.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
