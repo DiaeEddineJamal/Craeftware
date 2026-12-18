@@ -2,11 +2,23 @@
  * Sign-in (lifted from Legacy's server.ts). Step 1 checks the password; when OTP is on (default) it
  * e-mails a code and returns a challenge instead of a session. Step 2 (/otp/verify) returns the session.
  * Accounts are locked after repeated failures (security/lockout.ts).
+ *
+ * The back office sends `session: 'cookie'` with both steps: the session then goes into an
+ * httpOnly cookie and the answer carries no token (DECISIONS.md D28). Other callers get the token.
  */
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router, type Request, type Response } from 'express';
-import { authenticate, body, messageLocale, sendError, signSession, type Ctx } from '../http.js';
+import {
+  authenticate,
+  body,
+  clearSessionCookie,
+  messageLocale,
+  sendError,
+  setSessionCookie,
+  signSession,
+  type Ctx,
+} from '../http.js';
 import { clientIp } from '../security/audit.js';
 import { maskEmail, OtpError } from '../security/otp.js';
 import { sessionUser } from '../security/rbac.js';
@@ -21,6 +33,12 @@ export function authRoutes(ctx: Ctx): Router {
   const issueSession = async (id: number) => {
     const admin = await sessionUser(db, id, ctx.permissionKeys);
     return admin ? { token: signSession(ctx, admin), admin } : null;
+  };
+  /** Answers with the session: in the cookie when the caller asked for it, else in the body. */
+  const sendSession = (req: Request, res: Response, s: { token: string; admin: unknown }) => {
+    if (body(req).session !== 'cookie') return res.json(s);
+    setSessionCookie(res, s.token);
+    res.json({ admin: s.admin });
   };
   const otpFail = (req: Request, res: Response, e: OtpError) =>
     sendError(ctx, req, res, e.status, e.key, e.params, { code: e.code });
@@ -62,8 +80,9 @@ export function authRoutes(ctx: Ctx): Router {
     if (!ctx.opts.otp.enabled) {
       await lockout.reset(u.id);
       const s = await issueSession(u.id);
-      audit(req, s?.admin, { action: 'auth.login', section: 'auth', details: { otp: false } });
-      return res.json(s);
+      if (!s) return sendError(ctx, req, res, 401, 'account_gone');
+      audit(req, s.admin, { action: 'auth.login', section: 'auth', details: { otp: false } });
+      return sendSession(req, res, s);
     }
     try {
       const c = await otp.start(u, { ip: clientIp(req) }, messageLocale(ctx.site, req));
@@ -88,7 +107,7 @@ export function authRoutes(ctx: Ctx): Router {
       const s = await issueSession(adminId);
       if (!s) return sendError(ctx, req, res, 401, 'account_gone');
       audit(req, s.admin, { action: 'auth.login', section: 'auth', details: { otp: true } });
-      res.json(s);
+      sendSession(req, res, s);
     } catch (e) {
       if (!(e instanceof OtpError)) throw e;
       const who = await otp.owner(challenge);
@@ -124,6 +143,12 @@ export function authRoutes(ctx: Ctx): Router {
   });
 
   const auth = authenticate(ctx);
+
+  /** Ends a cookie session. A bearer token simply stops being sent. */
+  r.post('/logout', (_req, res) => {
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
 
   r.get('/me', auth, (req, res) => {
     res.json({ admin: req.admin });

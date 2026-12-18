@@ -102,10 +102,58 @@ export const signSession = (ctx: Ctx, user: SessionUser) =>
     expiresIn: ctx.opts.sessionTtl as jwt.SignOptions['expiresIn'],
   });
 
-/** Verifies the bearer token, then reloads the user so role and permission changes apply immediately. */
+/*
+ * Back-office sessions travel in an httpOnly cookie (DECISIONS.md D28): scripts on the page cannot
+ * read it. `__Host-` makes the browser refuse it unless it is Secure, host-only and on path /;
+ * browsers treat http://localhost as secure, so it also works in development.
+ */
+export const SESSION_COOKIE = '__Host-fk_session';
+
+/** A cookie from the request (no cookie-parser needed for one cookie). */
+export function readCookie(req: Request, name: string): string {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return '';
+}
+
+/** Sets the session cookie, expiring with the token. */
+export function setSessionCookie(res: Response, token: string) {
+  const exp = Number((jwt.decode(token) as { exp?: number } | null)?.exp ?? 0);
+  const maxAge = Math.max(0, exp - Math.floor(Date.now() / 1000));
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Strict`,
+  );
+}
+
+export const clearSessionCookie = (res: Response) =>
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);
+
+/**
+ * A write sent with the session cookie must come from the API's own address (the back office at
+ * /admin) or from an allowed origin. SameSite=Strict already keeps the cookie off cross-site
+ * requests; this is the second lock. A request without an Origin header is refused: browsers
+ * send one on every write.
+ */
+function originAllowed(ctx: Ctx, req: Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  return origin === `${req.protocol}://${req.get('host')}` || ctx.opts.corsOrigins.includes(origin);
+}
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Verifies the bearer token, or else the session cookie, then reloads the user so role and
+ * permission changes apply immediately.
+ */
 export const authenticate = (ctx: Ctx) => async (req: Request, res: Response, next: NextFunction) => {
   const hdr = req.headers.authorization ?? '';
-  const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
+  const bearer = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
+  const token = bearer || readCookie(req, SESSION_COOKIE);
+  if (!bearer && token && !SAFE_METHODS.has(req.method) && !originAllowed(ctx, req))
+    return sendError(ctx, req, res, 403, 'origin_refused');
   let payload: any;
   try {
     payload = jwt.verify(token, ctx.opts.jwtSecret);

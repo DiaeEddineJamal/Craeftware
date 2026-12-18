@@ -151,6 +151,33 @@ describe('sign-in without codes', () => {
     ).toBe(200);
     await env.login(u.email, 'new-password-1');
   });
+
+  it('keeps a back-office session in an httpOnly cookie, and refuses writes from elsewhere', async () => {
+    const r = await env.req('POST', '/api/auth/login', {
+      body: { email: OWNER.email, password: OWNER.password, session: 'cookie' },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.token).toBeUndefined();
+    const set = r.headers.get('set-cookie') ?? '';
+    expect(set).toMatch(/^__Host-fk_session=[^;]+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Strict$/);
+    const cookie = set.split(';')[0];
+
+    expect((await env.req('GET', '/api/auth/me', { headers: { cookie } })).body.admin.email).toBe(OWNER.email);
+    const write = (origin?: string) =>
+      env.req('PUT', '/api/auth/profile', {
+        headers: { cookie, ...(origin ? { origin } : {}) },
+        body: { name: 'Owner' },
+      });
+    expect((await write()).status).toBe(403);
+    expect((await write('https://evil.example')).status).toBe(403);
+    expect((await write(env.base)).status).toBe(200);
+    // a bearer token needs no Origin: scripts and the platform keep working
+    const token = await env.login();
+    expect((await env.req('PUT', '/api/auth/profile', { token, body: { name: 'Owner' } })).status).toBe(200);
+
+    const out = await env.req('POST', '/api/auth/logout');
+    expect(out.headers.get('set-cookie')).toMatch(/^__Host-fk_session=; Max-Age=0;/);
+  });
 });
 
 describe('a French-only site with a logo', () => {

@@ -21,6 +21,11 @@ const catalogue = {
     en: 'You do not have permission to access this section.',
     ar: 'ليست لديك صلاحية الوصول إلى هذا القسم.',
   },
+  origin_refused: {
+    fr: 'Requête refusée : elle ne vient pas du backoffice.',
+    en: 'Request refused: it does not come from the back office.',
+    ar: 'تم رفض الطلب: لم يصدر عن لوحة الإدارة.',
+  },
   superadmin_only: {
     fr: 'Réservé au super administrateur.',
     en: 'Reserved for the super administrator.',
