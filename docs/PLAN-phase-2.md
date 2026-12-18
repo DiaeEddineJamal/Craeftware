@@ -1,6 +1,6 @@
 # Plan: phase 2 (Legacy on FrescoKit, plus privacy under law 09-08)
 
-Status: **draft, waiting for Luzi's OK** (2026-12-18). Nothing in this plan has been coded.
+Status: **questions answered 2026-12-18** (see §2 and DECISIONS D16–D22). Waiting for the go-ahead to start coding.
 
 Based on Legacy as of 2026-12-15 (`Legacy-BackEnd@93d07e3`, `Legacy-BackOffice@d4b876e`, `Legacy-Front@f67edd6`), read-only in `C:\Users\Luziv\reference\`.
 Five readers mapped Legacy against FrescoKit (site definition, back-office API use, front API use, backend leftovers, 09-08 law), and a second reader checked each report against the code and the sources.
@@ -24,19 +24,19 @@ Every route the Legacy back office and site call exists in FrescoKit with the sa
 | 2   | Builder form on a site page is addressed `page:<slug>:<locale>` (D12); Legacy front sends `page:<slug>`                                                       | Every form on an existing page answers 404                                | Legacy front sends `page:<slug>:fr`                                                                  |
 | 3   | Unknown block types and section backgrounds are dropped on save                                                                                            | Legacy content would be deleted on the first save                            | Legacy site definition declares all 17 blocks, its 4 hero styles and 4 backgrounds                   |
 | 4   | A localized `slug` field becomes `{fr:…}`, so the slug is rebuilt from the title                                                                           | `/evenements/impact-creative-awards` breaks                               | `localized:false` on slugs (and ~55 other non-text fields: hrefs, prices, dates, phones, e-mails) |
-| 5   | A save turns plain strings into `{fr:…}` maps                                                                                                              | Legacy's back office shows `[object Object]` or crashes after the first save | See question 2                                                                                    |
+| 5   | A save turns plain strings into `{fr:…}` maps                                                                                                              | Legacy's back office shows `[object Object]` or crashes after the first save | Per-language saves (D17)                                                                          |
 | 6   | Permission labels come back as `{fr,en,ar}` maps                                                                                                           | Legacy's Roles tab crashes                                                   | Engine resolves labels to the request language                                                    |
 | 7   | Search: type label from `singular`; no `data.href` for collections without a route                                                                         | Search chips count 0; agenda and studies results link to `/`              | Engine: optional `searchLabel` and `hrefField` on a collection                                    |
 | 8   | Reserved routes keep the query string (`/recherche?q=…` reserves `recherche?q=…`)                                                                          | A custom page could take `/recherche` or `/inscription`                   | Engine bug fix                                                                                    |
 | 9   | `/custom-pages/targets` lists template pages and gives custom pages no group                                                                               | Link picker shows example routes like `/membres/example-bank-bank`        | Engine: skip `blocks:false` pages, add a group label                                              |
-| 10  | Builder forms stored as type `form` with keys `form`/`consent`; page-block history under `slug:locale`                                                     | Legacy back office "Formulaires" tab is empty; block history is empty        | Data migration + Legacy back office renames                                                          |
+| 10  | Builder forms stored as type `form` with keys `form`/`consent`; page-block history under `slug:locale`                                                     | Legacy back office "Formulaires" tab is empty; block history is empty        | Legacy back-office copy renames `formulaire` → `form` and asks for `slug:fr`                         |
 | 11  | Activity-log sender name ignores `prenom`/`nom`/`entreprise`                                                                                               | Membership entries show the e-mail instead of the name                    | Engine: optional `senderFields` per form                                                          |
 | 12  | Env names changed (`MAIL_*` → `SMTP_*`); `OTP_MAX_ATTEMPTS`, `OTP_MAX_PER_WINDOW` and `SMTP_STARTTLS_REQUIRED` are not read; `CORS_ORIGINS` has no default | Legacy's `.env` doesn't work unchanged                                       | Engine reads the three missing ones; Legacy `.env.example` uses the new names                        |
 | 13  | No design-asset import into the media library; no `--reset`                                                                                                | A fresh Legacy database has no images                                        | Legacy project script                                                                                |
-| 14  | No sanitising of stored content at boot                                                                                                                    | Only matters for data written outside FrescoKit                           | Run once in the data migration                                                                    |
+| 14  | No sanitising of stored content at boot                                                                                                                    | Only matters for data written outside FrescoKit                           | Nothing: no Legacy data is imported (D22)                                                            |
 | 15  | The sign-in e-mail has no logo                                                                                                                             | Legacy's e-mail showed its logo                                              | Engine: use `brand.logo` in the e-mail                                                            |
 
-The migration cannot run the engine on Legacy's existing database: migration 1 would fail with "table already exists". The safe path is **a new UTF8 database, then copy and transform** (§4).
+The engine cannot start on Legacy's existing database (migration 1 would fail with "table already exists"). That doesn't matter here: Legacy is a reference only (D22), and the rebuild starts from an empty database.
 
 ### Privacy: law 09-08 asks for more than a consent box
 
@@ -52,25 +52,15 @@ Checked against the official text (adala.justice.gov.ma) and the CNDP deliberati
 
 ---
 
-## 2. Questions before coding
+## 2. Decisions (Luzi, 2026-12-18)
 
-1. **Where does the Legacy rebuild live?**
-   - **Recommended: `clients/legacy/` in this repo** (a new workspace folder, not a `@frescokit/*` package). It uses the packages directly and runs in the same CI. It moves to its own repo in phase 4, when generated projects with `core/`/`custom/` exist.
-   - Alternative: a separate private repo now. It would need the packages published or linked, which means publishing, which needs your OK each time.
-   - Either way this copies about 4,400 lines of the agency's Legacy content into the FrescoKit repo on your personal account. Please confirm that's fine.
-2. **What happens to Legacy's current back office?** It breaks as soon as a text value is saved as `{fr:…}` (difference 5).
-   - **Recommended:** the engine accepts `?locale=fr` on page, settings and collection writes and **merges** a plain string into that language. This is what the phase 3 back office needs anyway (one language tab at a time), and it stops any single-language editor from wiping translations. Legacy's back office then needs small changes (send `?locale=fr`, read one language) in a patched copy under `clients/legacy/backoffice/`.
-   - Alternative: Legacy's site definition sets `localizeByDefault:false` until phase 3. No engine work, but it contradicts "fr/en/ar from day one", and Legacy would need a content migration later.
-3. **How far does "the same behaviour" go?**
-   - **Recommended:** prove it at the API. Run Legacy's own backend (copied to a scratch folder, never into this repo) and FrescoKit with the Legacy site definition on the same seeded data, send every request Legacy's site and back office make, and compare the answers. Plus patched copies of Legacy-Front and Legacy-BackOffice in `clients/legacy/` that you can run locally against FrescoKit to click through.
-   - Lighter: API comparison only; the site and back office are switched over later by whoever deploys Legacy.
-4. **Legacy's languages.** Legacy is French only today.
-   - **Recommended:** declare fr only now, with labels in French. Adding en/ar later is content work, not code.
-   - Alternative: declare fr/en/ar now, with empty translations falling back to French.
-5. **Error language.** D15 picks the error language from `?locale=` or the browser's language across fr/en/ar. So a French-only site shows English errors to an English browser.
-   - **Recommended:** negotiate errors only among **the site's** languages. Legacy would then always answer in French. This amends D15.
-6. **Privacy scope.** Recommended in phase 2: everything in §3 below. Left for later, with a `TODO(frescokit)`: a register of rights requests with deadlines, the cookie banner (front end, phase 3+), a warning when a form field looks like an ID-card number, and retention clocks driven by a status (e.g. "3 years after membership ends").
-7. **The real Legacy cut-over** (copying the production database, switching the live site) is **not** in this plan. The migration script is written and tested on a synthetic Legacy-shaped database. Running it on real data is a separate step you'd schedule.
+1. **The Legacy rebuild lives in `clients/legacy/`** in this repo: a workspace folder, not a `@frescokit/*` package. It moves to its own repo in phase 4. (D16)
+2. **Per-language saves.** The engine accepts `?locale=fr` on page, settings and collection writes and merges that one language into the stored values, without wiping the others. A copy of Legacy's back office in `clients/legacy/backoffice/` is patched to send it. (D17)
+3. **Same behaviour is proven two ways:** Legacy's own backend, copied to a scratch folder outside this repo, runs next to FrescoKit on the same seeded local data, and their answers to every Legacy request are compared. Patched copies of Legacy's site and back office in `clients/legacy/` run locally against FrescoKit for clicking through. (D18)
+4. **Legacy declares French only** for now, labels in French. (D19)
+5. **Errors are in one of the site's own languages**, chosen from `?locale=` or the browser among the languages the site declares. Legacy always answers in French. Amends D15. (D20)
+6. **All the privacy work goes in phase 2**, including the rights-request register, the sensitive-field warning and status-based retention (§3). Only the cookie banner waits for a front end. (D21)
+7. **Legacy is a reference only.** Nothing touches Legacy's production: no database copy, no cut-over, no change to the agency's repos. The patched site and back office are local copies under `clients/legacy/` and are never pushed to Legacy's repos. So there is **no Legacy data-migration script** in this phase; the rebuild starts from Legacy's design defaults and its design images. (D22)
 
 ---
 
@@ -91,7 +81,7 @@ defineSite({
     recipients: { fr, en, ar },
     legalBasis: 'consent',          // consent | contract | legal | legitimate
     cndpReceipt: 'D-NL-123/2026',   // shown in the notice
-    retention: { days: null },      // null = until unsubscribe; or { days: 365, from: 'created' | 'updated' }
+    retention: { days: null },      // null = until unsubscribe; see below for the other clocks
     consent: { text: { fr, en, ar } },
     marketing: false,               // true adds a separate, unticked prospection box
     senderFields: ['prenom', 'nom'],
@@ -123,31 +113,48 @@ defineSite({
 - `/api/public/custom-pages/resolve` stops exposing `updatedBy` (an editor's e-mail), `createdAt` and placements.
 - Every new message in fr/en/ar.
 
+### Retention clocks
+
+`retention` on a form says when its data must go:
+
+- `{ days: 365 }`: counted from the submission (`from: 'created'`, the default) or from its last change (`from: 'updated'`, e.g. "1 year after our last exchange").
+- `{ days: 1095, from: 'status', status: 'closed' }`: the clock starts when the submission reaches that status (e.g. "3 years after membership ends"). Until then it is kept.
+- `{ days: null }`: kept until the person unsubscribes or is erased (newsletter).
+- `legalHoldDays`: a minimum the site must keep for another law (e.g. 10 years for invoices). An erasure request inside that period anonymises the person's identity and keeps the held fields (`heldFields`), instead of deleting.
+
+`retain_until` is recomputed on every change of status or answers; `api.purge()` only reads it.
+
+### Rights-request register
+
+- New table `privacy_requests`: kind (access, rectification, opposition, erasure), subject, received, due date, status, outcome, notes, who handled it.
+- Due dates: rectification and opposition 10 clear days (art. 8); access "without delay", shown as due the same day. Both configurable per site.
+- It records that the identity was checked, **never the ID-card copy itself** (the decree asks requesters for one; it stays outside FrescoKit).
+- Admin routes under `/privacy/requests` (list, create, update), permission `submissions`, every change audited. The subject's export and erase actions can be run from a request and are linked to it.
+- Purged with the activity log's retention once closed.
+
+### Sensitive-field warning
+
+- `defineSite` and builder form saves check field keys and labels (fr/en/ar) for things that move a form into the CNDP **authorisation** regime: ID-card or passport numbers, health, religion, political or union opinions, criminal records, biometrics (art. 12, 21).
+- A site form must then declare `sensitive: { authorisation: '<CNDP number>' }` or `defineSite` refuses it. A builder form save succeeds but returns a `warnings` list the back office shows, and the register flags it.
+
 ---
 
-## 4. The Legacy client project (`clients/legacy/`, if question 1 is approved)
+## 4. The Legacy client project (`clients/legacy/`)
 
 ```
 clients/legacy/
   package.json            @legacy/site (private, never published)
   src/site/               defineSite: pages, collections, settings, builder (17 blocks, Phosphor icon names), forms + privacy
   src/server.ts           like the starter: env config, migrate, seed, daily purge
-  scripts/import-assets.ts   design images → media library through the storage adapter
-  scripts/migrate-from-legacy.ts  Legacy database → new FrescoKit database
+  scripts/import-assets.ts   Legacy's design images → media library through the storage adapter
   Dockerfile  .env.example
-  test/                   parity, migration and privacy tests
-  front/  backoffice/     patched copies of Legacy-Front and Legacy-BackOffice (question 3)
+  test/                   API comparison and privacy tests
+  front/  backoffice/     patched local copies of Legacy-Front and Legacy-BackOffice (D18, D22)
 ```
 
-**Data migration** (new UTF8 database, then copy, in one run):
-
-1. `migrate()` on the new database.
-2. Copy `admins`, `roles` (replacing the defaults), `settings`, `pages`, `entries`, `audit_logs` as they are.
-3. `media` with `storage_key = filename`; `custom_pages` with `locale='fr'` and a new translation group; `page_blocks` with `locale='fr'`; page-block revisions to `slug:fr`.
-4. Builder submissions: type `formulaire` → `form`, keys `formulaire`/`consentement` → `form`/`consent`, plus `locale='fr'`, and flagged **legacy consent** (no proof exists for them). Site-form keys stay as Legacy sent them.
-5. Block alignment `left`/`right` → `start`/`end`.
-6. Reset sequences, sanitise all stored HTML once, skip sign-in challenges and previews.
-7. Print a report (row counts per table, anything it could not convert). It refuses to write into a database that isn't empty.
+- The site definition is written fresh from Legacy's `@legacy/cms` (Legacy's own code; permission to reuse it is in BRIEF §7). No Legacy name, page or colour goes into a `@frescokit/*` package.
+- **API comparison:** Legacy-BackEnd is copied to the scratch folder (outside this repo and outside `reference/`), installed there and started against its own local embedded Postgres; FrescoKit with the Legacy site runs against another. Both are seeded from the same design defaults. A test sends every request the Legacy site and back office make and compares the answers, after normalising the differences this plan accepts on purpose (listed in the test, each with its decision number). The comparison runs locally, not in CI, because it needs the Legacy copy.
+- **Patched copies:** `front/` and `backoffice/` are copies of Legacy-Front and Legacy-BackOffice at the commits above, with only the changes listed in §1 (bootstrap reading, form address, `?locale=fr`, `formulaire` → `form`, labels). Their `@legacy/cms` copy is replaced by the Legacy site definition. They stay local: not built in CI, never pushed to Legacy's repos.
 
 **Legacy content fixes found on the way** (your call, they're Legacy's legal text, not code): the privacy page shows no CNDP receipt number, promises answers in 30 days (the law says no delay for access, 10 days for rectification), keeps audience cookies 13 months (D-939 says 6), and mentions attachments the membership form doesn't collect.
 
@@ -160,8 +167,8 @@ clients/legacy/
 1. `fix(schema)`: reserved routes ignore `?…` and `#…`.
 2. `feat(schema,api)`: collection `searchLabel` and `hrefField` for search.
 3. `feat(api)`: link targets skip `blocks:false` pages and group custom pages; admin labels resolved to the request language.
-4. `feat(api)`: `?locale=` on page, settings and collection writes merges one language (question 2); page-block revisions take `?locale=`.
-5. `feat(api)`: form `senderFields`; read `OTP_MAX_ATTEMPTS`, `OTP_MAX_PER_WINDOW`, `SMTP_STARTTLS_REQUIRED`; brand logo in the sign-in e-mail; error language among the site's languages (question 5).
+4. `feat(api)`: `?locale=` on page, settings and collection writes merges one language (D17); page-block revisions take `?locale=`.
+5. `feat(api)`: form `senderFields`; read `OTP_MAX_ATTEMPTS`, `OTP_MAX_PER_WINDOW`, `SMTP_STARTTLS_REQUIRED`; brand logo in the sign-in e-mail; error language among the site's languages (D20).
 
 **Privacy**
 
@@ -172,25 +179,30 @@ clients/legacy/
 10. `feat(api)`: processing register; audited reads; public custom pages stop exposing editor e-mails.
 11. `feat(starter)`: privacy config in fr/en/ar and a daily purge.
 
+**Privacy, continued**
+
+12. `feat(api)`: retention clocks (`updated`, `status`, legal hold with anonymised erasure).
+13. `feat(api)`: rights-request register.
+14. `feat(schema,api)`: sensitive-field check and warnings.
+
 **Legacy**
 
-12. `feat(legacy)`: site definition (pages, collections, settings).
-13. `feat(legacy)`: builder config, templates, forms with privacy; server, Dockerfile, `.env.example`, asset import.
-14. `feat(legacy)`: data migration script and its test on a synthetic Legacy database.
-15. `test(legacy)`: API comparison against Legacy's own backend (question 3).
-16. `feat(legacy)`: patched front and back-office copies (question 3).
+15. `feat(legacy)`: site definition (pages, collections, settings); `clients/*` joins the npm workspaces and the TypeScript build.
+16. `feat(legacy)`: builder config, templates, forms with privacy; server, Dockerfile, `.env.example`, asset import.
+17. `test(legacy)`: API comparison against Legacy's own backend.
+18. `feat(legacy)`: patched local copies of Legacy's site and back office.
 
 **Docs**
 
-17. `docs`: D16+ in DECISIONS, ARCHITECTURE (privacy, purge), ROADMAP (phase 2 done, what's left), a Legacy cut-over runbook.
+19. `docs`: DECISIONS for anything new while building, ARCHITECTURE (privacy, purge), ROADMAP (phase 2 done, what's left).
 
 ---
 
 ## 6. Not in phase 2
 
-- The real Legacy production cut-over (question 7).
-- The new back office (phase 3). Legacy's own back office is only patched to keep working.
+- Anything on Legacy's production: its database, its servers, its repos (D22). No Legacy data-migration script either.
+- The new back office (phase 3). Legacy's back office is only patched, locally, to keep working.
 - CMI payments (Legacy's payment step is UI only).
-- Cookie banner, rights-request register, sensitive-field warning, status-driven retention (question 6).
-- English and Arabic content for Legacy (question 4).
-- Building any Dockerfile (no Docker on this machine): the CI could do it if you want a `docker build` step.
+- The cookie banner (needs a front end; phase 3+).
+- English and Arabic content for Legacy (D19).
+- Building any Dockerfile (no Docker on this machine): CI could do it if you want a `docker build` step.

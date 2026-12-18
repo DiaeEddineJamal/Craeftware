@@ -97,3 +97,43 @@ Behaviour that differs from the Legacy code the engine was lifted from:
 - **Slugs:** `&` becomes a hyphen (Legacy wrote `et`), since the word for "and" depends on the language.
 - **Errors, e-mails and CSV headers** are in French, English or Arabic, from `?locale=` or Accept-Language; the sign-in e-mail carries the client's brand and is right to left in Arabic.
 - **Decided by:** Claude, 2026-12-18, inside the approved phase 1 plan.
+
+## D16. The Legacy rebuild lives in `clients/legacy/`
+
+- **Decision:** phase 2 rebuilds Legacy as a workspace folder `clients/legacy/` in this repo (`@legacy/site`, private, never published). It is not a `@frescokit/*` package, so no Legacy content enters the engine.
+- **Why:** it uses the packages directly and runs in the same CI, with no publishing. It moves to its own repo in phase 4, once generated projects with `core/` and `custom/` exist.
+- **Considered:** a separate private repo now (needs the packages published or linked).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D17. Per-language saves
+
+- **Decision:** page, settings and collection writes accept `?locale=xx`. A plain string sent for a localized field is merged into that language of the stored value; the other languages are kept.
+- **Why:** without it, any editor that works one language at a time wipes the other languages on save. Legacy's back office needs it now, and the phase 3 back office (one tab per language) needs it anyway.
+- **Considered:** `localizeByDefault: false` for Legacy until phase 3 (no engine work, but against fr/en/ar from day one, and a content migration later).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D18. Proving Legacy behaves the same
+
+- **Decision:** Legacy's own backend, copied to a scratch folder outside this repo, runs next to FrescoKit with the Legacy site on the same seeded local data, and a test compares their answers to every request Legacy's site and back office make. Accepted differences are listed in the test, each with its decision. Patched local copies of Legacy's site and back office in `clients/legacy/` run against FrescoKit for manual checks.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D19. Legacy declares French only
+
+- **Decision:** the Legacy site definition declares only `fr`, with French labels. English and Arabic are content work for later.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D20. Errors in one of the site's languages
+
+- **Decision:** errors, validation messages and e-mails use a language the site declares, chosen from `?locale=` or the browser's languages. A French-only site always answers in French. Amends D15, which negotiated across all engine languages.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D21. The full 09-08 set lands in phase 2
+
+- **Decision:** phase 2 builds the form notice with the CNDP receipt, enforced consent with stored proof, a separate prospection opt-in, retention with automatic deletion (including clocks from the last change or a status, and legal holds), per-person search/export/rectify/erase, newsletter unsubscribe with a suppression list, the processing register, a rights-request register and a sensitive-field check. Only the cookie banner waits for a front end.
+- **Why:** law 09-08 arts. 4, 5, 7–10, 19, 55, 56, 59 and CNDP deliberations D-939 and D-940 (2025); see `PLAN-phase-2.md` §1. Built once in the engine so every client is covered.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D22. Legacy is a reference only
+
+- **Decision:** nothing in FrescoKit touches Legacy's production: no copy of its database, no cut-over, no change to the agency's repos. The patched Legacy site and back office are local copies that are never pushed back. There is no Legacy data-migration script.
+- **Decided by:** Luzi, 2026-12-18.
