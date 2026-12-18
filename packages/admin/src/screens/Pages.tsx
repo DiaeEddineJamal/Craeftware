@@ -76,7 +76,7 @@ export function PagesList() {
                       : t('design_content')}
                   </span>
                   {p.blocks ? (
-                    <Button variant="ghost" size="icon-sm" asChild aria-label={t('nav_custom_pages')}>
+                    <Button variant="ghost" size="icon-sm" asChild aria-label={t('added_blocks')}>
                       <Link to={`/pages/${p.slug}/blocks`}>
                         <PuzzlePiece />
                       </Link>

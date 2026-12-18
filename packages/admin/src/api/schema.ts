@@ -22,13 +22,15 @@ export type AdminSchema = {
   permissions: Permission[];
   builder: {
     blocks: { type: string; label: Label; icon?: string; category?: string; fields: Field[]; defaults?: any }[];
-    categories: { key: string; label: Label }[];
+    categories: { value: string; label: Label }[];
     layouts: { key: string; label: Label; cols: number[] }[];
     sectionBackgrounds: { value: string; label: Label; dark?: boolean }[];
     sectionSpacing: { value: string; label: Label }[];
     heroStyles: { value: string; label: Label }[];
     textStyle: unknown;
     templates: { key: string; label: Label; description?: Label }[];
+    /** Where the site shows an unsaved new page: `<previewRoute>?t=<token>` (docs/preview-protocol.md). */
+    previewRoute?: string;
     heroFields: Field[];
     seoFields: Field[];
   };

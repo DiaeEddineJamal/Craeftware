@@ -13,7 +13,9 @@ import { Activity } from '@/screens/Activity';
 import { Privacy } from '@/screens/Privacy';
 import { Submissions } from '@/screens/Submissions';
 import { Team } from '@/screens/Team';
-import { NotFound, Soon } from '@/screens/Soon';
+import { CustomPageEditor, CustomPagesList } from '@/screens/CustomPages';
+import { PageBlocksEditor } from '@/screens/PageBlocks';
+import { NotFound } from '@/screens/Soon';
 import { PageEditor, PagesList } from '@/screens/Pages';
 import { SettingsEditor } from '@/screens/Settings';
 import { SignIn } from '@/screens/SignIn';
@@ -45,8 +47,6 @@ export function Providers({ client, children }: { client: QueryClient; children:
   );
 }
 
-const LATER = ['pages/:slug/blocks', 'custom-pages/*'];
-
 /** Every screen. A data router, so editors can hold the user back from leaving unsaved work. */
 export const routes: RouteObject[] = [
   ...(import.meta.env.DEV ? [{ path: '_kit', element: <Kit /> }] : []),
@@ -62,6 +62,9 @@ export const routes: RouteObject[] = [
       { path: 'account', element: <Account /> },
       { path: 'pages', element: <PagesList /> },
       { path: 'pages/:slug', element: <PageEditor /> },
+      { path: 'pages/:slug/blocks', element: <PageBlocksEditor /> },
+      { path: 'custom-pages', element: <CustomPagesList /> },
+      { path: 'custom-pages/:id', element: <CustomPageEditor /> },
       { path: 'settings/:key', element: <SettingsEditor /> },
       { path: 'collections/:name', element: <CollectionList /> },
       { path: 'collections/:name/:id', element: <CollectionItem /> },
@@ -98,7 +101,6 @@ export const routes: RouteObject[] = [
           </RequirePerm>
         ),
       },
-      ...LATER.map((path) => ({ path, element: <Soon /> })),
       { path: '*', element: <NotFound /> },
     ],
   },
