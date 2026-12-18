@@ -1,0 +1,278 @@
+/*
+ * The site definition: everything that makes one client's site different, handed to the engine.
+ *
+ * Legacy had global PAGES / COLLECTIONS / SETTINGS constants inside the shared package, so the engine
+ * and Legacy's content could not be separated. Here a client project calls `defineSite({...})` once
+ * and passes the result to `createApi(site, …)` and, later, the back office and the front end.
+ */
+import { FIELD_NAME, FIELD_TYPES, labelText, type Field, type Label } from './fields.js';
+import { LOCALE_CODE, isLocalizedField, type Locale, type LocaleContext } from './locales.js';
+import { createBuilder, type Builder, type BuilderConfig } from './builder/index.js';
+
+export type Section = {
+  key: string;
+  label: Label;
+  description?: Label;
+  fields: Field[];
+};
+
+export type PageDef = {
+  slug: string;
+  label: Label;
+  /** Public route on the website (for the "view" button, the live preview and search results). */
+  route: string;
+  /** Back-office menu group. */
+  group?: Label;
+  sections: Section[];
+  defaults: Record<string, any>;
+  /**
+   * Whether editors may add page-builder sections to this page. Off for pages that are a shared
+   * layout of many pages (an article, an event) or a flow (search, sign-up). Default: true.
+   */
+  blocks?: boolean;
+};
+
+export type CollectionDef = {
+  name: string;
+  label: Label;
+  singular: Label;
+  /** Field used as the row title in lists and search results. */
+  titleField: string;
+  /** Optional field used as thumbnail in lists. */
+  imageField?: string;
+  /** Optional field shown as a subtitle in lists. */
+  subtitleField?: string;
+  /** Fields whose text is shown as the excerpt of a search result, first non-empty wins. */
+  excerptFields?: string[];
+  /** Public route for an item, `:slug` is replaced. */
+  route?: string;
+  fields: Field[];
+  defaults: Record<string, any>[];
+};
+
+export type SettingsDef = {
+  key: string;
+  label: Label;
+  description?: Label;
+  fields: Field[];
+  defaults: Record<string, any>;
+  /** Sent to the public site with the bootstrap call (site identity, header, footer…). Default: false. */
+  public?: boolean;
+};
+
+/** A kind of form the public site posts to `/api/public/submissions/:type` (contact, newsletter…). */
+export type FormDef = {
+  type: string;
+  label: Label;
+  /** Answers with the same value in this field are recorded once (e.g. a newsletter e-mail). */
+  uniqueBy?: string;
+  /** Fields that must be a valid e-mail address. */
+  emailFields?: string[];
+};
+
+/** The client's brand, from the designer: the back office and the e-mails take on this look. */
+export type Brand = {
+  name: string;
+  logo?: string;
+  /** CSS colours by token name: `primary`, `accent`, `ink`… */
+  colors?: Record<string, string>;
+  font?: string;
+};
+
+export type SiteInput = {
+  name: string;
+  locales: Locale[];
+  /** Default: the first locale. */
+  defaultLocale?: string;
+  /** Localize every text, textarea and rich-text field unless it says `localized: false`. Default: true. */
+  localizeByDefault?: boolean;
+  pages?: PageDef[];
+  collections?: CollectionDef[];
+  settings?: SettingsDef[];
+  forms?: FormDef[];
+  builder?: BuilderConfig;
+  brand?: Brand;
+};
+
+export type Site = Readonly<{
+  name: string;
+  locales: readonly Locale[];
+  defaultLocale: string;
+  localizeByDefault: boolean;
+  pages: readonly PageDef[];
+  collections: readonly CollectionDef[];
+  settings: readonly SettingsDef[];
+  forms: readonly FormDef[];
+  builder: Builder;
+  brand: Brand;
+  /** What `resolveFields` and `normalizeFields` need. */
+  localeContext: LocaleContext;
+  page(slug: string): PageDef | undefined;
+  collection(name: string): CollectionDef | undefined;
+  settingsDef(key: string): SettingsDef | undefined;
+  form(type: string): FormDef | undefined;
+  locale(code: string): Locale | undefined;
+  isLocalized(field: Field): boolean;
+  /** Every field of a page, across its sections. */
+  pageFields(slug: string): Field[];
+}>;
+
+export class SiteDefinitionError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid site definition:\n  - ${problems.join('\n  - ')}`);
+    this.name = 'SiteDefinitionError';
+  }
+}
+
+const KEY = /^[a-z0-9][a-z0-9_-]{0,59}$/i;
+
+/**
+ * Checks a site definition and returns the object the engine works with.
+ * Throws a SiteDefinitionError listing every problem, so a broken definition fails at start-up.
+ */
+export function defineSite(input: SiteInput): Site {
+  const problems: string[] = [];
+  const pages = input.pages ?? [];
+  const collections = input.collections ?? [];
+  const settings = input.settings ?? [];
+  const forms = input.forms ?? [];
+  const locales = input.locales ?? [];
+
+  if (!input.name?.trim()) problems.push('name is required');
+
+  if (!locales.length) problems.push('at least one locale is required');
+  for (const l of locales) {
+    if (!LOCALE_CODE.test(l.code)) problems.push(`locale "${l.code}": invalid code`);
+    if (l.dir !== 'ltr' && l.dir !== 'rtl') problems.push(`locale "${l.code}": dir must be "ltr" or "rtl"`);
+  }
+  dupes(
+    locales.map((l) => l.code),
+    'locale',
+    problems,
+  );
+  const defaultLocale = input.defaultLocale ?? locales[0]?.code ?? '';
+  if (locales.length && !locales.some((l) => l.code === defaultLocale))
+    problems.push(`defaultLocale "${defaultLocale}" is not one of the locales`);
+
+  const collectionNames = new Set(collections.map((c) => c.name));
+  const checkFields = (where: string, fields: Field[]) => checkFieldList(where, fields, collectionNames, problems);
+
+  dupes(
+    pages.map((p) => p.slug),
+    'page',
+    problems,
+  );
+  for (const p of pages) {
+    if (!KEY.test(p.slug)) problems.push(`page "${p.slug}": invalid slug`);
+    if (!p.route?.startsWith('/')) problems.push(`page "${p.slug}": route must start with "/"`);
+    dupes(
+      p.sections.map((s) => s.key),
+      `page "${p.slug}" section`,
+      problems,
+    );
+    for (const s of p.sections) checkFields(`page "${p.slug}" section "${s.key}"`, s.fields);
+  }
+
+  dupes(
+    collections.map((c) => c.name),
+    'collection',
+    problems,
+  );
+  for (const c of collections) {
+    const where = `collection "${c.name}"`;
+    if (!KEY.test(c.name)) problems.push(`${where}: invalid name`);
+    checkFields(where, c.fields);
+    const names = new Set(c.fields.map((x) => x.name));
+    for (const key of ['titleField', 'imageField', 'subtitleField'] as const) {
+      const v = c[key];
+      if (v && !names.has(v)) problems.push(`${where}: ${key} "${v}" is not one of its fields`);
+    }
+    for (const v of c.excerptFields ?? [])
+      if (!names.has(v)) problems.push(`${where}: excerpt field "${v}" is not one of its fields`);
+    if (c.route && !c.route.includes(':slug')) problems.push(`${where}: route must contain ":slug"`);
+  }
+
+  dupes(
+    settings.map((s) => s.key),
+    'settings',
+    problems,
+  );
+  for (const s of settings) {
+    if (!KEY.test(s.key)) problems.push(`settings "${s.key}": invalid key`);
+    checkFields(`settings "${s.key}"`, s.fields);
+  }
+
+  dupes(
+    forms.map((x) => x.type),
+    'form',
+    problems,
+  );
+  for (const x of forms) if (!KEY.test(x.type)) problems.push(`form "${x.type}": invalid type`);
+
+  let builder: Builder | undefined;
+  try {
+    // A custom page cannot live under a route the site's own pages or collections already use.
+    const firstSegment = (route?: string) => route?.split('/').filter(Boolean)[0];
+    const reservedSegments = [...pages.map((p) => p.route), ...collections.map((c) => c.route)]
+      .map(firstSegment)
+      .filter((s): s is string => !!s && !s.startsWith(':'));
+    builder = createBuilder(input.builder, { reservedSegments });
+  } catch (e) {
+    problems.push(`builder: ${(e as Error).message}`);
+  }
+
+  if (problems.length) throw new SiteDefinitionError(problems);
+
+  const localeContext: LocaleContext = {
+    locales: locales.map((l) => l.code),
+    defaultLocale,
+    localizeByDefault: input.localizeByDefault ?? true,
+  };
+
+  return Object.freeze({
+    name: input.name,
+    locales,
+    defaultLocale,
+    localizeByDefault: localeContext.localizeByDefault,
+    pages,
+    collections,
+    settings,
+    forms,
+    builder: builder!,
+    brand: input.brand ?? { name: input.name },
+    localeContext,
+    page: (slug: string) => pages.find((p) => p.slug === slug),
+    collection: (name: string) => collections.find((c) => c.name === name),
+    settingsDef: (key: string) => settings.find((s) => s.key === key),
+    form: (type: string) => forms.find((x) => x.type === type),
+    locale: (code: string) => locales.find((l) => l.code === code),
+    isLocalized: (field: Field) => isLocalizedField(field, localeContext),
+    pageFields: (slug: string) => pages.find((p) => p.slug === slug)?.sections.flatMap((s) => s.fields) ?? [],
+  });
+}
+
+function dupes(values: string[], what: string, problems: string[]) {
+  const seen = new Set<string>();
+  for (const v of values) {
+    if (seen.has(v)) problems.push(`${what} "${v}" is defined twice`);
+    seen.add(v);
+  }
+}
+
+function checkFieldList(where: string, fields: Field[], collections: Set<string>, problems: string[]) {
+  dupes(
+    fields.map((x) => x.name),
+    `${where} field`,
+    problems,
+  );
+  for (const field of fields) {
+    const at = `${where} field "${field.name}"`;
+    if (!FIELD_NAME.test(field.name)) problems.push(`${at}: invalid name`);
+    if (!FIELD_TYPES.includes(field.type)) problems.push(`${at}: unknown type "${(field as Field).type}"`);
+    if (!labelText(field.label, 'en')) problems.push(`${at}: label is required`);
+    if (field.type === 'select' && !field.options?.length) problems.push(`${at}: a select needs options`);
+    if (field.type === 'reference' && !collections.has(field.collection))
+      problems.push(`${at}: unknown collection "${field.collection}"`);
+    if (field.type === 'group' || field.type === 'list') checkFieldList(at, field.fields, collections, problems);
+  }
+}
