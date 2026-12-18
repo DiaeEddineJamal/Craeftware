@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "packages/schema" }, { "path": "packages/api" }]
+  "references": [{ "path": "packages/schema" }, { "path": "packages/api" }, { "path": "examples/starter" }]
 }

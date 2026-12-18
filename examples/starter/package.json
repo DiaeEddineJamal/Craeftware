@@ -1,0 +1,16 @@
+{
+  "name": "@frescokit/starter",
+  "version": "0.1.0",
+  "description": "A minimal FrescoKit site in French, English and Arabic: the API only.",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@frescokit/api": "0.1.0",
+    "@frescokit/schema": "0.1.0"
+  }
+}

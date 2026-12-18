@@ -16,40 +16,31 @@ import { site as testSite } from './site.js';
 export const OWNER = { email: 'owner@example.test', password: 'correct-horse-battery', name: 'Owner' };
 
 export type Res = { status: number; body: any; headers: Headers };
+export type ReqOptions = { token?: string; body?: unknown; headers?: Record<string, string>; form?: FormData };
 
-export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> } = {}) {
+/** A new, empty UTF8 database on the test server. */
+export async function createTestDatabase() {
   const adminUrl = inject('pgAdminUrl');
   const dbName = `fk_${crypto.randomBytes(6).toString('hex')}`;
-  const admin = new pg.Client({ connectionString: adminUrl });
-  await admin.connect();
-  await admin.query(`CREATE DATABASE ${dbName} ENCODING 'UTF8' TEMPLATE template0`);
-  await admin.end();
+  const run = async (sql: string) => {
+    const c = new pg.Client({ connectionString: adminUrl });
+    await c.connect();
+    try {
+      await c.query(sql);
+    } finally {
+      await c.end();
+    }
+  };
+  await run(`CREATE DATABASE ${dbName} ENCODING 'UTF8' TEMPLATE template0`);
   const url = new URL(adminUrl);
   url.pathname = `/${dbName}`;
+  return { url: url.toString(), drop: () => run(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`) };
+}
 
-  const mails: MailMessage[] = [];
-  const uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-media-'));
-  const logs: unknown[][] = [];
-  const api = createApi(o.site ?? testSite, {
-    databaseUrl: url.toString(),
-    jwtSecret: crypto.randomBytes(48).toString('base64url'),
-    mailer: { send: async (m) => void mails.push(m) },
-    storage: localDiskStorage({ dir: uploads }),
-    otp: { enabled: false },
-    logger: { log: () => {}, warn: (...a) => logs.push(a), error: (...a) => logs.push(a) },
-    ...o.options,
-  });
-  await api.migrate();
-  await api.seed({ admin: OWNER });
-  const server = api.app.listen(0, '127.0.0.1');
-  await new Promise((r) => server.once('listening', r));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-
-  async function req(
-    method: string,
-    p: string,
-    opts: { token?: string; body?: unknown; headers?: Record<string, string>; form?: FormData } = {},
-  ): Promise<Res> {
+/** fetch against a running API; the body is parsed as JSON when it is JSON. */
+export const requester =
+  (base: string) =>
+  async (method: string, p: string, opts: ReqOptions = {}): Promise<Res> => {
     const headers: Record<string, string> = { ...opts.headers };
     if (opts.token) headers.authorization = `Bearer ${opts.token}`;
     let payload: BodyInit | undefined;
@@ -67,7 +58,28 @@ export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> }
       /* not JSON (CSV, files) */
     }
     return { status: res.status, body, headers: res.headers };
-  }
+  };
+
+export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> } = {}) {
+  const db = await createTestDatabase();
+  const mails: MailMessage[] = [];
+  const uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-media-'));
+  const logs: unknown[][] = [];
+  const api = createApi(o.site ?? testSite, {
+    databaseUrl: db.url,
+    jwtSecret: crypto.randomBytes(48).toString('base64url'),
+    mailer: { send: async (m) => void mails.push(m) },
+    storage: localDiskStorage({ dir: uploads }),
+    otp: { enabled: false },
+    logger: { log: () => {}, warn: (...a) => logs.push(a), error: (...a) => logs.push(a) },
+    ...o.options,
+  });
+  await api.migrate();
+  await api.seed({ admin: OWNER });
+  const server = api.app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const req = requester(base);
 
   /** Sign in (sign-in codes off) and return the session token. */
   async function login(email = OWNER.email, password = OWNER.password) {
@@ -90,10 +102,7 @@ export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> }
   async function close() {
     await new Promise((r) => server.close(r));
     await api.close();
-    const a = new pg.Client({ connectionString: adminUrl });
-    await a.connect();
-    await a.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
-    await a.end();
+    await db.drop();
     fs.rmSync(uploads, { recursive: true, force: true });
   }
 

@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/uploads
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.pgdata
+coverage
+docs
