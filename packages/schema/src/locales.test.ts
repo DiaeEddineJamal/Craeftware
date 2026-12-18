@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { f } from './fields.js';
 import {
+  fieldsForLocale,
   isLocalizedField,
+  mergeLocale,
   negotiateLocale,
   normalizeFields,
   pickLocale,
@@ -96,6 +98,61 @@ describe('normalizeFields', () => {
     expect(normalizeFields([f.image('i', 'I', { localized: true })], { i: { src: '/a', alt: '' } }, ctx)).toEqual({
       i: { fr: { src: '/a', alt: '' } },
     });
+  });
+});
+
+describe('editing one language', () => {
+  const stored = {
+    title: { fr: 'Bonjour', en: 'Hello' },
+    code: 'X1',
+    hero: { lead: { fr: 'Intro', ar: 'مقدمة' }, cta: { label: { fr: 'Voir', en: 'See' }, href: '/a' } },
+    items: [
+      { label: { fr: 'Un', en: 'One' }, n: 1 },
+      { label: { fr: 'Deux', en: 'Two' }, n: 2 },
+      { label: { fr: 'Trois', en: 'Three' }, n: 3 },
+    ],
+  };
+
+  it('shows one language with no fallback', () => {
+    const ar = fieldsForLocale(fields, stored, 'ar', ctx);
+    expect(ar.title).toBe('');
+    expect(ar.code).toBe('X1');
+    expect(ar.hero).toEqual({ lead: 'مقدمة', cta: { label: '', href: '/a' } });
+    expect(ar.items.map((i: any) => i.label)).toEqual(['', '', '']);
+  });
+
+  it('merges an edit into its language and keeps the others', () => {
+    const fr = fieldsForLocale(fields, stored, 'fr', ctx);
+    const edited = { ...fr, title: 'Salut', hero: { ...fr.hero, cta: { label: 'Voir tout', href: '/b' } } };
+    const out = mergeLocale(fields, edited, stored, 'fr', ctx);
+    expect(out.title).toEqual({ fr: 'Salut', en: 'Hello' });
+    expect(out.hero.lead).toEqual({ fr: 'Intro', ar: 'مقدمة' });
+    expect(out.hero.cta).toEqual({ label: { fr: 'Voir tout', en: 'See' }, href: '/b' });
+    expect(out.code).toBe('X1');
+  });
+
+  it('keeps the translations of list items that were moved, and of items next to a removed one', () => {
+    const fr = fieldsForLocale(fields, stored, 'fr', ctx);
+    const moved = mergeLocale(fields, { ...fr, items: [fr.items[2], fr.items[0]] }, stored, 'fr', ctx);
+    expect(moved.items.map((i: any) => i.label)).toEqual([
+      { fr: 'Trois', en: 'Three' },
+      { fr: 'Un', en: 'One' },
+    ]);
+    const edited = mergeLocale(
+      fields,
+      { ...fr, items: [fr.items[0], { label: 'Deux !', n: 2 }, fr.items[2]] },
+      stored,
+      'fr',
+      ctx,
+    );
+    expect(edited.items[1].label).toEqual({ fr: 'Deux !', en: 'Two' });
+    const added = mergeLocale(fields, { ...fr, items: [...fr.items, { label: 'Quatre', n: 4 }] }, stored, 'fr', ctx);
+    expect(added.items[3].label).toEqual({ fr: 'Quatre' });
+  });
+
+  it('takes a full language map as it is', () => {
+    const out = mergeLocale(fields, { title: { fr: 'A', ar: 'ب' } }, stored, 'fr', ctx);
+    expect(out.title).toEqual({ fr: 'A', ar: 'ب' });
   });
 });
 

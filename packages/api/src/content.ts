@@ -3,6 +3,8 @@
  * Saved content is merged over the site definition's defaults, so new fields always have a value.
  */
 import {
+  fieldsForLocale,
+  mergeLocale,
   normalizeFields,
   pickLocale,
   resolveFields,
@@ -62,9 +64,15 @@ export function contentStore(site: Site, db: Db) {
   /** Content in one language, for the public site. */
   const resolve = (fields: readonly Field[], data: any, locale: string) => resolveFields(fields, data, locale, ctx);
 
-  /** A collection entry as the API returns it. */
-  const entryOut = (r: any) => ({
-    ...r.data,
+  /** Content for an editor working in one language, and that editor's changes merged back (D17). */
+  const forLocale = (fields: readonly Field[], data: any, locale: string | undefined) =>
+    locale ? fieldsForLocale(fields, data, locale, ctx) : data;
+  const merge = (fields: readonly Field[], incoming: any, stored: any, locale: string | undefined) =>
+    locale ? mergeLocale(fields, incoming ?? {}, stored, locale, ctx) : incoming;
+
+  /** A collection entry as the API returns it; with `locale`, its fields in that language only. */
+  const entryOut = (r: any, def?: CollectionDef, locale?: string) => ({
+    ...(def ? forLocale(def.fields, r.data, locale) : r.data),
     id: r.id,
     slug: r.slug ?? r.data?.slug,
     _published: r.published,
@@ -89,5 +97,17 @@ export function contentStore(site: Site, db: Db) {
     return slugify(given || entryTitle(def, data)) || '';
   };
 
-  return { readSettings, readPage, saveRevision, prepare, prepareSettings, resolve, entryOut, entryTitle, entrySlug };
+  return {
+    readSettings,
+    readPage,
+    saveRevision,
+    prepare,
+    prepareSettings,
+    resolve,
+    forLocale,
+    merge,
+    entryOut,
+    entryTitle,
+    entrySlug,
+  };
 }

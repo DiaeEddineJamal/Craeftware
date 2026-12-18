@@ -224,6 +224,7 @@ const catalogue = {
     en: 'The address {route} is already used by the page “{title}”.',
     ar: 'العنوان {route} مستخدم بالفعل في الصفحة «{title}».',
   },
+  locale_unknown: { fr: 'Langue inconnue.', en: 'Unknown language.', ar: 'لغة غير معروفة.' },
   cpage_locale_unknown: { fr: 'Langue inconnue.', en: 'Unknown language.', ar: 'لغة غير معروفة.' },
   cpage_translation_exists: {
     fr: 'Cette page existe déjà dans cette langue.',

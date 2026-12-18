@@ -131,6 +131,92 @@ export function normalizeFields(fields: readonly Field[], data: any, ctx: Locale
 }
 
 /**
+ * Content for an editor working in one language (DECISIONS.md D17): every localized field holds that
+ * language's own value, with **no fallback**, so an untranslated field shows empty instead of the
+ * default language's text (which would then be saved as the translation).
+ */
+export function fieldsForLocale(fields: readonly Field[], data: any, locale: string, ctx: LocaleContext): any {
+  if (!isPlainObject(data)) return data;
+  const out: Record<string, any> = { ...data };
+  for (const field of fields) {
+    if (!(field.name in data)) continue;
+    const v = data[field.name];
+    if (field.type === 'group') out[field.name] = fieldsForLocale(field.fields, v, locale, ctx);
+    else if (field.type === 'list')
+      out[field.name] = Array.isArray(v) ? v.map((item) => fieldsForLocale(field.fields, item, locale, ctx)) : v;
+    else if (field.type === 'link') {
+      if (isLocalizedField(field, ctx) && isPlainObject(v))
+        out[field.name] = { ...v, label: localeMap(v.label, ctx, LINK_LABEL)[locale] ?? '' };
+    } else if (isLocalizedField(field, ctx)) {
+      const one = localeMap(v, ctx, field)[locale];
+      out[field.name] = one ?? (TEXT_FIELD_TYPES.has(field.type) ? '' : null);
+    }
+  }
+  return out;
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Content sent by an editor working in one language, merged into the stored content (D17): a plain
+ * value of a localized field goes under `locale` and the field's other languages are kept. A full
+ * per-language map is taken as it is.
+ *
+ * List items have no identity, so each incoming item is matched to the stored item that looks the
+ * same in this language (an untouched item keeps its translations when others are added, removed or
+ * moved); an edited item is matched by position when the list kept its length, else it starts with
+ * this language only.
+ */
+export function mergeLocale(
+  fields: readonly Field[],
+  incoming: any,
+  stored: any,
+  locale: string,
+  ctx: LocaleContext,
+): any {
+  if (!isPlainObject(incoming)) return incoming;
+  const before = isPlainObject(stored) ? stored : {};
+  const out: Record<string, any> = { ...incoming };
+  for (const field of fields) {
+    if (!(field.name in incoming)) continue;
+    const v = incoming[field.name];
+    const old = before[field.name];
+    if (field.type === 'group') out[field.name] = mergeLocale(field.fields, v, old, locale, ctx);
+    else if (field.type === 'list') {
+      if (!Array.isArray(v)) continue;
+      const pool: any[] = Array.isArray(old) ? [...old] : [];
+      const used = new Set<number>();
+      const matches = v.map((item) => {
+        const i = pool.findIndex(
+          (s, j) => !used.has(j) && sameJson(fieldsForLocale(field.fields, s, locale, ctx), item),
+        );
+        if (i >= 0) used.add(i);
+        return i;
+      });
+      const sameLength = pool.length === v.length;
+      out[field.name] = v.map((item, k) => {
+        let i = matches[k]!;
+        if (i < 0 && sameLength && !used.has(k)) i = k;
+        return mergeLocale(field.fields, item, i >= 0 ? pool[i] : undefined, locale, ctx);
+      });
+    } else if (field.type === 'link') {
+      if (
+        isLocalizedField(field, ctx) &&
+        isPlainObject(v) &&
+        v.label !== undefined &&
+        !isLocaleMap(v.label, ctx.locales)
+      )
+        out[field.name] = {
+          ...v,
+          label: { ...localeMap(isPlainObject(old) ? old.label : undefined, ctx, LINK_LABEL), [locale]: v.label },
+        };
+    } else if (isLocalizedField(field, ctx) && !isLocaleMap(v, ctx.locales))
+      out[field.name] = { ...localeMap(old, ctx, field), [locale]: v };
+  }
+  return out;
+}
+
+/**
  * The best language for a request: an explicit `?locale=` wins, then the `Accept-Language`
  * header (by quality), then the default. Region variants match their base language (`fr-MA` → `fr`).
  */

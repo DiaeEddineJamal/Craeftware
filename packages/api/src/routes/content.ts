@@ -10,7 +10,7 @@ import { body, fail, label, messageLocale, need, param, type Ctx } from '../http
 import { t } from '../messages.js';
 import { changedKeys, plain } from '../security/audit.js';
 import { can } from '../security/rbac.js';
-import { fieldLabels, labelText } from '@frescokit/schema';
+import { fieldLabels, labelText, type Field } from '@frescokit/schema';
 
 export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
   const r = Router();
@@ -73,21 +73,42 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     });
   });
 
+  /**
+   * The language an editor works in (DECISIONS.md D17): with `?locale=`, reads give localized fields
+   * in that language only and writes merge into it, keeping the other languages.
+   */
+  const editLocale = (req: Request): string | undefined => {
+    const v = req.query.locale;
+    if (v === undefined) return undefined;
+    if (typeof v !== 'string' || !site.locale(v)) fail(400, 'locale_unknown', {}, { field: 'locale' });
+    return v as string;
+  };
+  const pageOut = (slug: string, p: Awaited<ReturnType<typeof store.readPage>>, locale?: string) => ({
+    ...p,
+    data: store.forLocale(site.pageFields(slug), p.data, locale),
+    seo: store.forLocale(site.builder.seoFields, p.seo, locale),
+  });
+
   /* ---------- settings */
   const settingPerm = (req: Request) => `settings:${param(req, 'key')}`;
   r.get('/settings/:key', need(ctx, settingPerm), async (req, res) => {
-    if (!site.settingsDef(param(req, 'key'))) fail(404, 'settings_unknown');
-    res.json({ data: await store.readSettings(param(req, 'key')) });
+    const def = site.settingsDef(param(req, 'key')) ?? fail(404, 'settings_unknown');
+    res.json({ data: store.forLocale(def.fields, await store.readSettings(def.key), editLocale(req)) });
   });
   r.put('/settings/:key', need(ctx, settingPerm), async (req, res) => {
     const def = site.settingsDef(param(req, 'key')) ?? fail(404, 'settings_unknown');
+    const locale = editLocale(req);
     const before = await store.readSettings(def.key);
     const prev = await db.one<any>('SELECT data FROM settings WHERE key = $1', [def.key]);
     if (prev) await store.saveRevision('settings', def.key, prev.data, by(req));
     await db.q(
       `INSERT INTO settings (key, data, updated_at, updated_by) VALUES ($1, $2, now(), $3)
        ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-      [def.key, JSON.stringify(store.prepareSettings(def.fields, body(req).data)), by(req)],
+      [
+        def.key,
+        JSON.stringify(store.prepareSettings(def.fields, store.merge(def.fields, body(req).data, before, locale))),
+        by(req),
+      ],
     );
     const after = await store.readSettings(def.key);
     const changes = changedKeys(before, after, fieldsLabels(def.fields));
@@ -99,7 +120,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
         targetLabel: label(site, def.label),
         details: { changes },
       });
-    res.json({ ok: true, data: after });
+    res.json({ ok: true, data: store.forLocale(def.fields, after, locale) });
   });
 
   /* ---------- pages */
@@ -123,11 +144,12 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     );
   });
   r.get('/pages/:slug', async (req, res) => {
-    if (!site.page(param(req, 'slug'))) fail(404, 'page_unknown');
-    res.json(await store.readPage(param(req, 'slug')));
+    const def = site.page(param(req, 'slug')) ?? fail(404, 'page_unknown');
+    res.json(pageOut(def.slug, await store.readPage(def.slug), editLocale(req)));
   });
   r.put('/pages/:slug', async (req, res) => {
     const def = site.page(param(req, 'slug')) ?? fail(404, 'page_unknown');
+    const locale = editLocale(req);
     const before = await store.readPage(def.slug);
     const prev = await db.one<any>('SELECT data FROM pages WHERE slug = $1', [def.slug]);
     if (prev) await store.saveRevision('page', def.slug, prev.data, by(req));
@@ -137,8 +159,12 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
        ON CONFLICT (slug) DO UPDATE SET data = EXCLUDED.data, seo = EXCLUDED.seo, updated_at = now(), updated_by = EXCLUDED.updated_by`,
       [
         def.slug,
-        JSON.stringify(store.prepare(site.pageFields(def.slug), b.data)),
-        JSON.stringify(store.prepare(site.builder.seoFields, b.seo)),
+        JSON.stringify(
+          store.prepare(site.pageFields(def.slug), store.merge(site.pageFields(def.slug), b.data, before.data, locale)),
+        ),
+        JSON.stringify(
+          store.prepare(site.builder.seoFields, store.merge(site.builder.seoFields, b.seo, before.seo, locale)),
+        ),
         by(req),
       ],
     );
@@ -157,7 +183,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
         targetLabel: label(site, def.label),
         details: { changes },
       });
-    res.json({ ok: true, ...after });
+    res.json({ ok: true, ...pageOut(def.slug, after, locale) });
   });
   // Live preview of unsaved edits: stored for two hours under a token, never in the page itself.
   r.post('/pages/:slug/draft', async (req, res) => {
@@ -166,7 +192,10 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     const data = JSON.stringify({
       kind: 'page',
       slug: def.slug,
-      data: store.prepare(site.pageFields(def.slug), b.data),
+      data: store.prepare(
+        site.pageFields(def.slug),
+        store.merge(site.pageFields(def.slug), b.data, (await store.readPage(def.slug)).data, editLocale(req)),
+      ),
     });
     const old = typeof b.token === 'string' ? b.token.slice(0, 80) : '';
     if (old) {
@@ -196,7 +225,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
       targetId: def.slug,
       targetLabel: label(site, def.label),
     });
-    res.json({ ok: true, ...(await store.readPage(def.slug)) });
+    res.json({ ok: true, ...pageOut(def.slug, await store.readPage(def.slug), editLocale(req)) });
   });
 
   /* ---------- revisions (history / restore) */
@@ -213,12 +242,29 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     }
     return '';
   }
+  /** The fields of a revision's document, to show it in one language. Custom pages and blocks are one language already. */
+  async function revisionFields(rev: { kind: string; ref: string }): Promise<readonly Field[]> {
+    if (rev.kind === 'page') return site.pageFields(rev.ref);
+    if (rev.kind === 'settings') return site.settingsDef(rev.ref)?.fields ?? [];
+    if (rev.kind === 'deleted-entry') return site.collection(rev.ref)?.fields ?? [];
+    if (rev.kind === 'entry') {
+      const e = await db.one<{ collection: string }>('SELECT collection FROM entries WHERE id = $1', [
+        Number(rev.ref) || 0,
+      ]);
+      return (e && site.collection(e.collection)?.fields) || [];
+    }
+    return [];
+  }
   r.get('/revisions/:kind/:ref', async (req, res) => {
-    if (!can(req.admin, await revisionPerm(param(req, 'kind'), param(req, 'ref')))) fail(403, 'forbidden');
+    const kind = param(req, 'kind');
+    let ref = param(req, 'ref');
+    // page blocks are kept per language (D12): `<slug>?locale=xx` is the same as `<slug>:xx`
+    if (kind === 'page-blocks' && !ref.includes(':')) ref = `${ref}:${editLocale(req) ?? site.defaultLocale}`;
+    if (!can(req.admin, await revisionPerm(kind, ref))) fail(403, 'forbidden');
     res.json(
       await db.q(
         'SELECT id, created_at, created_by FROM revisions WHERE kind = $1 AND ref = $2 ORDER BY created_at DESC, id DESC',
-        [param(req, 'kind'), param(req, 'ref')],
+        [kind, ref],
       ),
     );
   });
@@ -227,7 +273,8 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
       (await db.one<any>('SELECT * FROM revisions WHERE id = $1', [Number(param(req, 'id')) || 0])) ??
       fail(404, 'not_found');
     if (!can(req.admin, await revisionPerm(rev.kind, rev.ref))) fail(403, 'forbidden');
-    res.json(rev);
+    const locale = editLocale(req);
+    res.json(locale ? { ...rev, data: store.forLocale(await revisionFields(rev), rev.data, locale) } : rev);
   });
 
   /* ---------- collections
@@ -259,10 +306,10 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     ]);
   };
 
-  const cleanEntry = (req: Request) => {
+  const cleanEntry = (req: Request, stored?: any) => {
     const def = collectionDef(req);
     const { id: _id, _published, _sort, _updatedAt, ...raw } = body(req);
-    const data = store.prepare(def.fields, raw);
+    const data = store.prepare(def.fields, store.merge(def.fields, raw, stored, editLocale(req)));
     const slug = store.entrySlug(def, data);
     if (slug !== null) data.slug = slug;
     return { def, data, slug, published: _published !== false };
@@ -271,14 +318,15 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
   r.get('/collections/:name', async (req, res) => {
     const def = collectionDef(req);
     const rows = await db.q('SELECT * FROM entries WHERE collection = $1 ORDER BY sort ASC, id ASC', [def.name]);
-    res.json(rows.map(store.entryOut));
+    const locale = editLocale(req);
+    res.json(rows.map((row) => store.entryOut(row, def, locale)));
   });
   r.get('/collections/:name/:id', collPerm, async (req, res) => {
     const def = collectionDef(req);
     const row =
       (await db.one('SELECT * FROM entries WHERE collection = $1 AND id = $2', [def.name, entryId(req)])) ??
       fail(404, 'not_found');
-    res.json(store.entryOut(row));
+    res.json(store.entryOut(row, def, editLocale(req)));
   });
   r.post('/collections/:name', collPerm, async (req, res) => {
     const { def, data, slug, published } = cleanEntry(req);
@@ -293,7 +341,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
       ),
     );
     logEntry(req, 'entry.create', row, { published });
-    res.json(store.entryOut(row));
+    res.json(store.entryOut(row, def, editLocale(req)));
   });
   r.post('/collections/:name/reorder', collPerm, async (req, res) => {
     const def = collectionDef(req);
@@ -312,12 +360,12 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     res.json({ ok: true });
   });
   r.put('/collections/:name/:id', collPerm, async (req, res) => {
-    const { def, data, slug, published } = cleanEntry(req);
     const prev =
       (await db.one<any>('SELECT data, published FROM entries WHERE id = $1 AND collection = $2', [
         entryId(req),
-        def.name,
+        collectionDef(req).name,
       ])) ?? fail(404, 'not_found');
+    const { def, data, slug, published } = cleanEntry(req, prev.data);
     await store.saveRevision('entry', String(entryId(req)), prev.data, by(req));
     const row = await fillSlug(
       await db.one(
@@ -328,7 +376,7 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     const changes = changedKeys(prev.data, row.data, fieldsLabels(def.fields));
     if (published !== prev.published) logEntry(req, published ? 'entry.publish' : 'entry.unpublish', row);
     if (changes.length) logEntry(req, 'entry.update', row, { changes });
-    res.json(store.entryOut(row));
+    res.json(store.entryOut(row, def, editLocale(req)));
   });
   r.post('/collections/:name/:id/duplicate', collPerm, async (req, res) => {
     const def = collectionDef(req);

@@ -102,6 +102,49 @@ describe('pages in three languages', () => {
   });
 });
 
+describe('editing one language at a time', () => {
+  it('reads one language without fallback and merges a save into it', async () => {
+    await env.req('PUT', '/api/admin/settings/header', {
+      token: owner,
+      body: { data: { nav: [{ label: { fr: 'Actualités', en: 'News', ar: 'الأخبار' }, href: '/news' }] } },
+    });
+    const en = await env.req('GET', '/api/admin/settings/header?locale=en', { token: owner });
+    expect(en.body.data.nav).toEqual([{ label: 'News', href: '/news' }]);
+    const put = await env.req('PUT', '/api/admin/settings/header?locale=en', {
+      token: owner,
+      body: { data: { nav: [{ label: 'Latest news', href: '/news' }] } },
+    });
+    expect(put.body.data.nav[0].label).toBe('Latest news');
+    const all = await env.req('GET', '/api/admin/settings/header', { token: owner });
+    expect(all.body.data.nav[0].label).toEqual({ fr: 'Actualités', en: 'Latest news', ar: 'الأخبار' });
+    await env.req('PUT', '/api/admin/settings/header', {
+      token: owner,
+      body: { data: { nav: [{ label: { fr: 'Actualités', en: 'News' }, href: '/news' }] } },
+    });
+  });
+
+  it('does the same for pages, entries and history, and refuses unknown languages', async () => {
+    const page = await env.req('GET', '/api/admin/pages/about?locale=ar', { token: owner });
+    expect(page.status).toBe(200);
+    const created = await env.req('POST', '/api/admin/collections/news?locale=fr', {
+      token: owner,
+      body: { title: 'Édition', slug: 'edition' },
+    });
+    await env.req('PUT', `/api/admin/collections/news/${created.body.id}?locale=ar`, {
+      token: owner,
+      body: { title: 'طبعة', slug: 'edition' },
+    });
+    const one = await env.req('GET', `/api/admin/collections/news/${created.body.id}`, { token: owner });
+    expect(one.body.title).toEqual({ fr: 'Édition', ar: 'طبعة' });
+    expect(one.body.slug).toBe('edition');
+    const revs = await env.req('GET', `/api/admin/revisions/entry/${created.body.id}`, { token: owner });
+    const rev = await env.req('GET', `/api/admin/revision/${revs.body[0].id}?locale=fr`, { token: owner });
+    expect(rev.body.data.title).toBe('Édition');
+    const bad = await env.req('GET', '/api/admin/pages/about?locale=xx', { token: owner });
+    expect(bad.status).toBe(400);
+  });
+});
+
 describe('settings', () => {
   it('only sends public settings to the site', async () => {
     await env.req('PUT', '/api/admin/settings/site', {
