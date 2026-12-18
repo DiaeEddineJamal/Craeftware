@@ -169,3 +169,44 @@ Behaviour that differs from the Legacy code the engine was lifted from:
   - The purge runs when a server starts and then once a day (the starter and Legacy's server).
   - In Legacy's copied site, pressing "subscribe" next to the newsletter note is the consent for the newsletter. **Legacy should confirm** that the note's wording says so (law 09-08 art. 4).
 - **Decided by:** Claude while building steps 9–14 and 18, 2026-12-18. Open to review.
+
+## D27. The back office is a static app served by the API
+
+- **Decision:** `@frescokit/admin` is a React app built with Vite into static files. A client's API serves them at `/admin` (`createApi` option `admin`). It builds its screens at runtime from `GET /api/admin/schema`, so one build serves every client.
+- **Why:** one build for every client and every back-end stack (Nest and Spring Boot only serve the same files); no extra container; the same address as the API, which allows cookie sessions (D28); server rendering brings nothing behind a sign-in.
+- **Considered:** a Next.js 16 app per client project with one catch-all page. Next.js stays the likely choice for the platform UI (phase 5).
+- **Decided by:** Luzi, 2026-12-18.
+
+## D28. Back-office sessions in an httpOnly cookie
+
+- **Decision:** the API sets an httpOnly, `SameSite=Strict` session cookie for the back office and checks the `Origin` header on every write. Bearer tokens stay for scripts and the platform.
+- **Why:** page scripts can't read the cookie, so a cross-site-scripting bug can't steal a session. Legacy kept its token in `localStorage`.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D29. The back office's interface in French, English and Arabic
+
+- **Decision:** the back office's own texts exist in fr, en and ar from the start, and the whole interface mirrors in Arabic. Content editing has a tab per site language regardless.
+- **Why:** `CLAUDE.md` asks for all three from day one; the API's messages already exist in all three; logical CSS makes the mirroring nearly free. The Arabic texts need a native speaker's check.
+- **Considered:** fr and en first, as BRIEF §5 suggested.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D30. A preview protocol for the live builder canvas
+
+- **Decision:** the messages Legacy's builder and site exchanged become a documented `fk:*` protocol (`docs/preview-protocol.md`) that any client site can implement. A site without it, such as the starter, gets an outline canvas (sections and blocks as cards, with drag and drop). Legacy's site copy is renamed to speak `fk:*`.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D31. Inter, with IBM Plex Sans Arabic
+
+- **Decision:** the back office uses Inter, and IBM Plex Sans Arabic (OFL) for Arabic text.
+- **Why:** one font (BRIEF §4.2); neither Inter nor Geist has Arabic letters; Inter covers more languages.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D32. End-to-end tests with Playwright
+
+- **Decision:** Playwright (Apache-2.0) tests the back office end to end against the starter and Legacy: sign-in, editing per language, RTL, the builder, privacy, plus an axe accessibility check. Locally it uses the installed Edge (`channel: 'msedge'`), so no browser is downloaded; CI installs Chromium.
+- **Decided by:** Luzi, 2026-12-18.
+
+## D33. Legacy's patched back office goes once the new one matches it
+
+- **Decision:** `clients/legacy/backoffice` stays until `@frescokit/admin` passes the Legacy checklist (`PLAN-phase-3.md` §1), then it is removed in the last commit of phase 3, after asking Luzi.
+- **Decided by:** Luzi, 2026-12-18.

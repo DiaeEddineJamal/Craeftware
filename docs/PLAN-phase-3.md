@@ -1,6 +1,6 @@
 # Plan: phase 3 (`@frescokit/admin`, the generic back office)
 
-Status: **draft, 2026-12-18.** Waiting for your answers to §2 and the go-ahead. No code yet.
+Status: **questions answered 2026-12-18**, all as recommended (DECISIONS D27–D33). Waiting for the go-ahead to start coding.
 
 Based on FrescoKit at `6c83360` (phase 2 done) and Legacy's back office at `d4b876e` (read-only in `C:\Users\Luziv\reference\`, and patched locally in `clients/legacy/backoffice`).
 
@@ -52,7 +52,7 @@ The API accepts only a bearer token. Legacy's back office keeps it in `localStor
 
 ---
 
-## 2. Questions for you (each with my recommendation)
+## 2. Questions (answered 2026-12-18: every recommendation taken, D27–D33)
 
 1. **How a client runs the back office.**
    - **Recommended:** `@frescokit/admin` is a React app built with **Vite** into static files. The client's API serves them at `/admin`. One build works for every client and every back-end stack (Nest and Spring Boot only have to serve the same files). There's no extra container, it's the same address as the API (so cookie sessions work, question 2), and nothing is rendered on a server, which a back office behind a sign-in doesn't need.
@@ -99,7 +99,7 @@ The API accepts only a bearer token. Legacy's back office keeps it in `localStor
 
 ### UI libraries (BRIEF §4.5)
 
-Checked live on 2026-12-18 (licence files, npm, the registries). Everything below is free; each licence goes in `DECISIONS.md` (D27) as it's installed.
+Checked live on 2026-12-18 (licence files, npm, the registries). Everything below is free; each licence goes in `DECISIONS.md` (D34) as it's installed.
 
 | Library                                                                             | Licence          | Free?                                                                                                                     | How it installs                                                                               | Use in phase 3                                                                                                                                                                                                                                                                  |
 | ----------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -117,7 +117,7 @@ Checked live on 2026-12-18 (licence files, npm, the registries). Everything belo
 
 - **Lucide in beUI:** beUI's dropdown menu, collapsible, toast stack, stepper, animated badge and file diff import Lucide. Copied components are ours, so their icons are swapped to Phosphor on install. A lint rule forbids importing `lucide-react` anywhere.
 - **ReUI's icon placeholder:** ReUI components use an icon placeholder. We set it to Phosphor, or edit the copied source.
-- **Radix or Base UI:** shadcn now defaults to Base UI. We use the **Radix** builds (`radix-nova`), because the brief names Radix and it is the mature one. This is recorded in D27.
+- **Radix or Base UI:** shadcn now defaults to Base UI. We use the **Radix** builds (`radix-nova`), because the brief names Radix and it is the mature one. This is recorded in D34.
 - **Keyboard drag in RTL:** dnd-kit doesn't document RTL. The arrow keys are swapped when the page is RTL.
 - **Not used in phase 3:**
   - **Bencho's 8 free blocks** are copy-paste only, and its licence page didn't load in full. If one is used later, its licence text is confirmed first.
@@ -159,7 +159,7 @@ docs/preview-protocol.md       the fk:* messages a client site implements for th
 **Foundations**
 
 3. `feat(admin)`: package skeleton. Vite, React, Tailwind v4, the tokens, dark mode, fonts, the i18n catalogues, lint rules against left/right classes and `lucide-react`, Vitest with Testing Library.
-4. `feat(admin)`: the UI kit. Library components installed, restyled and recorded with their licences (D27).
+4. `feat(admin)`: the UI kit. Library components installed, restyled and recorded with their licences (D34).
 5. `feat(admin)`: the API client, sign-in with the e-mailed code, session expiry, account (profile, password).
 6. `feat(admin)`: the shell. A sidebar built from the schema and permissions, breadcrumbs, Ctrl+K reaching every page, collection, setting and action, and the dashboard.
 
