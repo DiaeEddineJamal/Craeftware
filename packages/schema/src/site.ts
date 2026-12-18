@@ -212,7 +212,8 @@ export function defineSite(input: SiteInput): Site {
   let builder: Builder | undefined;
   try {
     // A custom page cannot live under a route the site's own pages or collections already use.
-    const firstSegment = (route?: string) => route?.split('/').filter(Boolean)[0];
+    // A page route may carry a sample query or anchor (`/search?q=…`): only the path counts.
+    const firstSegment = (route?: string) => route?.split(/[?#]/)[0]!.split('/').filter(Boolean)[0];
     const reservedSegments = [...pages.map((p) => p.route), ...collections.map((c) => c.route)]
       .map(firstSegment)
       .filter((s): s is string => !!s && !s.startsWith(':'));

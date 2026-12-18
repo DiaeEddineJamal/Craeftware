@@ -59,6 +59,19 @@ describe('defineSite', () => {
     expect(site.builder.routeProblem('/careers')).toBeNull();
   });
 
+  it('reserves the path of a page route that carries a query or an anchor', () => {
+    const site = defineSite({
+      ...base,
+      pages: [
+        ...base.pages!,
+        { slug: 'search', label: 'Search', route: '/search?q=demo', sections: [], defaults: {} },
+        { slug: 'faq', label: 'FAQ', route: '/faq#top', sections: [], defaults: {} },
+      ],
+    });
+    expect(site.builder.routeProblem('/search')).toMatch(/already used/);
+    expect(site.builder.routeProblem('/faq/more')).toMatch(/already used/);
+  });
+
   it('lists every problem of a broken definition', () => {
     let err: SiteDefinitionError | undefined;
     try {
