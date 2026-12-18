@@ -64,3 +64,36 @@ Decisions from the brief marked **Decided** are not repeated here; see `BRIEF.md
 
 - **Decision:** public-form rate limits and the unknown-email lockout counters stay in memory, as in Legacy.
 - **Why:** one instance per client today. Marked `TODO(frescokit)`: several instances behind a load balancer (e.g. a festival on ticket-sale day) will need a shared store.
+
+## D12. Page blocks per page and language
+
+- **Decision:** sections added to a site page in the back office are stored per page slug **and** language (`page_blocks` primary key `(slug, locale)`). The site gets the blocks of the language it asked for. A builder form in those blocks is addressed as `page:<slug>:<locale>`.
+- **Why:** follows D7. Block content is free text in one language, like a custom page; storing one set for every language would show French blocks on the Arabic page.
+- **Considered:** one set of blocks with localized values inside each block (the builder's block fields would all need language maps, and editors could not lay out a language version differently).
+- **Decided by:** Claude, 2026-12-18, following D7. Open to change.
+
+## D13. The database must be UTF8
+
+- **Decision:** `migrate()` refuses a database whose encoding is not UTF8, with a message that says how to create one. The local test harness creates its server and databases in UTF8.
+- **Why:** on Windows, Postgres defaults to WIN1252, which cannot store Arabic. The first Arabic text would otherwise fail deep inside a request.
+- **Decided by:** Claude, 2026-12-18.
+
+## D14. Link labels are localized
+
+- **Decision:** a link field's label (button or link text) is stored per language like a text field; its address is shared, like an image. `localized: false` keeps one label.
+- **Why:** found by the starter smoke test: the Arabic home page received the whole label map for its button.
+- **Decided by:** Claude, 2026-12-18.
+
+## D15. Engine changes compared with Legacy
+
+Behaviour that differs from the Legacy code the engine was lifted from:
+
+- **Submission data keys are English and neutral:** builder forms store `form`, `page`, `locale`, `consent` (Legacy: `formulaire`, `page`, `consentement`), and their type is `form` (Legacy: `formulaire`). Legacy's existing rows need a data migration in phase 2.
+- **Submission types come from the site definition** (`forms`, with `uniqueBy` and `emailFields`) instead of a hard-coded list with a newsletter special case.
+- **CSV exports defuse formulas:** a cell starting with `=`, `+`, `-` or `@` gets a leading quote, so public form answers cannot run as formulas in a spreadsheet.
+- **Media go through a storage adapter** (`media.storage_key`); local disk is the only adapter for now. Upload stays open to every signed-in user (image pickers in every form), changing or deleting needs `media`, as in Legacy.
+- **Page SEO is localized** like page content.
+- **Placements (menu and footer links of custom pages) use Legacy's header and footer shapes** (`header.nav`, `footer.columns`, `footer.legal`) and apply only to pages of the language being read. Marked `TODO(frescokit)`: configurable when a second client needs another shape.
+- **Slugs:** `&` becomes a hyphen (Legacy wrote `et`), since the word for "and" depends on the language.
+- **Errors, e-mails and CSV headers** are in French, English or Arabic, from `?locale=` or Accept-Language; the sign-in e-mail carries the client's brand and is right to left in Arabic.
+- **Decided by:** Claude, 2026-12-18, inside the approved phase 1 plan.

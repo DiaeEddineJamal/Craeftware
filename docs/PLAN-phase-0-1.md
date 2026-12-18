@@ -1,6 +1,6 @@
 # Plan: phase 0 (setup) and phase 1 (engine extraction)
 
-Status: **approved 2026-12-18**, with the recommended answers (see `DECISIONS.md` D6–D10). Privacy goes in phase 2.
+Status: **approved 2026-12-18** and **done 2026-12-18**, with the recommended answers (see `DECISIONS.md` D6–D10, and D12–D15 for what came up while building). Privacy goes in phase 2.
 
 Based on the Legacy code as of 2026-12-15 (`Legacy-BackEnd@93d07e3`), cloned read-only to `C:\Users\Luziv\reference\`.
 The three copies of `@legacy/cms` are identical today, so lifting from the backend copy loses nothing.
