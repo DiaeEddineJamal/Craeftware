@@ -1,0 +1,3 @@
+#!/bin/sh
+# FrescoKit: core/ belongs to the platform (CLAUDE.md). Put client changes in custom/.
+exec node core/check.mjs

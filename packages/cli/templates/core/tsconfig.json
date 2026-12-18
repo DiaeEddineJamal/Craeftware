@@ -1,0 +1,18 @@
+{
+  "//": "FrescoKit core. Do not edit (CLAUDE.md). Builds core/ and custom/ into dist/.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "rootDir": "..",
+    "outDir": "../dist",
+    "types": ["node"]
+  },
+  "include": ["*.ts", "../custom/**/*.ts"],
+  "exclude": ["../custom/**/*.test.ts"]
+}

@@ -1,0 +1,23 @@
+# FrescoKit: generated, do not edit (CLAUDE.md). Checks the core, builds and tests on every push.
+name: FrescoKit
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: FrescoKit core is intact
+        run: node core/check.mjs
+      - name: Install
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test --if-present

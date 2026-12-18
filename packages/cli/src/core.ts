@@ -1,0 +1,119 @@
+/*
+ * What FrescoKit owns in a client project (DECISIONS.md D38, D39): `core/` (the vendored engine
+ * packages, the server, the Dockerfile, the core check, the hooks guide) and three generated files
+ * outside it (CLAUDE.md, the CI workflow, the pre-commit hook). `create` and `upgrade` both write
+ * them with `writeCore`, then fingerprint them in core/manifest.json.
+ */
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+/** This FrescoKit checkout: the CLI runs from it (`packages/cli`). */
+export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+export const TEMPLATES = path.join(REPO, 'packages', 'cli', 'templates');
+export const PACKAGES = ['@frescokit/schema', '@frescokit/api', '@frescokit/admin'] as const;
+
+/** The CLI's version is the FrescoKit version recorded in a project's manifest. */
+export const frescokitVersion = (): string =>
+  JSON.parse(fs.readFileSync(path.join(REPO, 'packages', 'cli', 'package.json'), 'utf8')).version;
+
+/** Files outside core/ that FrescoKit generates and fingerprints. */
+export const GENERATED = ['CLAUDE.md', '.github/workflows/frescokit.yml', '.githooks/pre-commit'] as const;
+
+export type Manifest = {
+  frescokit: string;
+  /** Each engine package's version, and its file in core/vendor. */
+  packages: Record<string, { version: string; file: string }>;
+  /** Every core file, project-relative with `/`, and its fingerprint. */
+  files: Record<string, string>;
+};
+
+export class CliError extends Error {}
+
+const pkgDir = (name: string) => path.join(REPO, 'packages', name.split('/')[1]!);
+
+/** The engine packages, built, packed as .tgz files into `dest`. */
+export function packEngine(dest: string): Manifest['packages'] {
+  for (const name of ['@frescokit/schema', '@frescokit/api'])
+    if (!fs.existsSync(path.join(pkgDir(name), 'dist', 'index.js')))
+      throw new CliError(`${name} is not built: run \`npm run build\` in FrescoKit first.`);
+  if (!fs.existsSync(path.join(pkgDir('@frescokit/admin'), 'dist', 'index.html')))
+    console.warn('The back office is not built (`npm run build` in FrescoKit): the project will have no /admin.');
+  fs.mkdirSync(dest, { recursive: true });
+  const ws = PACKAGES.map((p) => `--workspace ${p}`).join(' ');
+  const out = execSync(`npm pack ${ws} --pack-destination "${dest}" --json --silent`, {
+    cwd: REPO,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const packed = JSON.parse(out) as { name: string; version: string; filename: string }[];
+  return Object.fromEntries(packed.map((p) => [p.name, { version: p.version, file: path.basename(p.filename) }]));
+}
+
+/** A template with its placeholders filled. */
+const fill = (text: string, vars: Record<string, string>) => text.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m);
+
+function copyTemplate(from: string, to: string, vars: Record<string, string>) {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.writeFileSync(to, fill(fs.readFileSync(from, 'utf8'), vars));
+}
+
+/**
+ * Write FrescoKit's part of a project in `root`: core/ (replaced as a whole) and the generated
+ * files. Returns the packages it vendored.
+ */
+export function writeCore(root: string, vars: { name: string }): Manifest['packages'] {
+  const core = path.join(root, 'core');
+  fs.rmSync(core, { recursive: true, force: true });
+  const packages = packEngine(path.join(core, 'vendor'));
+  const all = { ...vars, frescokit: frescokitVersion() };
+  for (const f of ['server.ts', 'check.mjs', 'tsconfig.json', 'Dockerfile'])
+    copyTemplate(path.join(TEMPLATES, 'core', f), path.join(core, f), all);
+  copyTemplate(path.join(REPO, 'docs', 'hooks.md'), path.join(core, 'HOOKS.md'), {});
+  for (const f of GENERATED) copyTemplate(path.join(TEMPLATES, 'root', f), path.join(root, f), all);
+  fs.chmodSync(path.join(root, '.githooks', 'pre-commit'), 0o755);
+  return packages;
+}
+
+/** Fingerprint every core file and the generated ones into core/manifest.json. */
+export async function writeManifest(root: string, packages: Manifest['packages']): Promise<Manifest> {
+  const { fingerprint } = await checkModule();
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = path.join(dir, e.name);
+      return e.isDirectory() ? walk(p) : [p];
+    });
+  const files: Record<string, string> = {};
+  for (const abs of [...walk(path.join(root, 'core')), ...GENERATED.map((f) => path.join(root, f))].sort()) {
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    if (rel !== 'core/manifest.json') files[rel] = fingerprint(abs);
+  }
+  const manifest: Manifest = { frescokit: frescokitVersion(), packages, files };
+  fs.writeFileSync(path.join(root, 'core', 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  return manifest;
+}
+
+export const readManifest = (root: string): Manifest =>
+  JSON.parse(fs.readFileSync(path.join(root, 'core', 'manifest.json'), 'utf8'));
+
+/** The project's dependencies on the vendored engine, and the overrides that keep every copy on them. */
+export function pointAtVendor(pkg: any, packages: Manifest['packages']) {
+  pkg.dependencies ??= {};
+  pkg.overrides ??= {};
+  for (const [name, p] of Object.entries(packages)) {
+    pkg.dependencies[name] = `file:core/vendor/${p.file}`;
+    // the engine's packages depend on each other by version: point those at the vendored files too
+    pkg.overrides[name] = `$${name}`;
+  }
+  return pkg;
+}
+
+type CheckModule = {
+  fingerprint(file: string): string;
+  checkCore(root: string): { file: string; problem: 'changed' | 'missing' | 'added' }[];
+  MESSAGE: string;
+};
+/** The same check a project runs (templates/core/check.mjs), so they can never disagree. */
+export const checkModule = (): Promise<CheckModule> =>
+  import(pathToFileURL(path.join(TEMPLATES, 'core', 'check.mjs')).href);

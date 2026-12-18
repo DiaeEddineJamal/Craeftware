@@ -1,0 +1,110 @@
+/*
+ * `frescokit create <folder> --from <starter|path>`: a new client project (PLAN-phase-4 §4).
+ *
+ *   core/      FrescoKit's: the vendored engine, server, Dockerfile, check, hooks guide, manifest
+ *   custom/    the client's: the site definition (from the starter or a given site), hooks, routes
+ *   CLAUDE.md, .github/workflows/frescokit.yml, .githooks/pre-commit   FrescoKit's, fingerprinted
+ *   package.json, .env.example, .gitignore   the client's
+ */
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { CliError, pointAtVendor, REPO, TEMPLATES, writeCore, writeManifest, type Manifest } from './core.js';
+
+export type CreateOptions = {
+  /** `starter`, or the path to a site definition: a folder with index.ts, or one .ts file. */
+  from: string;
+  /** Run `git init` and stage the files (default true). */
+  git?: boolean;
+  /** Run `npm install` (default false). */
+  install?: boolean;
+};
+
+/** A package name from the folder name: my-client. */
+export const projectName = (folder: string) =>
+  path
+    .basename(path.resolve(folder))
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'client';
+
+/** Copy the site definition into custom/site/, its entry as index.ts. */
+function copySite(from: string, dest: string) {
+  const src = from === 'starter' ? path.join(REPO, 'examples', 'starter', 'src', 'site.ts') : path.resolve(from);
+  if (!fs.existsSync(src)) throw new CliError(`No site definition at ${src}.`);
+  fs.mkdirSync(dest, { recursive: true });
+  if (fs.statSync(src).isDirectory()) {
+    fs.cpSync(src, dest, { recursive: true, filter: (f) => !/\.test\.ts$/.test(f) && !f.includes('node_modules') });
+  } else {
+    fs.copyFileSync(src, path.join(dest, 'index.ts'));
+  }
+  const index = path.join(dest, 'index.ts');
+  if (!fs.existsSync(index) || !/export\s+const\s+site\b|export\s*\{[^}]*\bsite\b/.test(fs.readFileSync(index, 'utf8')))
+    throw new CliError(`The site definition must have an index.ts that exports \`site\` (from ${src}).`);
+}
+
+export async function create(folder: string, o: CreateOptions): Promise<{ root: string; manifest: Manifest }> {
+  const root = path.resolve(folder);
+  if (fs.existsSync(root) && fs.readdirSync(root).length) throw new CliError(`${root} is not empty.`);
+  const name = projectName(root);
+  fs.mkdirSync(root, { recursive: true });
+
+  try {
+    copySite(o.from, path.join(root, 'custom', 'site'));
+    for (const f of ['hooks.ts', 'routes.ts'])
+      fs.copyFileSync(path.join(TEMPLATES, 'custom', f), path.join(root, 'custom', f));
+    fs.mkdirSync(path.join(root, 'custom', 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'custom', 'assets', '.gitkeep'), '');
+
+    const packages = writeCore(root, { name });
+    const vars: Record<string, string> = { name, dbname: name.replace(/-/g, '_') };
+    const fill = (t: string) => t.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m);
+    fs.writeFileSync(
+      path.join(root, '.env.example'),
+      fill(fs.readFileSync(path.join(TEMPLATES, 'root', 'env.example'), 'utf8')),
+    );
+    fs.copyFileSync(path.join(TEMPLATES, 'root', 'gitignore'), path.join(root, '.gitignore'));
+
+    const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+    const pkg = pointAtVendor(
+      {
+        name,
+        version: '0.1.0',
+        private: true,
+        type: 'module',
+        engines: { node: '>=22' },
+        scripts: {
+          // turns on .githooks/pre-commit; harmless outside a git repository (Docker builds)
+          prepare: 'git config core.hooksPath .githooks || exit 0',
+          build: 'tsc -p core/tsconfig.json',
+          start: 'node dist/core/server.js',
+          check: 'node core/check.mjs',
+        },
+        dependencies: {},
+        devDependencies: {
+          '@types/node': rootPkg.devDependencies['@types/node'],
+          typescript: rootPkg.devDependencies.typescript,
+        },
+      },
+      packages,
+    );
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
+    const manifest = await writeManifest(root, packages);
+
+    if (o.git !== false) {
+      const git = (cmd: string) => execSync(`git ${cmd}`, { cwd: root, stdio: 'ignore' });
+      git('init --quiet');
+      git('add -A');
+      // the hook must stay executable on systems that track the mode
+      git('update-index --chmod=+x .githooks/pre-commit');
+    }
+    if (o.install) execSync('npm install --no-audit --no-fund', { cwd: root, stdio: 'inherit' });
+    return { root, manifest };
+  } catch (e) {
+    // a half-made project is worse than none
+    fs.rmSync(root, { recursive: true, force: true });
+    throw e;
+  }
+}
