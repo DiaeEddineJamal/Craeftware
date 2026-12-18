@@ -1,6 +1,6 @@
 {
   "name": "@frescokit/admin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "FrescoKit's back office: one build for every client, set up at run time from the API's schema. Ships as built static files: its packages are only needed to build it.",
   "license": "UNLICENSED",
   "private": true,
@@ -17,7 +17,8 @@
   "files": [
     "dist",
     "server.js",
-    "server.d.ts"
+    "server.d.ts",
+    "UPGRADE.md"
   ],
   "scripts": {
     "dev": "vite",
