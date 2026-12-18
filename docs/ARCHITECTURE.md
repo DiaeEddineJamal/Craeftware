@@ -17,6 +17,7 @@ clients/
   legacy/       client one: Legacy rebuilt on FrescoKit (site definition, server, tests, copies of Legacy's apps)
 apps/
   platform/  the FrescoKit platform: a local app driving @frescokit/cli (npm run platform)
+modules/     FrescoKit's shared modules, promoted from a project (module.json, slot.ts); made on the first promote
 docs/        BRIEF, ARCHITECTURE, DECISIONS, ROADMAP, preview-protocol
 e2e/         end-to-end tests of the back office and the platform (Playwright)
 ```
@@ -45,6 +46,10 @@ A **site definition** is everything client-specific: pages (with sections of fie
 - Text, textarea and rich-text fields are localized by default (`localizeByDefault`); any field can opt in or out with `localized`. A link's label is localized, its address is shared (D14).
 - Reading resolves one language with fallback: requested → default → any language that has a value.
 - Slugs keep Arabic letters and fall back to the ID (D6). Custom pages are one row per language with a `translation_group` (D7).
+
+### Modules (D51–D56)
+
+A module is a JSON `ModuleSpec` (`spec: 1`, name, version, labels, fields, back-office screen, optional route, `access.editors`, `shared` when it came from FrescoKit), nothing in it tied to a stack. `checkModuleSpec` checks one; `withModules(site, specs)` makes each a collection (marked with `module`, and `editors: false` when editors don't see it) and defines the site again, so every site rule still applies.
 
 ## @frescokit/api
 
@@ -152,6 +157,7 @@ my-client/
 
 - `core/check.mjs` (run by the pre-commit hook, which the `prepare` script turns on, and by CI) fails when a fingerprinted file is changed or missing, or a file is added to `core/`. `frescokit check` runs the same code.
 - `frescokit upgrade` builds the new core in a temporary folder and shows the changed files, a diff and the packages' `UPGRADE.md` notes; `--yes` applies it. `custom/` is never touched (D43).
+- **Modules:** `custom/modules/<name>.module.json` per module, `custom/modules/<name>/slot.ts` for its code slot (`defineSlot`: hooks and routes, served at `/api/custom/<name>/`), and `custom/modules/index.ts` listing both (written by the platform). `core/server.ts` merges them with `withModules`, `composeHooks` and `composeRoutes`. A collection's permission key is granted to the built-in roles when it first appears, editors' only when the module allows it. `upgrade` creates the client files an older project lacks (`custom/modules/index.ts`), never overwriting one.
 - `packages/cli/test/projects.test.ts` generates the starter and Legacy, installs, builds, starts them and checks the core guard (D41).
 
 ## @frescokit/ui
@@ -160,10 +166,11 @@ The back office's and the platform's UI layer (D49): beUI's copied components in
 
 ## apps/platform
 
-FrescoKit's platform (BRIEF §4.1, D44–D48, D50), a local app on each developer's machine.
+FrescoKit's platform (BRIEF §4.1, D44–D48, D50, D51–D57), a local app on each developer's machine.
 
 - `server/`: Express on 127.0.0.1:4400. A token per launch (printed, then an httpOnly cookie), Host and Origin checked. The project list and canvas positions in `~/.frescokit/platform.json`. It reads projects (manifest, git, core check, upgrades, the site definition through the project's own build), creates them (wizard), upgrades them, serves their files to the code tab (core read-only) and opens VS Code. Long work runs as jobs followed over server-sent events.
-- `src/`: the UI on `@frescokit/ui`, in fr / en / ar: the home dashboard, the new client wizard, the workspace (canvas on React Flow with a side panel, the code tab with Monaco, the upgrades view), Ctrl+K.
+- `server/modules.ts`: a project's modules: save one (checked, versioned by what changed: major when a field went away or changed type, minor when one was added, patch otherwise), its starting slot, take one out (the slot's code stays), regenerate `custom/modules/index.ts`; promote one to FrescoKit's `modules/`, list those, add one to a project.
+- `src/`: the UI on `@frescokit/ui`, in fr / en / ar: the home dashboard, the new client wizard, the workspace (canvas on React Flow with a side panel, the module builder, the code tab with Monaco, the upgrades view), Ctrl+K.
 - Tests: the server against generated projects (`apps/platform/test`), the screens' helpers (`src/**/*.test.ts*`), and `e2e/platform.spec.ts`.
 
 ## examples/starter

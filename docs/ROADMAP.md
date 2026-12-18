@@ -10,7 +10,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   | done   |
 | 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        | done   |
 | 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         | done   |
-| 6     | Module builder and custom code slots                                                                                                                        |        |
+| 6     | Module builder and custom code slots                                                                                                                        | done   |
 | 7     | Generators: Nest, then Spring Boot (look at JHipster first); spec tests on every stack                                                                      |        |
 | 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  |        |
 | 9     | Later: DevOps platform hand-off, importing existing projects                                                                                                |        |
@@ -27,6 +27,13 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - The cookie banner (needs a front end; D21).
 - How long closed rights requests are kept (`privacy_requests`).
 - Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
+
+## Phase 6 notes for phase 7
+
+- A module spec is the input phase 7's generators read: `packages/schema/src/modules.ts` (`ModuleSpec`, `spec: 1`). Field types, relations and the screen are stack-neutral; a code slot is TypeScript and Express-only today, so another stack needs its own slot shape.
+- A project reads its modules on the Node engine only; the canvas shows them through the project's build.
+- Upgrading a project's copy of a shared module when FrescoKit's copy changes is not built (the spec records `shared.version` for it).
+- D57 lists the calls made while building phase 6, open to review.
 
 ## Phase 5 notes for phase 6
 

@@ -1,6 +1,6 @@
 # Phase 6 plan: the module builder and custom code slots
 
-Status: **questions answered 2026-12-18** by Luzi's standing instruction (take every recommended answer, DECISIONS D51–D56). In progress.
+Status: **questions answered 2026-12-18** by Luzi's standing instruction (take every recommended answer, DECISIONS D51–D56). Done 2026-12-18.
 
 BRIEF §2.4: "a module builder for defining a new module in the UI: fields, relations, who can see it, and its back-office screen. It's saved as a spec and generated for the client's stack. There's also a custom code slot for logic no form can capture, such as CMI payment callbacks. A module first built for one client can be promoted to a shared module once a second client needs it."
 

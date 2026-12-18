@@ -408,3 +408,15 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Decision:** every field type the schema has, a list one level deep, labels in the site's languages.
 - **Considered:** a smaller set first.
 - **Decided by:** Luzi (delegated, 2026-12-18).
+
+## D57. How phase 6 was built (Claude's calls while building, open to review)
+
+- **Versions:** a saved module's version follows what changed: a field taken away or its type changed is major, a field added is minor, anything else is patch; a new module starts at 1.0.0. The platform sets it; the builder never asks.
+- **Names:** a module's key is lowercase letters, digits and dashes (it names the permission and `/api/custom/<key>/`) and cannot be one of the site's own collections.
+- **Taking a module out:** the spec leaves the project and the index; its data stays in the database and its slot's code stays in `custom/` (unlisted), so nothing a developer wrote is deleted.
+- **Permissions:** a module's key is granted to the built-in roles the first time the engine sees it (keys seen are recorded), so later edits to a role are not undone on restart.
+- **Older projects:** the Modules tab asks for a 0.2.0 core first; an upgrade creates the client files a project lacks and never overwrites one.
+- **Promoting:** copies to this checkout's `modules/` without committing; a module of the same name there is refused (no merging). Adding one to a project marks it `shared` with its version.
+- **The canvas** is made anew when the project's blocks change (React Flow keeps its nodes as its own state).
+- **The accent badge** in dark mode uses a lighter mix of the accent for its text (contrast); the info (violet) badge is not used in the platform, to keep one accent.
+- **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
