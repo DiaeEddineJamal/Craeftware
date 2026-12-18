@@ -181,6 +181,63 @@ export const messages = {
   undo: { fr: 'Annuler', en: 'Undo', ar: 'تراجع' },
   redo: { fr: 'Rétablir', en: 'Redo', ar: 'إعادة' },
   apply: { fr: 'Appliquer', en: 'Apply', ar: 'تطبيق' },
+  // pages and documents
+  pages_lead: {
+    fr: 'Le contenu des pages du site, section par section.',
+    en: 'The content of the site’s pages, section by section.',
+    ar: 'محتوى صفحات الموقع، قسما بقسم.',
+  },
+  filter: { fr: 'Filtrer…', en: 'Filter…', ar: 'تصفية…' },
+  edited_by: { fr: 'Modifié {ago} par {by}', en: 'Edited {ago} by {by}', ar: 'عُدّل {ago} بواسطة {by}' },
+  edited: { fr: 'Modifié {ago}', en: 'Edited {ago}', ar: 'عُدّل {ago}' },
+  design_content: { fr: 'Contenu du design', en: 'Design content', ar: 'محتوى التصميم' },
+  sections: { fr: 'Sections', en: 'Sections', ar: 'الأقسام' },
+  section_visible: { fr: 'Visible sur le site', en: 'Shown on the site', ar: 'ظاهر على الموقع' },
+  section_hidden: { fr: 'Masquée sur le site', en: 'Hidden on the site', ar: 'مخفي على الموقع' },
+  seo: { fr: 'Référencement', en: 'Search engines', ar: 'محركات البحث' },
+  content_language: { fr: 'Langue du contenu', en: 'Content language', ar: 'لغة المحتوى' },
+  history: { fr: 'Historique', en: 'History', ar: 'السجل' },
+  history_lead: {
+    fr: 'Les 30 dernières versions. Charger une version la met dans l’éditeur ; enregistrez pour la rétablir.',
+    en: 'The last 30 versions. Loading one puts it in the editor; save to restore it.',
+    ar: 'آخر 30 نسخة. تحميل نسخة يضعها في المحرر؛ احفظ لاستعادتها.',
+  },
+  history_empty: {
+    fr: 'Pas encore de version précédente.',
+    en: 'No earlier version yet.',
+    ar: 'لا توجد نسخة سابقة بعد.',
+  },
+  load: { fr: 'Charger', en: 'Load', ar: 'تحميل' },
+  version_loaded: {
+    fr: 'Version chargée. Enregistrez pour la rétablir.',
+    en: 'Version loaded. Save to restore it.',
+    ar: 'تم تحميل النسخة. احفظ لاستعادتها.',
+  },
+  reset_design: {
+    fr: 'Revenir au contenu du design',
+    en: 'Back to the design content',
+    ar: 'العودة إلى محتوى التصميم',
+  },
+  reset_text: {
+    fr: 'Le contenu de cette page revient à celui du design, dans toutes les langues. La version actuelle reste dans l’historique.',
+    en: 'This page goes back to the design content, in every language. The current version stays in the history.',
+    ar: 'تعود هذه الصفحة إلى محتوى التصميم بكل اللغات. تبقى النسخة الحالية في السجل.',
+  },
+  reset_done: { fr: 'Page réinitialisée.', en: 'Page reset.', ar: 'تمت إعادة تعيين الصفحة.' },
+  cancel: { fr: 'Annuler', en: 'Cancel', ar: 'إلغاء' },
+  unsaved: { fr: 'Modifications non enregistrées', en: 'Unsaved changes', ar: 'تعديلات غير محفوظة' },
+  unsaved_text: {
+    fr: 'Vos modifications seront perdues si vous quittez cette page.',
+    en: 'Your changes will be lost if you leave this page.',
+    ar: 'ستضيع تعديلاتك إذا غادرت هذه الصفحة.',
+  },
+  leave: { fr: 'Quitter sans enregistrer', en: 'Leave without saving', ar: 'المغادرة دون حفظ' },
+  stay: { fr: 'Rester', en: 'Stay', ar: 'البقاء' },
+  saving: { fr: 'Enregistrement…', en: 'Saving…', ar: 'جارٍ الحفظ…' },
+  preview: { fr: 'Aperçu', en: 'Preview', ar: 'معاينة' },
+  preview_desktop: { fr: 'Ordinateur', en: 'Desktop', ar: 'حاسوب' },
+  preview_mobile: { fr: 'Mobile', en: 'Mobile', ar: 'جوال' },
+  close: { fr: 'Fermer', en: 'Close', ar: 'إغلاق' },
 } satisfies Catalogue;
 
 export type MessageKey = keyof typeof messages;

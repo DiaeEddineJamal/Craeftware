@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Direction } from 'radix-ui';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { ThemeProvider } from '@/theme/theme';
 import { Toaster } from '@/ui/base/sonner';
@@ -8,6 +8,8 @@ import { TooltipProvider } from '@/ui/base/tooltip';
 import { Account } from '@/screens/Account';
 import { Dashboard } from '@/screens/Dashboard';
 import { NotFound, Soon } from '@/screens/Soon';
+import { PageEditor, PagesList } from '@/screens/Pages';
+import { SettingsEditor } from '@/screens/Settings';
 import { SignIn } from '@/screens/SignIn';
 import { Kit } from './Kit';
 import { RequireSession } from './session';
@@ -37,39 +39,46 @@ export function Providers({ client, children }: { client: QueryClient; children:
   );
 }
 
+const LATER = [
+  'pages/:slug/blocks',
+  'custom-pages/*',
+  'collections/*',
+  'media',
+  'submissions',
+  'privacy/*',
+  'team',
+  'activity',
+];
+
+/** Every screen. A data router, so editors can hold the user back from leaving unsaved work. */
+export const routes: RouteObject[] = [
+  ...(import.meta.env.DEV ? [{ path: '_kit', element: <Kit /> }] : []),
+  { path: 'sign-in', element: <SignIn /> },
+  {
+    element: (
+      <RequireSession>
+        <Shell />
+      </RequireSession>
+    ),
+    children: [
+      { index: true, element: <Dashboard /> },
+      { path: 'account', element: <Account /> },
+      { path: 'pages', element: <PagesList /> },
+      { path: 'pages/:slug', element: <PageEditor /> },
+      { path: 'settings/:key', element: <SettingsEditor /> },
+      ...LATER.map((path) => ({ path, element: <Soon /> })),
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+];
+
+let router: ReturnType<typeof createBrowserRouter> | undefined;
+
 export function App() {
+  router ??= createBrowserRouter(routes, { basename: '/admin' });
   return (
     <Providers client={queryClient}>
-      <BrowserRouter basename="/admin">
-        <Routes>
-          {import.meta.env.DEV ? <Route path="_kit" element={<Kit />} /> : null}
-          <Route path="sign-in" element={<SignIn />} />
-          <Route
-            element={
-              <RequireSession>
-                <Shell />
-              </RequireSession>
-            }
-          >
-            <Route index element={<Dashboard />} />
-            <Route path="account" element={<Account />} />
-            {[
-              'pages/*',
-              'custom-pages/*',
-              'collections/*',
-              'settings/*',
-              'media',
-              'submissions',
-              'privacy/*',
-              'team',
-              'activity',
-            ].map((path) => (
-              <Route key={path} path={path} element={<Soon />} />
-            ))}
-            <Route path="*" element={<NotFound />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </Providers>
   );
 }

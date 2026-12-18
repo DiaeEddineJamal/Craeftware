@@ -122,7 +122,7 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
     });
 
   return (
-    <fieldset className="rounded-lg border">
+    <fieldset className="min-w-0 rounded-lg border">
       <legend className="ms-3 px-1 text-sm font-medium">{label(field.label)}</legend>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={keys} strategy={verticalListSortingStrategy}>

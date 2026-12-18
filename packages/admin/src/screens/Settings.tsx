@@ -1,0 +1,31 @@
+/* A settings group (site identity, header, footer…): one form, with history. */
+import { useParams } from 'react-router';
+import { useSchema } from '@/api/schema';
+import { useCrumbs } from '@/app/crumbs';
+import { useI18n } from '@/i18n/i18n';
+import { Loader } from '@/ui/loader';
+import { DocEditor } from './DocEditor';
+import { NotFound } from './Soon';
+
+export function SettingsEditor() {
+  const { key = '' } = useParams();
+  const { t, label } = useI18n();
+  const { data: schema } = useSchema();
+  const def = schema?.settings.find((s) => s.key === key);
+  useCrumbs(def ? [{ label: t('nav_appearance') }, { label: label(def.label) }] : []);
+  if (!schema) return <Loader className="flex-1" />;
+  if (!def) return <NotFound />;
+  return (
+    <DocEditor
+      key={key}
+      title={label(def.label)}
+      header={
+        def.description ? <span className="block text-xs text-muted-foreground">{label(def.description)}</span> : null
+      }
+      sectioned={false}
+      sections={[{ key: def.key, label: def.label, fields: def.fields }]}
+      path={`/api/admin/settings/${key}`}
+      history={{ kind: 'settings', ref: key }}
+    />
+  );
+}

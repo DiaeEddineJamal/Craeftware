@@ -1,7 +1,7 @@
 /* Test helpers: render a screen with every provider, at an address, over a mocked API. */
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
 import { newQueryClient, Providers } from '@/app/App';
 
@@ -29,9 +29,7 @@ export function renderAt(path: string, routes: ReactElement) {
   localStorage.setItem('fk-admin-locale', 'fr');
   return render(
     <Providers client={newQueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>{routes}</Routes>
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter(createRoutesFromElements(routes), { initialEntries: [path] })} />
     </Providers>,
   );
 }

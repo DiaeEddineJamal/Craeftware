@@ -302,7 +302,7 @@ function GroupEditor({ field, value, hint, onChange }: EditorProps<Record<string
   const { label } = useI18n();
   if (field.type !== 'group') return null;
   return (
-    <fieldset className="rounded-lg border p-4">
+    <fieldset className="min-w-0 rounded-lg border p-4">
       <legend className="px-1 text-sm font-medium">{label(field.label)}</legend>
       <FieldsForm fields={field.fields} value={value ?? {}} hint={hint} onChange={onChange} />
     </fieldset>
