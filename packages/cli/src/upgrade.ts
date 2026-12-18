@@ -11,6 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   checkModule,
+  CUSTOM_SCAFFOLD,
+  TEMPLATES,
   CliError,
   GENERATED,
   pointAtVendor,
@@ -30,6 +32,8 @@ export type UpgradePlan = {
   notes: UpgradeNote[];
   /** `git diff` of the changed and added text files. */
   diff: string;
+  /** The client's files the project lacks (an older project): created, never overwritten. */
+  scaffold: string[];
 };
 
 const parts = (v: string) => v.split(/[.-]/).map((x) => Number(x) || 0);
@@ -115,7 +119,8 @@ function plan(root: string, old: Manifest, next: Manifest, tmp: string): Upgrade
     const text = fs.existsSync(file) ? notesBetween(fs.readFileSync(file, 'utf8'), from, p.version) : '';
     notes.push({ package: name, from, to: p.version, text });
   }
-  return { from: old.frescokit, to: next.frescokit, changes, notes, diff: diffs.join('\n').trim() };
+  const scaffold = CUSTOM_SCAFFOLD.filter((f) => !fs.existsSync(path.join(root, f)));
+  return { from: old.frescokit, to: next.frescokit, changes, notes, diff: diffs.join('\n').trim(), scaffold };
 }
 
 /** What `upgrade` would change, without changing anything. */
@@ -142,6 +147,10 @@ export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
       fs.copyFileSync(path.join(tmp, f), path.join(root, f));
     }
     fs.chmodSync(path.join(root, '.githooks', 'pre-commit'), 0o755);
+    for (const f of result.scaffold) {
+      fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+      fs.copyFileSync(path.join(TEMPLATES, f), path.join(root, f));
+    }
     // engine packages no longer shipped stop being dependencies
     for (const name of Object.keys(old.packages))
       if (!(name in next.packages)) {
@@ -161,7 +170,8 @@ export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
 /** The plan as text, for the terminal. */
 export function formatPlan(p: UpgradePlan): string {
   const lines = [`FrescoKit ${p.from} -> ${p.to}`, ''];
-  if (!p.changes.length) lines.push('The core is already up to date.');
+  if (!p.changes.length && !p.scaffold.length) lines.push('The core is already up to date.');
+  for (const f of p.scaffold) lines.push(`  create   ${f} (the client's, missing)`);
   for (const c of p.changes) lines.push(`  ${c.kind.padEnd(8)} ${c.file}`);
   for (const n of p.notes) {
     lines.push('', `${n.package} ${n.from ?? '(new)'} -> ${n.to}`);

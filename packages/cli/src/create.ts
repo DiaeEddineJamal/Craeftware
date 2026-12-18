@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   CliError,
+  CUSTOM_SCAFFOLD,
   pointAtVendor,
   REPO,
   TEMPLATES,
@@ -72,8 +73,10 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
       fs.writeFileSync(path.join(root, 'custom', 'site', 'index.ts'), siteSource(o.site));
     } else if (o.from) copySite(o.from, path.join(root, 'custom', 'site'));
     else throw new CliError('Give a site: --from starter, a path, or the site options.');
-    for (const f of ['hooks.ts', 'routes.ts'])
-      fs.copyFileSync(path.join(TEMPLATES, 'custom', f), path.join(root, 'custom', f));
+    for (const f of CUSTOM_SCAFFOLD) {
+      fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+      fs.copyFileSync(path.join(TEMPLATES, f), path.join(root, f));
+    }
     fs.mkdirSync(path.join(root, 'custom', 'assets'), { recursive: true });
     fs.writeFileSync(path.join(root, 'custom', 'assets', '.gitkeep'), '');
 

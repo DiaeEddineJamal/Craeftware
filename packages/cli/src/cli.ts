@@ -91,7 +91,7 @@ async function run(argv: string[]): Promise<number> {
     const folder = path.resolve(positionals[0] ?? '.');
     const plan = values.yes ? await applyUpgrade(folder) : await planUpgrade(folder);
     console.log(formatPlan(plan));
-    if (!plan.changes.length) return 0;
+    if (!plan.changes.length && !plan.scaffold.length) return 0;
     console.log(
       values.yes
         ? '\nUpgraded. Run npm install and npm run build, then commit core/ and the generated files.'

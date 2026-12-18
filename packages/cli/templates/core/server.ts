@@ -2,24 +2,37 @@
  * FrescoKit core: the server. Do not edit (CLAUDE.md): put the client's logic in custom/.
  *
  * Options from the environment (see .env.example), migrations, the first administrator on an
- * empty database, then listen. The client's site definition, hooks and routes come from custom/.
+ * empty database, then listen. The client's site definition, hooks and routes come from custom/,
+ * with its modules (custom/modules: specs merged into the site, code slots composed with the hooks
+ * and routes, DECISIONS.md D52, D54).
  * Deletes what has been kept long enough at start and every day after (law 09-08). Stops cleanly
  * on SIGTERM (Docker, PaaS).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { adminDir } from '@frescokit/admin';
-import { configFromEnv, createApi } from '@frescokit/api';
+import { composeHooks, composeRoutes, configFromEnv, createApi } from '@frescokit/api';
+import { withModules } from '@frescokit/schema';
 import hooks from '../custom/hooks.js';
+import { modules, slots } from '../custom/modules/index.js';
 import routes from '../custom/routes.js';
-import { site } from '../custom/site/index.js';
+import { site as baseSite } from '../custom/site/index.js';
 
 const env = process.env;
 const port = Number(env.PORT || 4100);
 // the back office, at /admin on this address
 const backOffice = fs.existsSync(path.join(adminDir, 'index.html')) ? { dir: adminDir } : undefined;
 if (!backOffice) console.warn('The back office files are missing: /admin is off.');
-const api = createApi(site, { ...configFromEnv(env), admin: backOffice, hooks, routes });
+const site = withModules(baseSite, modules);
+const api = createApi(site, {
+  ...configFromEnv(env),
+  admin: backOffice,
+  hooks: composeHooks(hooks, ...slots.map((s) => s.slot.hooks)),
+  routes: composeRoutes(
+    routes,
+    slots.map((s) => ({ name: s.name, routes: s.slot.routes })),
+  ),
+});
 
 await api.migrate();
 if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {

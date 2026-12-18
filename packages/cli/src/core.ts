@@ -18,6 +18,12 @@ export const PACKAGES = ['@frescokit/schema', '@frescokit/api', '@frescokit/admi
 export const frescokitVersion = (): string =>
   JSON.parse(fs.readFileSync(path.join(REPO, 'packages', 'cli', 'package.json'), 'utf8')).version;
 
+/**
+ * The client's files a project starts with (custom/): created when missing, by create and by
+ * upgrade (an older project gets what a newer FrescoKit expects), never overwritten.
+ */
+export const CUSTOM_SCAFFOLD = ['custom/hooks.ts', 'custom/routes.ts', 'custom/modules/index.ts'] as const;
+
 /** Files outside core/ that FrescoKit generates and fingerprints. */
 export const GENERATED = ['CLAUDE.md', '.github/workflows/frescokit.yml', '.githooks/pre-commit'] as const;
 

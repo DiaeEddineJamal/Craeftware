@@ -52,6 +52,35 @@ export default defineHooks({
 });
 `;
 
+// a module made for the starter (D51–D54): a collection referring to the starter's news, and a slot
+const TEST_DRIVES = {
+  spec: 1,
+  name: 'test-drives',
+  version: '1.0.0',
+  label: { fr: 'Essais', en: 'Test drives', ar: 'تجارب القيادة' },
+  singular: { fr: 'Essai', en: 'Test drive', ar: 'تجربة' },
+  fields: [
+    { type: 'text', name: 'customer', label: 'Client' },
+    { type: 'reference', name: 'news', label: 'Actualité', collection: 'news' },
+  ],
+  screen: { titleField: 'customer' },
+  access: { editors: false },
+};
+const SLOT = `import { defineSlot } from '@frescokit/api';
+
+export default defineSlot({
+  routes: (r) => r.get('/ping', (_req, res) => void res.json({ pong: 'test-drives' })),
+});
+`;
+const MODULES_INDEX = `import type { ModuleSlot } from '@frescokit/api';
+import type { ModuleSpec } from '@frescokit/schema';
+import testDrives from './test-drives.module.json' with { type: 'json' };
+import testDrivesSlot from './test-drives/slot.js';
+
+export const modules: ModuleSpec[] = [testDrives as ModuleSpec];
+export const slots: { name: string; slot: ModuleSlot }[] = [{ name: 'test-drives', slot: testDrivesSlot }];
+`;
+
 async function startServer(root: string) {
   const db = await createTestDatabase();
   cleanup.push(db.drop);
@@ -106,6 +135,12 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
     expect(path.relative(REPO, root).startsWith('..')).toBe(true);
     fs.writeFileSync(path.join(root, 'custom', 'routes.ts'), CUSTOM_ROUTES);
     fs.writeFileSync(path.join(root, 'custom', 'hooks.ts'), CUSTOM_HOOKS);
+    if (from === 'starter') {
+      fs.writeFileSync(path.join(root, 'custom/modules/test-drives.module.json'), JSON.stringify(TEST_DRIVES, null, 2));
+      fs.mkdirSync(path.join(root, 'custom/modules/test-drives'));
+      fs.writeFileSync(path.join(root, 'custom/modules/test-drives/slot.ts'), SLOT);
+      fs.writeFileSync(path.join(root, 'custom/modules/index.ts'), MODULES_INDEX);
+    }
     // two test files may install at once: npm's shared cache can make one fail, so try twice
     try {
       sh('npm install --prefer-offline --no-audit --no-fund', root);
@@ -139,6 +174,11 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
       await fetch(`${base}/api/admin/schema`, { headers: { authorization: `Bearer ${login.token}` } })
     ).json();
     expect(schema.name).toBe(name);
+    if (from === 'starter') {
+      // the module's collection and its slot's route
+      expect(schema.collections.map((c: any) => c.name)).toContain('test-drives');
+      expect(await (await fetch(`${base}/api/custom/test-drives/ping`)).json()).toEqual({ pong: 'test-drives' });
+    }
     if (form) {
       const refused = await fetch(`${base}/api/public/submissions/${form}`, {
         method: 'POST',

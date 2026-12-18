@@ -11,8 +11,9 @@
     "sourceMap": true,
     "rootDir": "..",
     "outDir": "../dist",
-    "types": ["node"]
+    "types": ["node"],
+    "resolveJsonModule": true
   },
-  "include": ["*.ts", "../custom/**/*.ts"],
+  "include": ["*.ts", "../custom/**/*.ts", "../custom/**/*.json"],
   "exclude": ["../custom/**/*.test.ts"]
 }

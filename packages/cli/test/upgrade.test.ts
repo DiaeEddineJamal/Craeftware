@@ -10,6 +10,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkModule, readManifest } from '../src/core.js';
 import { create } from '../src/create.js';
 import { applyUpgrade, compareVersions, notesBetween, planUpgrade } from '../src/upgrade.js';
+import { REPO } from '../src/core.js';
+
+/** This FrescoKit's API version: what an upgrade brings. */
+const API = JSON.parse(fs.readFileSync(path.join(REPO, 'packages/api/package.json'), 'utf8')).version as string;
 
 let dir: string;
 let root: string;
@@ -35,6 +39,8 @@ async function makeOld() {
   pkg.scripts.lint = 'echo the client’s own script';
   fs.writeFileSync(file('package.json'), JSON.stringify(pkg, null, 2));
   fs.appendFileSync(file('custom/hooks.ts'), '\n// the client’s own hook\n');
+  // a project made before modules existed has no custom/modules
+  fs.rmSync(file('custom/modules'), { recursive: true });
 }
 
 beforeAll(async () => {
@@ -67,7 +73,7 @@ describe('frescokit upgrade', () => {
       expect.arrayContaining([
         { file: 'core/server.ts', kind: 'changed' },
         { file: 'core/HOOKS.md', kind: 'added' },
-        { file: 'core/vendor/frescokit-api-0.2.0.tgz', kind: 'added' },
+        { file: `core/vendor/frescokit-api-${API}.tgz`, kind: 'added' },
         { file: 'core/vendor/frescokit-api-0.1.0.tgz', kind: 'removed' },
       ]),
     );
@@ -75,10 +81,11 @@ describe('frescokit upgrade', () => {
     expect(p.diff).toContain('--- a/core/server.ts');
     expect(p.diff).toContain('-// the older core');
     const api = p.notes.find((n) => n.package === '@frescokit/api')!;
-    expect(api).toMatchObject({ from: '0.1.0', to: '0.2.0' });
-    expect(api.text).toMatch(/^## 0\.2\.0/);
+    expect(api).toMatchObject({ from: '0.1.0', to: API });
+    expect(api.text.startsWith(`## ${API}`)).toBe(true);
     expect(api.text).not.toContain('## 0.1.0');
-    expect(p.notes.find((n) => n.package === '@frescokit/schema')).toBeUndefined();
+    expect(p.scaffold).toEqual(['custom/modules/index.ts']);
+    expect(fs.existsSync(file('custom/modules/index.ts'))).toBe(false);
     expect(fs.readFileSync(file('core/server.ts'), 'utf8')).toBe(before);
   }, 120_000);
 
@@ -95,10 +102,17 @@ describe('frescokit upgrade', () => {
     expect(fs.readFileSync(file('core/server.ts'), 'utf8')).not.toContain('the older core');
     expect(fs.existsSync(file('core/vendor/frescokit-api-0.1.0.tgz'))).toBe(false);
     const pkg = JSON.parse(fs.readFileSync(file('package.json'), 'utf8'));
-    expect(pkg.dependencies['@frescokit/api']).toBe('file:core/vendor/frescokit-api-0.2.0.tgz');
+    expect(pkg.dependencies['@frescokit/api']).toBe(`file:core/vendor/frescokit-api-${API}.tgz`);
     expect(pkg.scripts.lint).toBe('echo the client’s own script');
     expect(fs.readFileSync(file('custom/hooks.ts'), 'utf8')).toContain('the client’s own hook');
-    expect(readManifest(root).packages['@frescokit/api']!.version).toBe('0.2.0');
+    expect(fs.readFileSync(file('custom/modules/index.ts'), 'utf8')).toContain('export const modules');
+    // a client file that exists is never overwritten
+    fs.writeFileSync(
+      file('custom/modules/index.ts'),
+      '// the client’s own list\nexport const modules = [];\nexport const slots = [];\n',
+    );
+    expect((await planUpgrade(root)).scaffold).toEqual([]);
+    expect(readManifest(root).packages['@frescokit/api']!.version).toBe(API);
     expect((await planUpgrade(root)).changes).toEqual([]);
   }, 120_000);
 });

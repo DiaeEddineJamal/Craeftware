@@ -40,6 +40,7 @@ describe('a created project', () => {
     expect(fs.readFileSync(path.join(root, '.env.example'), 'utf8')).toContain('/acme_motors');
     expect(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8')).toContain('# acme-motors:');
     expect(fs.readFileSync(path.join(root, 'custom/site/index.ts'), 'utf8')).toContain('export const site');
+    expect(fs.readFileSync(path.join(root, 'custom/modules/index.ts'), 'utf8')).toContain('export const slots');
   });
 
   it('passes the check, also after a checkout that turns line endings into CRLF', async () => {
