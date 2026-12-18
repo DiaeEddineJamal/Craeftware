@@ -106,7 +106,12 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
     expect(path.relative(REPO, root).startsWith('..')).toBe(true);
     fs.writeFileSync(path.join(root, 'custom', 'routes.ts'), CUSTOM_ROUTES);
     fs.writeFileSync(path.join(root, 'custom', 'hooks.ts'), CUSTOM_HOOKS);
-    sh('npm install --prefer-offline --no-audit --no-fund', root);
+    // two test files may install at once: npm's shared cache can make one fail, so try twice
+    try {
+      sh('npm install --prefer-offline --no-audit --no-fund', root);
+    } catch {
+      sh('npm install --prefer-offline --no-audit --no-fund', root);
+    }
     // the engine comes from core/vendor, and only once
     const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
     const engine = Object.entries<any>(lock.packages).filter(([k]) => k.includes('node_modules/@frescokit/'));

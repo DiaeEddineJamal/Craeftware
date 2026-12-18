@@ -138,7 +138,14 @@ describe('reading a project’s site definition', () => {
   });
 
   it('reads it through the project’s own build: pages, collections, forms, languages, hooks', async () => {
-    execSync('npm install --prefer-offline --no-audit --no-fund', { cwd: acme, stdio: 'ignore', timeout: 300_000 });
+    // two test files may install at once: npm's shared cache can make one fail, so try twice
+    const install = () =>
+      execSync('npm install --prefer-offline --no-audit --no-fund', { cwd: acme, stdio: 'ignore', timeout: 300_000 });
+    try {
+      install();
+    } catch {
+      install();
+    }
     fs.writeFileSync(
       path.join(acme, 'custom', 'hooks.ts'),
       `import { defineHooks } from '@frescokit/api';\nexport default defineHooks({\n  // 'entry.afterDelete': () => {},\n  'submission.afterSave': () => {},\n});\n`,
