@@ -204,6 +204,14 @@ describe('site search', () => {
     expect(page.body).toContainEqual({ type: 'Page', title: 'Home', href: '/', excerpt: '' });
     expect((await env.req('GET', '/api/public/search?q=')).body).toEqual([]);
   });
+
+  it('uses the search label and the link field of collections without a route', async () => {
+    const r = await env.req('GET', '/api/public/search?q=fair&locale=en');
+    expect(r.body.map((x: any) => [x.type, x.title, x.href])).toEqual([
+      ['Diary', 'Book fair', '/news/bienvenue'],
+      ['Diary', 'Trap fair', '/'],
+    ]);
+  });
 });
 
 describe('errors', () => {

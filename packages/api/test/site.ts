@@ -36,6 +36,19 @@ export const siteInput: SiteInput = {
       ],
       defaults: [{ title: { fr: 'Bienvenue', en: 'Welcome', ar: 'مرحبا' }, summary: { fr: 'Premier article' } }],
     },
+    {
+      name: 'agenda',
+      label: 'Agenda',
+      singular: 'Date',
+      searchLabel: { fr: 'Agenda', en: 'Diary', ar: 'المفكرة' },
+      titleField: 'title',
+      hrefField: 'link',
+      fields: [f.text('title', 'Title'), f.url('link', 'Link')],
+      defaults: [
+        { title: { fr: 'Salon du livre', en: 'Book fair' }, link: '/news/bienvenue' },
+        { title: { fr: 'Salon piégé', en: 'Trap fair' }, link: 'javascript:alert(1)' },
+      ],
+    },
   ],
   settings: [
     { key: 'site', label: 'Site', fields: [f.text('name', 'Name')], defaults: { name: 'Demo' }, public: true },

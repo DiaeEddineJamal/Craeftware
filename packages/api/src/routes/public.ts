@@ -119,9 +119,11 @@ export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore):
       const slug = row.slug || data.slug || '';
       const excerpt = (def.excerptFields ?? []).map((k) => plain(data[k], 160)).find(Boolean) ?? '';
       hits.push({
-        type: labelText(def.singular, locale),
+        type: labelText(def.searchLabel ?? def.singular, locale),
         title,
-        href: def.route ? def.route.replace(':slug', encodeURIComponent(slug)) : '/',
+        href: def.route
+          ? def.route.replace(':slug', encodeURIComponent(slug))
+          : (def.hrefField && safeHref(data[def.hrefField])) || '/',
         excerpt,
       });
     }
@@ -155,4 +157,12 @@ export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore):
   });
 
   return r;
+}
+
+/** An editor-typed address for a search result: a url field or a link field, never a script URL. */
+function safeHref(value: unknown): string | undefined {
+  const href = typeof value === 'string' ? value : (value as { href?: unknown } | null)?.href;
+  if (typeof href !== 'string') return undefined;
+  const h = href.trim();
+  return /^(\/(?!\/)|#|https?:\/\/|mailto:)/i.test(h) ? h : undefined;
 }

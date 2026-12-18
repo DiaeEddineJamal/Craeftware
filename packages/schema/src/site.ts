@@ -44,8 +44,15 @@ export type CollectionDef = {
   subtitleField?: string;
   /** Fields whose text is shown as the excerpt of a search result, first non-empty wins. */
   excerptFields?: string[];
+  /** Name of the item's kind in search results (e.g. "News"). Default: `singular`. */
+  searchLabel?: Label;
   /** Public route for an item, `:slug` is replaced. */
   route?: string;
+  /**
+   * For items without a page of their own: a url or link field whose address search results point to
+   * (e.g. a dated agenda item linking to the event page). Used only when there is no `route`.
+   */
+  hrefField?: string;
   fields: Field[];
   defaults: Record<string, any>[];
 };
@@ -183,7 +190,7 @@ export function defineSite(input: SiteInput): Site {
     if (!KEY.test(c.name)) problems.push(`${where}: invalid name`);
     checkFields(where, c.fields);
     const names = new Set(c.fields.map((x) => x.name));
-    for (const key of ['titleField', 'imageField', 'subtitleField'] as const) {
+    for (const key of ['titleField', 'imageField', 'subtitleField', 'hrefField'] as const) {
       const v = c[key];
       if (v && !names.has(v)) problems.push(`${where}: ${key} "${v}" is not one of its fields`);
     }
