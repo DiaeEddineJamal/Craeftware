@@ -1,0 +1,21 @@
+{
+  "//": "FrescoKit core. Do not edit (CLAUDE.md). Builds core/ and custom/ into dist/ (Nest: decorators on).",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "rootDir": "..",
+    "outDir": "../dist",
+    "types": ["node"],
+    "resolveJsonModule": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  },
+  "include": ["*.ts", "modules/**/*.ts", "../custom/**/*.ts", "../custom/**/*.json"],
+  "exclude": ["../custom/**/*.test.ts"]
+}

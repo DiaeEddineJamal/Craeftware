@@ -12,7 +12,7 @@
  */
 import bcrypt from 'bcryptjs';
 import cors from 'cors';
-import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
+import express, { type ErrorRequestHandler, type Express, type Request } from 'express';
 import helmet from 'helmet';
 import { withDefaults, type Site } from '@frescokit/schema';
 import { resolveOptions, type ApiOptions } from './config.js';
@@ -20,7 +20,7 @@ import { collectionActions, type CollectionActions } from './collections.js';
 import { contentStore } from './content.js';
 import { Db } from './db.js';
 import { hookRunner } from './hooks.js';
-import { authenticate, errorHandler, need, type Ctx } from './http.js';
+import { authenticate, checkSession, errorHandler, fail, need, type Ctx } from './http.js';
 import { migrate, MIGRATIONS } from './migrations.js';
 import { authRoutes } from './routes/auth.js';
 import { contentRoutes } from './routes/content.js';
@@ -36,7 +36,7 @@ import { createLockout } from './security/lockout.js';
 import { purge, type PurgeResult } from './purge.js';
 import { createOtp } from './security/otp.js';
 import { RateLimiter } from './security/rate-limit.js';
-import { ensureRoles, notForEditors, sitePermissions, SUPERADMIN } from './security/rbac.js';
+import { can, ensureRoles, notForEditors, sitePermissions, SUPERADMIN, type SessionUser } from './security/rbac.js';
 import { localDiskStorage } from './storage.js';
 
 /**
@@ -44,10 +44,13 @@ import { localDiskStorage } from './storage.js';
  * permission check, collection actions and error answers as the engine's own routes.
  */
 export type Engine = {
-  /** Checks the session (bearer token or cookie) and sets `req.admin`; 401 otherwise. */
-  signedIn: RequestHandler;
-  /** 403 unless the signed-in user has the permission. */
-  need(permission: string): RequestHandler;
+  /**
+   * Checks the session (bearer token or cookie) and sets `req.admin`; throws the engine's 401 or
+   * 403 otherwise (answered by `errorHandler`).
+   */
+  checkSession(req: Request): Promise<SessionUser>;
+  /** Throws the engine's 403 unless the signed-in user has the permission. */
+  checkPermission(req: Request, permission: string): void;
   collections: CollectionActions;
   /** Answers an error the way the engine does (its messages, in the request's language). */
   errorHandler: ErrorRequestHandler;
@@ -173,8 +176,8 @@ export function createApi(site: Site, options: ApiOptions): Api {
     app,
     db,
     engine: {
-      signedIn: authenticate(ctx),
-      need: (permission) => need(ctx, permission),
+      checkSession: (req) => checkSession(ctx, req),
+      checkPermission: (req, permission) => void (can(req.admin, permission) || fail(403, 'forbidden')),
       collections: collectionActions(ctx, store),
       errorHandler: errorHandler(ctx),
     },

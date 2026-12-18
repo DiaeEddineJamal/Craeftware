@@ -3,11 +3,13 @@
  * frescokit create <folder> --from <starter|path> [--install] [--no-git]
  * frescokit check [folder]
  * frescokit upgrade [folder] [--yes]
+ * frescokit generate [folder]
  */
 import { parseArgs } from 'node:util';
 import path from 'node:path';
-import { checkModule, CliError, type Stacks } from './core.js';
+import { BACKENDS, checkModule, CliError, type Stacks } from './core.js';
 import { create } from './create.js';
+import { generate } from './generate.js';
 import { FRONTENDS, type SiteOptions } from './site-template.js';
 import { applyUpgrade, formatPlan, planUpgrade } from './upgrade.js';
 
@@ -17,11 +19,13 @@ const USAGE = `FrescoKit
   frescokit create <folder> --name "Acme Motors" --locales fr,ar --modules news,contact
       --privacy-email privacy@acme.ma --privacy-address "Casablanca" [--default fr]
       [--primary #2563eb] [--font Inter] [--logo https://…] [--frontend by-hand|nextjs|react|html]
+      --backend express|nest   the back-end stack (default express)
       --install    run npm install
       --no-git     do not run git init
   frescokit check [folder]   is the project's core intact? (same as its own node core/check.mjs)
   frescokit upgrade [folder]   what moving the core to this FrescoKit would change
       --yes        apply it (custom/ is never touched)
+  frescokit generate [folder]   a Nest project's modules written again from custom/modules/*.module.json
 `;
 
 async function run(argv: string[]): Promise<number> {
@@ -44,6 +48,7 @@ async function run(argv: string[]): Promise<number> {
         'privacy-email': { type: 'string' },
         'privacy-address': { type: 'string' },
         frontend: { type: 'string' },
+        backend: { type: 'string' },
       },
     });
     if (positionals.length !== 1 || (!values.from && !values.name)) throw new CliError(USAGE);
@@ -57,9 +62,11 @@ async function run(argv: string[]): Promise<number> {
     const locales = list(values.locales ?? 'fr,en,ar') as SiteOptions['locales'];
     const frontend = (values.frontend ?? 'by-hand') as Stacks['frontend'];
     if (!FRONTENDS.includes(frontend)) throw new CliError(`--frontend: one of ${FRONTENDS.join(', ')}`);
+    const backend = (values.backend ?? 'express') as Stacks['backend'];
+    if (!BACKENDS.includes(backend)) throw new CliError(`--backend: one of ${BACKENDS.join(', ')}`);
     const { root, manifest } = await create(positionals[0]!, {
       from: values.from,
-      stacks: { backend: 'express', frontend },
+      stacks: { backend, frontend },
       site: values.from
         ? undefined
         : {
@@ -97,6 +104,16 @@ async function run(argv: string[]): Promise<number> {
         ? '\nUpgraded. Run npm install and npm run build, then commit core/ and the generated files.'
         : '\nNothing changed yet. Run again with --yes to apply.',
     );
+    return 0;
+  }
+  if (command === 'generate') {
+    const r = await generate(path.resolve(rest[0] ?? '.'));
+    if (r.backend !== 'nest')
+      console.log(`Nothing to generate: on ${r.backend} the engine serves modules from their specs.`);
+    else {
+      console.log(`Generated ${r.files.length} core files in core/modules, fingerprinted in core/manifest.json.`);
+      for (const f of r.created) console.log(`  created  ${f} (the client's: its code slot)`);
+    }
     return 0;
   }
   console.log(USAGE);

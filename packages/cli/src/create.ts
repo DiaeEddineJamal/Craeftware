@@ -12,6 +12,7 @@ import path from 'node:path';
 import {
   CliError,
   CUSTOM_SCAFFOLD,
+  nestDependencies,
   pointAtVendor,
   REPO,
   TEMPLATES,
@@ -20,6 +21,7 @@ import {
   type Manifest,
   type Stacks,
 } from './core.js';
+import { generateNest, writeFiles } from './generate.js';
 import { siteSource, type SiteOptions } from './site-template.js';
 
 export type CreateOptions = {
@@ -80,7 +82,9 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
     fs.mkdirSync(path.join(root, 'custom', 'assets'), { recursive: true });
     fs.writeFileSync(path.join(root, 'custom', 'assets', '.gitkeep'), '');
 
-    const packages = writeCore(root, { name });
+    const stacks = o.stacks ?? { backend: 'express', frontend: 'by-hand' };
+    const packages = writeCore(root, { name }, stacks.backend);
+    if (stacks.backend === 'nest') writeFiles(root, generateNest(root, root).missing);
     const vars: Record<string, string> = { name, dbname: name.replace(/-/g, '_') };
     const fill = (t: string) => t.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m);
     fs.writeFileSync(
@@ -105,7 +109,7 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
           start: 'node dist/core/server.js',
           check: 'node core/check.mjs',
         },
-        dependencies: {},
+        dependencies: stacks.backend === 'nest' ? nestDependencies() : {},
         devDependencies: {
           // custom/routes.ts writes Express handlers: the engine's Express types
           '@types/express': apiPkg.devDependencies['@types/express'],
@@ -116,7 +120,7 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
       packages,
     );
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
-    const manifest = await writeManifest(root, packages, o.stacks ?? { backend: 'express', frontend: 'by-hand' });
+    const manifest = await writeManifest(root, packages, stacks);
 
     if (o.git !== false) {
       const git = (cmd: string) => execSync(`git ${cmd}`, { cwd: root, stdio: 'ignore' });

@@ -27,7 +27,8 @@ export const CUSTOM_SCAFFOLD = ['custom/hooks.ts', 'custom/routes.ts', 'custom/m
 /** Files outside core/ that FrescoKit generates and fingerprints. */
 export const GENERATED = ['CLAUDE.md', '.github/workflows/frescokit.yml', '.githooks/pre-commit'] as const;
 
-export type Stacks = { backend: 'express'; frontend: 'by-hand' | 'nextjs' | 'react' | 'html' };
+export const BACKENDS = ['express', 'nest'] as const;
+export type Stacks = { backend: (typeof BACKENDS)[number]; frontend: 'by-hand' | 'nextjs' | 'react' | 'html' };
 
 export type Manifest = {
   frescokit: string;
@@ -69,25 +70,52 @@ function copyTemplate(from: string, to: string, vars: Record<string, string>) {
   fs.writeFileSync(to, fill(fs.readFileSync(from, 'utf8'), vars));
 }
 
+/** The Nest core's files, over the Express ones (templates/core-nest, D59). */
+const NEST_CORE = ['server.ts', 'nest.ts', 'app.module.ts', 'tsconfig.json'] as const;
+
+/** What a Nest project adds to its dependencies: Nest and its peers, and express for the host app. */
+export function nestDependencies(): Record<string, string> {
+  const { '//': _, ...deps } = JSON.parse(
+    fs.readFileSync(path.join(TEMPLATES, 'core-nest', 'dependencies.json'), 'utf8'),
+  );
+  const apiPkg = JSON.parse(fs.readFileSync(path.join(REPO, 'packages', 'api', 'package.json'), 'utf8'));
+  return { ...deps, express: apiPkg.dependencies.express };
+}
+
 /**
  * Write FrescoKit's part of a project in `root`: core/ (replaced as a whole) and the generated
- * files. Returns the packages it vendored.
+ * files. Returns the packages it vendored. A Nest project's modules are generated afterwards
+ * (generate.ts), from its specs.
  */
-export function writeCore(root: string, vars: { name: string }): Manifest['packages'] {
+export function writeCore(
+  root: string,
+  vars: { name: string },
+  backend: Stacks['backend'] = 'express',
+): Manifest['packages'] {
   const core = path.join(root, 'core');
   fs.rmSync(core, { recursive: true, force: true });
   const packages = packEngine(path.join(core, 'vendor'));
   const all = { ...vars, frescokit: frescokitVersion() };
   for (const f of ['server.ts', 'check.mjs', 'tsconfig.json', 'Dockerfile'])
     copyTemplate(path.join(TEMPLATES, 'core', f), path.join(core, f), all);
+  if (backend === 'nest')
+    for (const f of NEST_CORE) copyTemplate(path.join(TEMPLATES, 'core-nest', f), path.join(core, f), all);
   copyTemplate(path.join(REPO, 'docs', 'hooks.md'), path.join(core, 'HOOKS.md'), {});
   for (const f of GENERATED) copyTemplate(path.join(TEMPLATES, 'root', f), path.join(root, f), all);
   fs.chmodSync(path.join(root, '.githooks', 'pre-commit'), 0o755);
   return packages;
 }
 
-/** Fingerprint every core file and the generated ones into core/manifest.json. */
-export async function writeManifest(root: string, packages: Manifest['packages'], stacks?: Stacks): Promise<Manifest> {
+/**
+ * Fingerprint every core file and the generated ones into core/manifest.json, recording
+ * `frescokit` as the project's FrescoKit (this one by default).
+ */
+export async function writeManifest(
+  root: string,
+  packages: Manifest['packages'],
+  stacks?: Stacks,
+  frescokit = frescokitVersion(),
+): Promise<Manifest> {
   const { fingerprint } = await checkModule();
   const walk = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -99,7 +127,7 @@ export async function writeManifest(root: string, packages: Manifest['packages']
     const rel = path.relative(root, abs).split(path.sep).join('/');
     if (rel !== 'core/manifest.json') files[rel] = fingerprint(abs);
   }
-  const manifest: Manifest = { frescokit: frescokitVersion(), ...(stacks ? { stacks } : {}), packages, files };
+  const manifest: Manifest = { frescokit, ...(stacks ? { stacks } : {}), packages, files };
   fs.writeFileSync(path.join(root, 'core', 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return manifest;
 }

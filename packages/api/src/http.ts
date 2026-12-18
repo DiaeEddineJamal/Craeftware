@@ -153,21 +153,30 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * Verifies the bearer token, or else the session cookie, then reloads the user so role and
  * permission changes apply immediately.
  */
-export const authenticate = (ctx: Ctx) => async (req: Request, res: Response, next: NextFunction) => {
+export async function checkSession(ctx: Ctx, req: Request): Promise<SessionUser> {
   const hdr = req.headers.authorization ?? '';
   const bearer = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
   const token = bearer || readCookie(req, SESSION_COOKIE);
-  if (!bearer && token && !SAFE_METHODS.has(req.method) && !originAllowed(ctx, req))
-    return sendError(ctx, req, res, 403, 'origin_refused');
+  if (!bearer && token && !SAFE_METHODS.has(req.method) && !originAllowed(ctx, req)) fail(403, 'origin_refused');
   let payload: any;
   try {
     payload = jwt.verify(token, ctx.opts.jwtSecret);
   } catch {
-    return sendError(ctx, req, res, 401, 'session_expired');
+    fail(401, 'session_expired');
   }
-  const user = await sessionUser(ctx.db, Number(payload?.id), ctx.permissionKeys);
-  if (!user) return sendError(ctx, req, res, 401, 'account_gone');
+  const user = (await sessionUser(ctx.db, Number(payload?.id), ctx.permissionKeys)) ?? fail(401, 'account_gone');
   req.admin = user;
+  return user;
+}
+
+/** `checkSession` as middleware: 401 or 403, in the request's language, when it fails. */
+export const authenticate = (ctx: Ctx) => async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await checkSession(ctx, req);
+  } catch (e) {
+    if (e instanceof HttpError) return sendError(ctx, req, res, e.status, e.key);
+    throw e;
+  }
   next();
 };
 

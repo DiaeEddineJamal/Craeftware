@@ -20,6 +20,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../api/test/helpers.js';
 import { REPO } from '../src/core.js';
 import { create } from '../src/create.js';
+import { generate } from '../src/generate.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-projects-'));
 const cleanup: (() => unknown)[] = [];
@@ -114,16 +115,43 @@ async function startServer(root: string) {
 }
 
 const CLIENTS = [
-  { label: 'the starter', from: 'starter', name: 'Starter', form: 'contact' },
-  { label: 'Legacy', from: path.join(REPO, 'clients', 'legacy', 'src', 'site'), name: 'Legacy', form: null },
+  { label: 'the starter', from: 'starter', name: 'Starter', form: 'contact', backend: 'express' as const },
+  {
+    label: 'Legacy',
+    from: path.join(REPO, 'clients', 'legacy', 'src', 'site'),
+    name: 'Legacy',
+    form: null,
+    backend: 'express' as const,
+  },
+  // the same modules generated as Nest code (D59, D60): the spec suite must pass the same way
+  { label: 'the starter on Nest', from: 'starter', name: 'Starter', form: 'contact', backend: 'nest' as const },
 ];
 
-describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, form }) => {
+// the dealers module's service on Nest, overridden in custom/: the code slot works
+const NEST_SERVICE = `import { BadRequestException, Injectable } from '@nestjs/common';
+import type { Request } from 'express';
+import { DealersServiceBase } from '../../../core/modules/dealers/dealers.base.js';
+
+@Injectable()
+export class DealersService extends DealersServiceBase {
+  override async create(req: Request) {
+    if (req.body?.name === 'refuse-me') throw new BadRequestException('refused by the client');
+    return super.create(req);
+  }
+}
+`;
+
+describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, form, backend }) => {
   let root: string;
   let target: SpecTarget | undefined;
 
   it('is generated outside FrescoKit, installs from its vendored engine and builds', async () => {
-    root = (await create(path.join(dir, crypto.randomBytes(4).toString('hex')), { from })).root;
+    root = (
+      await create(path.join(dir, crypto.randomBytes(4).toString('hex')), {
+        from,
+        stacks: { backend, frontend: 'by-hand' },
+      })
+    ).root;
     expect(path.relative(REPO, root).startsWith('..')).toBe(true);
     fs.writeFileSync(path.join(root, 'custom', 'routes.ts'), CUSTOM_ROUTES);
     fs.writeFileSync(path.join(root, 'custom', 'hooks.ts'), CUSTOM_HOOKS);
@@ -133,6 +161,13 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
       fs.mkdirSync(path.join(root, 'custom/modules/test-drives'));
       fs.writeFileSync(path.join(root, 'custom/modules/test-drives/slot.ts'), SLOT);
       fs.writeFileSync(path.join(root, 'custom/modules/index.ts'), MODULES_INDEX);
+    }
+    if (backend === 'nest') {
+      expect((await generate(root)).created.sort()).toEqual([
+        'custom/modules/dealers/dealers.service.ts',
+        'custom/modules/test-drives/test-drives.service.ts',
+      ]);
+      fs.writeFileSync(path.join(root, 'custom/modules/dealers/dealers.service.ts'), NEST_SERVICE);
     }
     // two test files may install at once: npm's shared cache can make one fail, so try twice
     try {
@@ -185,6 +220,16 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
         })
       ).json();
       target = { base, adminToken: login.token, editorToken: editorLogin.token };
+      if (backend === 'nest') {
+        // the client's Nest service runs before the engine's action
+        const refused = await fetch(`${base}/api/admin/collections/dealers`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${login.token}` },
+          body: JSON.stringify({ name: 'refuse-me' }),
+        });
+        expect(refused.status).toBe(400);
+        expect((await refused.json()).message).toBe('refused by the client');
+      }
     }
     if (form) {
       const refused = await fetch(`${base}/api/public/submissions/${form}`, {

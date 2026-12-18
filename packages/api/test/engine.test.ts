@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
 import { withModules } from '@frescokit/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -45,17 +45,23 @@ beforeAll(async () => {
   await api.seed({ admin: OWNER });
 
   // the host: the engine first, then the module collections' routes of its own
-  const { signedIn, need, collections: c, errorHandler } = api.engine;
+  const { checkSession, checkPermission, collections: c, errorHandler } = api.engine;
   const host = express();
   host.use(api.app);
   for (const s of specs) {
     const r = express.Router();
-    const perm = need(`collection:${s.name}`);
+    const perm = (req: Request, _res: Response, next: NextFunction) =>
+      void checkSession(req)
+        .then(() => checkPermission(req, `collection:${s.name}`))
+        .then(() => next(), next);
+    const signedIn = (req: Request, _res: Response, next: NextFunction) =>
+      void checkSession(req).then(() => next(), next);
     const id = (req: Request) => Number(req.params.id) || 0;
     const send = (f: (req: Request) => Promise<unknown>) => async (req: Request, res: Response) => {
       served++;
       res.json(await f(req));
     };
+    // the session and permission checks as the engine's functions, as a Nest guard calls them
     r.use(signedIn);
     r.get(
       '/',

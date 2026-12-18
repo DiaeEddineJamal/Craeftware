@@ -2,6 +2,12 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
+## 0.3.0
+
+- **Nest** (D58–D63): `frescokit create --backend nest` makes a Nest project: the engine serves everything but the modules' admin routes, which Nest serves with modules generated from their specs into `core/modules/`; each module's service is the client's code slot in `custom/modules/<name>/<name>.service.ts`, written once. `frescokit generate` writes the modules again after a spec changes (the platform runs it). An upgrade generates them with the new FrescoKit.
+- The vendored engine moves to `@frescokit/api` 0.4.0.
+- To do on Express: `frescokit upgrade --yes`, then `npm install` and `npm run build`.
+
 ## 0.2.0
 
 - **Modules** (D51–D55): `core/server.ts` merges `custom/modules/` (specs and code slots) into the site; `core/tsconfig.json` builds JSON module specs.

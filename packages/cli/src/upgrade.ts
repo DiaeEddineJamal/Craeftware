@@ -22,6 +22,7 @@ import {
   writeManifest,
   type Manifest,
 } from './core.js';
+import { generateNest, writeFiles } from './generate.js';
 
 export type FileChange = { file: string; kind: 'added' | 'removed' | 'changed' };
 export type UpgradeNote = { package: string; from: string | null; to: string; text: string };
@@ -95,12 +96,15 @@ async function prepare(root: string) {
   const old = readManifest(root);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-upgrade-'));
-  const packages = writeCore(tmp, { name: pkg.name });
+  const backend = old.stacks?.backend ?? 'express';
+  const packages = writeCore(tmp, { name: pkg.name }, backend);
+  // a Nest project's modules, generated again from its specs by this FrescoKit
+  const services = backend === 'nest' ? generateNest(root, tmp).missing : {};
   const next = await writeManifest(tmp, packages, old.stacks);
-  return { old, next, tmp, pkg };
+  return { old, next, tmp, pkg, services };
 }
 
-function plan(root: string, old: Manifest, next: Manifest, tmp: string): UpgradePlan {
+function plan(root: string, old: Manifest, next: Manifest, tmp: string, services: Record<string, string>): UpgradePlan {
   const changes: FileChange[] = [];
   const diffs: string[] = [];
   for (const [file, hash] of Object.entries(next.files)) {
@@ -119,16 +123,16 @@ function plan(root: string, old: Manifest, next: Manifest, tmp: string): Upgrade
     const text = fs.existsSync(file) ? notesBetween(fs.readFileSync(file, 'utf8'), from, p.version) : '';
     notes.push({ package: name, from, to: p.version, text });
   }
-  const scaffold = CUSTOM_SCAFFOLD.filter((f) => !fs.existsSync(path.join(root, f)));
+  const scaffold = [...CUSTOM_SCAFFOLD.filter((f) => !fs.existsSync(path.join(root, f))), ...Object.keys(services)];
   return { from: old.frescokit, to: next.frescokit, changes, notes, diff: diffs.join('\n').trim(), scaffold };
 }
 
 /** What `upgrade` would change, without changing anything. */
 export async function planUpgrade(folder: string): Promise<UpgradePlan> {
   const root = path.resolve(folder);
-  const { old, next, tmp } = await prepare(root);
+  const { old, next, tmp, services } = await prepare(root);
   try {
-    return plan(root, old, next, tmp);
+    return plan(root, old, next, tmp, services);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -137,9 +141,10 @@ export async function planUpgrade(folder: string): Promise<UpgradePlan> {
 /** Upgrade the project's core and generated files; custom/ is not touched. */
 export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
   const root = path.resolve(folder);
-  const { old, next, tmp, pkg } = await prepare(root);
+  const { old, next, tmp, pkg, services } = await prepare(root);
   try {
-    const result = plan(root, old, next, tmp);
+    const result = plan(root, old, next, tmp, services);
+    writeFiles(root, services);
     fs.rmSync(path.join(root, 'core'), { recursive: true, force: true });
     fs.cpSync(path.join(tmp, 'core'), path.join(root, 'core'), { recursive: true });
     for (const f of GENERATED) {
@@ -147,7 +152,7 @@ export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
       fs.copyFileSync(path.join(tmp, f), path.join(root, f));
     }
     fs.chmodSync(path.join(root, '.githooks', 'pre-commit'), 0o755);
-    for (const f of result.scaffold) {
+    for (const f of result.scaffold.filter((x) => !(x in services))) {
       fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
       fs.copyFileSync(path.join(TEMPLATES, f), path.join(root, f));
     }
