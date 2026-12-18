@@ -46,6 +46,12 @@ export type ApiOptions = {
   routes?: CustomRoutes;
   /** How long a hook may run before it counts as failed, in ms. Default 5000. */
   hookTimeoutMs?: number;
+  /**
+   * Collections whose admin routes (`/api/admin/collections/<name>…`) another layer serves, with
+   * `engine.collections`: the engine passes those requests on (a Nest project's modules, D59).
+   * The engine still checks the session first, and serves everything else about them.
+   */
+  externalCollections?: readonly string[];
 };
 
 export type ResolvedOptions = Required<

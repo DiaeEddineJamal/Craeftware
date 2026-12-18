@@ -2,6 +2,12 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.4.0
+
+- **New: the engine as a library for another Node stack** (D59): `createApi` returns `engine` (the session and permission checks, the collection actions, the error answers), and takes `externalCollections`, collections whose admin routes the engine passes on to the app hosting it. A Nest project's core uses both.
+- The collection routes' work moved to `collectionActions`; the routes behave as before.
+- Nothing to do on Express.
+
 ## 0.3.0
 
 - **Migration 3** (`permission_keys`): a permission new since the last start, such as a module added to the site, is given to the built-in roles that would have it; a permission a superadmin removed stays removed. Runs with `migrate()`.

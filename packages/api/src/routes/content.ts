@@ -5,14 +5,14 @@
  */
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
+import { collectionActions } from '../collections.js';
 import type { ContentStore } from '../content.js';
 import { body, fail, label, messageLocale, need, param, runBefore, type Ctx } from '../http.js';
-import { t } from '../messages.js';
-import { changedKeys, plain } from '../security/audit.js';
+import { changedKeys } from '../security/audit.js';
 import { can } from '../security/rbac.js';
 import { fieldLabels, labelText, type Field } from '@frescokit/schema';
 
-export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
+export function contentRoutes(ctx: Ctx, store: ContentStore, externalCollections: readonly string[] = []): Router {
   const r = Router();
   const { db, site, audit } = ctx;
   const by = (req: Request) => req.admin?.email;
@@ -288,181 +288,44 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
     res.json(locale ? { ...rev, data: store.forLocale(await revisionFields(rev), rev.data, locale) } : rev);
   });
 
-  /* ---------- collections
+  /* ---------- collections (collections.ts)
      Listing a collection is open to every signed-in user: reference fields in other forms (a page
-     picking articles) need it. Everything else needs the collection's permission. */
-  const collectionDef = (req: Request) => site.collection(param(req, 'name')) ?? fail(404, 'collection_unknown');
+     picking articles) need it. Everything else needs the collection's permission. A collection
+     another layer serves (a Nest project's modules, D59) passes on to it. */
+  const actions = collectionActions(ctx, store);
   const collPerm = need(ctx, (req) => `collection:${param(req, 'name')}`);
-  const entryId = (req: Request) => Number(param(req, 'id')) || 0;
+  const name = (req: Request) => param(req, 'name');
+  const id = (req: Request) => Number(param(req, 'id')) || 0;
+  const external = new Set(externalCollections);
+  r.use('/collections/:name', (req, _res, next) => next(external.has(param(req, 'name')) ? 'router' : undefined));
 
-  /** Log an action on an entry, labelled with its title. */
-  const logEntry = (req: Request, action: string, row: any, details: Record<string, unknown> = {}) => {
-    const def = site.collection(row.collection);
-    audit(req, req.admin, {
-      action,
-      section: `collection:${row.collection}`,
-      targetId: row.id,
-      targetLabel: plain(store.entryTitle(def, row.data)) || `#${row.id}`,
-      details: { collection: label(site, def?.label) || row.collection, ...details },
-    });
-  };
-
-  /** Fill in an empty slug with the entry's ID (DECISIONS.md D6). */
-  const fillSlug = async (row: any) => {
-    if (row.slug !== '') return row;
-    return db.one('UPDATE entries SET slug = $1, data = data || $2 WHERE id = $3 RETURNING *', [
-      String(row.id),
-      JSON.stringify({ slug: String(row.id) }),
-      row.id,
-    ]);
-  };
-
-  const withSlug = (def: NonNullable<ReturnType<typeof site.collection>>, data: any) => {
-    const slug = store.entrySlug(def, data);
-    if (slug !== null) data.slug = slug;
-    return { data, slug };
-  };
-  /**
-   * The entry to store: the request merged over what is stored, then the client's hooks
-   * (`entry.beforeSave`, and `entry.beforePublish` when it goes online).
-   */
-  const cleanEntry = async (req: Request, id: number | null, stored?: { data: any; published: boolean }) => {
-    const def = collectionDef(req);
-    const { id: _id, _published, _sort, _updatedAt, ...raw } = body(req);
-    const published = _published !== false;
-    const merged = store.prepare(def.fields, store.merge(def.fields, raw, stored?.data, editLocale(req)));
-    withSlug(def, merged);
-    const user = req.admin ?? null;
-    const target = {
-      section: `collection:${def.name}`,
-      targetId: id,
-      targetLabel: plain(store.entryTitle(def, merged)),
-    };
-    const hooked = await runBefore(
-      ctx,
-      req,
-      'entry.beforeSave',
-      { collection: def.name, id, data: merged, published, user },
-      target,
-    );
-    const { data, slug } =
-      hooked === merged || !hooked ? withSlug(def, merged) : withSlug(def, store.prepare(def.fields, hooked));
-    if (published && !stored?.published)
-      await runBefore(ctx, req, 'entry.beforePublish', { collection: def.name, id, data, user }, target);
-    return { def, data, slug, published };
-  };
-  const afterEntry = (req: Request, row: any, created: boolean) =>
-    ctx.hooks.after('entry.afterSave', {
-      collection: row.collection,
-      id: row.id,
-      data: row.data,
-      published: row.published,
-      created,
-      user: req.admin ?? null,
-    });
-
-  r.get('/collections/:name', async (req, res) => {
-    const def = collectionDef(req);
-    const rows = await db.q('SELECT * FROM entries WHERE collection = $1 ORDER BY sort ASC, id ASC', [def.name]);
-    const locale = editLocale(req);
-    res.json(rows.map((row) => store.entryOut(row, def, locale)));
-  });
-  r.get('/collections/:name/:id', collPerm, async (req, res) => {
-    const def = collectionDef(req);
-    const row =
-      (await db.one('SELECT * FROM entries WHERE collection = $1 AND id = $2', [def.name, entryId(req)])) ??
-      fail(404, 'not_found');
-    res.json(store.entryOut(row, def, editLocale(req)));
-  });
-  r.post('/collections/:name', collPerm, async (req, res) => {
-    const { def, data, slug, published } = await cleanEntry(req, null);
-    const max = await db.one<{ m: number }>(
-      'SELECT coalesce(max(sort), 0)::int AS m FROM entries WHERE collection = $1',
-      [def.name],
-    );
-    const row = await fillSlug(
-      await db.one(
-        'INSERT INTO entries (collection, slug, data, sort, published, updated_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-        [def.name, slug, JSON.stringify(data), (max?.m ?? 0) + 1, published, by(req)],
-      ),
-    );
-    logEntry(req, 'entry.create', row, { published });
-    afterEntry(req, row, true);
-    res.json(store.entryOut(row, def, editLocale(req)));
-  });
-  r.post('/collections/:name/reorder', collPerm, async (req, res) => {
-    const def = collectionDef(req);
-    const ids: unknown[] = Array.isArray(body(req).ids) ? body(req).ids : [];
-    await Promise.all(
-      ids.map((id, i) =>
-        db.q('UPDATE entries SET sort = $1 WHERE id = $2 AND collection = $3', [i + 1, Number(id) || 0, def.name]),
-      ),
-    );
-    audit(req, req.admin, {
-      action: 'entry.reorder',
-      section: `collection:${def.name}`,
-      targetLabel: label(site, def.label),
-      details: { count: ids.length },
-    });
-    res.json({ ok: true });
-  });
-  r.put('/collections/:name/:id', collPerm, async (req, res) => {
-    const prev =
-      (await db.one<any>('SELECT data, published FROM entries WHERE id = $1 AND collection = $2', [
-        entryId(req),
-        collectionDef(req).name,
-      ])) ?? fail(404, 'not_found');
-    const { def, data, slug, published } = await cleanEntry(req, entryId(req), prev);
-    await store.saveRevision('entry', String(entryId(req)), prev.data, by(req));
-    const row = await fillSlug(
-      await db.one(
-        'UPDATE entries SET data = $1, slug = $2, published = $3, updated_at = now(), updated_by = $4 WHERE id = $5 RETURNING *',
-        [JSON.stringify(data), slug, published, by(req), entryId(req)],
-      ),
-    );
-    const changes = changedKeys(prev.data, row.data, fieldsLabels(def.fields));
-    if (published !== prev.published) logEntry(req, published ? 'entry.publish' : 'entry.unpublish', row);
-    if (changes.length) logEntry(req, 'entry.update', row, { changes });
-    afterEntry(req, row, false);
-    res.json(store.entryOut(row, def, editLocale(req)));
-  });
-  r.post('/collections/:name/:id/duplicate', collPerm, async (req, res) => {
-    const def = collectionDef(req);
-    const src =
-      (await db.one<any>('SELECT * FROM entries WHERE id = $1 AND collection = $2', [entryId(req), def.name])) ??
-      fail(404, 'not_found');
-    // "(copy)" is added to the title in each of its languages
-    const title = src.data?.[def.titleField];
-    const suffix = (locale: string) => ` (${t('copy_suffix', locale)})`;
-    const copyTitle =
-      title && typeof title === 'object'
-        ? Object.fromEntries(Object.entries(title).map(([l, v]) => [l, `${v ?? ''}${suffix(l)}`]))
-        : `${title ?? ''}${suffix(site.defaultLocale)}`;
-    const data = { ...src.data, [def.titleField]: copyTitle };
-    if (data.slug) data.slug = `${data.slug}-${Date.now().toString(36).slice(-4)}`;
-    const row = await db.one(
-      'INSERT INTO entries (collection, slug, data, sort, published, updated_by) VALUES ($1, $2, $3, $4, false, $5) RETURNING *',
-      [def.name, data.slug ?? null, JSON.stringify(data), src.sort + 1, by(req)],
-    );
-    logEntry(req, 'entry.duplicate', row, { from: plain(store.entryTitle(def, src.data)) });
-    res.json(store.entryOut(row));
-  });
-  r.delete('/collections/:name/:id', collPerm, async (req, res) => {
-    const def = collectionDef(req);
-    const prev = await db.one<any>('SELECT * FROM entries WHERE id = $1 AND collection = $2', [entryId(req), def.name]);
-    if (prev) {
-      await store.saveRevision('deleted-entry', def.name, { ...prev.data }, by(req));
-      await db.q('DELETE FROM entries WHERE id = $1 AND collection = $2', [prev.id, def.name]);
-      logEntry(req, 'entry.delete', prev);
-      ctx.hooks.after('entry.afterDelete', {
-        collection: def.name,
-        id: prev.id,
-        data: prev.data,
-        user: req.admin ?? null,
-      });
-    }
-    res.json({ ok: true });
-  });
+  r.get('/collections/:name', async (req, res) => void res.json(await actions.list(req, name(req))));
+  r.get(
+    '/collections/:name/:id',
+    collPerm,
+    async (req, res) => void res.json(await actions.get(req, name(req), id(req))),
+  );
+  r.post('/collections/:name', collPerm, async (req, res) => void res.json(await actions.create(req, name(req))));
+  r.post(
+    '/collections/:name/reorder',
+    collPerm,
+    async (req, res) => void res.json(await actions.reorder(req, name(req))),
+  );
+  r.put(
+    '/collections/:name/:id',
+    collPerm,
+    async (req, res) => void res.json(await actions.update(req, name(req), id(req))),
+  );
+  r.post(
+    '/collections/:name/:id/duplicate',
+    collPerm,
+    async (req, res) => void res.json(await actions.duplicate(req, name(req), id(req))),
+  );
+  r.delete(
+    '/collections/:name/:id',
+    collPerm,
+    async (req, res) => void res.json(await actions.remove(req, name(req), id(req))),
+  );
 
   return r;
 }

@@ -12,10 +12,11 @@
  */
 import bcrypt from 'bcryptjs';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { withDefaults, type Site } from '@frescokit/schema';
 import { resolveOptions, type ApiOptions } from './config.js';
+import { collectionActions, type CollectionActions } from './collections.js';
 import { contentStore } from './content.js';
 import { Db } from './db.js';
 import { hookRunner } from './hooks.js';
@@ -38,9 +39,24 @@ import { RateLimiter } from './security/rate-limit.js';
 import { ensureRoles, notForEditors, sitePermissions, SUPERADMIN } from './security/rbac.js';
 import { localDiskStorage } from './storage.js';
 
+/**
+ * The engine's parts another Node stack builds on (a Nest project, D59): the same session check,
+ * permission check, collection actions and error answers as the engine's own routes.
+ */
+export type Engine = {
+  /** Checks the session (bearer token or cookie) and sets `req.admin`; 401 otherwise. */
+  signedIn: RequestHandler;
+  /** 403 unless the signed-in user has the permission. */
+  need(permission: string): RequestHandler;
+  collections: CollectionActions;
+  /** Answers an error the way the engine does (its messages, in the request's language). */
+  errorHandler: ErrorRequestHandler;
+};
+
 export type Api = {
   app: Express;
   db: Db;
+  engine: Engine;
   /** Apply pending database migrations and make sure the roles exist. Run before serving. */
   migrate(): Promise<number[]>;
   /**
@@ -131,7 +147,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
 
   const admin = express.Router();
   admin.use(authenticate(ctx));
-  admin.use(contentRoutes(ctx, store));
+  admin.use(contentRoutes(ctx, store, options.externalCollections));
   admin.use(mediaRoutes(ctx));
   admin.use(adminSubmissionRoutes(ctx));
   admin.use(adminPrivacyRoutes(ctx));
@@ -156,6 +172,12 @@ export function createApi(site: Site, options: ApiOptions): Api {
   return {
     app,
     db,
+    engine: {
+      signedIn: authenticate(ctx),
+      need: (permission) => need(ctx, permission),
+      collections: collectionActions(ctx, store),
+      errorHandler: errorHandler(ctx),
+    },
     async migrate() {
       const applied = await migrate(db, MIGRATIONS);
       await ensureRoles(db, ctx.permissionKeys, site.defaultLocale, (m) => log.log(m), notForEditors(site));
@@ -226,6 +248,7 @@ export {
 } from './hooks.js';
 export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './config.js';
 export type { AdminOptions } from './admin.js';
+export type { CollectionActions } from './collections.js';
 export { Db } from './db.js';
 export { smtpMailer, type Mailer, type MailMessage, type SmtpConfig } from './mail.js';
 export { MIGRATIONS, type Migration } from './migrations.js';
