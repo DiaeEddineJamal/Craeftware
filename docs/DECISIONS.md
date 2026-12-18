@@ -240,6 +240,11 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 | @floating-ui/dom                                                  | 1.8                             | MIT                          | beUI's popover and tooltip positioning                                                                                                                                                                     |
 | clsx, tailwind-merge                                              | 2.1, 3.7                        | MIT                          | beUI's class merging (`src/lib/utils.ts`)                                                                                                                                                                  |
 | @tanstack/react-virtual                                           | 3.15                            | MIT                          | beUI's command palette list                                                                                                                                                                                |
+| @xyflow/react (React Flow)                                        | 13.1                            | MIT                          | The platform's canvas (D48)                                                                                                                                                                                |
+| monaco-editor, @monaco-editor/react                               | 0.58, 4.7                       | MIT                          | The platform's code tab, bundled (D50)                                                                                                                                                                     |
+| border-beam (libraries.dev)                                       | 1.4                             | MIT                          | The wizard while a project generates                                                                                                                                                                       |
+| ReUI stepper (copied into packages/ui/src/reui)                   | registry 2026-12                | MIT                          | The new client wizard                                                                                                                                                                                      |
+| beUI file-tree (copied into packages/ui/src/motion)               | registry 2026-12                | MIT                          | The code tab's tree                                                                                                                                                                                        |
 
 - The base components live in `packages/admin/src/ui/base/` as our own source. Their token names are shadcn's (`--primary` is the client's brand colour), so they take our palette as installed. The sheet and sidebar were changed to logical sides, the tooltip waits 500 ms for the first one and opens the next at once (BRIEF §4.3), and sonner follows our theme instead of `next-themes`.
 - ReUI and beUI components are added, with their licences, in the steps that use them.
@@ -351,3 +356,18 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Decision:** the back office's UI layer (beUI copies, our components, tokens, fonts, theme, the language machinery) moves to a private workspace package, `packages/ui`, imported by both apps and bundled by Vite into each. Never vendored into client projects (the back office ships built).
 - **Considered:** a copy in the platform (two copies drift).
 - **Decided by:** Luzi, 2026-12-18.
+
+## D50. How the platform was built (Claude's calls while building phase 5, open to review)
+
+- **packages/ui:** imports are `@frescokit/ui/...`, mapped to the package's sources by each app (Vite alias, TS paths) and by the shadcn CLI, so new beUI or ReUI components land there. Nothing in it depends on an app: `KitLocale` takes the language and direction, `ThemeProvider` the storage key.
+- **Reading a project:** through the project's own build and engine, in a child Node process (`npm run build`, then `dist/custom/site/index.js`), so each project is read with its own engine version and nothing of the client's runs in the platform's process.
+- **The wizard:** the page builder is always on (the engine has no switch for it); the data controller's address and e-mail are asked, not invented (law 09-08, every site has the page builder's forms); design tokens are read from W3C (`$value`) or Figma Tokens (`value`) JSON.
+- **Jobs:** generating and upgrading run as in-memory jobs followed over server-sent events; they last for one launch.
+- **The code tab:** Monaco is bundled (no CDN) and loads with the tab; type errors are off in it (it can't see the project's packages), the project's build checks types. The server refuses writes to `core/`, fingerprinted files, `.env`, `node_modules`, `dist`, `.git`, paths outside the project, and new files outside `custom/`.
+- **Left out of the brief's list for now:**
+  - libraries.dev's distortion waves (it bends a snapshot of two views inside one component, not a route change into a live canvas);
+  - its image-generation effect (`three` for one moment); the border beam marks generating instead;
+  - beUI's file diff and beautifului's diff block: a small unified-diff view of ours;
+  - Bencho's slide to confirm, palette and action node (copy-paste only, no install path): a confirmation dialog, a native colour input, our own block card.
+- **Accessibility fixes to copied components:** ReUI's stepper made a proper tab widget (presentational wrappers, a step names its panel only when selected); beUI's file tree and ReUI's stepper mirror their arrow keys in Arabic.
+- **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.

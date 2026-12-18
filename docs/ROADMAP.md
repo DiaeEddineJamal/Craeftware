@@ -9,7 +9,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done   |
 | 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   | done   |
 | 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        | done   |
-| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         |        |
+| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         | done   |
 | 6     | Module builder and custom code slots                                                                                                                        |        |
 | 7     | Generators: Nest, then Spring Boot (look at JHipster first); spec tests on every stack                                                                      |        |
 | 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  |        |
@@ -27,6 +27,13 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - The cookie banner (needs a front end; D21).
 - How long closed rights requests are kept (`privacy_requests`).
 - Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
+
+## Phase 5 notes for phase 6
+
+- The canvas shows a project's real blocks; the module builder adds new kinds of block, and the wizard's modules list grows with it.
+- The platform reads a project through its own build: a project must be installed (npm install) for its canvas.
+- D50 lists the calls made while building the platform, and the brief's components left out for now, open to review.
+- The platform's Arabic texts need a native speaker's review, like the back office's.
 
 ## Phase 4 notes for phase 5
 

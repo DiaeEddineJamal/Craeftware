@@ -10,13 +10,15 @@ packages/
   api/       @frescokit/api     the Express engine: createApi(site, options)
   admin/     @frescokit/admin   the back office: a React app built once, served by the API at /admin
   cli/       @frescokit/cli     frescokit create / check / upgrade: generates and upgrades client projects
+  ui/        @frescokit/ui      the UI layer the back office and the platform share (never published)
 examples/
   starter/   a small fr / en / ar site built on both packages (server, Dockerfile, smoke test)
 clients/
   legacy/       client one: Legacy rebuilt on FrescoKit (site definition, server, tests, copies of Legacy's apps)
-apps/        the FrescoKit platform UI (phase 5)
+apps/
+  platform/  the FrescoKit platform: a local app driving @frescokit/cli (npm run platform)
 docs/        BRIEF, ARCHITECTURE, DECISIONS, ROADMAP, preview-protocol
-e2e/         end-to-end tests of the back office (Playwright)
+e2e/         end-to-end tests of the back office and the platform (Playwright)
 ```
 
 Each package builds with `tsc -b` to `dist/`, and `@frescokit/admin` with Vite (`npm run build` does both). Workspace packages export a `source` condition, so Vitest and the typecheck of tests read the TypeScript sources directly.
@@ -151,6 +153,18 @@ my-client/
 - `core/check.mjs` (run by the pre-commit hook, which the `prepare` script turns on, and by CI) fails when a fingerprinted file is changed or missing, or a file is added to `core/`. `frescokit check` runs the same code.
 - `frescokit upgrade` builds the new core in a temporary folder and shows the changed files, a diff and the packages' `UPGRADE.md` notes; `--yes` applies it. `custom/` is never touched (D43).
 - `packages/cli/test/projects.test.ts` generates the starter and Legacy, installs, builds, starts them and checks the core guard (D41).
+
+## @frescokit/ui
+
+The back office's and the platform's UI layer (D49): beUI's copied components in `src/motion/`, ReUI's in `src/reui/`, both edited to our rules; our components at the top level; `lib/` (beUI's helpers), `theme/` (light / dark / system, the brand accent), `kit.tsx` (the libraries' built-in texts in fr / en / ar) and the tokens stylesheet. Read from its sources and bundled by Vite into each app; never published or vendored into client projects. Its shadcn config installs new components into it.
+
+## apps/platform
+
+FrescoKit's platform (BRIEF §4.1, D44–D48, D50), a local app on each developer's machine.
+
+- `server/`: Express on 127.0.0.1:4400. A token per launch (printed, then an httpOnly cookie), Host and Origin checked. The project list and canvas positions in `~/.frescokit/platform.json`. It reads projects (manifest, git, core check, upgrades, the site definition through the project's own build), creates them (wizard), upgrades them, serves their files to the code tab (core read-only) and opens VS Code. Long work runs as jobs followed over server-sent events.
+- `src/`: the UI on `@frescokit/ui`, in fr / en / ar: the home dashboard, the new client wizard, the workspace (canvas on React Flow with a side panel, the code tab with Monaco, the upgrades view), Ctrl+K.
+- Tests: the server against generated projects (`apps/platform/test`), the screens' helpers (`src/**/*.test.ts*`), and `e2e/platform.spec.ts`.
 
 ## examples/starter
 

@@ -1,6 +1,6 @@
 # Phase 5 plan: the platform UI
 
-Status: **questions answered 2026-12-18**, all as recommended (DECISIONS D44–D49). Waiting for the go-ahead to start coding.
+Status: **done 2026-12-18.** All steps; D50 records the calls made while building.
 
 BRIEF §4, §8 step 5: the home dashboard, the new-client wizard, the project workspace (canvas, side panel, code tab with Monaco), the Ctrl+K palette and the upgrades diff.
 
