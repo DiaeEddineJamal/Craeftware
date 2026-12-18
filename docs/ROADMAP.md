@@ -13,7 +13,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 6     | Module builder and custom code slots                                                                                                                        | done   |
 | 7     | Generators: Nest; spec tests on every stack                                                                                                                 | done   |
 | 7b    | Spring Boot (look at JHipster first, PLAN-phase-7 §5), once a real client runs on Nest (BRIEF §2.4)                                                         |        |
-| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  |        |
+| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  | done   |
 | 9     | Later: DevOps platform hand-off, importing existing projects                                                                                                |        |
 
 ## Deliberately left for later
@@ -28,6 +28,12 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - The cookie banner (needs a front end; D21).
 - How long closed rights requests are kept (`privacy_requests`).
 - Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
+
+## Phase 8 notes for what comes next
+
+- "Help me write this" works on a project's files, in a copy, approved file by file. AI in the wizard or the module builder's fields is not built, nor an `AGENTS.md` in generated projects (the preamble gives Codex the rules).
+- Tests use fake CLIs; nothing has been tried against a real run in CI. Try one by hand before relying on it: a real CLI's output format can change (the activity log would get poorer, the diff wouldn't).
+- D70 lists the calls made while building phase 8, open to review.
 
 ## Phase 7 notes for what comes next
 

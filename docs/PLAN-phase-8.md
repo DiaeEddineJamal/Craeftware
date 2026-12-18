@@ -1,6 +1,6 @@
 # Phase 8 plan: optional AI (Claude Code, Codex CLI)
 
-Status: **questions answered 2026-12-18** by Luzi's standing instruction (take every recommended answer, DECISIONS D65–D69). In progress.
+Status: **done 2026-12-18**. Questions answered by Luzi's standing instruction (take every recommended answer, DECISIONS D65–D69); D70 lists the calls made while building.
 
 BRIEF §6: the platform works with no AI at all. When Claude Code or the Codex CLI is installed and signed in on the user's machine, the platform offers "Help me write this", runs the CLI in headless mode on the user's own subscription (no API keys, never shared), and shows the result as a diff for approval. AI-written code follows the same core/custom rules.
 

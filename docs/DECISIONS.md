@@ -497,3 +497,14 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Decision:** fake `claude` and `codex` commands first on PATH in tests, CI and the e2e platform; a real CLI is never called by a test.
 - **Considered:** recorded real runs.
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D70. How phase 8 was built (Claude's calls while building, open to review)
+
+- **The copy** has no `node_modules` (a link would let the AI write into the project's installed packages): the CLI reads `core/`, `custom/` and `core/HOOKS.md` instead of the packages' types. Its changes are listed against the git index (`git add -A`, then `--intent-to-add` for new files): nothing is committed, so no git identity or signing is involved.
+- **The CLIs' flags:** Claude Code `-p --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools Read,Edit,Write,Glob,Grep --disallowedTools Bash,WebFetch,WebSearch`; Codex `exec --json --sandbox workspace-write --skip-git-repo-check -C <copy> -`. Signed in: `claude auth status --json` says `loggedIn`; `codex login status` exits 0 with a "Logged in" line.
+- **Their output is read leniently:** unknown events are ignored, and what changed comes from the files, not from the CLI's report, so a new CLI version can only make the activity log poorer.
+- **Windows:** a `.cmd` shim runs through a shell with fixed arguments only (the prompt is on stdin); Stop kills the process tree (`taskkill /T`).
+- **Limits:** prompts of 4,000 characters at most; deletions are listed but never applied.
+- **Contrast:** the accent badge's text in light mode and the diff's added and removed lines are darkened (axe, light mode).
+- **Not covered:** a real CLI run (by design, D69); the AI sheet is axe-checked in French and light mode only.
+- **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
