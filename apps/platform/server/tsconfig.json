@@ -7,5 +7,12 @@
   },
   "include": ["."],
   "exclude": ["**/*.test.ts"],
-  "references": [{ "path": "../../../packages/cli" }]
+  "references": [
+    {
+      "path": "../../../packages/schema"
+    },
+    {
+      "path": "../../../packages/cli"
+    }
+  ]
 }

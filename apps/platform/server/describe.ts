@@ -30,7 +30,16 @@ export type SiteSummary = {
     blocks: boolean;
     sections: { key: string; label: Label; fields: FieldSummary[] }[];
   }[];
-  collections: { name: string; label: Label; singular: Label; titleField: string; fields: FieldSummary[] }[];
+  collections: {
+    name: string;
+    label: Label;
+    singular: Label;
+    titleField: string;
+    fields: FieldSummary[];
+    /** Set when the collection comes from a module spec. */
+    module?: { version: string; shared?: { name: string; version: string } };
+    editors?: false;
+  }[];
   settings: { key: string; label: Label; fields: FieldSummary[] }[];
   forms: { type: string; label: Label; fields: { name: string; label: Label; required: boolean }[] }[];
   builder: { blocks: number; templates: number };
@@ -43,7 +52,14 @@ export type Description =
 const SCRIPT = `
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-const { site } = await import(pathToFileURL(path.resolve('dist/custom/site/index.js')).href);
+import fs from 'node:fs';
+let { site } = await import(pathToFileURL(path.resolve('dist/custom/site/index.js')).href);
+// the project's modules (custom/modules), as the core server merges them
+if (fs.existsSync('dist/custom/modules/index.js')) {
+  const { modules } = await import(pathToFileURL(path.resolve('dist/custom/modules/index.js')).href);
+  const { withModules } = await import('@frescokit/schema');
+  if (withModules && modules?.length) site = withModules(site, modules);
+}
 const fields = (list = []) => list.map((f) => ({
   name: f.name, type: f.type, label: f.label,
   ...(f.collection ? { collection: f.collection } : {}),
@@ -57,7 +73,8 @@ process.stdout.write(JSON.stringify({
   brand: site.brand,
   pages: site.pages.map((p) => ({ slug: p.slug, label: p.label, route: p.route, blocks: p.blocks !== false,
     sections: p.sections.map((s) => ({ key: s.key, label: s.label, fields: fields(s.fields) })) })),
-  collections: site.collections.map((c) => ({ name: c.name, label: c.label, singular: c.singular, titleField: c.titleField, fields: fields(c.fields) })),
+  collections: site.collections.map((c) => ({ name: c.name, label: c.label, singular: c.singular, titleField: c.titleField, fields: fields(c.fields),
+    ...(c.module ? { module: c.module } : {}), ...(c.editors === false ? { editors: false } : {}) })),
   settings: site.settings.map((s) => ({ key: s.key, label: s.label, fields: fields(s.fields) })),
   forms: site.forms.map((f) => ({ type: f.type, label: f.label, fields: f.fields.map((x) => ({ name: x.name, label: x.label, required: !!x.required })) })),
   builder: { blocks: site.builder?.blocks?.length ?? 0, templates: site.builder?.templates?.length ?? 0 },

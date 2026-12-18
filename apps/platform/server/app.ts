@@ -16,12 +16,14 @@ import {
   create,
   frescokitVersion,
   FRONTENDS,
+  REPO,
   planUpgrade,
   projectName,
   type SiteOptions,
 } from '@frescokit/cli';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
+import { addShared, listModules, listShared, ModuleProblem, promote, removeModule, saveModule } from './modules.js';
 import { createJobs, run } from './jobs.js';
 import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
@@ -32,7 +34,13 @@ export const COOKIE = 'fk_platform';
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
-export type PlatformOptions = { home: Home; token: string; uiDir?: string };
+export type PlatformOptions = {
+  home: Home;
+  token: string;
+  uiDir?: string;
+  /** FrescoKit's shared modules (D55). Default: this checkout's modules/ folder. */
+  libraryDir?: string;
+};
 
 /** An error the UI shows: a code it translates, and a status. */
 export class PlatformError extends Error {
@@ -55,7 +63,7 @@ const fail404 = (): never => {
   throw new PlatformError(404, 'job_unknown');
 };
 
-export function createPlatform({ home, token, uiDir }: PlatformOptions) {
+export function createPlatform({ home, token, uiDir, libraryDir = path.join(REPO, 'modules') }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
   app.disable('x-powered-by');
@@ -211,6 +219,37 @@ export function createPlatform({ home, token, uiDir }: PlatformOptions) {
   });
 
   /**
+   * The module builder (BRIEF §2.4, D51–D56): a project's modules, saving and removing one, its
+   * code slot; FrescoKit's shared modules, promoting one and adding one to a project.
+   */
+  /** The site's own collections (not its modules'), when the project can be read. */
+  const siteCollections = (root: string) => {
+    const d = describeSite(root);
+    return d.ok ? d.site.collections.filter((c) => !c.module).map((c) => c.name) : undefined;
+  };
+  api.get('/projects/:id/modules', (req, res) => {
+    res.json(listModules(projectRoot(req.params.id!)));
+  });
+  api.put('/projects/:id/modules/:name', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const spec = { ...(req.body?.spec ?? {}), name: req.params.name };
+    res.json(saveModule(root, spec, { slot: req.body?.slot === true, siteCollections: siteCollections(root) }));
+  });
+  api.delete('/projects/:id/modules/:name', (req, res) => {
+    res.json(removeModule(projectRoot(req.params.id!), req.params.name!));
+  });
+  api.post('/projects/:id/modules/:name/promote', (req, res) => {
+    res.json(promote(projectRoot(req.params.id!), req.params.name!, libraryDir));
+  });
+  api.get('/library', (_req, res) => {
+    res.json(listShared(libraryDir));
+  });
+  api.post('/projects/:id/modules/from-library', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    res.json(addShared(root, String(req.body?.name ?? ''), libraryDir, siteCollections(root)));
+  });
+
+  /**
    * A new client from the wizard (PLAN-phase-5 §3): generated in the projects folder, added to the
    * list, then optionally installed. Answers with a job to follow.
    */
@@ -252,6 +291,10 @@ export function createPlatform({ home, token, uiDir }: PlatformOptions) {
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code, ...err.details });
     if (err instanceof FileError) return res.status(err.status).json({ error: err.code });
+    if (err instanceof ModuleProblem)
+      return res
+        .status(err.status)
+        .json({ error: err.code, ...(err.problems.length ? { problems: err.problems } : {}) });
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });

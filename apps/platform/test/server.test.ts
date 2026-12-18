@@ -33,7 +33,7 @@ beforeAll(async () => {
   acme = (await create(path.join(dir, 'clients', 'acme'), { from: 'starter' })).root;
   const home = createHome(path.join(dir, 'home'));
   home.update((d) => void (d.projectsDir = path.join(dir, 'new-clients')));
-  platform = createPlatform({ home, token: TOKEN });
+  platform = createPlatform({ home, token: TOKEN, libraryDir: path.join(dir, 'library') });
   server = platform.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -321,4 +321,93 @@ describe('the upgrades view', () => {
     expect(history[0].frescokit).toMatch(/^\d+\.\d+\.\d+$/);
     expect(history[0].packages['@frescokit/api']).toMatch(/^\d+\.\d+\.\d+$/);
   }, 120_000);
+});
+
+describe('the module builder', () => {
+  let id: string;
+  let root: string;
+  beforeAll(() => {
+    root = path.join(dir, 'new-clients', 'atlas-cafe');
+    id = projectId(root);
+  });
+  const spec = (fields: any[]) => ({
+    label: { fr: 'Essais' },
+    singular: { fr: 'Essai' },
+    fields,
+    screen: { titleField: 'customer' },
+    access: { editors: false },
+  });
+  const save = (name: string, body: unknown) =>
+    api(`/api/projects/${id}/modules/${name}`, { method: 'PUT', body: JSON.stringify(body) });
+  const customer = { type: 'text', name: 'customer', label: 'Client' };
+  const day = { type: 'date', name: 'day', label: 'Date' };
+
+  it('saves a module with its code slot, and lists both for the core server', async () => {
+    const r = await json(await save('test-drives', { spec: spec([customer]), slot: true }));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ spec: { name: 'test-drives', version: '1.0.0', spec: 1 }, slot: true });
+    expect(fs.existsSync(path.join(root, 'custom/modules/test-drives.module.json'))).toBe(true);
+    expect(fs.readFileSync(path.join(root, 'custom/modules/test-drives/slot.ts'), 'utf8')).toContain('defineSlot');
+    const index = fs.readFileSync(path.join(root, 'custom/modules/index.ts'), 'utf8');
+    expect(index).toContain("import testDrivesSpec from './test-drives.module.json' with { type: 'json' };");
+    expect(index).toContain("{ name: 'test-drives', slot: testDrivesSlot }");
+    expect((await json(await api(`/api/projects/${id}/modules`))).body).toHaveLength(1);
+  });
+
+  it('versions a module by what changed', async () => {
+    expect((await json(await save('test-drives', { spec: spec([customer]) }))).body.spec.version).toBe('1.0.0');
+    expect(
+      (await json(await save('test-drives', { spec: { ...spec([customer]), label: { fr: 'Essais auto' } } }))).body.spec
+        .version,
+    ).toBe('1.0.1');
+    expect((await json(await save('test-drives', { spec: spec([customer, day]) }))).body.spec.version).toBe('1.1.0');
+    expect((await json(await save('test-drives', { spec: spec([customer]) }))).body.spec.version).toBe('2.0.0');
+  });
+
+  it('refuses a module that is wrong, saying why', async () => {
+    const r = await json(await save('bad', { spec: { ...spec([customer]), screen: { titleField: 'nope' } } }));
+    expect(r).toMatchObject({ status: 400, body: { error: 'module_invalid' } });
+    expect(r.body.problems).toContain('module "bad": the title is one of its text fields');
+    expect((await json(await save('Bad Name', { spec: spec([customer]) }))).body.error).toBe('module_invalid');
+  });
+
+  it('promotes a module to FrescoKit, and adds a shared one to a project', async () => {
+    const p = await json(await api(`/api/projects/${id}/modules/test-drives/promote`, { method: 'POST' }));
+    expect(p.status).toBe(200);
+    expect(fs.existsSync(path.join(dir, 'library/test-drives/module.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'library/test-drives/slot.ts'))).toBe(true);
+    expect(
+      (await json(await api(`/api/projects/${id}/modules/test-drives/promote`, { method: 'POST' }))).body.error,
+    ).toBe('module_shared_exists');
+    expect((await json(await api('/api/library'))).body.map((m: any) => m.spec.name)).toEqual(['test-drives']);
+    // the project already has it; another copy is refused
+    expect(
+      (
+        await json(
+          await api(`/api/projects/${id}/modules/from-library`, {
+            method: 'POST',
+            body: JSON.stringify({ name: 'test-drives' }),
+          }),
+        )
+      ).body.error,
+    ).toBe('module_exists');
+  });
+
+  it('takes a module out, keeping its slot’s code', async () => {
+    const r = await json(await api(`/api/projects/${id}/modules/test-drives`, { method: 'DELETE' }));
+    expect(r.body).toEqual({ slotKept: true });
+    expect(fs.existsSync(path.join(root, 'custom/modules/test-drives.module.json'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'custom/modules/test-drives/slot.ts'))).toBe(true);
+    expect(fs.readFileSync(path.join(root, 'custom/modules/index.ts'), 'utf8')).toContain(
+      'export const modules: ModuleSpec[] = [];',
+    );
+    // now it can come back from FrescoKit, marked as shared
+    const added = await json(
+      await api(`/api/projects/${id}/modules/from-library`, {
+        method: 'POST',
+        body: JSON.stringify({ name: 'test-drives' }),
+      }),
+    );
+    expect(added.body.spec.shared).toEqual({ name: 'test-drives', version: '2.0.0' });
+  });
 });
