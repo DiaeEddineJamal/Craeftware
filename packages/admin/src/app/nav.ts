@@ -1,0 +1,66 @@
+/*
+ * The back office's menu, built from the site definition and what the user may open. The same list
+ * feeds the sidebar and the Ctrl+K palette, so every screen is reachable from both.
+ */
+import {
+  ClockCounterClockwise,
+  FilePlus,
+  Files,
+  Images,
+  type Icon,
+  Palette,
+  ShieldCheck,
+  SquaresFour,
+  Stack,
+  Tray,
+  UsersThree,
+} from '@phosphor-icons/react';
+import type { Label } from '@frescokit/schema';
+import type { AdminSchema } from '@/api/schema';
+import type { MessageKey } from '@/i18n/messages';
+import { can, SUPERADMIN, type Admin } from './session';
+
+export type NavItem = { to: string; label: Label | { key: MessageKey }; icon: Icon; badge?: number };
+export type NavGroup = { key: string; label?: MessageKey; items: NavItem[] };
+
+const ui = (key: MessageKey) => ({ key });
+
+export function buildNav(schema: AdminSchema, me: Admin, unread = 0): NavGroup[] {
+  const content: NavItem[] = [];
+  if (can(me, 'pages')) {
+    content.push({ to: '/pages', label: ui('nav_pages'), icon: Files });
+    content.push({ to: '/custom-pages', label: ui('nav_custom_pages'), icon: FilePlus });
+  }
+  for (const c of schema.collections)
+    if (can(me, `collection:${c.name}`)) content.push({ to: `/collections/${c.name}`, label: c.label, icon: Stack });
+
+  const appearance = schema.settings
+    .filter((s) => can(me, `settings:${s.key}`))
+    .map<NavItem>((s) => ({ to: `/settings/${s.key}`, label: s.label, icon: Palette }));
+
+  const management: NavItem[] = [];
+  if (can(me, 'media')) management.push({ to: '/media', label: ui('nav_media'), icon: Images });
+  if (can(me, 'submissions'))
+    management.push({ to: '/submissions', label: ui('nav_submissions'), icon: Tray, badge: unread || undefined });
+  if (can(me, 'privacy')) management.push({ to: '/privacy', label: ui('nav_privacy'), icon: ShieldCheck });
+
+  const admin: NavItem[] =
+    me.role === SUPERADMIN
+      ? [
+          { to: '/team', label: ui('nav_team'), icon: UsersThree },
+          { to: '/activity', label: ui('nav_activity'), icon: ClockCounterClockwise },
+        ]
+      : [];
+
+  return [
+    { key: 'home', items: [{ to: '/', label: ui('nav_dashboard'), icon: SquaresFour }] },
+    { key: 'content', label: 'nav_content' as const, items: content },
+    { key: 'appearance', label: 'nav_appearance' as const, items: appearance },
+    { key: 'management', label: 'nav_management' as const, items: management },
+    { key: 'admin', label: 'nav_admin' as const, items: admin },
+  ].filter((g) => g.items.length);
+}
+
+/** A menu label as text, whether it comes from the site definition or from our own texts. */
+export const navLabel = (l: NavItem['label'], i18n: { t(k: MessageKey): string; label(l: Label): string }): string =>
+  typeof l === 'object' && l !== null && 'key' in l ? i18n.t(l.key as MessageKey) : i18n.label(l as Label);

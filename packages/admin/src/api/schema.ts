@@ -1,0 +1,43 @@
+/*
+ * The site definition as the API sends it (GET /api/admin/schema): every screen is built from it,
+ * so one back office serves every client (DECISIONS.md D27).
+ */
+import { useQuery } from '@tanstack/react-query';
+import type { Brand, CollectionDef, Field, FormDef, Label, Locale, PageDef, SettingsDef } from '@frescokit/schema';
+import { api } from './client';
+
+export type Permission = { key: string; label: Label; group: Label; groupKey: string; description?: Label };
+
+export type AdminSchema = {
+  name: string;
+  siteUrl: string | null;
+  locales: Locale[];
+  defaultLocale: string;
+  localizeByDefault: boolean;
+  pages: PageDef[];
+  collections: CollectionDef[];
+  settings: SettingsDef[];
+  forms: FormDef[];
+  brand: Brand;
+  permissions: Permission[];
+  builder: {
+    blocks: { type: string; label: Label; icon?: string; category?: string; fields: Field[]; defaults?: any }[];
+    categories: { key: string; label: Label }[];
+    layouts: { key: string; label: Label; cols: number[] }[];
+    sectionBackgrounds: { value: string; label: Label; dark?: boolean }[];
+    sectionSpacing: { value: string; label: Label }[];
+    heroStyles: { value: string; label: Label }[];
+    textStyle: unknown;
+    templates: { key: string; label: Label; description?: Label }[];
+    heroFields: Field[];
+    seoFields: Field[];
+  };
+};
+
+export function useSchema() {
+  return useQuery({
+    queryKey: ['schema'],
+    queryFn: () => api<AdminSchema>('/api/admin/schema'),
+    staleTime: Infinity,
+  });
+}
