@@ -1,0 +1,356 @@
+/*
+ * A project's workspace (BRIEF §4.1): the canvas of its real blocks (React Flow, DECISIONS.md D48)
+ * and a side panel with a block's fields, links, version and hooks. Blocks can be moved; where they
+ * sit is kept per project in ~/.frescokit (D45). The canvas is the one place allowed a little play.
+ */
+import {
+  Background,
+  Controls,
+  Handle,
+  Position,
+  ReactFlow,
+  type Edge,
+  type Node,
+  type NodeProps,
+  useNodesState,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { Cube, Database, FileText, Gear, Lightning, ListChecks, X, type Icon } from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router';
+import { buttonClass } from '@frescokit/ui/button';
+import { Loader } from '@frescokit/ui/loader';
+import { Badge } from '@frescokit/ui/reui/badge';
+import { useTheme } from '@frescokit/ui/theme/theme';
+import { api, errorKey, type ProjectSummary } from '@/api';
+import { shortName } from '@/format';
+import { useI18n } from '@/i18n/i18n';
+import type { MessageKey } from '@/i18n/messages';
+import {
+  buildGraph,
+  defaultLayout,
+  type Block,
+  type BlockKind,
+  type FieldSummary,
+  type SiteSummary,
+} from '@/workspace/model';
+
+export type ProjectDetail = ProjectSummary & {
+  site:
+    | { ok: true; site: SiteSummary }
+    | { ok: false; reason: 'not-installed' | 'build-failed' | 'read-failed'; output: string }
+    | null;
+  hooks: string[];
+  canvas: Record<string, { x: number; y: number }>;
+};
+
+export const useProject = (id: string) =>
+  useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>(`/api/projects/${id}`) });
+
+const ICON: Record<BlockKind, Icon> = {
+  platform: Cube,
+  page: FileText,
+  settings: Gear,
+  collection: Database,
+  form: ListChecks,
+};
+const KIND: Record<BlockKind, MessageKey> = {
+  platform: 'kind_platform',
+  page: 'kind_page',
+  settings: 'kind_settings',
+  collection: 'kind_collection',
+  form: 'kind_form',
+};
+
+function useBlockText() {
+  const { t, label } = useI18n();
+  return (b: Block) => ('key' in b.title ? t(b.title.key) : label(b.title.label));
+}
+
+const fieldCount = (b: Block) => b.formFields?.length ?? b.fields.reduce((n, g) => n + g.fields.length, 0);
+
+type BlockNode = Node<{ block: Block; selected: boolean }, 'block'>;
+
+function BlockCard({ data }: NodeProps<BlockNode>) {
+  const { t } = useI18n();
+  const text = useBlockText();
+  const { block: b } = data;
+  const Glyph = ICON[b.kind];
+  const n = fieldCount(b);
+  return (
+    <div
+      className={`flex w-52 flex-col gap-1.5 rounded-lg border bg-card p-3 text-start shadow-sm transition-colors ${
+        data.selected ? 'border-primary ring-2 ring-ring' : 'hover:border-border-strong'
+      }`}
+    >
+      <Handle type="target" position={Position.Left} className="opacity-0" isConnectable={false} />
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Glyph className="size-4 shrink-0" weight={data.selected ? 'fill' : 'regular'} />
+        <span className="truncate">{t(KIND[b.kind])}</span>
+      </div>
+      <p className="truncate text-sm font-medium">{text(b)}</p>
+      {n || b.hooks.length ? (
+        <div className="flex flex-wrap gap-1">
+          {n ? <Badge variant="outline">{t('fields_n', { n })}</Badge> : null}
+          {b.hooks.length ? (
+            <Badge variant="primary-light">
+              <Lightning />
+              {t('hooks_n', { n: b.hooks.length })}
+            </Badge>
+          ) : null}
+        </div>
+      ) : null}
+      <Handle type="source" position={Position.Right} className="opacity-0" isConnectable={false} />
+    </div>
+  );
+}
+const nodeTypes = { block: BlockCard };
+
+export function Workspace() {
+  const { id = '' } = useParams();
+  const { t } = useI18n();
+  const project = useProject(id);
+
+  if (project.isPending) return <Loader className="py-24" />;
+  if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
+  const p = project.data;
+  return (
+    <main className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-end gap-3 border-b px-6 py-4">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-semibold">{p.name}</h1>
+          <p className="truncate text-xs text-muted-foreground" dir="ltr">
+            {p.path}
+          </p>
+        </div>
+      </header>
+      {!p.site?.ok ? (
+        <p className="m-6 rounded-lg border px-4 py-10 text-center text-muted-foreground">
+          {t(
+            p.site?.reason === 'build-failed'
+              ? 'site_build_failed'
+              : p.site?.reason === 'read-failed'
+                ? 'site_read_failed'
+                : 'site_not_installed',
+          )}
+        </p>
+      ) : (
+        <Canvas project={p} site={p.site.site} />
+      )}
+    </main>
+  );
+}
+
+function Canvas({ project, site }: { project: ProjectDetail; site: SiteSummary }) {
+  const { t } = useI18n();
+  const { dark } = useTheme();
+  const text = useBlockText();
+  const graph = useMemo(() => buildGraph(site, project.hooks), [site, project.hooks]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [nodes, setNodes, onNodesChange] = useNodesState<BlockNode>(
+    (() => {
+      const layout = { ...defaultLayout(graph.blocks), ...project.canvas };
+      return graph.blocks.map((b) => ({
+        id: b.id,
+        type: 'block',
+        position: layout[b.id]!,
+        data: { block: b, selected: false },
+        ariaLabel: `${t(KIND[b.kind])}: ${text(b)}`,
+      }));
+    })(),
+  );
+  const edges: Edge[] = useMemo(
+    () =>
+      graph.links.map((l) => ({
+        id: l.id,
+        source: l.source,
+        target: l.target,
+        animated: selected !== null && (l.source === selected || l.target === selected),
+      })),
+    [graph.links, selected],
+  );
+  const save = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(save.current), []);
+
+  const keepLayout = () => {
+    clearTimeout(save.current);
+    save.current = setTimeout(() => {
+      setNodes((ns) => {
+        const canvas = Object.fromEntries(
+          ns.map((n) => [n.id, { x: Math.round(n.position.x), y: Math.round(n.position.y) }]),
+        );
+        void api(`/api/projects/${project.id}`, { method: 'PATCH', body: { canvas } });
+        return ns;
+      });
+    }, 400);
+  };
+  const block = graph.blocks.find((b) => b.id === selected) ?? null;
+
+  return (
+    <div className="flex min-h-[32rem] flex-1">
+      <div className="relative min-w-0 flex-1" aria-label={t('canvas_label', { name: project.name })} role="region">
+        <ReactFlow
+          nodes={nodes.map((n) => ({ ...n, data: { ...n.data, selected: n.id === selected } }))}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onNodeDragStop={keepLayout}
+          onNodeClick={(_, n) => setSelected(n.id)}
+          onPaneClick={() => setSelected(null)}
+          onSelectionChange={({ nodes: chosen }) => chosen[0] && setSelected(chosen[0].id)}
+          nodesConnectable={false}
+          forceColorMode={dark ? 'dark' : 'light'}
+          fitView
+          fitViewOptions={{ padding: 0.1, minZoom: 0.6, maxZoom: 1 }}
+          minZoom={0.3}
+        >
+          <Background gap={20} size={1} />
+          <Controls showInteractive={false} position="bottom-left" />
+        </ReactFlow>
+      </div>
+      <SidePanel project={project} block={block} onClose={() => setSelected(null)} graph={graph} />
+    </div>
+  );
+}
+
+function Fields({ fields, depth = 0 }: { fields: FieldSummary[]; depth?: number }) {
+  const { t, label } = useI18n();
+  return (
+    <ul className={depth ? 'ms-3 border-s ps-3' : ''}>
+      {fields.map((f) => (
+        <li key={f.name} className="py-1">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-sm">{label(f.label)}</span>
+            <code className="text-xs text-muted-foreground" dir="ltr">
+              {f.name}: {f.type}
+              {f.multiple ? '[]' : ''}
+            </code>
+          </div>
+          {f.collection ? (
+            <p className="text-xs text-muted-foreground">{t('refers_to', { name: f.collection })}</p>
+          ) : null}
+          {f.fields?.length ? <Fields fields={f.fields} depth={depth + 1} /> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SidePanel({
+  project,
+  block,
+  graph,
+  onClose,
+}: {
+  project: ProjectDetail;
+  block: Block | null;
+  graph: ReturnType<typeof buildGraph>;
+  onClose(): void;
+}) {
+  const { t, label } = useI18n();
+  const text = useBlockText();
+  if (!block)
+    return (
+      <aside className="hidden w-72 shrink-0 border-s p-5 text-sm text-muted-foreground xl:block">
+        {t('panel_hint')}
+      </aside>
+    );
+  const Glyph = ICON[block.kind];
+  const linked = graph.links
+    .filter((l) => l.source === block.id || l.target === block.id)
+    .map((l) => graph.blocks.find((b) => b.id === (l.source === block.id ? l.target : l.source))!);
+  return (
+    <aside className="w-72 shrink-0 overflow-y-auto border-s p-5 text-sm" aria-label={text(block)}>
+      <header className="mb-4 flex items-start gap-2">
+        <Glyph className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground">{t(KIND[block.kind])}</p>
+          <h2 className="font-semibold">{text(block)}</h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('panel_close')}
+          className={buttonClass('ghost', 'icon-xs')}
+        >
+          <X className="size-4" />
+        </button>
+      </header>
+      <dl className="flex flex-col gap-4">
+        {block.lead ? <p className="text-muted-foreground">{t(block.lead.key, block.lead.params)}</p> : null}
+        {block.route ? (
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">{t('panel_route')}</dt>
+            <dd dir="ltr">{block.route}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">{t('panel_version')}</dt>
+          <dd dir="ltr">
+            {block.provider === 'engine'
+              ? `${shortName('@frescokit/api')} ${project.packages['@frescokit/api'] ?? ''}`
+              : 'custom/site/index.ts'}
+          </dd>
+        </div>
+        {block.fields.some((g) => g.fields.length) || block.formFields?.length ? (
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">{t('panel_fields')}</dt>
+            <dd>
+              {block.formFields ? (
+                <ul>
+                  {block.formFields.map((f) => (
+                    <li key={f.name} className="flex flex-wrap items-baseline gap-x-2 py-1">
+                      <span>{label(f.label)}</span>
+                      <code className="text-xs text-muted-foreground" dir="ltr">
+                        {f.name}
+                      </code>
+                      {f.required ? <span className="text-xs text-muted-foreground">{t('required')}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                block.fields.map((g, i) => (
+                  <section key={i} className="mt-1">
+                    {g.group ? <h3 className="text-xs font-medium">{label(g.group)}</h3> : null}
+                    <Fields fields={g.fields} />
+                  </section>
+                ))
+              )}
+            </dd>
+          </div>
+        ) : null}
+        {linked.length ? (
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">{t('panel_links')}</dt>
+            <dd>
+              <ul className="flex flex-wrap gap-1 pt-1">
+                {linked.map((b) => (
+                  <li key={b.id}>
+                    <Badge variant="outline">{text(b)}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ) : null}
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">{t('panel_hooks')}</dt>
+          <dd>
+            {block.hooks.length ? (
+              <ul className="pt-1" dir="ltr">
+                {block.hooks.map((h) => (
+                  <li key={h}>
+                    <code className="text-xs">{h}</code>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">{t('panel_no_hooks')}</p>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </aside>
+  );
+}

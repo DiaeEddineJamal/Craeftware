@@ -17,6 +17,7 @@ import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { Dashboard } from '@/screens/Dashboard';
 import { NewClient } from '@/screens/NewClient';
+import { Workspace } from '@/screens/Workspace';
 import { Shell } from './Shell';
 
 export const newQueryClient = () =>
@@ -82,6 +83,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Dashboard /> },
       { path: 'new', element: <NewClient /> },
+      { path: 'projects/:id', element: <Workspace /> },
     ],
   },
 ];

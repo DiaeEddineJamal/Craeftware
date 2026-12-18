@@ -115,7 +115,15 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
     <article className="flex h-full flex-col gap-4 rounded-lg border bg-card p-4">
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold">{p.name}</h2>
+          <h2 className="truncate font-semibold">
+            {p.found ? (
+              <Link to={`/projects/${p.id}`} className="hover:underline">
+                {p.name}
+              </Link>
+            ) : (
+              p.name
+            )}
+          </h2>
           <p className="truncate text-xs text-muted-foreground" dir="ltr" title={p.path}>
             {p.path}
           </p>

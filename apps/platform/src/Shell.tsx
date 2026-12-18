@@ -3,6 +3,7 @@
  * small screens), a header with search (Ctrl+K), and the theme and language menu.
  */
 import {
+  Cube,
   Desktop,
   MagnifyingGlass,
   Moon,
@@ -41,7 +42,7 @@ import {
 import { CommandPalette, type CommandItem } from '@frescokit/ui/motion/command-palette';
 import { Kbd, Separator } from '@frescokit/ui/small';
 import { useTheme } from '@frescokit/ui/theme/theme';
-import { useSession } from '@/api';
+import { useProjects, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 
@@ -67,12 +68,23 @@ export function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const session = useSession();
+  const projects = useProjects();
   const [palette, setPalette] = useState(false);
 
   const go = t('palette_go');
   const actions = t('palette_actions');
   const items: CommandItem[] = [
     { id: 'go:clients', label: t('nav_clients'), group: go, icon: SquaresFour, onSelect: () => navigate('/') },
+    ...(projects.data ?? [])
+      .filter((p) => p.found)
+      .map((p) => ({
+        id: `project:${p.id}`,
+        label: p.name,
+        group: go,
+        keywords: [p.path],
+        icon: Cube,
+        onSelect: () => navigate(`/projects/${p.id}`),
+      })),
     { id: 'new-client', label: t('nav_new_client'), group: actions, icon: Plus, onSelect: () => navigate('/new') },
     {
       id: 'theme:light',
@@ -144,6 +156,29 @@ export function Shell() {
               </AnimatedSidebarMenuItem>
             </AnimatedSidebarMenu>
           </AnimatedSidebarGroup>
+          {projects.data?.some((p) => p.found) ? (
+            <AnimatedSidebarGroup>
+              <AnimatedSidebarMenu>
+                {projects.data
+                  .filter((p) => p.found)
+                  .map((p) => {
+                    const to = `/projects/${p.id}`;
+                    const on = pathname.startsWith(to);
+                    return (
+                      <AnimatedSidebarMenuItem key={p.id}>
+                        <NavButton
+                          to={to}
+                          isActive={on}
+                          icon={<Cube className="size-4" weight={on ? 'fill' : 'regular'} />}
+                        >
+                          {p.name}
+                        </NavButton>
+                      </AnimatedSidebarMenuItem>
+                    );
+                  })}
+              </AnimatedSidebarMenu>
+            </AnimatedSidebarGroup>
+          ) : null}
         </AnimatedSidebarContent>
         <AnimatedSidebarFooter className="p-2">
           <p className="truncate px-1.5 text-xs text-muted-foreground" dir="ltr">

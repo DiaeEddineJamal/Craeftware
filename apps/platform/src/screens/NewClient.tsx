@@ -139,8 +139,7 @@ export function NewClient() {
           void qc.invalidateQueries({ queryKey: ['projects'] });
           if (e.type === 'done') {
             toast.success(t('generated', { name: name.trim() }));
-            // TODO(frescokit): open the new project's workspace once it exists (PLAN-phase-5 step 7)
-            navigate('/');
+            navigate(`/projects/${e.result.id}`);
           } else {
             setLines((l) => [...l, e.error]);
             toast.error(t('generate_failed'));

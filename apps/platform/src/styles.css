@@ -1,2 +1,24 @@
 /* The platform: FrescoKit's shared tokens and components (packages/ui, D49). */
 @import '../../../packages/ui/src/styles.css';
+
+/* React Flow (the workspace canvas, D48) drawn with our tokens */
+.react-flow {
+  --xy-background-color: var(--background-subtle);
+  --xy-background-pattern-color: var(--border-strong);
+  --xy-edge-stroke: var(--border-strong);
+  --xy-edge-stroke-selected: var(--primary);
+  --xy-controls-button-background-color: var(--background);
+  --xy-controls-button-background-color-hover: var(--accent);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-attribution-background-color: transparent;
+  font-family: inherit;
+}
+.react-flow__node-block {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.react-flow .react-flow__edge.animated path {
+  stroke: var(--primary);
+}
