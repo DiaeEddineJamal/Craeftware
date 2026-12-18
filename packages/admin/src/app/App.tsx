@@ -9,12 +9,16 @@ import { Account } from '@/screens/Account';
 import { CollectionItem, CollectionList } from '@/screens/Collections';
 import { Dashboard } from '@/screens/Dashboard';
 import { MediaLibrary } from '@/screens/Media';
+import { Activity } from '@/screens/Activity';
+import { Privacy } from '@/screens/Privacy';
+import { Submissions } from '@/screens/Submissions';
+import { Team } from '@/screens/Team';
 import { NotFound, Soon } from '@/screens/Soon';
 import { PageEditor, PagesList } from '@/screens/Pages';
 import { SettingsEditor } from '@/screens/Settings';
 import { SignIn } from '@/screens/SignIn';
 import { Kit } from './Kit';
-import { RequireSession } from './session';
+import { RequirePerm, RequireSession } from './session';
 import { Shell } from './Shell';
 
 export const newQueryClient = () =>
@@ -41,7 +45,7 @@ export function Providers({ client, children }: { client: QueryClient; children:
   );
 }
 
-const LATER = ['pages/:slug/blocks', 'custom-pages/*', 'submissions', 'privacy/*', 'team', 'activity'];
+const LATER = ['pages/:slug/blocks', 'custom-pages/*'];
 
 /** Every screen. A data router, so editors can hold the user back from leaving unsaved work. */
 export const routes: RouteObject[] = [
@@ -62,6 +66,38 @@ export const routes: RouteObject[] = [
       { path: 'collections/:name', element: <CollectionList /> },
       { path: 'collections/:name/:id', element: <CollectionItem /> },
       { path: 'media', element: <MediaLibrary /> },
+      {
+        path: 'submissions',
+        element: (
+          <RequirePerm perm="submissions">
+            <Submissions />
+          </RequirePerm>
+        ),
+      },
+      {
+        path: 'privacy',
+        element: (
+          <RequirePerm perm="privacy">
+            <Privacy />
+          </RequirePerm>
+        ),
+      },
+      {
+        path: 'team',
+        element: (
+          <RequirePerm perm="superadmin">
+            <Team />
+          </RequirePerm>
+        ),
+      },
+      {
+        path: 'activity',
+        element: (
+          <RequirePerm perm="superadmin">
+            <Activity />
+          </RequirePerm>
+        ),
+      },
       ...LATER.map((path) => ({ path, element: <Soon /> })),
       { path: '*', element: <NotFound /> },
     ],

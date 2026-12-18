@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, ApiError, SESSION_LOST } from '@/api/client';
+import { useI18n } from '@/i18n/i18n';
 import { Loader } from '@/ui/loader';
 
 export type Admin = {
@@ -70,4 +71,16 @@ export function RequireSession({ children }: { children: ReactNode }) {
   if (!data)
     return <Navigate to={`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   return children;
+}
+
+/** A screen only some users may open; others see "not found" (the API refuses them anyway). */
+export function RequirePerm({ perm, children }: { perm: string; children: ReactNode }) {
+  const { data } = useSession();
+  const allowed = perm === SUPERADMIN ? data?.role === SUPERADMIN : can(data, perm);
+  return allowed ? children : <NotAllowed />;
+}
+
+function NotAllowed() {
+  const { t } = useI18n();
+  return <p className="p-6 text-muted-foreground">{t('not_found')}</p>;
 }
