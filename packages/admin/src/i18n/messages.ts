@@ -164,6 +164,23 @@ export const messages = {
   search_in: { fr: 'Rechercher dans {name}…', en: 'Search {name}…', ar: 'ابحث في {name}…' },
   n_selected: { fr: '{n} sélectionné(s)', en: '{n} selected', ar: '{n} محدد' },
   unknown_item: { fr: 'Élément introuvable ({id})', en: 'Item not found ({id})', ar: 'عنصر غير موجود ({id})' },
+  // rich text
+  rt_heading: { fr: 'Titre', en: 'Heading', ar: 'عنوان' },
+  rt_subheading: { fr: 'Sous-titre', en: 'Subheading', ar: 'عنوان فرعي' },
+  rt_bold: { fr: 'Gras', en: 'Bold', ar: 'عريض' },
+  rt_italic: { fr: 'Italique', en: 'Italic', ar: 'مائل' },
+  rt_underline: { fr: 'Souligné', en: 'Underline', ar: 'تسطير' },
+  rt_color: { fr: 'Couleur du texte', en: 'Text colour', ar: 'لون النص' },
+  rt_color_default: { fr: 'Couleur par défaut', en: 'Default colour', ar: 'اللون الافتراضي' },
+  rt_link: { fr: 'Lien', en: 'Link', ar: 'رابط' },
+  rt_link_remove: { fr: 'Retirer le lien', en: 'Remove the link', ar: 'إزالة الرابط' },
+  rt_bullets: { fr: 'Liste à puces', en: 'Bulleted list', ar: 'قائمة نقطية' },
+  rt_numbers: { fr: 'Liste numérotée', en: 'Numbered list', ar: 'قائمة مرقمة' },
+  rt_quote: { fr: 'Citation', en: 'Quote', ar: 'اقتباس' },
+  rt_clear: { fr: 'Effacer la mise en forme', en: 'Clear formatting', ar: 'مسح التنسيق' },
+  undo: { fr: 'Annuler', en: 'Undo', ar: 'تراجع' },
+  redo: { fr: 'Rétablir', en: 'Redo', ar: 'إعادة' },
+  apply: { fr: 'Appliquer', en: 'Apply', ar: 'تطبيق' },
 } satisfies Catalogue;
 
 export type MessageKey = keyof typeof messages;

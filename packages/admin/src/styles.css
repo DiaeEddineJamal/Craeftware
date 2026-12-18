@@ -145,3 +145,44 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* rich text being edited: readable, close to how a site shows it */
+.fk-prose {
+  line-height: 1.6;
+}
+.fk-prose > * + * {
+  margin-block-start: 0.6em;
+}
+.fk-prose h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.fk-prose h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.fk-prose ul {
+  list-style: disc;
+  padding-inline-start: 1.4em;
+}
+.fk-prose ol {
+  list-style: decimal;
+  padding-inline-start: 1.4em;
+}
+.fk-prose blockquote {
+  border-inline-start: 3px solid var(--border-strong);
+  padding-inline-start: 0.9em;
+  color: var(--muted-foreground);
+}
+.fk-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.fk-prose p.is-editor-empty:first-child::before,
+.fk-prose:has(> p:only-child:empty)::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  pointer-events: none;
+  float: inline-start;
+  height: 0;
+}

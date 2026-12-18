@@ -13,6 +13,7 @@ import { useEdit, useLocalized } from './context';
 import { FieldsForm } from './FieldsForm';
 import { ListEditor } from './ListEditor';
 import { ReferenceEditor } from './ReferenceEditor';
+import { RichText } from './RichText';
 
 export type EditorProps<T = any> = {
   id: string;
@@ -110,7 +111,18 @@ function TextEditor({ id, field, value, hint, onChange }: EditorProps<string>) {
         onChange={(e) => onChange(e.target.value)}
       />
     );
-  // TODO(frescokit): rich text gets its own editor (Tiptap) in PLAN-phase-3 step 8; HTML until then.
+  if (field.type === 'richtext')
+    return (
+      <RichText
+        id={id}
+        value={text(value)}
+        onChange={onChange}
+        dir={textProps.dir}
+        lang={'lang' in textProps ? textProps.lang : undefined}
+        placeholder={placeholder}
+        describedBy={describedBy}
+      />
+    );
   return (
     <Textarea
       id={id}
