@@ -91,6 +91,17 @@ describe('custom pages, one route per language', () => {
     expect(ar.body.settings.header.nav.map((x: any) => x.href)).not.toContain('/notre-equipe');
   });
 
+  it('offers link targets: site pages that have an address, then new pages', async () => {
+    const r = await env.req('GET', '/api/admin/custom-pages/targets?locale=fr', {
+      token: owner,
+      headers: { 'accept-language': 'fr' },
+    });
+    const routes = r.body.pages.map((p: any) => p.route);
+    expect(routes).toContain('/about');
+    expect(routes).not.toContain('/search'); // a page without blocks is a layout or a flow
+    expect(r.body.pages.find((p: any) => p.id === fr.id).group).toBe('Nouvelles pages');
+  });
+
   it('needs the header permission to change menu links', async () => {
     const editor = await env.userWithRole('editor', owner);
     const r = await env.req('PUT', `/api/admin/custom-pages/${fr.id}`, {

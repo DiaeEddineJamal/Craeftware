@@ -4,6 +4,7 @@
  */
 import bcrypt from 'bcryptjs';
 import { Router, type Request } from 'express';
+import { labelText } from '@frescokit/schema';
 import { body, csv, fail, label, messageLocale, param, superOnly, type Ctx } from '../http.js';
 import { t } from '../messages.js';
 import { permissionsOf, SUPERADMIN } from '../security/rbac.js';
@@ -139,7 +140,8 @@ export function teamRoutes(ctx: Ctx): Router {
   });
 
   /* ---------- roles */
-  r.get('/roles', async (_req, res) => {
+  r.get('/roles', async (req, res) => {
+    const l = messageLocale(ctx.site, req);
     const rows = await db.q<any>(
       'SELECT r.*, (SELECT count(*)::int FROM admins a WHERE a.role = r.key) AS users FROM roles r ORDER BY rank, key',
     );
@@ -154,7 +156,14 @@ export function teamRoutes(ctx: Ctx): Router {
         updatedAt: x.updated_at,
         updatedBy: x.updated_by,
       })),
-      permissions: ctx.permissions,
+      // labels in the request's language; `groupKey` groups them whatever the language
+      permissions: ctx.permissions.map((p) => ({
+        key: p.key,
+        label: labelText(p.label, l),
+        group: labelText(p.group, l),
+        groupKey: p.groupKey,
+        ...(p.description ? { description: labelText(p.description, l) } : {}),
+      })),
     });
   });
   r.put('/roles/:key', async (req, res) => {

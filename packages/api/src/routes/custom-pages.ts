@@ -235,12 +235,21 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
         legal: (footer.legal ?? []).map((l: any) => l.label),
       },
       pages: [
-        ...site.pages.map((p) => ({
-          route: p.route.split('?')[0],
-          label: labelText(p.label, locale),
-          group: p.group ? labelText(p.group, locale) : undefined,
+        // pages that are a shared layout (an article, an event) or a flow have no fixed address to link to
+        ...site.pages
+          .filter((p) => p.blocks !== false)
+          .map((p) => ({
+            route: p.route.split('?')[0],
+            label: labelText(p.label, locale),
+            group: p.group ? labelText(p.group, locale) : undefined,
+          })),
+        ...pages.map((p) => ({
+          route: p.route,
+          label: p.title,
+          group: t('targets_new_pages', messageLocale(site, req)),
+          id: p.id,
+          published: p.published,
         })),
-        ...pages.map((p) => ({ route: p.route, label: p.title, id: p.id, published: p.published })),
       ],
       can: { header: can(req.admin, 'settings:header'), footer: can(req.admin, 'settings:footer') },
     });
@@ -452,7 +461,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
   const blocksOut = (def: NonNullable<ReturnType<typeof site.page>>, locale: string, row: any) => ({
     slug: def.slug,
     locale,
-    label: def.label,
+    label: labelText(def.label, locale),
     route: def.route.split('?')[0],
     sections: b.cleanSections(row?.sections),
     updatedAt: row?.updated_at ?? null,

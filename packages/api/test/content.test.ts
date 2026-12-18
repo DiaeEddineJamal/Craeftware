@@ -18,6 +18,17 @@ describe('schema and dashboard', () => {
     expect(r.body.builder.templates.map((t: any) => t.key)).toEqual(['blank', 'article']);
   });
 
+  it('gives page and permission labels in the request language, with a stable group key', async () => {
+    const ar = { token: owner, headers: { 'accept-language': 'ar' } };
+    const pages = await env.req('GET', '/api/admin/pages', ar);
+    expect(pages.body.find((p: any) => p.slug === 'home').label).toBe('الرئيسية');
+    const roles = await env.req('GET', '/api/admin/roles', ar);
+    const news = roles.body.permissions.find((p: any) => p.key === 'collection:news');
+    expect(news).toMatchObject({ label: 'الأخبار', group: 'المجموعات', groupKey: 'collections' });
+    const en = await env.req('GET', '/api/admin/roles', { token: owner, headers: { 'accept-language': 'en' } });
+    expect(en.body.permissions.find((p: any) => p.key === 'pages').description).toMatch(/^Edit the texts/);
+  });
+
   it('seeds the default entries once', async () => {
     expect(await env.api.seed()).toEqual({ admin: false, entries: 0 });
     const r = await env.req('GET', '/api/admin/collections/news', { token: owner });

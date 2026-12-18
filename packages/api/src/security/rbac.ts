@@ -10,7 +10,8 @@ import type { Db } from '../db.js';
 
 export const SUPERADMIN = 'superadmin';
 
-export type Permission = { key: string; label: Label; group: Label; description?: Label };
+/** `groupKey` is stable across languages, so a back office can group permissions by it. */
+export type Permission = { key: string; label: Label; group: Label; groupKey: string; description?: Label };
 export type SessionUser = {
   id: number;
   email: string;
@@ -24,11 +25,13 @@ export function sitePermissions(site: Site): Permission[] {
   const content: Label = { en: 'Site content', fr: 'Contenu du site', ar: 'محتوى الموقع' };
   const appearance: Label = { en: 'Appearance', fr: 'Apparence', ar: 'المظهر' };
   const management: Label = { en: 'Management', fr: 'Gestion', ar: 'الإدارة' };
+  const collectionsGroup: Label = { en: 'Collections', fr: 'Collections', ar: 'المجموعات' };
   return [
     {
       key: 'pages',
       label: { en: 'Site pages', fr: 'Pages du site', ar: 'صفحات الموقع' },
       group: content,
+      groupKey: 'content',
       description: {
         en: 'Edit the texts, images, videos and sections of every page, and create new pages.',
         fr: 'Modifier les textes, images, vidéos et sections de toutes les pages, et créer de nouvelles pages.',
@@ -37,19 +40,27 @@ export function sitePermissions(site: Site): Permission[] {
     ...site.collections.map((c) => ({
       key: `collection:${c.name}`,
       label: c.label,
-      group: { en: 'Collections', fr: 'Collections', ar: 'المجموعات' },
+      group: collectionsGroup,
+      groupKey: 'collections',
     })),
     ...site.settings.map((s) => ({
       key: `settings:${s.key}`,
       label: s.label,
       group: appearance,
+      groupKey: 'appearance',
       description: s.description,
     })),
-    { key: 'media', label: { en: 'Media library', fr: 'Médiathèque', ar: 'مكتبة الوسائط' }, group: management },
+    {
+      key: 'media',
+      label: { en: 'Media library', fr: 'Médiathèque', ar: 'مكتبة الوسائط' },
+      group: management,
+      groupKey: 'management',
+    },
     {
       key: 'submissions',
       label: { en: 'Submissions', fr: 'Demandes reçues', ar: 'الطلبات الواردة' },
       group: management,
+      groupKey: 'management',
     },
   ];
 }

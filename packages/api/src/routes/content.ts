@@ -6,11 +6,11 @@
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import type { ContentStore } from '../content.js';
-import { body, fail, label, need, param, type Ctx } from '../http.js';
+import { body, fail, label, messageLocale, need, param, type Ctx } from '../http.js';
 import { t } from '../messages.js';
 import { changedKeys, plain } from '../security/audit.js';
 import { can } from '../security/rbac.js';
-import { fieldLabels } from '@frescokit/schema';
+import { fieldLabels, labelText } from '@frescokit/schema';
 
 export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
   const r = Router();
@@ -104,16 +104,17 @@ export function contentRoutes(ctx: Ctx, store: ContentStore): Router {
 
   /* ---------- pages */
   r.use('/pages', need(ctx, 'pages'));
-  r.get('/pages', async (_req, res) => {
+  r.get('/pages', async (req, res) => {
+    const l = messageLocale(site, req);
     const rows = await db.q<any>('SELECT slug, updated_at, updated_by FROM pages');
     res.json(
       site.pages.map((p) => {
         const row = rows.find((x) => x.slug === p.slug);
         return {
           slug: p.slug,
-          label: p.label,
+          label: labelText(p.label, l),
           route: p.route,
-          group: p.group,
+          group: p.group ? labelText(p.group, l) : undefined,
           sections: p.sections.length,
           blocks: p.blocks !== false,
           ...(row ? { updatedAt: row.updated_at, updatedBy: row.updated_by } : {}),

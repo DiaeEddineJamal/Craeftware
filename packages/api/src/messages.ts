@@ -248,6 +248,7 @@ const catalogue = {
 
   // ---- site search, exports
   search_page: { fr: 'Page', en: 'Page', ar: 'صفحة' },
+  targets_new_pages: { fr: 'Nouvelles pages', en: 'New pages', ar: 'صفحات جديدة' },
   form_default_name: { fr: 'Formulaire', en: 'Form', ar: 'نموذج' },
   csv_date: { fr: 'date', en: 'date', ar: 'التاريخ' },
   csv_status: { fr: 'statut', en: 'status', ar: 'الحالة' },
