@@ -3,7 +3,6 @@
  * CLI is installed and signed in here. The request runs on a copy of the project; what it changed
  * comes back as a diff, file by file, and only the files ticked (and allowed) reach the project.
  */
-import { Sparkle } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
@@ -14,6 +13,9 @@ import { Badge } from '@frescokit/ui/reui/badge';
 import { Segmented } from '@frescokit/ui/segmented';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@frescokit/ui/sheet';
 import { Textarea } from '@frescokit/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
+import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
+import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
@@ -32,13 +34,34 @@ export function AiHelper({ projectId }: { projectId: string }) {
   const clis = useQuery({ queryKey: ['ai'], queryFn: () => api<Cli[]>('/api/ai'), staleTime: 60_000 });
   const ready = (clis.data ?? []).filter((c) => c.signedIn);
   const [open, setOpen] = useState(false);
+  const [wake, setWake] = useState(false);
   if (!ready.length) return null;
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Sparkle />
-        {t('ai_help')}
-      </Button>
+      {/* Rare UI's matrix orb (D101) instead of a sparkle and a label: it wakes when pointed at */}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={t('ai_help')}
+            onClick={() => setOpen(true)}
+            onPointerEnter={() => setWake(true)}
+            onPointerLeave={() => setWake(false)}
+            onFocus={() => setWake(true)}
+            onBlur={() => setWake(false)}
+            className="-my-1 grid size-9 place-items-center rounded-full outline-none transition-colors duration-100 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MatrixOrb
+              size={30}
+              dots={13}
+              color={FRESCOKIT_ACCENT}
+              state={wake || open ? 'thinking' : 'idle'}
+              showLabel={false}
+            />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{t('ai_help_hint')}</TooltipContent>
+      </Tooltip>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-[40rem] max-w-full overflow-y-auto">
           <SheetHeader>

@@ -26,7 +26,6 @@ import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import { JobLog, useJob } from '@/jobs';
 import { DiffView } from '@/workspace/DiffView';
-import { OrbitList } from '@frescokit/ui/rare/orbit-list';
 import { ProximitySidebar } from '@frescokit/ui/rare/proximity-sidebar';
 
 type Plan = {
@@ -58,7 +57,6 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
     queryFn: () => api<HistoryEntry[]>(`/api/projects/${projectId}/history`),
   });
   const [confirming, setConfirming] = useState(false);
-  const [turned, setTurned] = useState(0);
   const [install, setInstall] = useState(true);
   const job = useJob((e) => {
     void qc.invalidateQueries({ queryKey: ['upgrade', projectId] });
@@ -153,8 +151,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
         <h3 className="text-sm font-medium">{t('history_title')}</h3>
         {!history.data?.length ? (
           <p className="text-sm text-muted-foreground">{t('history_none')}</p>
-        ) : history.data.length < 3 ? (
-          // a dial needs a few steps to turn through: a short history is a plain list
+        ) : (
           <ul className="divide-y rounded-xl border bg-card">
             {history.data.map((h) => (
               <li key={h.commit} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 text-sm">
@@ -168,40 +165,6 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
               </li>
             ))}
           </ul>
-        ) : (
-          // Rare UI's orbit list (D100): turn through the project's history, one commit at a time
-          <div className="grid items-center gap-4 rounded-xl border bg-card p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <OrbitList
-              aria-label={t('history_title')}
-              className="h-72 text-base"
-              items={history.data.map((h) => ({ id: h.commit, label: h.subject }))}
-              value={Math.min(turned, history.data.length - 1)}
-              onValueChange={setTurned}
-            />
-            {(() => {
-              const h = history.data[Math.min(turned, history.data.length - 1)]!;
-              return (
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-                  <dt className="text-foreground-subtle">{t('history_when')}</dt>
-                  <dd>{relativeTime(h.date, locale)}</dd>
-                  <dt className="text-foreground-subtle">FrescoKit</dt>
-                  <dd className="font-mono text-xs" dir="ltr">
-                    {h.frescokit ?? '?'}
-                  </dd>
-                  <dt className="text-foreground-subtle">{t('versions')}</dt>
-                  <dd className="font-mono text-xs leading-5" dir="ltr">
-                    {Object.entries(h.packages)
-                      .map(([n, v]) => `${shortName(n)} ${v}`)
-                      .join(' · ')}
-                  </dd>
-                  <dt className="text-foreground-subtle">{t('history_commit')}</dt>
-                  <dd className="truncate font-mono text-xs" dir="ltr">
-                    {h.commit.slice(0, 12)}
-                  </dd>
-                </dl>
-              );
-            })()}
-          </div>
         )}
       </section>
 

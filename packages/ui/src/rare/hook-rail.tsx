@@ -64,7 +64,7 @@ function Rail({
   );
 }
 
-export type HookRailItem = { key: string; label: ReactNode; className?: string };
+export type HookRailItem = { key: string; label: ReactNode; className?: string; disabled?: boolean };
 
 export function HookRail({
   items,
@@ -117,10 +117,11 @@ export function HookRail({
               aria-current={on ? 'true' : undefined}
               onMouseEnter={() => setHover(index)}
               onFocus={() => setHover(index)}
+              disabled={item.disabled}
               onClick={() => onSelect(index)}
               className={cn(
                 'rounded-md py-1.5 pe-2 ps-5 text-start text-[13px] outline-none transition-colors duration-150 motion-reduce:transition-none',
-                'focus-visible:ring-2 focus-visible:ring-ring',
+                'focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
                 on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
                 item.className,
               )}

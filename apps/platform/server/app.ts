@@ -30,6 +30,7 @@ import { addShared, listModules, listShared, ModuleProblem, promote, removeModul
 import { createJobs, run } from './jobs.js';
 import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
+import { zipProject } from './export.js';
 import type { Home } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
 
@@ -176,6 +177,14 @@ export function createPlatform({
   api.put('/projects/:id/file', (req, res) => {
     if (typeof req.body?.content !== 'string') throw new PlatformError(400, 'bad_request');
     res.json(writeFile(projectRoot(req.params.id!), String(req.body?.path ?? ''), req.body.content));
+  });
+  /** The whole project as a .zip (D101): what builds it, without node_modules, builds, git or .env. */
+  api.get('/projects/:id/export', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const name = path.basename(root);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(name)}.zip"`);
+    res.send(zipProject(root, name));
   });
   /** "Open in VS Code" (BRIEF §4.1): the `code` command, if it is installed. */
   api.post('/projects/:id/open', (req, res) => {

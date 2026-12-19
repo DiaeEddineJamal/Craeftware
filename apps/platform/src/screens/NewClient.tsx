@@ -12,8 +12,9 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
-import { cn } from '@frescokit/ui/lib/utils';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
+import { HookRail } from '@frescokit/ui/rare/hook-rail';
+import { OrbitList } from '@frescokit/ui/rare/orbit-list';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { RadioGroup, RadioGroupItem } from '@frescokit/ui/motion/radio';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
@@ -57,6 +58,30 @@ export function readTokens(json: unknown): { primary?: string; font?: string } {
   walk(json, []);
   return out;
 }
+
+/** Common site fonts on Google Fonts, and whether each also draws Arabic (BRIEF §5). */
+const FONTS: [string, boolean][] = [
+  ['Inter', false],
+  ['Geist', false],
+  ['IBM Plex Sans', false],
+  ['IBM Plex Sans Arabic', true],
+  ['Noto Sans Arabic', true],
+  ['Readex Pro', true],
+  ['Cairo', true],
+  ['Tajawal', true],
+  ['Almarai', true],
+  ['Rubik', true],
+  ['DM Sans', false],
+  ['Manrope', false],
+  ['Poppins', false],
+  ['Montserrat', false],
+  ['Roboto', false],
+  ['Open Sans', false],
+  ['Lato', false],
+  ['Work Sans', false],
+  ['Playfair Display', false],
+  ['Fraunces', false],
+];
 
 const STEPS: MessageKey[] = [
   'step_name',
@@ -170,57 +195,36 @@ export function NewClient() {
         title={t('wizard_title')}
       />
       <main className="mx-auto grid w-full max-w-5xl items-start gap-6 px-4 py-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 md:px-6 md:py-10">
-        <nav aria-label={t('wizard_title')} className="md:sticky md:top-20">
-          <p className="mb-3 px-2 text-xs text-muted-foreground">{t('wizard_lead')}</p>
-          <ol className="flex flex-col gap-0.5">
-            {STEPS.map((key, i) => {
+        {/* Rare UI's hook sidebar (D101): the rail hooks into the current step; each done step shows its answer */}
+        <div className="md:sticky md:top-20">
+          <p className="mb-3 ps-5 text-xs text-muted-foreground">{t('wizard_lead')}</p>
+          <HookRail
+            label={t('wizard_title')}
+            active={step - 1}
+            onSelect={(i) => setStep(i + 1)}
+            items={STEPS.map((key, i) => {
               const n = i + 1;
-              const current = n === step;
               const done = n < step && valid[n] !== false;
-              return (
-                <li key={key}>
-                  <button
-                    type="button"
-                    aria-current={current ? 'step' : undefined}
-                    disabled={!reachable(n)}
-                    onClick={() => setStep(n)}
-                    className={cn(
-                      'flex w-full items-start gap-3 rounded-lg px-2 py-2 text-start outline-none transition-colors duration-100',
-                      'focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed',
-                      current
-                        ? 'bg-muted shadow-[inset_0_0_0_1px_var(--border)]'
-                        : 'hover:bg-accent/60 disabled:hover:bg-transparent',
-                    )}
-                  >
-                    <span
-                      aria-hidden
-                      className={cn(
-                        'mt-px grid size-5 shrink-0 place-items-center rounded-full font-mono text-[10px]',
-                        done
-                          ? 'bg-foreground text-background'
-                          : current
-                            ? 'bg-primary text-primary-foreground'
-                            : 'border border-border-strong text-foreground-subtle',
-                      )}
-                    >
-                      {done ? <Check className="size-3" weight="bold" /> : n}
+              return {
+                key,
+                disabled: !reachable(n),
+                label: (
+                  <span className="flex items-start gap-2">
+                    <span aria-hidden className="mt-0.5 w-3 shrink-0 font-mono text-[10px] text-foreground-subtle">
+                      {done ? <Check className="size-3 text-success" weight="bold" /> : n}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span
-                        className={cn('block text-sm', current || done ? 'text-foreground' : 'text-muted-foreground')}
-                      >
-                        {t(key)}
-                      </span>
+                      <span className="block">{t(key)}</span>
                       {done && answers[n] ? (
                         <span className="mt-0.5 block truncate text-xs text-foreground-subtle">{answers[n]}</span>
                       ) : null}
                     </span>
-                  </button>
-                </li>
-              );
+                  </span>
+                ),
+              };
             })}
-          </ol>
-        </nav>
+          />
+        </div>
 
         <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="wizard-step-title">
           <header className="border-b px-5 py-4">
@@ -316,6 +320,25 @@ export function NewClient() {
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="font">{t('font')}</Label>
+                  {/* Rare UI's orbit list (D101): turn through common site fonts; any other one is typed below */}
+                  <div className="rounded-lg border bg-background-subtle">
+                    <OrbitList
+                      aria-label={t('font')}
+                      className="h-56 text-base"
+                      items={FONTS.map(([name, arabic]) => ({
+                        id: name,
+                        label: name,
+                        meta: arabic ? (
+                          <span className="text-xs text-foreground-subtle">{t('font_arabic')}</span>
+                        ) : null,
+                      }))}
+                      value={Math.max(
+                        0,
+                        FONTS.findIndex(([name]) => name === font),
+                      )}
+                      onValueChange={(i) => setFont(FONTS[i]![0])}
+                    />
+                  </div>
                   <Input id="font" value={font} onChange={(e) => setFont(e.target.value)} placeholder="Inter" />
                   <p className="text-xs text-muted-foreground">{t('font_lead')}</p>
                 </div>

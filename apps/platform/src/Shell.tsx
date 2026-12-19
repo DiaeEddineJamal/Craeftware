@@ -4,6 +4,7 @@
  * bottom. Each screen draws its own PageHeader; there is no empty top bar.
  */
 import {
+  Code,
   Desktop,
   GearSix,
   Info,
@@ -42,7 +43,8 @@ import { Segmented } from '@frescokit/ui/segmented';
 import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
 import { Kbd } from '@frescokit/ui/small';
 import { useTheme } from '@frescokit/ui/theme/theme';
-import { useProjects, useSession } from '@/api';
+import { api, errorKey, useProjects, useSession } from '@/api';
+import { toast } from '@frescokit/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { Logo } from './Logo';
@@ -103,6 +105,7 @@ export function Shell() {
   const openSettings = useCallback(() => setSettings(true), []);
   useSettingsShortcut(openSettings);
   const found = (projects.data ?? []).filter((p) => p.found);
+  const current = found.find((p) => pathname.startsWith(`/projects/${p.id}`));
 
   const go = t('palette_go');
   const actions = t('palette_actions');
@@ -118,6 +121,21 @@ export function Shell() {
     })),
     { id: 'new-client', label: t('nav_new_client'), group: actions, icon: Plus, onSelect: () => navigate('/new') },
     { id: 'settings', label: t('settings'), group: actions, icon: GearSix, onSelect: openSettings },
+    // inside a project: its folder in VS Code (the header exports it instead, D101)
+    ...(current
+      ? [
+          {
+            id: 'open-vscode',
+            label: t('open_vscode'),
+            group: actions,
+            icon: Code,
+            onSelect: () =>
+              void api(`/api/projects/${current.id}/open`, { method: 'POST' })
+                .then(() => toast.success(t('opened_vscode')))
+                .catch((e) => toast.error(t(errorKey(e)))),
+          },
+        ]
+      : []),
     {
       id: 'theme:light',
       label: `${t('theme')}: ${t('theme_light')}`,

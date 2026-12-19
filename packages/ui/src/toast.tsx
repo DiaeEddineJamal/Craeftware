@@ -1,22 +1,24 @@
 /*
- * Notifications: beUI's toast stack. `toast()`, `toast.success()` and `toast.error()` work from
- * anywhere; the stack sits at the inline end corner (bottom left in Arabic), with Phosphor icons.
+ * Notifications: Rare UI's toast (D101). `toast()`, `toast.success()`, `toast.error()` work from anywhere;
+ * the stack sits at the inline end corner (bottom left in Arabic), named for screen readers.
  */
-import { CheckCircle, Info, Spinner, Warning, XCircle } from '@phosphor-icons/react';
 import { useUiDir } from '@frescokit/ui/kit';
-import { Toaster as BeToaster } from '@frescokit/ui/motion/animated-toast-stack';
+import { useMessages } from '@frescokit/ui/lib/i18n';
+import { Toaster as RareToaster } from '@frescokit/ui/rare/toast';
 
-export { toast } from '@frescokit/ui/motion/animated-toast-stack';
+export { toast } from '@frescokit/ui/rare/toast';
 
-const icons = {
-  success: <CheckCircle className="size-4 text-success" weight="fill" />,
-  info: <Info className="size-4" />,
-  warning: <Warning className="size-4 text-warning" weight="fill" />,
-  error: <XCircle className="size-4 text-destructive" weight="fill" />,
-  loading: <Spinner className="size-4 animate-spin" />,
-};
+const messages = { dismiss: 'Dismiss notification', region: 'Notifications' };
 
 export function Toaster() {
   const dir = useUiDir();
-  return <BeToaster position={dir === 'rtl' ? 'bottom-left' : 'bottom-right'} icons={icons} closeButton />;
+  const t = useMessages('animatedToastStack', messages);
+  return (
+    <RareToaster
+      position={dir === 'rtl' ? 'bottom-left' : 'bottom-right'}
+      dir={dir}
+      containerAriaLabel={t('region')}
+      dismissLabel={t('dismiss')}
+    />
+  );
 }

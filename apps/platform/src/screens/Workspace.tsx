@@ -16,7 +16,17 @@ import {
   useNodesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Code, Cube, Database, FileText, Gear, Lightning, ListChecks, X, type Icon } from '@phosphor-icons/react';
+import {
+  DownloadSimple,
+  Cube,
+  Database,
+  FileText,
+  Gear,
+  Lightning,
+  ListChecks,
+  X,
+  type Icon,
+} from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -25,7 +35,6 @@ import { Loader } from '@frescokit/ui/loader';
 import { Button } from '@frescokit/ui/button';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
-import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, type ProjectSummary } from '@/api';
 import { CoreSeal } from '@/CoreSeal';
@@ -154,10 +163,6 @@ export function Workspace() {
   const [tab, setTab] = useState(() =>
     ['canvas', 'modules', 'code', 'upgrades'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'canvas',
   );
-  const openInCode = () =>
-    void api(`/api/projects/${id}/open`, { method: 'POST' })
-      .then(() => toast.success(t('opened_vscode')))
-      .catch((e) => toast.error(t(errorKey(e))));
 
   if (project.isPending) return <Loader className="py-24" />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
@@ -185,9 +190,12 @@ export function Workspace() {
         actions={
           <>
             <AiHelper projectId={p.id} />
-            <Button variant="outline" size="sm" onClick={openInCode}>
-              <Code />
-              {t('open_vscode')}
+            {/* the code is already here (Code tab): the header exports the whole project (D101) */}
+            <Button variant="outline" size="sm" asChild>
+              <a href={`/api/projects/${p.id}/export`} download title={t('export_lead')}>
+                <DownloadSimple />
+                {t('export')}
+              </a>
             </Button>
           </>
         }

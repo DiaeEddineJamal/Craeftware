@@ -44,6 +44,11 @@ export const messages = {
   palette_go: { fr: 'Aller à', en: 'Go to', ar: 'انتقل إلى' },
   palette_actions: { fr: 'Actions', en: 'Actions', ar: 'الإجراءات' },
   // dashboard
+  ai_help_hint: {
+    fr: 'Écrire avec l’IA : du code, un module, un hook',
+    en: 'Write with AI: code, a module, a hook',
+    ar: 'اكتب بالذكاء الاصطناعي: شيفرة، وحدة، خطاف',
+  },
   copy_code: { fr: 'Copier le code', en: 'Copy code', ar: 'نسخ الشيفرة' },
   copied: { fr: 'Copié', en: 'Copied', ar: 'تم النسخ' },
   code_word: { fr: 'code', en: 'code', ar: 'شيفرة' },
@@ -233,6 +238,7 @@ export const messages = {
   },
   primary_colour: { fr: 'Couleur principale', en: 'Primary colour', ar: 'اللون الرئيسي' },
   font: { fr: 'Police du site', en: 'Site font', ar: 'خط الموقع' },
+  font_arabic: { fr: 'latin et arabe', en: 'Latin and Arabic', ar: 'لاتيني وعربي' },
   font_lead: {
     fr: 'Pour le front end ; le back office garde la sienne.',
     en: 'For the front end; the back office keeps its own.',
@@ -378,6 +384,12 @@ export const messages = {
     fr: 'Ce fichier appartient au cœur de FrescoKit. Mettez votre changement dans custom/ avec un hook, ou mettez à jour le module dans FrescoKit.',
     en: 'This file belongs to FrescoKit core. Put your change in custom/ using a hook, or upgrade the module in FrescoKit.',
     ar: 'هذا الملف جزء من نواة FrescoKit. ضع تغييرك في custom/ باستخدام خطاف، أو حدّث الوحدة في FrescoKit.',
+  },
+  export: { fr: 'Exporter', en: 'Export', ar: 'تصدير' },
+  export_lead: {
+    fr: 'Tout le projet en .zip, sans node_modules ni .env',
+    en: 'The whole project as a .zip, without node_modules or .env',
+    ar: 'المشروع كاملًا بصيغة zip، دون node_modules و‎.env',
   },
   open_vscode: { fr: 'Ouvrir dans VS Code', en: 'Open in VS Code', ar: 'فتح في VS Code' },
   opened_vscode: { fr: 'Ouvert dans VS Code.', en: 'Opened in VS Code.', ar: 'تم الفتح في VS Code.' },

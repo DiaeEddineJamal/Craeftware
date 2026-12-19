@@ -134,7 +134,7 @@ Later, not now. For now FrescoKit only works with projects it created.
 - **Project workspace:** opening a project turns the screen into a workspace.
   - **Centre: a canvas** where each module is a block (leads, payments, test drives, …). Drag a module in and it connects to the others, like a small map of the app.
   - **Side panel:** click a block to see its fields, settings, version and hooks.
-  - **Code tab:** the generated code, with a folder tree and the Monaco editor for light edits (core files read-only, §2.2), plus an **"Open in VS Code"** button for real work.
+  - **Code tab:** the generated code, with a folder tree and the Monaco editor for light edits (core files read-only, §2.2), plus an **"Open in VS Code"** button for real work. *(2026-12-19, D101: the header exports the project as a .zip; Open in VS Code is in the command palette.)*
   - **Upgrades view:** the diff and the upgrade note before bumping a module.
 - **New client flow:** a step-by-step wizard for name, front-end stack, back-end stack, modules, brand tokens, languages, then generate.
 - **Command palette (Ctrl+K):** e.g. "add leads module to the car brand". Every action must be reachable from it.

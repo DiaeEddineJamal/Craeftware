@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.6.0
+
+- Notifications are Rare UI's toast (DECISIONS.md D101): same messages, a new look, at the end corner in the reading direction.
+- Nothing to do.
+
 ## 0.5.0
 
 - More Rare UI inputs (DECISIONS.md D100): the password field with its strength meter in My account, deleting an item from its editor asks in place, and the Settings dialog's section list. Credit unchanged (Settings → About).
