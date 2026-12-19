@@ -521,9 +521,9 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Considered:** Spring as the front door forwarding the rest to Node (more Java plumbing for uploads, cookies, origin checks); the whole engine in Java (a second engine to keep in step).
 - **Decided by:** Luzi, 2026-12-18.
 
-## D73. Java 25, Spring Boot 4.1, JdbcClient
+## D73. Java 25, Spring Boot 4.2, JdbcClient
 
-- **Decision:** Java 25 (the current LTS), Spring Boot 4.1 (the current stable line; 4.0's support ends 31 December 2026), Spring Web MVC, `JdbcClient` on PostgreSQL and Jackson. No JPA: an item is a JSON document.
+- **Decision:** Java 25 (the current LTS), Spring Boot 4.2 (4.2.1, the current stable line when built; the plan first said 4.1), Spring Web MVC, `JdbcClient` on PostgreSQL and Jackson. No JPA: an item is a JSON document.
 - **Considered:** Spring Boot 4.0 (JHipster 9.2's), JPA entities with a table per module (breaks references, the page builder and public reads that go through `entries`).
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
 
@@ -535,7 +535,7 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 
 ## D75. What the Spring generator writes
 
-- **Decision:** our own small generator (JHipster checked, PLAN-phase-7b §2: its JDL entities, REST shape and sign-in don't fit, and its output is too large to own; ideas only). `core/spring/` holds the build, the application, the internal-header filter, the error handler in the contract's shape, the message lookup and the `entries` store; `core/modules/<name>/` holds the item's validation from the spec, a base service and the controller; error messages come from the engine's catalogue as `.properties` files; `custom/modules/<name>/<Name>Service.java` is written once. Audit and revisions go to the engine's tables in the engine's shape.
+- **Decision:** our own small generator (JHipster checked, PLAN-phase-7b §2: its JDL entities, REST shape and sign-in don't fit, and its output is too large to own; ideas only). `core/spring/` holds the build, the application, the internal-header filter, the error handler in the contract's shape, the message lookup and the `entries` store; `core/modules/<name>/` holds the item's validation from the spec, a base service and the controller; error messages stay in the engine's catalogue: Spring answers a key, which the engine translates (the plan first said `.properties` files); `custom/modules/<name>/<Name>Service.java` is written once. Audit and revisions go to the engine's tables in the engine's shape.
 - **Considered:** a JHipster blueprint.
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
 
@@ -556,3 +556,15 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Decision:** `frescokit create --backend spring`; the wizard's Spring Boot choice turns on; the platform runs `generate` after a module is saved; the Modules tab names the Java service. Switching an existing project's stack is still not built.
 - **Considered:** nothing else.
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-18).
+
+## D79. How phase 7b was built (Claude's calls while building, open to review)
+
+- **No sanitiser in Java:** the engine sanitises a forwarded body by its own rules before it leaves (`cleanContent`), so there is one sanitiser. Data a Java hook returns is normalised, not sanitised (a hook is the client's trusted code); the engine sanitises what a JavaScript hook returns.
+- **Texts:** Spring answers `{ key, params?, ...extra }` and the engine translates it; a client's refusal (`Refusal`, with a message per language and a field) is answered as `{ error, field }` and passed on. "copy", for duplicates, and the site's languages come from the Node host at start (`FRESCOKIT_SITE`), from the site definition and the engine's catalogue (`translate`, a new export of the api).
+- **Trust:** a secret made at each start (`FRESCOKIT_SECRET`, 32 bytes), compared in constant time; the user travels base64url JSON in `x-frescokit-user`; Spring listens on 127.0.0.1 only. The session cookie and token never reach Spring.
+- **Generated code:** each module's spec is embedded in `<Name>Base.java` as a text block (backslashes doubled), with constants for its field names; packages `frescokit.modules.<name>` and `frescokit.custom.<name>` (dashes dropped; a Java keyword gets `m_`). Items are `Map`/`List` values, not typed records: a service reads them with `Fields` constants and `text(value)` for a translated field.
+- **Build:** the pom builds into `dist/spring` (outside `core/`, which holds only fingerprinted files) and adds `core/modules` and `custom/modules` as sources (build-helper-maven-plugin 3.9.0); Maven 3.9.16 through the wrapper 3.3.4 (only-script, from Maven Central). The project gets a `.gitattributes` keeping `mvnw` LF and `mvnw.cmd` CRLF; this repository's `.gitattributes` gives `*.cmd` CRLF.
+- **Running:** the Node host picks a free local port (or `SPRING_PORT`), starts `java -jar` (from `JAVA_HOME` when set), waits up to two minutes for `/internal/ready`, and exits if Spring stops on its own, so the process manager restarts both. The Docker image builds the jar on `eclipse-temurin:25-jdk` and runs on `node:22-slim` with Temurin's JRE copied in; it is not built here (no Docker).
+- **Hooks:** the engine's JavaScript entry hooks don't run for Spring modules; the Java service's hooks replace them, refusals logged like the engine's (`hook.refuse`).
+- **Not covered:** deleting a module on Nest or Spring Boot leaves the client's service, which stops the build (TODO in `apps/platform/server/modules.ts`); the Docker image is untested.
+- **Decided by:** Claude, 2026-12-19, while building; open to Luzi's review.

@@ -12,7 +12,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         | done   |
 | 6     | Module builder and custom code slots                                                                                                                        | done   |
 | 7     | Generators: Nest; spec tests on every stack                                                                                                                 | done   |
-| 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                      |        |
+| 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                      | done   |
 | 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  | done   |
 | 9     | Later: DevOps platform hand-off, importing existing projects                                                                                                |        |
 
@@ -29,6 +29,13 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 - How long closed rights requests are kept (`privacy_requests`).
 - Legacy's `img()` paths assume local storage at `/uploads`; an S3 / R2 adapter gives other URLs.
 
+## Phase 7b notes for what comes next
+
+- Spring Boot runs the same spec suite as Express and Nest (the starter with two modules, in `projects.test.ts`), on this machine (Temurin JDK 25) and in CI (`actions/setup-java`). The Docker image is written but not built: there is no Docker here.
+- Deleting a module on Nest or Spring Boot keeps the client's service in `custom/modules/<name>/`, which then refers to generated code that is gone, so the build fails until it is removed (TODO in `apps/platform/server/modules.ts`).
+- A Spring Boot project's `pom.xml` is core: an upgrade moves its Spring Boot version with FrescoKit's (unlike Nest's dependencies, in the client's `package.json`).
+- D79 lists the calls made while building phase 7b, open to review.
+
 ## Phase 8 notes for what comes next
 
 - "Help me write this" works on a project's files, in a copy, approved file by file. AI in the wizard or the module builder's fields is not built, nor an `AGENTS.md` in generated projects (the preamble gives Codex the rules).
@@ -37,7 +44,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 
 ## Phase 7 notes for what comes next
 
-- Spring Boot waits for a real client on Nest (the brief's rule). Its starting points: PLAN-phase-7 §5 (JHipster), and `packages/spec-tests`, which it must pass like Express and Nest. There is no Java on this machine; its build and tests would run in CI.
+- Spring Boot was started before a real client on Nest, on Luzi's word (D71): phase 7b.
 - A Nest project's own Nest dependencies are not moved by an upgrade yet (TODO in `packages/cli/src/upgrade.ts`).
 - D64 lists the calls made while building phase 7, open to review.
 

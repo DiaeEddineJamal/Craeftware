@@ -1,6 +1,6 @@
 # Phase 7b plan: Spring Boot
 
-Status: **in progress 2026-12-18**. Luzi answered questions 1 and 6 (the recommended answers); the others take the recommended answer (D71–D78).
+Status: **done 2026-12-19**. Luzi answered questions 1 and 6 (the recommended answers); the others took the recommended answer (D71–D78). D79 lists the calls made while building.
 
 BRIEF §2.4 and §8 step 7: the same module spec comes out as Express, Nest or Spring Boot code, and "Spring Boot is the genuinely separate build". The brief's order rule ("don't start a new stack until the previous one runs a real client") was put to Luzi on 2026-12-18; he chose to start Spring Boot now (D71).
 
@@ -36,7 +36,7 @@ BRIEF §2.4 and §8 step 7: the same module spec comes out as Express, Nest or S
    - **Alternative B:** all of it in Java, with no Node. This is a second engine to keep in step: auth with 2FA, roles, media, pages, page builder, forms, privacy, the audit log. It would be months of work, and the Express and Nest stacks share one engine precisely to avoid that.
 2. **Versions (D73).** Recommended:
    - Java 25 (the current LTS);
-   - Spring Boot 4.1 (the current stable line; 4.0 support ends 31 December 2026);
+   - Spring Boot 4.2 (the current stable line when built, 4.2.1; the draft said 4.1);
    - Spring Web MVC and `JdbcClient` on PostgreSQL;
    - no JPA, since the item is a JSON document;
    - Jackson for JSON.
@@ -79,5 +79,4 @@ BRIEF §2.4 and §8 step 7: the same module spec comes out as Express, Nest or S
 
 - The engine itself in Java (question 1, alternative B).
 - Switching an existing project's stack.
-- Moving a Spring project to a newer Spring Boot on upgrade. This is the same gap as Nest's dependencies, marked `TODO(frescokit)`.
 - Deployment (phase 9).
