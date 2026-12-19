@@ -14,7 +14,7 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 7     | Generators: Nest; spec tests on every stack                                                                                                                 | done   |
 | 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                      | done   |
 | 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  | done   |
-| 9     | DevOps hand-off and importing: part A (ready to hand off) done; B (the hand-off) and C (importing) wait (PLAN-phase-9)                                      |        |
+| 9     | DevOps hand-off and importing: A (ready to hand off) and C (importing Legacy-engine sites) done; B (the hand-off) waits (PLAN-phase-9)                         |        |
 
 ## Deliberately left for later
 
@@ -33,7 +33,8 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 
 - Part A is done: `/api/health` with versions and 503 (D84), `core/deploy.json` and `core/DEPLOY.md` (D83), the three stacks' images built and run in CI (D86, `e2e/docker-smoke.mjs`), the deployed version on the dashboard.
 - Part B (deploying from the platform, "last deploy", the deploy history) starts from D82: what the DevOps engineer's platform is and how an app reaches it.
-- Part C (importing) starts from D85: Legacy-engine sites first, from a copy, never production.
+- Part C is done (D89–D94): `frescokit import --from-legacy-engine` and `frescokit import-data`. Legacy's design content, imported from a scratch copy of its backend, answers page by page and collection by collection like Legacy's own backend. Only Legacy runs on Legacy's engine today (D89): the next Legacy-engine site is its first real user. The platform has no import screen yet.
+- D94 lists the calls made while building part C, open to review.
 - D88 lists the calls made while building part A, open to review.
 
 ## Phase 7b notes for what comes next

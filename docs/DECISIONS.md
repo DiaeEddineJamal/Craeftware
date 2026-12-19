@@ -650,3 +650,13 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 
 - **Decision:** in CI, a small made-up Legacy-engine site (no Legacy content) is imported, built, started and read back through the API; locally, when Legacy's scratch copy is set, Legacy's design content is imported and compared with `clients/legacy`.
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D94. How part C was built (Claude's calls while building, open to review)
+
+- **Two commands, not one:** `import` makes the project; `import-data` copies the content once the project is installed and built, because the project's own site definition and engine create the tables (migrations, roles from its permissions). D91 had `--database` on `import`.
+- **The copy runs in a child process** that loads the project's built site and vendored engine as the project runs them; the database addresses go in its environment, not its arguments (they hold passwords).
+- **The model is copied as it was,** with its own types; only relative imports get `.js` (NodeNext). The generated assembly reads it loosely (`as Record<string, any>`) and lets `defineSite` check it at run time, so a model that differs from Legacy's still builds and says what is wrong when it starts.
+- **Defaults in the draft:** French only; the usual shared text names (href, link, url, slug, anchor, email, phone, date, time, year, price); every setting public; layout pages from the model's `canHaveBlocks`; the form block left out until privacy is set (`defineSite` requires it); the site's name from `--name` or the folder (the backend's package.json names the API).
+- **Data:** IDs kept and sequences moved past them; built-in roles keep FrescoKit's permissions for the site, the site's own roles come along; custom pages and page blocks in the default language, each custom page its own translation group; media keep their file name as storage key; answers: `formulaire` → `form`, `consentement` → `consent`, the subject from an e-mail field, consent recorded as `{ version: 'import' }` with the answer's date when the old site stored it, no retention date until the forms' privacy is set; not copied: sign-in codes, previews, the activity log. The target must have no content; the source is read in one read-only snapshot.
+- **Legacy check:** Legacy's design content (seeded by its own setup in a scratch copy, never its data) imports with every page and collection answering as Legacy's backend does and the same IDs in the back office.
+- **Decided by:** Claude, 2026-12-19, while building; open to Luzi's review.
