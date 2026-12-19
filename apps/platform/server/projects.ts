@@ -29,7 +29,13 @@ export type ProjectSummary = {
   core: { intact: boolean; problems: { file: string; problem: string }[] };
   /** Packages this FrescoKit has in a newer version. */
   upgrade: { available: boolean; packages: Record<string, { from: string; to: string }> };
-  health: { url: string; ok: boolean; status: number | null } | null;
+  health: {
+    url: string;
+    ok: boolean;
+    status: number | null;
+    /** What is deployed, from the project's health check (D84); null when it doesn't say. */
+    version: { app?: string; frescokit?: string } | null;
+  } | null;
 };
 
 /** This FrescoKit's package versions, read from the checkout. */
@@ -59,9 +65,18 @@ function git(root: string) {
 async function health(url: string): Promise<ProjectSummary['health']> {
   try {
     const r = await fetch(new URL('/api/health', url), { signal: AbortSignal.timeout(3000) });
-    return { url, ok: r.ok, status: r.status };
+    const body: any = await r.json().catch(() => null);
+    const v = body?.version;
+    const version =
+      v && typeof v === 'object'
+        ? {
+            ...(typeof v.app === 'string' ? { app: v.app.slice(0, 40) } : {}),
+            ...(typeof v.frescokit === 'string' ? { frescokit: v.frescokit.slice(0, 40) } : {}),
+          }
+        : null;
+    return { url, ok: r.ok, status: r.status, version };
   } catch {
-    return { url, ok: false, status: null };
+    return { url, ok: false, status: null, version: null };
   }
 }
 

@@ -614,3 +614,12 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 
 - **Decision:** CI builds images to prove them and drops them; where images are pushed is the DevOps platform's side (D82).
 - **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D88. How phase 9 part A was built (Claude's calls while building, open to review)
+
+- **Health:** `{ ok, db, version?, modules? }`, 503 when down; the Spring Boot side is asked `/internal/ready` with the secret, two seconds at most. The versions are public, like the rest of `/api/health`: they tell what is deployed, which also tells an attacker which FrescoKit to look up. If that matters for a client, a later option can hide them.
+- **Versions:** the core server reads the project's `package.json` at start and has FrescoKit's version written into it when generated.
+- **Hand-off file:** required variables are those the API refuses to start without (`DATABASE_URL`, `JWT_SECRET`); secrets are names ending in SECRET, PASSWORD, TOKEN or `_KEY`, and `DATABASE_URL` (it carries a password); a secret's example value is never given as a default. Descriptions come from `.env.example`'s comments, so three variables got their own comment there. `DEPLOY.md` sits in `core/` beside `HOOKS.md`.
+- **Images in CI:** a separate `docker` job generates the starter on each stack, builds `core/Dockerfile`, runs it on the host network against the job's Postgres, and checks the health answer, `/admin/` and the image's own HEALTHCHECK command. The Spring Boot image now copies all of `core/` and `custom/` (a checkout of a project without modules has no `core/modules`) and builds its Node part on `node:22-slim`, the image it runs on.
+- **Dashboard:** the card says "Up: v1.4.0 (FrescoKit 0.4.0)" when the health check reports a version; "Last deploy" stays "not connected" until part B.
+- **Decided by:** Claude, 2026-12-19, while building; open to Luzi's review.

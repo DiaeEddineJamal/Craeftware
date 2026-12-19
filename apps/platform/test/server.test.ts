@@ -130,6 +130,22 @@ describe('the project list', () => {
     expect(p.health).toMatchObject({ url: 'http://127.0.0.1:9', ok: false });
     fs.writeFileSync(server, keep);
   });
+
+  it('reads what is deployed from the project’s health check (D84)', async () => {
+    const prod = http.createServer((_req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ ok: true, db: true, version: { app: '1.4.0', frescokit: '0.4.0', extra: 'x' } }));
+    });
+    await new Promise<void>((r) => prod.listen(0, '127.0.0.1', r));
+    try {
+      const url = `http://127.0.0.1:${(prod.address() as AddressInfo).port}`;
+      await api(`/api/projects/${projectId(acme)}`, { method: 'PATCH', body: JSON.stringify({ url }) });
+      const [p] = (await json(await api('/api/projects'))).body;
+      expect(p.health).toEqual({ url, ok: true, status: 200, version: { app: '1.4.0', frescokit: '0.4.0' } });
+    } finally {
+      await new Promise((r) => prod.close(r));
+    }
+  });
 });
 
 describe('reading a project’s site definition', () => {

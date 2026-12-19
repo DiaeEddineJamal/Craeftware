@@ -52,7 +52,13 @@ export type ProjectSummary = {
   git: { branch: string | null; changes: number; lastCommit: { date: string; subject: string } | null } | null;
   core: { intact: boolean; problems: { file: string; problem: string }[] };
   upgrade: { available: boolean; packages: Record<string, { from: string; to: string }> };
-  health: { url: string; ok: boolean; status: number | null } | null;
+  health: {
+    url: string;
+    ok: boolean;
+    status: number | null;
+    /** What is deployed, from the project's health check (D84); null when it doesn't say. */
+    version: { app?: string; frescokit?: string } | null;
+  } | null;
 };
 export type Session = { frescokit: string; projectsDir: string };
 

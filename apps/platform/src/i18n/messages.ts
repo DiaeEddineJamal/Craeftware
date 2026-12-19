@@ -85,6 +85,11 @@ export const messages = {
   up_to_date: { fr: 'À jour', en: 'Up to date', ar: 'محدّث' },
   last_deploy: { fr: 'Dernier déploiement : non relié', en: 'Last deploy: not connected', ar: 'آخر نشر: غير مرتبط' },
   health_up: { fr: 'En ligne', en: 'Up', ar: 'يعمل' },
+  health_up_version: {
+    fr: 'En ligne : v{app} (FrescoKit {frescokit})',
+    en: 'Up: v{app} (FrescoKit {frescokit})',
+    ar: 'يعمل: v{app} (FrescoKit {frescokit})',
+  },
   health_down: { fr: 'Injoignable', en: 'Down', ar: 'متوقف' },
   health_none: { fr: 'Pas d’adresse de production', en: 'No production address', ar: 'لا يوجد عنوان إنتاج' },
   not_installed: { fr: 'Pas installé (npm install)', en: 'Not installed (npm install)', ar: 'غير مثبت (npm install)' },

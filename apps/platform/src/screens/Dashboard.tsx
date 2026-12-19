@@ -200,7 +200,16 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
                   }`}
             </Line>
             <Line ok={p.health ? p.health.ok : undefined} icon={<Globe />}>
-              {!p.health ? t('health_none') : p.health.ok ? t('health_up') : t('health_down')}
+              {!p.health
+                ? t('health_none')
+                : !p.health.ok
+                  ? t('health_down')
+                  : p.health.version?.app
+                    ? t('health_up_version', {
+                        app: p.health.version.app,
+                        frescokit: p.health.version.frescokit ?? '?',
+                      })
+                    : t('health_up')}
             </Line>
             <Line icon={<ArrowCircleUp />}>{t('last_deploy')}</Line>
           </ul>

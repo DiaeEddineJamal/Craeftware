@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
@@ -44,9 +44,31 @@ function mount(routes: Record<string, (body: any) => [number, unknown]>) {
   return calls;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('the home dashboard', () => {
+  it('shows the version a project’s health check reports', async () => {
+    mount({
+      'GET /api/projects': () => [
+        200,
+        [
+          project({
+            health: {
+              url: 'https://api.acme.ma',
+              ok: true,
+              status: 200,
+              version: { app: '1.4.0', frescokit: '0.4.0' },
+            },
+          }),
+        ],
+      ],
+    });
+    expect(await screen.findByText('Up: v1.4.0 (FrescoKit 0.4.0)')).toBeTruthy();
+  });
+
   it('shows a card per client: stacks, versions, core, git, health, upgrade', async () => {
     mount({
       'GET /api/projects': () => [
@@ -58,7 +80,7 @@ describe('the home dashboard', () => {
             name: 'legacy',
             core: { intact: false, problems: [{ file: 'core/server.ts', problem: 'changed' }] },
             upgrade: { available: true, packages: { '@frescokit/api': { from: '0.1.0', to: '0.2.0' } } },
-            health: { url: 'https://api.acme.ma', ok: false, status: null },
+            health: { url: 'https://api.acme.ma', ok: false, status: null, version: null },
             installed: false,
           }),
         ],

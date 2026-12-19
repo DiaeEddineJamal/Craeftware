@@ -1,6 +1,6 @@
 # Phase 9 plan: DevOps hand-off, importing existing projects
 
-Status: **part A in progress 2026-12-19**. Luzi took every recommended answer (D81, D83–D87); question 2, the DevOps platform, stays open (D82), so parts B and C wait.
+Status: **part A done 2026-12-19**. Luzi took every recommended answer (D81, D83–D87); question 2, the DevOps platform, stays open (D82), so parts B and C wait. D88 lists the calls made while building.
 
 BRIEF §8 step 9: "Later: DevOps platform hand-off, importing existing projects." BRIEF §2.5: integration with the DevOps engineer's platform "is out of scope for now… Just make sure every generated project has a clean `Dockerfile`, a `.env.example` and a documented health check." BRIEF §2.6: importing is "Later, not now. For now FrescoKit only works with projects it created." BRIEF §1: "He owns where it runs; FrescoKit owns what runs."
 

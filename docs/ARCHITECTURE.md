@@ -80,7 +80,7 @@ src/
 
 | Prefix        | Who                    | What                                                                                                                 |
 | ------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `/api/health` | anyone                 | database reachable                                                                                                   |
+| `/api/health` | anyone                 | `{ ok, db, version, modules? }`: 503 when the database or a Spring Boot project's Java side doesn't answer (D84)     |
 | `/api/auth`   | anyone / signed in     | login, e-mailed code verify and resend, me, profile, password                                                        |
 | `/api/public` | the site               | bootstrap, pages, collections, search, custom pages, submissions, builder forms, form notices, unsubscribe           |
 | `/api/admin`  | signed in, per section | schema, stats, settings, pages, revisions, collections, media, submissions, custom pages, page blocks, personal data |
