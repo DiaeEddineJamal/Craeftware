@@ -126,11 +126,11 @@ function BlockCard({ data }: NodeProps<BlockNode>) {
         >
           <Glyph className="size-3.5" weight={data.selected ? 'fill' : 'regular'} />
         </span>
-        <span className="truncate text-xs text-foreground-subtle">{t(KIND[b.kind])}</span>
+        <span className="truncate text-xs text-muted-foreground">{t(KIND[b.kind])}</span>
       </div>
       <p className="truncate text-sm font-medium">{text(b)}</p>
       {meta.length || b.hooks.length ? (
-        <p className="flex items-center gap-2 font-mono text-[11px] text-foreground-subtle">
+        <p className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
           {meta.length ? <span className="truncate">{meta.join(' · ')}</span> : null}
           {b.hooks.length ? (
             <span className="inline-flex shrink-0 items-center gap-0.5 text-primary-ink">

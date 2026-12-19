@@ -5,7 +5,7 @@
  */
 import { ArrowCircleUp, DotsThree, FolderPlus, Globe, Plus, SquaresFour } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { DistortionWave } from 'distortion-waves';
 import { Link, useNavigate } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
@@ -97,7 +97,23 @@ export function Dashboard() {
   const count = projects.data?.length ?? 0;
   const navigate = useNavigate();
   const [entering, setEntering] = useState<{ id: string; from: HTMLElement } | null>(null);
-  const enter = useCallback((id: string, from: HTMLElement) => setEntering({ id, from }), []);
+  // the project opens when the wave ends, or after a second at most (a background tab can stall it)
+  const opened = useRef(false);
+  const open = useCallback(
+    (id: string) => {
+      if (opened.current) return;
+      opened.current = true;
+      navigate(`/projects/${id}`);
+    },
+    [navigate],
+  );
+  const enter = useCallback(
+    (id: string, from: HTMLElement) => {
+      setEntering({ id, from });
+      setTimeout(() => open(id), 1000);
+    },
+    [open],
+  );
 
   return (
     <>
@@ -178,7 +194,7 @@ export function Dashboard() {
               type="center"
               palette="#b4532a"
               revealedContent={<WorkspaceOutline />}
-              onFinish={(shown) => shown && entering && navigate(`/projects/${entering.id}`)}
+              onFinish={(shown) => shown && entering && open(entering.id)}
               className="rounded-xl"
             >
               {view === 'list' ? (
