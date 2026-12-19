@@ -30,6 +30,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # a JDK for the Spring Boot project the tests generate, build and run (D77)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+          cache-dependency-path: packages/cli/templates/core-spring/spring/pom.xml
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck

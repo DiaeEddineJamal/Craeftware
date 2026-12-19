@@ -5,6 +5,7 @@ Newest first. Each version says what changed and what a client project must do.
 ## 0.5.0
 
 - **New: external collections served by another process** (D72): `createApi` takes `upstream: { url, secret }`; the admin requests of `externalCollections` are then forwarded there, after the session check, with the user, the message language and the client's address in `x-frescokit-*` headers (`UPSTREAM_HEADERS`) and rich text sanitised. The upstream's `{ key }` errors are translated. A Spring Boot project's core uses it.
+- New export: `translate(key, locale, params?)`, the engine's message catalogue.
 - New message: `module_unavailable` (502, the upstream is down or broken).
 - Nothing to do on Express or Nest.
 

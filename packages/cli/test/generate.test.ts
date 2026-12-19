@@ -11,7 +11,7 @@ import { everyField } from '@frescokit/spec-tests';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkModule, readManifest } from '../src/core.js';
 import { create } from '../src/create.js';
-import { generate, pascal } from '../src/generate.js';
+import { generate, javaPackage, pascal } from '../src/generate.js';
 import { planUpgrade } from '../src/upgrade.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-generate-'));
@@ -120,5 +120,71 @@ describe('an Express project', () => {
   it('has nothing to generate', async () => {
     const express = (await create(path.join(dir, 'express-client'), { from: 'starter', git: false })).root;
     expect(await generate(express)).toEqual({ backend: 'express', files: [], created: [] });
+  });
+});
+
+describe('a Spring Boot project', () => {
+  let spring: string;
+  const readS = (f: string) => fs.readFileSync(path.join(spring, f), 'utf8');
+
+  beforeAll(async () => {
+    spring = (
+      await create(path.join(dir, 'spring-client'), {
+        from: 'starter',
+        stacks: { backend: 'spring', frontend: 'by-hand' },
+        git: false,
+      })
+    ).root;
+  }, 120_000);
+
+  it('starts with the Spring core, its Maven wrapper, and a build that makes the jar', async () => {
+    expect(readManifest(spring).stacks).toEqual({ backend: 'spring', frontend: 'by-hand' });
+    expect(readS('core/server.ts')).toContain('prepareSpring');
+    expect(readS('core/spring/pom.xml')).toContain('<artifactId>spring-client</artifactId>');
+    expect(readS('core/spring/.mvn/wrapper/maven-wrapper.properties')).toContain('apache-maven-3.9');
+    if (process.platform !== 'win32')
+      expect(fs.statSync(path.join(spring, 'core/spring/mvnw')).mode & 0o111).toBeTruthy();
+    expect(readS('.gitattributes')).toContain('core/spring/mvnw text eol=lf');
+    expect(JSON.parse(readS('package.json')).scripts.build).toContain('core/build-spring.mjs');
+    expect(readS('.github/workflows/frescokit.yml')).toContain('actions/setup-java');
+    expect((await checkModule()).checkCore(spring)).toEqual([]);
+  });
+
+  it('gets a module generated as Java, with the client’s service written once', async () => {
+    const tricky = {
+      ...spec,
+      label: { fr: 'Essais "routiers" \\ C:\\temp', en: 'Test drives """', ar: 'تجارب القيادة' },
+    };
+    fs.writeFileSync(path.join(spring, 'custom/modules/test-drives.module.json'), JSON.stringify(tricky, null, 2));
+    const r = await generate(spring);
+    expect(r.created).toEqual(['custom/modules/test-drives/TestDrivesService.java']);
+    expect(r.files.sort()).toEqual([
+      'core/modules/test-drives/TestDrivesBase.java',
+      'core/modules/test-drives/TestDrivesController.java',
+    ]);
+    const base = readS('core/modules/test-drives/TestDrivesBase.java');
+    expect(base).toContain('package frescokit.modules.testdrives;');
+    expect(base).toContain('public static final String CUSTOMER = "customer";');
+    // the spec reads back as written: Java turns each \\ of the text block into one \
+    const block = base.slice(base.indexOf('"""') + 3, base.lastIndexOf('"""'));
+    expect(JSON.parse(block.replace(/\\\\/g, '\\'))).toEqual(tricky);
+    const controller = readS('core/modules/test-drives/TestDrivesController.java');
+    expect(controller).toContain('@RequestMapping("/api/admin/collections/test-drives")');
+    expect(controller).toContain('import frescokit.custom.testdrives.TestDrivesService;');
+    expect(readS('custom/modules/test-drives/TestDrivesService.java')).toContain(
+      'public class TestDrivesService extends TestDrivesBase',
+    );
+    expect((await checkModule()).checkCore(spring)).toEqual([]);
+    fs.writeFileSync(path.join(spring, 'custom/modules/test-drives/TestDrivesService.java'), '// mine\n');
+    expect((await generate(spring)).created).toEqual([]);
+    expect(readS('custom/modules/test-drives/TestDrivesService.java')).toBe('// mine\n');
+    const plan = await planUpgrade(spring);
+    expect(plan.changes).toEqual([]);
+    expect(plan.scaffold).toEqual([]);
+  });
+
+  it('names Java packages that compile', () => {
+    expect(javaPackage('test-drives')).toBe('testdrives');
+    expect(javaPackage('new')).toBe('m_new');
   });
 });

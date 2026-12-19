@@ -253,6 +253,7 @@ export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './co
 export type { AdminOptions } from './admin.js';
 export type { CollectionActions } from './collections.js';
 export { UPSTREAM_HEADERS, type Upstream } from './forward.js';
+export { t as translate, type MessageKey } from './messages.js';
 export { Db } from './db.js';
 export { smtpMailer, type Mailer, type MailMessage, type SmtpConfig } from './mail.js';
 export { MIGRATIONS, type Migration } from './migrations.js';

@@ -3,3 +3,5 @@
 *.jpg binary
 *.webp binary
 *.mp4 binary
+# Windows batch files need CRLF (cmd misreads labels in LF-only files): the Maven wrapper
+*.cmd text eol=crlf

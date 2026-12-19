@@ -22,7 +22,7 @@ import {
   writeManifest,
   type Manifest,
 } from './core.js';
-import { generateNest, writeFiles } from './generate.js';
+import { generatorFor, writeFiles } from './generate.js';
 
 export type FileChange = { file: string; kind: 'added' | 'removed' | 'changed' };
 export type UpgradeNote = { package: string; from: string | null; to: string; text: string };
@@ -98,8 +98,8 @@ async function prepare(root: string) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-upgrade-'));
   const backend = old.stacks?.backend ?? 'express';
   const packages = writeCore(tmp, { name: pkg.name }, backend);
-  // a Nest project's modules, generated again from its specs by this FrescoKit
-  const services = backend === 'nest' ? generateNest(root, tmp).missing : {};
+  // a Nest or Spring Boot project's modules, generated again from its specs by this FrescoKit
+  const services = generatorFor(backend)?.(root, tmp).missing ?? {};
   const next = await writeManifest(tmp, packages, old.stacks);
   return { old, next, tmp, pkg, services };
 }

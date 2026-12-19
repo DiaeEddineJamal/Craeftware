@@ -21,7 +21,7 @@ import {
   type Manifest,
   type Stacks,
 } from './core.js';
-import { generateNest, writeFiles } from './generate.js';
+import { generatorFor, writeFiles } from './generate.js';
 import { siteSource, type SiteOptions } from './site-template.js';
 
 export type CreateOptions = {
@@ -84,7 +84,8 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
 
     const stacks = o.stacks ?? { backend: 'express', frontend: 'by-hand' };
     const packages = writeCore(root, { name }, stacks.backend);
-    if (stacks.backend === 'nest') writeFiles(root, generateNest(root, root).missing);
+    const generator = generatorFor(stacks.backend);
+    if (generator) writeFiles(root, generator(root, root).missing);
     const vars: Record<string, string> = { name, dbname: name.replace(/-/g, '_') };
     const fill = (t: string) => t.replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m);
     fs.writeFileSync(
@@ -92,6 +93,12 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
       fill(fs.readFileSync(path.join(TEMPLATES, 'root', 'env.example'), 'utf8')),
     );
     fs.copyFileSync(path.join(TEMPLATES, 'root', 'gitignore'), path.join(root, '.gitignore'));
+    // the Maven wrapper: its shell script needs LF line endings, its Windows script CRLF
+    if (stacks.backend === 'spring')
+      fs.writeFileSync(
+        path.join(root, '.gitattributes'),
+        'core/spring/mvnw text eol=lf\ncore/spring/mvnw.cmd text eol=crlf\n',
+      );
 
     const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
     const apiPkg = JSON.parse(fs.readFileSync(path.join(REPO, 'packages', 'api', 'package.json'), 'utf8'));
@@ -105,7 +112,10 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
         scripts: {
           // turns on .githooks/pre-commit; harmless outside a git repository (Docker builds)
           prepare: 'git config core.hooksPath .githooks || exit 0',
-          build: 'tsc -p core/tsconfig.json',
+          build:
+            stacks.backend === 'spring'
+              ? 'tsc -p core/tsconfig.json && node core/build-spring.mjs'
+              : 'tsc -p core/tsconfig.json',
           start: 'node dist/core/server.js',
           check: 'node core/check.mjs',
         },

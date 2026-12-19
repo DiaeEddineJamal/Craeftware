@@ -27,7 +27,7 @@ export const CUSTOM_SCAFFOLD = ['custom/hooks.ts', 'custom/routes.ts', 'custom/m
 /** Files outside core/ that FrescoKit generates and fingerprints. */
 export const GENERATED = ['CLAUDE.md', '.github/workflows/frescokit.yml', '.githooks/pre-commit'] as const;
 
-export const BACKENDS = ['express', 'nest'] as const;
+export const BACKENDS = ['express', 'nest', 'spring'] as const;
 export type Stacks = { backend: (typeof BACKENDS)[number]; frontend: 'by-hand' | 'nextjs' | 'react' | 'html' };
 
 export type Manifest = {
@@ -73,6 +73,22 @@ function copyTemplate(from: string, to: string, vars: Record<string, string>) {
 /** The Nest core's files, over the Express ones (templates/core-nest, D59). */
 const NEST_CORE = ['server.ts', 'nest.ts', 'app.module.ts', 'tsconfig.json'] as const;
 
+/** The Spring Boot core's files, over the Express ones (templates/core-spring, D72): the Node host and its Spring app. */
+const SPRING_CORE = ['server.ts', 'spring.ts', 'build-spring.mjs', 'Dockerfile'] as const;
+
+/** Copy a template folder as it is, executable scripts kept executable. */
+function copyTree(from: string, to: string, vars: Record<string, string>) {
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, e.name);
+    const dest = path.join(to, e.name);
+    if (e.isDirectory()) copyTree(src, dest, vars);
+    else {
+      copyTemplate(src, dest, vars);
+      if (e.name === 'mvnw') fs.chmodSync(dest, 0o755);
+    }
+  }
+}
+
 /** What a Nest project adds to its dependencies: Nest and its peers, and express for the host app. */
 export function nestDependencies(): Record<string, string> {
   const { '//': _, ...deps } = JSON.parse(
@@ -84,7 +100,7 @@ export function nestDependencies(): Record<string, string> {
 
 /**
  * Write FrescoKit's part of a project in `root`: core/ (replaced as a whole) and the generated
- * files. Returns the packages it vendored. A Nest project's modules are generated afterwards
+ * files. Returns the packages it vendored. A Nest or Spring Boot project's modules are generated afterwards
  * (generate.ts), from its specs.
  */
 export function writeCore(
@@ -100,6 +116,10 @@ export function writeCore(
     copyTemplate(path.join(TEMPLATES, 'core', f), path.join(core, f), all);
   if (backend === 'nest')
     for (const f of NEST_CORE) copyTemplate(path.join(TEMPLATES, 'core-nest', f), path.join(core, f), all);
+  if (backend === 'spring') {
+    for (const f of SPRING_CORE) copyTemplate(path.join(TEMPLATES, 'core-spring', f), path.join(core, f), all);
+    copyTree(path.join(TEMPLATES, 'core-spring', 'spring'), path.join(core, 'spring'), all);
+  }
   copyTemplate(path.join(REPO, 'docs', 'hooks.md'), path.join(core, 'HOOKS.md'), {});
   for (const f of GENERATED) copyTemplate(path.join(TEMPLATES, 'root', f), path.join(root, f), all);
   fs.chmodSync(path.join(root, '.githooks', 'pre-commit'), 0o755);

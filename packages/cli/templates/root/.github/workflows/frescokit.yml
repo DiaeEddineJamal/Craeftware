@@ -13,6 +13,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # a JDK, for a project whose modules run on Spring Boot
+      - uses: actions/setup-java@v4
+        if: hashFiles('core/spring/pom.xml') != ''
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+          cache-dependency-path: core/spring/pom.xml
       - name: FrescoKit core is intact
         run: node core/check.mjs
       - name: Install

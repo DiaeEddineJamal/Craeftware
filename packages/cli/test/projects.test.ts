@@ -7,7 +7,8 @@
  * - a change to a core file fails the check and the pre-commit hook.
  *
  * Runs in the `api` vitest project, for its Postgres server. Needs network or npm's cache for the
- * engine's own dependencies (express, pg…).
+ * engine's own dependencies (express, pg…). The Spring Boot project needs a JDK (JAVA_HOME or java
+ * on the PATH) and Maven Central or Maven's cache; without a JDK it is skipped.
  */
 import { execSync, spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -38,6 +39,17 @@ const freePort = () =>
   });
 
 const sh = (cmd: string, cwd: string) => execSync(cmd, { cwd, encoding: 'utf8', stdio: 'pipe', timeout: 300_000 });
+
+/** A JDK to build and run a Spring Boot project (D77). */
+const JAVA = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
+const hasJava = (() => {
+  try {
+    execSync(`"${JAVA}" -version`, { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 const CUSTOM_ROUTES = `import { defineRoutes } from '@frescokit/api';
 
@@ -83,6 +95,7 @@ async function startServer(root: string) {
     env: {
       PATH: process.env.PATH,
       SYSTEMROOT: process.env.SYSTEMROOT,
+      ...(process.env.JAVA_HOME ? { JAVA_HOME: process.env.JAVA_HOME } : {}),
       PORT: String(port),
       DATABASE_URL: db.url,
       JWT_SECRET: crypto.randomBytes(48).toString('base64url'),
@@ -125,7 +138,20 @@ const CLIENTS = [
   },
   // the same modules generated as Nest code (D59, D60): the spec suite must pass the same way
   { label: 'the starter on Nest', from: 'starter', name: 'Starter', form: 'contact', backend: 'nest' as const },
+  // and as Java on Spring Boot (D72, D75), when a JDK is here
+  ...(hasJava
+    ? [
+        {
+          label: 'the starter on Spring Boot',
+          from: 'starter',
+          name: 'Starter',
+          form: 'contact',
+          backend: 'spring' as const,
+        },
+      ]
+    : []),
 ];
+if (!hasJava) console.warn('No JDK (JAVA_HOME or java on the PATH): the Spring Boot project is skipped.');
 
 // the dealers module's service on Nest, overridden in custom/: the code slot works
 const NEST_SERVICE = `import { BadRequestException, Injectable } from '@nestjs/common';
@@ -137,6 +163,30 @@ export class DealersService extends DealersServiceBase {
   override async create(req: Request) {
     if (req.body?.name === 'refuse-me') throw new BadRequestException('refused by the client');
     return super.create(req);
+  }
+}
+`;
+
+// the dealers module's service on Spring Boot, overridden in custom/: the code slot works
+const SPRING_SERVICE = `package frescokit.custom.dealers;
+
+import frescokit.core.ModuleKit;
+import frescokit.core.Refusal;
+import frescokit.modules.dealers.DealersBase;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+
+@Service
+public class DealersService extends DealersBase {
+  public DealersService(ModuleKit kit) {
+    super(kit);
+  }
+
+  @Override
+  protected Map<String, Object> beforeSave(EntryEvent e) {
+    if ("refuse-me".equals(text(e.data().get(Fields.NAME))))
+      throw new Refusal(Map.of("fr", "Refusé par le client.", "en", "Refused by the client."), Fields.NAME);
+    return e.data();
   }
 }
 `;
@@ -169,6 +219,13 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
       ]);
       fs.writeFileSync(path.join(root, 'custom/modules/dealers/dealers.service.ts'), NEST_SERVICE);
     }
+    if (backend === 'spring') {
+      expect((await generate(root)).created.sort()).toEqual([
+        'custom/modules/dealers/DealersService.java',
+        'custom/modules/test-drives/TestDrivesService.java',
+      ]);
+      fs.writeFileSync(path.join(root, 'custom/modules/dealers/DealersService.java'), SPRING_SERVICE);
+    }
     // two test files may install at once: npm's shared cache can make one fail, so try twice
     try {
       sh('npm install --prefer-offline --no-audit --no-fund', root);
@@ -186,6 +243,7 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
     for (const [, p] of engine) expect(p.resolved).toMatch(/^file:core\/vendor\/frescokit-.*\.tgz$/);
     sh('npm run build', root);
     expect(fs.existsSync(path.join(root, 'dist', 'core', 'server.js'))).toBe(true);
+    if (backend === 'spring') expect(fs.existsSync(path.join(root, 'dist', 'spring', 'app.jar'))).toBe(true);
   }, 600_000);
 
   it('runs on a database, with the client’s own route and hook', async () => {
@@ -229,6 +287,20 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
         });
         expect(refused.status).toBe(400);
         expect((await refused.json()).message).toBe('refused by the client');
+      }
+      if (backend === 'spring') {
+        // the client's Java service refuses, in the user's language, and points at the field
+        const refused = await fetch(`${base}/api/admin/collections/dealers`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'accept-language': 'fr',
+            authorization: `Bearer ${login.token}`,
+          },
+          body: JSON.stringify({ name: 'refuse-me' }),
+        });
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toEqual({ error: 'Refusé par le client.', field: 'name' });
       }
     }
     if (form) {

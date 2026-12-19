@@ -19,7 +19,7 @@ const USAGE = `FrescoKit
   frescokit create <folder> --name "Acme Motors" --locales fr,ar --modules news,contact
       --privacy-email privacy@acme.ma --privacy-address "Casablanca" [--default fr]
       [--primary #2563eb] [--font Inter] [--logo https://…] [--frontend by-hand|nextjs|react|html]
-      --backend express|nest   the back-end stack (default express)
+      --backend express|nest|spring   the back-end stack (default express)
       --install    run npm install
       --no-git     do not run git init
   frescokit check [folder]   is the project's core intact? (same as its own node core/check.mjs)
@@ -108,7 +108,7 @@ async function run(argv: string[]): Promise<number> {
   }
   if (command === 'generate') {
     const r = await generate(path.resolve(rest[0] ?? '.'));
-    if (r.backend !== 'nest')
+    if (r.backend === 'express')
       console.log(`Nothing to generate: on ${r.backend} the engine serves modules from their specs.`);
     else {
       console.log(`Generated ${r.files.length} core files in core/modules, fingerprinted in core/manifest.json.`);
