@@ -2,6 +2,11 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
+## 0.6.1
+
+- The generated CI workflow (`.github/workflows/frescokit.yml`) uses the current GitHub Actions: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/setup-java@v6`. The older ones ran on Node 20, which GitHub is retiring.
+- To do: `frescokit upgrade --yes` (only that file changes).
+
 ## 0.6.0
 
 - **Importing a Legacy-engine site** (D89–D94): `frescokit import --from-legacy-engine <backend> <folder>` and `frescokit import-data <folder> --from <copy> --into <new> [--uploads <folder>]`. Nothing changes in existing projects: their core is the same as 0.5.0's.
