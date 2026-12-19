@@ -34,7 +34,8 @@ import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, useProjects, type ProjectSummary } from '@/api';
 import { CoreSeal, StatusDot } from '@/CoreSeal';
-import { Monogram } from '@/Monogram';
+import { Monogram, pigmentOf } from '@/Monogram';
+import { Folder } from '@frescokit/ui/rare/folder';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 
@@ -47,7 +48,17 @@ type View = 'cards' | 'list';
  */
 const EnterCtx = createContext<(id: string, from: HTMLElement) => void>(() => {});
 
-function ProjectLink({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
+function ProjectLink({
+  id,
+  className,
+  onOpen,
+  children,
+}: {
+  id: string;
+  className?: string;
+  onOpen?(): void;
+  children: ReactNode;
+}) {
   const enter = useContext(EnterCtx);
   return (
     <Link
@@ -58,6 +69,7 @@ function ProjectLink({ id, className, children }: { id: string; className?: stri
         // detail 0: activated from the keyboard, which is never animated
         if (!plain || e.detail === 0) return;
         e.preventDefault();
+        onOpen?.();
         enter(id, (e.currentTarget.closest('article, li') as HTMLElement | null) ?? e.currentTarget);
       }}
     >
@@ -192,7 +204,8 @@ export function Dashboard() {
               revealed={!!entering}
               source={entering?.from}
               type="center"
-              palette="#b4532a"
+              // the wave takes the colour of the folder that was opened (D100)
+              palette={pigmentOf(projects.data?.find((x) => x.id === entering?.id)?.name ?? '')}
               revealedContent={<WorkspaceOutline />}
               onFinish={(shown) => shown && entering && open(entering.id)}
               className="rounded-xl"
@@ -288,17 +301,35 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             : s;
 
   const health = !p.health ? 'none' : p.health.ok ? 'up' : 'down';
+  const [hovered, setHovered] = useState(false);
+  const [opening, setOpening] = useState(false);
 
   return (
-    <article className="relative flex h-full flex-col rounded-xl border bg-card transition-colors duration-100 hover:border-border-strong">
+    <article
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+      className="relative flex h-full flex-col overflow-hidden rounded-xl border bg-card transition-colors duration-100 hover:border-border-strong"
+    >
+      {/* Rare UI's folder in the project's own colour (D100): its papers lift on hover, fan out on open */}
+      <div className="relative flex h-44 items-center justify-center overflow-hidden border-b bg-background-subtle">
+        <Folder
+          color={pigmentOf(p.name)}
+          size="xs"
+          hovered={hovered}
+          open={opening}
+          className="h-auto w-auto translate-y-2"
+        />
+      </div>
       <header className="flex items-start gap-3 px-4 pt-4">
-        <Monogram name={p.name} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="truncate text-[0.9375rem] font-medium">
               {p.found ? (
                 <ProjectLink
                   id={p.id}
+                  onOpen={() => setOpening(true)}
                   className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
                 >
                   {p.name}

@@ -2,7 +2,6 @@
  * Sign-in: e-mail and password, then the code e-mailed to the user when the site uses codes.
  * The session ends up in an httpOnly cookie (session: 'cookie', DECISIONS.md D28).
  */
-import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
@@ -12,6 +11,7 @@ import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@frescokit/ui/button';
 import { OtpInput } from '@frescokit/ui/rare/otp-input';
+import { PasswordInput } from '@frescokit/ui/rare/password-input';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
 import { Loader } from '@frescokit/ui/loader';
@@ -31,7 +31,6 @@ export function SignIn() {
   const session = useSession();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [reveal, setReveal] = useState(false);
   const [code, setCode] = useState('');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [error, setError] = useState('');
@@ -148,26 +147,21 @@ export function SignIn() {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="password">{t('password')}</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={reveal ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  required
-                  inputClassName="pe-9"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  type="button"
-                  onClick={() => setReveal((v) => !v)}
-                  className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground"
-                  aria-label={reveal ? t('hide_password') : t('show_password')}
-                  aria-pressed={reveal}
-                >
-                  {reveal ? <EyeSlash /> : <Eye />}
-                </button>
-              </div>
+              {/* Rare UI's password input (D100); no strength meter when signing in */}
+              <PasswordInput
+                id="password"
+                autoComplete="current-password"
+                required
+                strength={false}
+                value={password}
+                onChange={setPassword}
+                labels={{
+                  show: t('show_password'),
+                  hide: t('hide_password'),
+                  strength: t('pw_strength'),
+                  levels: [t('pw_weak'), t('pw_fair'), t('pw_good'), t('pw_strong')],
+                }}
+              />
             </div>
             {error ? (
               <p role="alert" className="text-destructive">

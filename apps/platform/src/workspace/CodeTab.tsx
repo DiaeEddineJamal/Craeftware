@@ -16,6 +16,13 @@ import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { languageOf } from './monaco';
+import { CodeBlock } from '@frescokit/ui/rare/code-block';
+import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
+
+/** Prism's name for a file's language (the code block), from Monaco's. */
+const prismLanguage = (file: string) =>
+  ({ typescript: 'tsx', html: 'markup', shell: 'bash', dockerfile: 'docker', plaintext: 'text' })[languageOf(file)] ??
+  languageOf(file);
 
 type Entry = { path: string; dir: boolean; readOnly: boolean };
 type FileContent = { path: string; readOnly: boolean; binary: boolean; content: string };
@@ -127,6 +134,19 @@ export default function CodeTab({ projectId }: { projectId: string }) {
           <p className="p-6 text-destructive">{t(errorKey(file.error))}</p>
         ) : file.data.binary ? (
           <p className="p-6 text-sm text-muted-foreground">{t('file_binary')}</p>
+        ) : file.data.readOnly ? (
+          // the core, read-only: Rare UI's code block (D100) instead of an editor that can't be typed in
+          <div className="min-h-0 flex-1 overflow-auto p-4">
+            <CodeBlock
+              key={selected}
+              code={file.data.content}
+              language={prismLanguage(selected!)}
+              filename={selected!}
+              accent={FRESCOKIT_ACCENT}
+              showHeader={false}
+              labels={{ copy: t('copy_code'), copied: t('copied'), code: t('code_word') }}
+            />
+          </div>
         ) : (
           <div className="min-h-0 flex-1" dir="ltr">
             <Editor

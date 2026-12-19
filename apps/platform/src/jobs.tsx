@@ -1,5 +1,8 @@
 /* Following a server job (generating, upgrading): its output lines, then its end. */
 import { useEffect, useRef, useState } from 'react';
+import { CodeBlock } from '@frescokit/ui/rare/code-block';
+import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
+import { useI18n } from '@/i18n/i18n';
 
 export type JobEnd = { type: 'done'; result: any } | { type: 'failed'; error: string };
 
@@ -26,22 +29,25 @@ export function useJob(onEnd: (e: JobEnd) => void) {
   return { lines, running, follow };
 }
 
-/** A job's output, newest line kept in view. */
+/** A job's output, newest line kept in view: Rare UI's code block as a terminal (D100). */
 export function JobLog({ lines }: { lines: string[] }) {
-  const last = useRef<HTMLLIElement>(null);
-  // braces: scrollIntoView returns a Promise in some browsers, which React would take as a cleanup
+  const { t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  // braces: scrollTo returns a Promise in some browsers, which React would take as a cleanup
   useEffect(() => {
-    last.current?.scrollIntoView({ block: 'nearest' });
+    box.current?.scrollTo?.({ top: box.current.scrollHeight });
   }, [lines]);
   if (!lines.length) return null;
   return (
-    <ol className="max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs" dir="ltr" aria-live="polite">
-      {lines.map((l, i) => (
-        <li key={i} className="whitespace-pre-wrap">
-          {l}
-        </li>
-      ))}
-      <li ref={last} aria-hidden />
-    </ol>
+    <div ref={box} className="max-h-64 overflow-auto rounded-xl" aria-live="polite">
+      <CodeBlock
+        code={lines.join('\n')}
+        language="bash"
+        filename={t('job_output')}
+        accent={FRESCOKIT_ACCENT}
+        showLineNumbers={false}
+        labels={{ copy: t('copy_code'), copied: t('copied'), code: t('code_word') }}
+      />
+    </div>
   );
 }

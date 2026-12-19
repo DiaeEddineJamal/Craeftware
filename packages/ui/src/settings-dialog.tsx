@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
 import { cn } from '@frescokit/ui/lib/utils';
+import { BounceList } from '@frescokit/ui/rare/bounce-list';
 
 export type SettingsSection = {
   id: string;
@@ -44,27 +45,23 @@ export function SettingsDialog({
         <div className="grid h-[min(36rem,80svh)] grid-cols-1 sm:grid-cols-[13rem_minmax(0,1fr)]">
           <nav aria-label={title} className="flex flex-col gap-0.5 border-b bg-sidebar p-2 sm:border-b-0 sm:border-e">
             <DialogTitle className="px-2 pb-2 pt-1.5 text-xs font-medium text-foreground-subtle">{title}</DialogTitle>
-            {sections.map((s) => {
-              const on = s.id === shown?.id;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-current={on ? 'page' : undefined}
-                  onClick={() => choose(s.id)}
-                  className={cn(
-                    'flex h-8 items-center gap-2 rounded-md px-2 text-start text-[13px] outline-none transition-colors duration-100',
-                    'focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0',
-                    on
-                      ? 'bg-muted text-foreground shadow-[inset_0_0_0_1px_var(--border)]'
-                      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-                  )}
-                >
-                  {s.icon}
-                  <span className="truncate">{s.label}</span>
-                </button>
-              );
-            })}
+            {/* Rare UI's bounce sidebar (D100): a dot arcs to the chosen section */}
+            <BounceList
+              active={Math.max(
+                0,
+                sections.findIndex((x) => x.id === shown?.id),
+              )}
+              onSelect={(i) => choose(sections[i]!.id)}
+              items={sections.map((x) => ({
+                key: x.id,
+                label: (
+                  <>
+                    {x.icon}
+                    <span className="truncate">{x.label}</span>
+                  </>
+                ),
+              }))}
+            />
           </nav>
           <section className="min-h-0 overflow-y-auto px-6 pb-6 pt-5" aria-label={shown?.label}>
             <h3 className="mb-4 pe-10 text-base font-medium">{shown?.label}</h3>

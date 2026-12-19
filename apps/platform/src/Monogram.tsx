@@ -1,14 +1,24 @@
 /*
- * A project's mark in the sidebar and on its card (D96): its first letter on one of the fresco
- * pigments, chosen from its name so it never changes, instead of the same cube on every row
- * (Linear's team icons, Supabase's project initials).
+ * A project's own colour (D96, D100): a hue taken from its name, so it never changes and two projects
+ * rarely share one, at the same muted saturation and lightness as the fresco pigments so white text
+ * reads on it. Used by its folder on the dashboard and its initial in the sidebar.
  */
-const PIGMENTS = ['#a06d1c', '#2c7a6d', '#4a62b4', '#8a5a9e', '#b4532a', '#5f7a2c'];
 
 export function pigmentOf(name: string) {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return PIGMENTS[h % PIGMENTS.length]!;
+  const hue = h % 360;
+  // HSL(hue, 48%, 42%) as hex
+  const s = 0.48;
+  const l = 0.42;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
 }
 
 export function Monogram({ name, size = 'sm' }: { name: string; size?: 'sm' | 'md' }) {

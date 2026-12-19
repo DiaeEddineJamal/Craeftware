@@ -67,6 +67,7 @@ import { Input } from '@frescokit/ui/input';
 import { Switch } from '@frescokit/ui/switch';
 import { Loader } from '@frescokit/ui/loader';
 import { EmptyState } from '@frescokit/ui/empty-state';
+import { DeleteButton } from '@frescokit/ui/rare/delete-button';
 import { cn } from '@frescokit/ui/lib/utils';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { NotFound } from './Soon';
@@ -481,7 +482,6 @@ function ItemEditor({ schema, def, id }: { schema: AdminSchema; def: CollectionD
   const dirty = !!value && JSON.stringify({ v: value, p: published }) !== base;
   const [saving, setSaving] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [goTo, setGoTo] = useState<string | null>(null);
   // move to the created item's address once its state is saved (the guard sees nothing unsaved)
   useEffect(() => {
@@ -557,9 +557,25 @@ function ItemEditor({ schema, def, id }: { schema: AdminSchema; def: CollectionD
                 </a>
               </Button>
             ) : null}
-            <Button variant="ghost" size="icon-sm" aria-label={t('delete')} onClick={() => setConfirmDelete(true)}>
-              <Trash />
-            </Button>
+            {/* Rare UI's delete button (D100): it asks in place, the check deletes for good */}
+            <DeleteButton
+              labels={{
+                delete: t('delete'),
+                confirm: t('delete_confirm', { name: title }),
+                cancel: t('cancel'),
+                deleted: t('deleted'),
+                kept: t('kept'),
+              }}
+              onConfirm={() =>
+                void api(path, { method: 'DELETE' })
+                  .then(() => {
+                    void qc.invalidateQueries({ queryKey: ['collection', def.name] });
+                    toast.success(t('deleted'));
+                    navigate(`/collections/${def.name}`, { state: { force: true } });
+                  })
+                  .catch((x) => toast.error(errorText(x, t('error_network'))))
+              }
+            />
           </>
         ) : null}
         <Button size="sm" onClick={() => void save()} disabled={(!dirty && !isNew) || saving}>
@@ -591,17 +607,6 @@ function ItemEditor({ schema, def, id }: { schema: AdminSchema; def: CollectionD
           }}
         />
       ) : null}
-      <DeleteDialog
-        entry={confirmDelete ? value : null}
-        name={title}
-        onClose={() => setConfirmDelete(false)}
-        onDelete={async () => {
-          await api(path, { method: 'DELETE' });
-          void qc.invalidateQueries({ queryKey: ['collection', def.name] });
-          toast.success(t('deleted'));
-          navigate(`/collections/${def.name}`, { state: { force: true } });
-        }}
-      />
     </EditProvider>
   );
 }

@@ -5,6 +5,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
+import { PasswordInput } from '@frescokit/ui/rare/password-input';
 import { useCrumbs } from '@/app/crumbs';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
@@ -77,23 +78,35 @@ export function Account() {
         <h2 className="font-medium">{t('password_change')}</h2>
         <div className="grid gap-1.5">
           <Label htmlFor="current">{t('password_current')}</Label>
-          <Input
+          <PasswordInput
             id="current"
-            type="password"
             autoComplete="current-password"
+            strength={false}
             value={current}
-            onChange={(e) => setCurrent(e.target.value)}
+            onChange={setCurrent}
+            labels={{
+              show: t('show_password'),
+              hide: t('hide_password'),
+              strength: t('pw_strength'),
+              levels: [t('pw_weak'), t('pw_fair'), t('pw_good'), t('pw_strong')],
+            }}
           />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="next">{t('password_new')}</Label>
-          <Input
+          {/* Rare UI's password input (D100), with its strength meter for the new one */}
+          <PasswordInput
             id="next"
-            type="password"
             autoComplete="new-password"
             aria-describedby="next-rule"
             value={next}
-            onChange={(e) => setNext(e.target.value)}
+            onChange={setNext}
+            labels={{
+              show: t('show_password'),
+              hide: t('hide_password'),
+              strength: t('pw_strength'),
+              levels: [t('pw_weak'), t('pw_fair'), t('pw_good'), t('pw_strong')],
+            }}
           />
           <p id="next-rule" className="text-muted-foreground">
             {t('password_rule')}

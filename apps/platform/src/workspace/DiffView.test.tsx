@@ -31,14 +31,24 @@ describe('a unified diff', () => {
 describe('a job’s log', () => {
   it('can go away even where scrolling returns a Promise', async () => {
     const { JobLog } = await import('@/jobs');
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = () => Promise.resolve() as never;
+    const { I18nProvider } = await import('@/i18n/i18n');
+    const original = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = (() => Promise.resolve()) as never;
     try {
-      const { rerender, unmount } = render(<JobLog lines={['$ npm install']} />);
-      rerender(<JobLog lines={['$ npm install', 'added 3 packages']} />);
+      const { rerender, unmount } = render(
+        <I18nProvider>
+          <JobLog lines={['$ npm install']} />
+        </I18nProvider>,
+      );
+      rerender(
+        <I18nProvider>
+          <JobLog lines={['$ npm install', 'added 3 packages']} />
+        </I18nProvider>,
+      );
       expect(() => unmount()).not.toThrow();
     } finally {
-      Element.prototype.scrollIntoView = original;
+      Element.prototype.scrollTo = original;
     }
-  });
+    // the code block and its highlighter load on first use
+  }, 30_000);
 });

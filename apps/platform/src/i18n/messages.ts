@@ -44,6 +44,14 @@ export const messages = {
   palette_go: { fr: 'Aller à', en: 'Go to', ar: 'انتقل إلى' },
   palette_actions: { fr: 'Actions', en: 'Actions', ar: 'الإجراءات' },
   // dashboard
+  copy_code: { fr: 'Copier le code', en: 'Copy code', ar: 'نسخ الشيفرة' },
+  copied: { fr: 'Copié', en: 'Copied', ar: 'تم النسخ' },
+  code_word: { fr: 'code', en: 'code', ar: 'شيفرة' },
+  job_output: { fr: 'Sortie', en: 'Output', ar: 'المخرجات' },
+  history_when: { fr: 'Quand', en: 'When', ar: 'متى' },
+  history_commit: { fr: 'Commit', en: 'Commit', ar: 'التثبيت' },
+  upgrade_sections: { fr: 'Sections de la page', en: 'Page sections', ar: 'أقسام الصفحة' },
+  go_to: { fr: 'Aller à {label}', en: 'Go to {label}', ar: 'انتقل إلى {label}' },
   // the shell and settings (D96)
   nav_all_clients: { fr: 'Tous les clients', en: 'All clients', ar: 'كل العملاء' },
   settings: { fr: 'Réglages', en: 'Settings', ar: 'الإعدادات' },

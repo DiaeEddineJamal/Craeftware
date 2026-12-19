@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.5.0
+
+- More Rare UI inputs (DECISIONS.md D100): the password field with its strength meter in My account, deleting an item from its editor asks in place, and the Settings dialog's section list. Credit unchanged (Settings → About).
+- Nothing to do: same screens, same addresses, same API.
+
 ## 0.4.0
 
 - The back office's frame of DECISIONS.md D96–D99: the site and its fold toggle at the top of the sidebar (`[` folds it), search as its first row, one header row per screen (breadcrumb and actions), Settings in a dialog (Ctrl+,) with theme previews and language, collection lists as a filtered table, the sign-in code in six slots.

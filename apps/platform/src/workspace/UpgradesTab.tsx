@@ -3,7 +3,7 @@
  * project's core (the files, a diff, each package's upgrade notes); applying it after a
  * confirmation, as a job (upgrade, npm install, build, core check); and the project's history.
  */
-import { ArrowCircleUp, CheckCircle, GitCommit } from '@phosphor-icons/react';
+import { ArrowCircleUp, CheckCircle } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
@@ -26,6 +26,8 @@ import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import { JobLog, useJob } from '@/jobs';
 import { DiffView } from '@/workspace/DiffView';
+import { OrbitList } from '@frescokit/ui/rare/orbit-list';
+import { ProximitySidebar } from '@frescokit/ui/rare/proximity-sidebar';
 
 type Plan = {
   from: string;
@@ -56,6 +58,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
     queryFn: () => api<HistoryEntry[]>(`/api/projects/${projectId}/history`),
   });
   const [confirming, setConfirming] = useState(false);
+  const [turned, setTurned] = useState(0);
   const [install, setInstall] = useState(true);
   const job = useJob((e) => {
     void qc.invalidateQueries({ queryKey: ['upgrade', projectId] });
@@ -93,7 +96,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
             </Button>
           </header>
           <JobLog lines={job.lines} />
-          <section className="grid gap-2">
+          <section id="upgrade-files" className="grid scroll-mt-28 gap-2">
             <h3 className="text-sm font-medium">{t('upgrade_files')}</h3>
             <ul className="grid gap-1 text-sm" dir="ltr">
               {plan.data.changes.map((c) => (
@@ -111,7 +114,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
             </ul>
           </section>
           {plan.data.scaffold.length ? (
-            <section className="grid gap-2">
+            <section id="upgrade-scaffold" className="grid scroll-mt-28 gap-2">
               <h3 className="text-sm font-medium">{t('upgrade_scaffold')}</h3>
               <ul className="grid gap-1 text-sm" dir="ltr">
                 {plan.data.scaffold.map((f) => (
@@ -123,7 +126,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
             </section>
           ) : null}
           {plan.data.notes.length ? (
-            <section className="grid gap-3">
+            <section id="upgrade-notes" className="grid scroll-mt-28 gap-3">
               <h3 className="text-sm font-medium">{t('upgrade_notes')}</h3>
               {plan.data.notes.map((n) => (
                 <article key={n.package} className="rounded-lg border p-4">
@@ -138,7 +141,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
             </section>
           ) : null}
           {plan.data.diff ? (
-            <section className="grid gap-2">
+            <section id="upgrade-diff" className="grid scroll-mt-28 gap-2">
               <h3 className="text-sm font-medium">{t('upgrade_diff')}</h3>
               <DiffView diff={plan.data.diff} />
             </section>
@@ -146,29 +149,85 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
         </>
       )}
 
-      <section className="grid gap-3">
+      <section id="upgrade-history" className="grid scroll-mt-28 gap-3">
         <h3 className="text-sm font-medium">{t('history_title')}</h3>
         {!history.data?.length ? (
           <p className="text-sm text-muted-foreground">{t('history_none')}</p>
-        ) : (
-          <ol className="grid gap-4 border-s ps-5">
+        ) : history.data.length < 3 ? (
+          // a dial needs a few steps to turn through: a short history is a plain list
+          <ul className="divide-y rounded-xl border bg-card">
             {history.data.map((h) => (
-              <li key={h.commit} className="relative">
-                <GitCommit className="absolute -start-[1.85rem] top-0.5 size-5 rounded-full bg-background text-muted-foreground" />
-                <p className="text-sm font-medium">{h.subject}</p>
-                <p className="text-xs text-muted-foreground">
-                  {relativeTime(h.date, locale)} · <span dir="ltr">FrescoKit {h.frescokit ?? '?'}</span>
-                </p>
-                <p className="text-xs text-muted-foreground" dir="ltr">
+              <li key={h.commit} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <span className="font-medium">{h.subject}</span>
+                <span className="text-xs text-foreground-subtle">{relativeTime(h.date, locale)}</span>
+                <span className="ms-auto font-mono text-xs text-muted-foreground" dir="ltr">
                   {Object.entries(h.packages)
                     .map(([n, v]) => `${shortName(n)} ${v}`)
                     .join(' · ')}
-                </p>
+                </span>
               </li>
             ))}
-          </ol>
+          </ul>
+        ) : (
+          // Rare UI's orbit list (D100): turn through the project's history, one commit at a time
+          <div className="grid items-center gap-4 rounded-xl border bg-card p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <OrbitList
+              aria-label={t('history_title')}
+              className="h-72 text-base"
+              items={history.data.map((h) => ({ id: h.commit, label: h.subject }))}
+              value={Math.min(turned, history.data.length - 1)}
+              onValueChange={setTurned}
+            />
+            {(() => {
+              const h = history.data[Math.min(turned, history.data.length - 1)]!;
+              return (
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+                  <dt className="text-foreground-subtle">{t('history_when')}</dt>
+                  <dd>{relativeTime(h.date, locale)}</dd>
+                  <dt className="text-foreground-subtle">FrescoKit</dt>
+                  <dd className="font-mono text-xs" dir="ltr">
+                    {h.frescokit ?? '?'}
+                  </dd>
+                  <dt className="text-foreground-subtle">{t('versions')}</dt>
+                  <dd className="font-mono text-xs leading-5" dir="ltr">
+                    {Object.entries(h.packages)
+                      .map(([n, v]) => `${shortName(n)} ${v}`)
+                      .join(' · ')}
+                  </dd>
+                  <dt className="text-foreground-subtle">{t('history_commit')}</dt>
+                  <dd className="truncate font-mono text-xs" dir="ltr">
+                    {h.commit.slice(0, 12)}
+                  </dd>
+                </dl>
+              );
+            })()}
+          </div>
         )}
       </section>
+
+      {/* Rare UI's proximity sidebar (D100): the page's sections as a minimap on its end edge */}
+      <div className="pointer-events-none fixed inset-y-0 end-0 z-10 hidden xl:flex">
+        <div className="pointer-events-auto flex">
+          <ProximitySidebar
+            side="end"
+            label={t('upgrade_sections')}
+            goTo={(label) => t('go_to', { label })}
+            sections={[
+              ...(plan.data?.changes.length
+                ? [{ id: 'upgrade-files', label: t('upgrade_files'), kind: 'section' as const }]
+                : []),
+              ...(plan.data?.scaffold.length
+                ? [{ id: 'upgrade-scaffold', label: t('upgrade_scaffold'), kind: 'section' as const }]
+                : []),
+              ...(plan.data?.notes.length
+                ? [{ id: 'upgrade-notes', label: t('upgrade_notes'), kind: 'section' as const }]
+                : []),
+              ...(plan.data?.diff ? [{ id: 'upgrade-diff', label: t('upgrade_diff'), kind: 'section' as const }] : []),
+              { id: 'upgrade-history', label: t('history_title'), kind: 'subtitle' as const },
+            ]}
+          />
+        </div>
+      </div>
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
