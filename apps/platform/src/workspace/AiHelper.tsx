@@ -143,7 +143,11 @@ const useClis = () => {
   return { ...clis, ready: (clis.data ?? []).filter((c) => c.signedIn) };
 };
 
-/** The project header's way in: Rare UI's matrix orb alone (D101, D103, D104), waking when pointed at. */
+/**
+ * The project header's way in (D101, D103–D105, D107): an outline button beside Export, the same
+ * height, radius and type, so the row lines up; Rare UI's matrix orb is its icon and wakes (thinks)
+ * when the button is pointed at or focused.
+ */
 export function AiButton({ projectId }: { projectId: string }) {
   const { t } = useI18n();
   const { ready } = useClis();
@@ -152,19 +156,19 @@ export function AiButton({ projectId }: { projectId: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Link
-          to={`/projects/${projectId}/ai`}
-          aria-label={t('ai_help')}
-          onPointerEnter={() => setWake(true)}
-          onPointerLeave={() => setWake(false)}
-          onFocus={() => setWake(true)}
-          onBlur={() => setWake(false)}
-          // no hover surface: the orb waking is the hover state
-          className="-my-2 grid size-11 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {/* the same 44 px, drawn closer: fewer, bigger dots, so their motion reads (D104); the theme's accent (D105) */}
-          <MatrixOrb size={44} dots={11} zoom={1.9} state={wake ? 'thinking' : 'idle'} showLabel={false} />
-        </Link>
+        <Button variant="outline" size="sm" asChild>
+          <Link
+            to={`/projects/${projectId}/ai`}
+            onPointerEnter={() => setWake(true)}
+            onPointerLeave={() => setWake(false)}
+            onFocus={() => setWake(true)}
+            onBlur={() => setWake(false)}
+          >
+            {/* icon-sized, drawn closer so its dots still read; the theme's accent */}
+            <MatrixOrb size={20} dots={5} zoom={1.25} state={wake ? 'thinking' : 'idle'} showLabel={false} />
+            {t('ai_page_title')}
+          </Link>
+        </Button>
       </TooltipTrigger>
       <TooltipContent>{t('ai_help_hint')}</TooltipContent>
     </Tooltip>

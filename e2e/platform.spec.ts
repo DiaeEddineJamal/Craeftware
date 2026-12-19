@@ -115,8 +115,8 @@ test('builds a module, and finds it on the canvas', async () => {
 
 test('helps write code with a (fake) AI CLI, applying only what the rules allow', async () => {
   test.setTimeout(2 * 60_000);
-  // the orb opens its own page (D103)
-  await page.getByRole('link', { name: 'Aide-moi à l’écrire' }).click();
+  // the header's button opens its own page (D103, D107)
+  await page.getByRole('link', { name: 'Écrire avec l’IA' }).click();
   await expect(page.getByRole('heading', { name: 'Écrire avec l’IA', level: 1 })).toBeVisible();
   const sheet = page.getByRole('main').last();
   // Rare UI's AI kit (D104): the model picker and the prompt box

@@ -798,3 +798,9 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - **The activity log waits for its writes:** audit lines are written after the response, without holding it up; the log's list, CSV and filters now wait for those still in flight, so an action done just before always shows. It made a test flaky on CI.
 - **Alternatives:** allowing `data:` in `font-src` (loosens the policy for nothing); a ring spinner (Geist's bars read better at small sizes).
 - **Decided by:** Luzi (no orbs for loading); the spinner and the two fixes are Claude's, open to review.
+
+## D107. The way into Write with AI is a button beside Export
+
+- **Decision (Luzi, 2026-12-19):** the bare 44 px orb in a project's header did not line up with the rest of the row (it was taller than the buttons and sat off their baseline). It is now an outline button like Export: the same 32 px height, radius and type, labelled "Write with AI", with Rare UI's matrix orb as its icon (20 px, 5 × 5 dots drawn closer so they read at icon size). The orb wakes when the button is pointed at or focused, and the tooltip still says what the AI can write. This replaces D104's 44 px orb in the header; the large orbs on the Write with AI page stay.
+- **Alternatives:** a smaller bare orb (it lines up, but an unlabelled dot cluster says little); an icon-only button (the same, with a frame).
+- **Decided by:** Luzi (it must line up); the button is Claude's, open to review.
