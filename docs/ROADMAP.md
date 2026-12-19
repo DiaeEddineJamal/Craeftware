@@ -16,6 +16,10 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 | 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  | done   |
 | 9     | DevOps hand-off and importing: A (ready to hand off) and C (importing Legacy-engine sites) done; B (the hand-off) waits (PLAN-phase-9)                         |        |
 
+## Design pass (D95)
+
+Both apps follow the lime plaster and terracotta design language (D95): Geist, a warm-neutral ramp, terracotta on the platform, the client's colour in the back office, the core seal, the block canvas in fresco pigments, real plurals. Done on 2026-12-19.
+
 ## Deliberately left for later
 
 These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(frescokit)"` to list them.

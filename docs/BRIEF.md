@@ -141,7 +141,7 @@ Later, not now. For now FrescoKit only works with projects it created.
 
 ### 4.2 Design direction (Decided)
 - The feel of **Linear or Vercel's dashboard**: calm, tight, lots of white space, almost no colour.
-- One neutral grey scale, **one** accent colour, **one** font (Inter or Geist). Tailwind CSS.
+- One neutral grey scale, **one** accent colour, **one** font (Inter or Geist). Tailwind CSS. *(2026-12-19, D95: Geist, with Geist Mono for metadata only; terracotta as the platform's accent.)*
 - **Dark mode from day one.**
 - The block canvas is the only place allowed to be a bit playful.
 - Use the **design system checklist** (designsystemchecklist.com) to plan the platform's own tokens and components.
