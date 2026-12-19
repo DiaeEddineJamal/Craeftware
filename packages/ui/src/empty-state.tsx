@@ -1,8 +1,8 @@
 /*
  * Empty states and loading placeholders (D96, D98).
  * - EmptyState follows Vercel's Geist pattern: an icon, a title, one line, one "verb noun" action.
- * - Skeleton stands in for content whose shape is known (cards, rows, a form); the Thinking orbs stay
- *   for waits without a known shape (AI, generation). Its pulse stops under reduced motion.
+ * - Skeleton stands in for content whose shape is known (cards, rows, a form); the spinner (loader.tsx, D106)
+ *   is for waits without a known shape (AI, generation). Its pulse stops under reduced motion.
  */
 import type { ReactNode } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';

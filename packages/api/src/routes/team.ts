@@ -44,6 +44,11 @@ export function teamRoutes(ctx: Ctx): Router {
   const r = Router();
   const { db, audit, lockout } = ctx;
   r.use(['/users', '/roles', '/logs', '/logs.csv', '/logs-facets'], superOnly(ctx));
+  // the log shows what was just done: lines still being written are waited for first
+  r.use(['/logs', '/logs.csv', '/logs-facets'], async (_req, _res, next) => {
+    await audit.flush();
+    next();
+  });
 
   const roleExists = async (key: unknown) =>
     !!(await db.one('SELECT key FROM roles WHERE key = $1', [String(key ?? '')]));

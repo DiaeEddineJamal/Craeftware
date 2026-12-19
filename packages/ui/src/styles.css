@@ -214,3 +214,13 @@
     transform: scale(0.97);
   }
 }
+
+/* the loader's bars (loader.tsx, D106): each fades as the light passes it */
+@keyframes fk-spinner {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.15;
+  }
+}

@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.7.1
+
+- A plain spinner instead of the thinking orbs while something loads, and the Arabic font served as files: no more font errors under the content security policy (DECISIONS.md D106).
+- Nothing to do.
+
 ## 0.7.0
 
 - A new sign-in page (DECISIONS.md D102): the form beside a panel in the client's colour, equal e-mail and password fields with the strength bar, a language switch, and the code's six slots across the form. Dates are picked in the interface's language. Empty screens say what to do next.

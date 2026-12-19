@@ -22,7 +22,14 @@ export default defineConfig({
     port: 3201,
     proxy: { '/api': 'http://localhost:4100', '/uploads': 'http://localhost:4100' },
   },
-  build: { outDir: 'dist', emptyOutDir: true, sourcemap: true },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    sourcemap: true,
+    // fonts are always files, never inlined data: URLs, which the content security policy refuses
+    // (font-src 'self'); Vite inlines small files, like some subsets of the Arabic font
+    assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+  },
   test: {
     name: 'admin',
     environment: 'happy-dom',

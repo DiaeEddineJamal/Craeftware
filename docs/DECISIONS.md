@@ -789,3 +789,12 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - **The orb's colour** is the theme's accent (`--primary`, resolved for the canvas) instead of a fixed hex, so it is always FrescoKit's terracotta (or a client's colour in the back office).
 - **Alternatives:** each CLI's own session (`claude --resume`, Codex threads) — each would only know its own turns, so switching would lose the context; conversations committed in the project (`.frescokit/`) — shared with the team, but AI chats would land in the client's git history (Luzi chose the home folder).
 - **Decided by:** Luzi (conversations, the shared context, the home folder); the details are Claude's, open to review.
+
+## D106. A plain spinner instead of the thinking orbs; fonts never inlined; the activity log waits for its writes
+
+- **Decision (Luzi, 2026-12-19):**
+  - **The loader** is a plain 12-bar spinner, as Vercel's Geist draws it, in the muted text colour, 18 px, shown after 200 ms as before. The bars fade round the circle and hold still, shaded, under reduced motion. The thinking orbs read as "the AI is thinking", not "loading" (Luzi), so they are gone; the `thinking-orbs` package is removed. The AI's own moments keep their own signs: the matrix orb and the inline AI status (D104). `Spinner` is exported for buttons and rows. **Changes BRIEF §4.5 / §4.6** (libraries.dev's Thinking orbs as the loader) for good.
+  - **Fonts are files:** both apps' Vite builds never inline a font (`assetsInlineLimit` refuses `.woff2/.woff/.ttf/.otf`). Some subsets of IBM Plex Sans Arabic were small enough to be inlined as `data:` URLs, which the back office's content security policy (`font-src 'self'`) rightly refused, with errors in the console. The policy stays as strict as it is.
+  - **The activity log waits for its writes:** audit lines are written after the response, without holding it up; the log's list, CSV and filters now wait for those still in flight, so an action done just before always shows. It made a test flaky on CI.
+- **Alternatives:** allowing `data:` in `font-src` (loosens the policy for nothing); a ring spinner (Geist's bars read better at small sizes).
+- **Decided by:** Luzi (no orbs for loading); the spinner and the two fixes are Claude's, open to review.

@@ -17,7 +17,14 @@ export default defineConfig({
     conditions: ['source', ...defaultClientConditions],
   },
   server: { port: 4401, proxy: { '/api': 'http://localhost:4400' } },
-  build: { outDir: 'dist/ui', emptyOutDir: true, sourcemap: true },
+  build: {
+    outDir: 'dist/ui',
+    emptyOutDir: true,
+    sourcemap: true,
+    // fonts are always files, never inlined data: URLs, which the content security policy refuses
+    // (font-src 'self'); Vite inlines small files, like some subsets of the Arabic font
+    assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+  },
   test: {
     name: 'platform-ui',
     environment: 'happy-dom',

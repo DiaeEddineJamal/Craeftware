@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.6.1
+
+- The activity log (list, CSV, filters) waits for the log lines still being written, so an action done just before always shows (DECISIONS.md D106).
+- Nothing to do.
+
 ## 0.6.0
 
 - **`/api/health` says more** (D84): `{ ok, db, version?, modules? }`, and **503** instead of 500 when the database (or, with `upstream`, the process serving the modules) doesn't answer. `createApi` takes `version: { app, frescokit }` to report what is deployed. `upstreamReady` is exported.

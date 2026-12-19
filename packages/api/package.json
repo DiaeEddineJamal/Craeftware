@@ -1,6 +1,6 @@
 {
   "name": "@frescokit/api",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "FrescoKit's Express engine: createApi(site, options).",
   "license": "UNLICENSED",
   "private": true,
