@@ -623,3 +623,30 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Images in CI:** a separate `docker` job generates the starter on each stack, builds `core/Dockerfile`, runs it on the host network against the job's Postgres, and checks the health answer, `/admin/` and the image's own HEALTHCHECK command. The Spring Boot image now copies all of `core/` and `custom/` (a checkout of a project without modules has no `core/modules`) and builds its Node part on `node:22-slim`, the image it runs on.
 - **Dashboard:** the card says "Up: v1.4.0 (FrescoKit 0.4.0)" when the health check reports a version; "Last deploy" stays "not connected" until part B.
 - **Decided by:** Claude, 2026-12-19, while building; open to Luzi's review.
+
+## D89. The importer is built before a second site needs it
+
+- **Decision:** part C is built now, although only Legacy runs on Legacy's engine today (and Legacy is already rebuilt by hand, phase 2): tested on a made-up Legacy-engine site and on Legacy's design content, ready for the next site.
+- **Considered:** holding it until a second real site needs it (the brief's rule).
+- **Decided by:** Luzi, 2026-12-19.
+
+## D90. Where an import reads data
+
+- **Decision:** only a database copy the site's owner provides (restored from their dump), never production. For Legacy, D22 stands: the importer is tested on Legacy's design content, seeded by Legacy's own setup script in a scratch copy, never on Legacy's data.
+- **Considered:** importing the site's structure only, with no data.
+- **Decided by:** Luzi, 2026-12-19.
+
+## D91. The import command
+
+- **Decision:** `frescokit import --from-legacy-engine <copy of the backend> <new folder> [--database <copy's URL> --uploads <folder>]` creates a FrescoKit project on Express whose `custom/site/` holds the site's model as it was and a generated `index.ts` assembling it; French only by default; what needs a person is marked `TODO(import)` and listed in `IMPORT.md`.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D92. What the data copy moves
+
+- **Decision:** once, into an empty database after migrations: settings, pages, entries, media (rows and files), custom pages and page blocks (in the default language), administrators and roles, form answers (Legacy keys renamed), revisions; not sign-in codes, previews or the activity log. A report gives rows per table and what wasn't mapped.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D93. Testing the importer
+
+- **Decision:** in CI, a small made-up Legacy-engine site (no Legacy content) is imported, built, started and read back through the API; locally, when Legacy's scratch copy is set, Legacy's design content is imported and compared with `clients/legacy`.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).

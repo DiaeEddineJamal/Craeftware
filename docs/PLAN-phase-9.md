@@ -1,6 +1,6 @@
 # Phase 9 plan: DevOps hand-off, importing existing projects
 
-Status: **part A done 2026-12-19**. Luzi took every recommended answer (D81, D83–D87); question 2, the DevOps platform, stays open (D82), so parts B and C wait. D88 lists the calls made while building.
+Status: **part A done, part C in progress 2026-12-19**. Luzi took every recommended answer (D81, D83–D87); question 2, the DevOps platform, stays open (D82), so part B waits. Part C: D89–D93. D88 lists the calls made while building part A.
 
 BRIEF §8 step 9: "Later: DevOps platform hand-off, importing existing projects." BRIEF §2.5: integration with the DevOps engineer's platform "is out of scope for now… Just make sure every generated project has a clean `Dockerfile`, a `.env.example` and a documented health check." BRIEF §2.6: importing is "Later, not now. For now FrescoKit only works with projects it created." BRIEF §1: "He owns where it runs; FrescoKit owns what runs."
 
@@ -73,3 +73,65 @@ BRIEF §8 step 9: "Later: DevOps platform hand-off, importing existing projects.
 - Running or hosting client apps: that's the DevOps platform's job (BRIEF §1).
 - Secrets: FrescoKit says which variables are secret, but never holds their values.
 - Importing arbitrary apps (question 5, option c).
+
+## 5. Part C in detail: importing Legacy-engine sites
+
+Answered 2026-12-19: only Legacy runs on its engine today, build it anyway (D89); data only from the owner's copy, D22 stands for Legacy (D90); the rest as recommended (D91–D93).
+
+### What a Legacy-engine site is
+
+- A copy of Legacy's backend. Its content model is `packages/cms/src`: pages, collections, settings and their default content, exported as `PAGES`, `COLLECTIONS` and the settings list. FrescoKit's schema was lifted from this model, so the field types are the same.
+- Its database uses Legacy's tables, mostly the shape FrescoKit inherited:
+  - `settings`, `pages`, `entries`, `media`, `submissions`, `revisions`, `admins`, `roles`, `audit_logs`;
+  - `custom_pages` and `page_blocks`, which have no language column;
+  - `login_challenges`.
+- Its uploaded files are in an `uploads/` folder.
+- Phase 2 did this import by hand for Legacy (`clients/legacy`). It copied the model, then wrote an adapter that assembles it with `defineSite`, plus Legacy's own choices:
+  - which text is shared across languages;
+  - the layout pages;
+  - search labels;
+  - forms and privacy (law 09-08);
+  - logical alignments (D25).
+
+### Questions
+
+C1. **Which sites need it? Needs Luzi.** The brief's rule: nothing goes into FrescoKit until two real client projects need it. Legacy is already rebuilt by hand (phase 2), and its production is off limits (D22). If no other site runs on Legacy's engine today, the importer has no real user yet.
+
+C2. **Where the data comes from. Needs Luzi.** D85 says from a dump, never from production. D22 also says no copy of Legacy's database. Recommended:
+
+- the importer reads only a database copy that the site's owner provides (restored from their dump);
+- for Legacy, D22 stands: the importer is tested on Legacy's design content, seeded by Legacy's own setup script in a scratch copy (as D18 does), never on Legacy's data.
+
+C3. **The command (D89).** Recommended:
+
+```
+frescokit import --from-legacy-engine <copy of the backend> <new folder> [--database <copy's URL> --uploads <folder>]
+```
+
+- **Project:** it creates a normal FrescoKit project on Express. Its `custom/site/` holds the site's model, copied as is, plus a generated `index.ts` that assembles it. Languages default to French only, as in Legacy (D19).
+- **Hand work:** whatever needs a person is marked `TODO(import)` and listed in `IMPORT.md`: the brand, privacy and forms, shared text fields, layout pages and search labels.
+
+C4. **The data copy (D90).** Recommended: into the new project's database, after its migrations:
+
+- **content:** settings, pages, entries, media (rows and files);
+- **pages and blocks:** custom pages and page blocks, put in the default language;
+- **team:** administrators and roles (Legacy's password hashes work as they are);
+- **form answers:** their Legacy keys renamed (`formulaire` → `form`, `consentement` → `consent`);
+- **history:** revisions.
+
+Not copied: sign-in codes, previews and the activity log (the log stays in the old database). The copy runs once into an empty database, and refuses one that already has content. It writes a report: rows per table, and anything it couldn't map.
+
+C5. **Tests (D91).** Recommended:
+
+- **In CI:** a small Legacy-engine site written for the test, with no Legacy content (CI has no access to Legacy's repositories). It is imported, built and started; the test checks that its pages, entries, media and form answers read back through FrescoKit's API.
+- **Locally, when the Legacy scratch copy is set:** Legacy's design content is imported, then compared with `clients/legacy`, the hand-made import.
+
+### Order of work, once answered
+
+1. `docs`: D89–D91.
+2. `feat(cli)`: `import`, part one: the site definition and `IMPORT.md`. Tests.
+3. `feat(cli)`: `import`, part two: the data copy and its report. Tests.
+4. `test`: the made-up Legacy-engine site in CI, and the local check against `clients/legacy`.
+5. `docs`: push.
+
+The platform's "add project" screen gets an "Import a Legacy-engine site" entry only once a real site has been imported by the command.
