@@ -59,6 +59,11 @@ export type ApiOptions = {
    * user and `secret` in headers (forward.ts). Without it they are passed on in this process.
    */
   upstream?: Upstream;
+  /**
+   * What is deployed, shown by /api/health (D84): the project's version (its package.json) and
+   * the FrescoKit its core comes from. A generated project's core server passes both.
+   */
+  version?: { app?: string; frescokit?: string };
 };
 
 export type ResolvedOptions = Required<

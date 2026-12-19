@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.6.0
+
+- **`/api/health` says more** (D84): `{ ok, db, version?, modules? }`, and **503** instead of 500 when the database (or, with `upstream`, the process serving the modules) doesn't answer. `createApi` takes `version: { app, frescokit }` to report what is deployed. `upstreamReady` is exported.
+- To do: a probe that expected `{ ok: true }` exactly should read `ok`. FrescoKit 0.5.0's core servers pass the version.
+
 ## 0.5.0
 
 - **New: external collections served by another process** (D72): `createApi` takes `upstream: { url, secret }`; the admin requests of `externalCollections` are then forwarded there, after the session check, with the user, the message language and the client's address in `x-frescokit-*` headers (`UPSTREAM_HEADERS`) and rich text sanitised. The upstream's `{ key }` errors are translated. A Spring Boot project's core uses it.

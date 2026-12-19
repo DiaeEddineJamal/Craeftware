@@ -73,7 +73,7 @@ describe.skipIf(!built)('starter server', () => {
 
   it('migrates, seeds and reports healthy', async () => {
     expect(output).toContain('First administrator created: admin@example.test');
-    expect((await req('GET', '/api/health')).body).toEqual({ ok: true });
+    expect((await req('GET', '/api/health')).body).toEqual({ ok: true, db: true });
   });
 
   it('serves the site in Arabic, right to left', async () => {

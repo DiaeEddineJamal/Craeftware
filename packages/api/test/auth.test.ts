@@ -63,7 +63,7 @@ describe('sign-in without codes', () => {
   afterAll(() => env.close());
 
   it('answers the health check', async () => {
-    expect((await env.req('GET', '/api/health')).body).toEqual({ ok: true });
+    expect((await env.req('GET', '/api/health')).body).toEqual({ ok: true, db: true });
   });
 
   it('migrations run once', async () => {

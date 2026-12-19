@@ -34,7 +34,11 @@ beforeAll(async () => {
   const port = (upstream.address() as AddressInfo).port;
   t = await startApi({
     site: withModules(site, [forEditors]),
-    options: { externalCollections: [forEditors.name], upstream: { url: `http://127.0.0.1:${port}/`, secret: SECRET } },
+    options: {
+      externalCollections: [forEditors.name],
+      upstream: { url: `http://127.0.0.1:${port}/`, secret: SECRET },
+      version: { app: '1.2.3', frescokit: '0.4.0' },
+    },
   });
   owner = await t.login();
 });
@@ -46,6 +50,14 @@ afterAll(async () => {
 const path = `/api/admin/collections/${forEditors.name}`;
 
 describe('forwarding external collections to an upstream', () => {
+  it('reports the upstream and the versions in the health check (D84)', async () => {
+    const r = await t.req('GET', '/api/health');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ ok: true, db: true, modules: true, version: { app: '1.2.3', frescokit: '0.4.0' } });
+    expect(seen.at(-1)!.url).toBe('/internal/ready');
+    expect(seen.at(-1)!.headers[UPSTREAM_HEADERS.secret]).toBe(SECRET);
+  });
+
   it('sends the request on with the user, the secret, the language and sanitised content', async () => {
     const r = await t.req('POST', `${path}?locale=fr`, {
       token: owner,
@@ -100,6 +112,10 @@ describe('an upstream that is down', () => {
       const r = await down.req('GET', path, { token: await down.login(), headers: { 'accept-language': 'fr' } });
       expect(r.status).toBe(502);
       expect(r.body.error).toMatch(/ne répond pas/);
+      // and the health check says so, for a platform's probe
+      const health = await down.req('GET', '/api/health');
+      expect(health.status).toBe(503);
+      expect(health.body).toEqual({ ok: false, db: true, modules: false });
     } finally {
       await down.close();
     }

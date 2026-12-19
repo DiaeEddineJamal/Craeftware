@@ -16,6 +16,7 @@ import express, { type ErrorRequestHandler, type Express, type Request } from 'e
 import helmet from 'helmet';
 import { withDefaults, type Site } from '@frescokit/schema';
 import { resolveOptions, type ApiOptions } from './config.js';
+import { upstreamReady } from './forward.js';
 import { collectionActions, type CollectionActions } from './collections.js';
 import { contentStore } from './content.js';
 import { Db } from './db.js';
@@ -138,9 +139,21 @@ export function createApi(site: Site, options: ApiOptions): Api {
   app.use(express.json({ limit: '100kb' }));
   if (ctx.storage.serve) app.use(ctx.storage.serve.mountPath, ctx.storage.serve.handler);
 
+  // what a platform's probe reads (D84): 503 when the database, or the process serving the
+  // modules, doesn't answer; the versions say what is deployed
   app.get('/api/health', async (_req, res) => {
-    await db.q('SELECT 1');
-    res.json({ ok: true });
+    const dbOk = await db.q('SELECT 1').then(
+      () => true,
+      () => false,
+    );
+    const modules = options.upstream ? await upstreamReady(options.upstream) : undefined;
+    const ok = dbOk && modules !== false;
+    res.status(ok ? 200 : 503).json({
+      ok,
+      db: dbOk,
+      ...(modules === undefined ? {} : { modules }),
+      ...(options.version ? { version: options.version } : {}),
+    });
   });
   app.use('/api/auth', authRoutes(ctx));
   app.use('/api/public', publicRoutes(ctx, store, blocks));
@@ -252,7 +265,7 @@ export {
 export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './config.js';
 export type { AdminOptions } from './admin.js';
 export type { CollectionActions } from './collections.js';
-export { UPSTREAM_HEADERS, type Upstream } from './forward.js';
+export { UPSTREAM_HEADERS, upstreamReady, type Upstream } from './forward.js';
 export { t as translate, type MessageKey } from './messages.js';
 export { Db } from './db.js';
 export { smtpMailer, type Mailer, type MailMessage, type SmtpConfig } from './mail.js';

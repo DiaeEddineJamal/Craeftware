@@ -26,6 +26,19 @@ export const UPSTREAM_HEADERS = {
 
 const BODYLESS = new Set(['GET', 'HEAD', 'DELETE']);
 
+/** Whether the upstream answers its readiness check (for /api/health), within two seconds. */
+export async function upstreamReady(upstream: Upstream): Promise<boolean> {
+  try {
+    const r = await fetch(`${upstream.url.replace(/\/+$/, '')}/internal/ready`, {
+      headers: { [UPSTREAM_HEADERS.secret]: upstream.secret },
+      signal: AbortSignal.timeout(2000),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function forwarder(ctx: Ctx, upstream: Upstream) {
   const base = upstream.url.replace(/\/+$/, '');
   return async (req: Request, res: Response) => {
