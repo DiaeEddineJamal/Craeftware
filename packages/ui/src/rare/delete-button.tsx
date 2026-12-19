@@ -1,8 +1,8 @@
 /*
  * Rare UI: Delete button (https://rareui.com), adapted for FrescoKit (D100): deleting asks in place, no
  * dialog. Changes: 32 px like our other header buttons, our tokens with the destructive red on the
- * confirm check, labels from the app's catalogue, timings under 300 ms (BRIEF §4.3), and the confirm
- * panel opening toward the end side in both reading directions.
+ * confirm check, labels from the app's catalogue, timings under 300 ms (BRIEF §4.3), the confirm
+ * panel opening toward the end side in both reading directions, and onOpenChange (D105).
  *
  * Copyright (c) 2026 Swami Malode
  * MIT + Commons Clause License Condition v1.0 + Attribution. Permission is granted to use, copy,
@@ -114,10 +114,12 @@ export type DeleteButtonProps = Omit<
 > & {
   onConfirm?: () => void;
   onCancel?: () => void;
+  /** Told when the confirm panel opens and closes, so the row around it can make room (D105). */
+  onOpenChange?: (open: boolean) => void;
   labels: { delete: string; confirm: string; cancel: string; deleted: string; kept: string };
 };
 
-export function DeleteButton({ className, onConfirm, onCancel, labels, ...props }: DeleteButtonProps) {
+export function DeleteButton({ className, onConfirm, onCancel, onOpenChange, labels, ...props }: DeleteButtonProps) {
   const reduced = useReducedMotion() ?? false;
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
@@ -146,6 +148,7 @@ export function DeleteButton({ className, onConfirm, onCancel, labels, ...props 
 
   const resolve = (next: Exclude<Status, 'idle'>) => {
     setOpen(false);
+    onOpenChange?.(false);
     setStatus(next);
     trigger.current?.focus();
     (next === 'deleted' ? onConfirm : onCancel)?.();
@@ -173,6 +176,7 @@ export function DeleteButton({ className, onConfirm, onCancel, labels, ...props 
           if (open) return resolve('kept');
           setStatus('idle');
           setOpen(true);
+          onOpenChange?.(true);
         }}
         whileTap={reduced ? undefined : { scale: 0.94 }}
         transition={TAP}

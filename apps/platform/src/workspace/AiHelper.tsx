@@ -225,6 +225,8 @@ function ConversationList({ projectId, current }: { projectId: string; current?:
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
+  // the row whose delete is asking to confirm: its title makes room for the panel
+  const [confirming, setConfirming] = useState<string | null>(null);
   const list = useQuery({
     queryKey: ['conversations', projectId],
     queryFn: () => api<Summary[]>(`/api/projects/${projectId}/conversations`),
@@ -311,7 +313,8 @@ function ConversationList({ projectId, current }: { projectId: string; current?:
                           to={`/projects/${projectId}/ai/${c.id}`}
                           aria-current={c.id === current ? 'page' : undefined}
                           className={cn(
-                            'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg py-2 ps-3 pe-20 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                            'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg py-2 ps-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                            confirming === c.id ? 'pe-28' : 'pe-20',
                             c.id === current
                               ? 'bg-accent text-foreground'
                               : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
@@ -331,21 +334,32 @@ function ConversationList({ projectId, current }: { projectId: string; current?:
                           </span>
                         </Link>
                         {/* shown on hover and focus, so the list stays quiet */}
-                        <div className="absolute inset-y-0 end-1 flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={t('ai_conv_rename_one', { title: c.title || t('ai_conv_untitled') })}
-                                onClick={() => setRenaming(c.id)}
-                                className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                <PencilSimple className="size-4" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t('ai_conv_rename')}</TooltipContent>
-                          </Tooltip>
+                        <div
+                          className={cn(
+                            'absolute inset-y-0 end-1 flex items-center gap-0.5 transition-opacity',
+                            confirming === c.id
+                              ? 'opacity-100'
+                              : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
+                          )}
+                        >
+                          {/* while delete asks to confirm, rename steps aside so nothing overlaps */}
+                          {confirming === c.id ? null : (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label={t('ai_conv_rename_one', { title: c.title || t('ai_conv_untitled') })}
+                                  onClick={() => setRenaming(c.id)}
+                                  className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <PencilSimple className="size-4" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t('ai_conv_rename')}</TooltipContent>
+                            </Tooltip>
+                          )}
                           <DeleteButton
+                            onOpenChange={(open) => setConfirming(open ? c.id : null)}
                             onConfirm={() => remove(c)}
                             labels={{
                               delete: t('ai_conv_delete_one', { title: c.title || t('ai_conv_untitled') }),
