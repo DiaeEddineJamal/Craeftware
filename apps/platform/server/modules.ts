@@ -140,8 +140,6 @@ export function removeModule(root: string, name: string) {
   if (!NAME.test(name) || !fs.existsSync(specFile(root, name))) throw new ModuleProblem(404, 'module_unknown');
   fs.rmSync(specFile(root, name));
   const slot = fs.existsSync(slotFile(root, name));
-  // TODO(frescokit): on Nest and Spring Boot the client's service in custom/modules/<name>/ is kept and
-  // then refers to generated code that is gone, so the project stops building until it is removed.
   writeIndex(root);
   return { slotKept: slot };
 }

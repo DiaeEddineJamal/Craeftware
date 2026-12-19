@@ -280,8 +280,9 @@ export function createPlatform({
   api.delete('/projects/:id/modules/:name', async (req, res) => {
     const root = projectRoot(req.params.id!);
     const removed = removeModule(root, req.params.name!);
-    await generate(root);
-    res.json(removed);
+    // a removed module's service on Nest or Spring Boot is deleted, or set aside when it was changed (D80)
+    const { retired } = await generate(root);
+    res.json({ ...removed, retired });
   });
   api.post('/projects/:id/modules/:name/promote', (req, res) => {
     res.json(promote(projectRoot(req.params.id!), req.params.name!, libraryDir));

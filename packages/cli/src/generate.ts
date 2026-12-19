@@ -468,19 +468,65 @@ export function writeFiles(root: string, files: Record<string, string>) {
   }
 }
 
+/** A module's service, the client's code slot, and what FrescoKit first wrote there (it needs only the name). */
+function serviceOf(backend: string, name: string): { file: string; scaffold: string } | null {
+  const spec = { name } as ModuleSpec;
+  if (backend === 'nest') return { file: `custom/modules/${name}/${name}.service.ts`, scaffold: serviceFile(spec) };
+  if (backend === 'spring')
+    return { file: `custom/modules/${name}/${pascal(name)}Service.java`, scaffold: springServiceFile(spec) };
+  return null;
+}
+
+/** What happened to the service of a module that was removed: deleted, or set aside under `to`. */
+export type Retired = { file: string; to: string | null };
+
+/**
+ * The services of modules that are gone (D80). A service extends its module's generated code, so
+ * once the module is removed it would stop the project from building. One the client never
+ * changed is deleted; a changed one is set aside, renamed `.removed`, out of the build, with
+ * the client's code in it.
+ */
+export function retireServices(root: string, backend: string): Retired[] {
+  const dir = path.join(root, 'custom', 'modules');
+  if (!fs.existsSync(dir)) return [];
+  const names = new Set(readSpecs(root).map((s) => s.name));
+  const out: Retired[] = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!e.isDirectory() || names.has(e.name)) continue;
+    const service = serviceOf(backend, e.name);
+    const abs = service && path.join(root, service.file);
+    if (!service || !abs || !fs.existsSync(abs)) continue;
+    const text = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
+    if (text === service.scaffold) {
+      fs.rmSync(abs);
+      const folder = path.dirname(abs);
+      if (!fs.readdirSync(folder).length) fs.rmdirSync(folder);
+      out.push({ file: service.file, to: null });
+    } else {
+      let to = `${service.file}.removed`;
+      for (let i = 2; fs.existsSync(path.join(root, to)); i++) to = `${service.file}.removed-${i}`;
+      fs.renameSync(abs, path.join(root, to));
+      out.push({ file: service.file, to });
+    }
+  }
+  return out;
+}
+
 /**
  * `frescokit generate`: a Nest or Spring Boot project's modules written again from their specs,
- * and their fingerprints in the manifest. Refused when the rest of the core was changed (the manifest would
+ * and their fingerprints in the manifest, the services of removed modules retired. Refused when the rest of the core was changed (the manifest would
  * bless the change). Nothing to do on Express.
  */
-export async function generate(folder: string): Promise<{ backend: string; files: string[]; created: string[] }> {
+export async function generate(
+  folder: string,
+): Promise<{ backend: string; files: string[]; created: string[]; retired: Retired[] }> {
   const root = path.resolve(folder);
   if (!fs.existsSync(path.join(root, 'core', 'manifest.json')))
     throw new CliError(`${root} is not a FrescoKit project (no core/manifest.json).`);
   const manifest = readManifest(root);
   const backend = manifest.stacks?.backend ?? 'express';
   const generator = generatorFor(backend);
-  if (!generator) return { backend, files: [], created: [] };
+  if (!generator) return { backend, files: [], created: [], retired: [] };
   const { checkCore } = await checkModule();
   const changed = checkCore(root).filter((p) => !p.file.startsWith('core/modules/'));
   if (changed.length)
@@ -491,10 +537,12 @@ export async function generate(folder: string): Promise<{ backend: string; files
     );
   const { missing } = generator(root, root);
   writeFiles(root, missing);
+  const retired = retireServices(root, backend);
   const next = await writeManifest(root, manifest.packages, manifest.stacks, manifest.frescokit);
   return {
     backend,
     files: Object.keys(next.files).filter((f) => f.startsWith('core/modules/')),
     created: Object.keys(missing),
+    retired,
   };
 }

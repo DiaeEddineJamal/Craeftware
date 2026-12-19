@@ -397,7 +397,7 @@ describe('the module builder', () => {
 
   it('takes a module out, keeping its slot’s code', async () => {
     const r = await json(await api(`/api/projects/${id}/modules/test-drives`, { method: 'DELETE' }));
-    expect(r.body).toEqual({ slotKept: true });
+    expect(r.body).toEqual({ slotKept: true, retired: [] });
     expect(fs.existsSync(path.join(root, 'custom/modules/test-drives.module.json'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'custom/modules/test-drives/slot.ts'))).toBe(true);
     expect(fs.readFileSync(path.join(root, 'custom/modules/index.ts'), 'utf8')).toContain(
@@ -469,10 +469,11 @@ describe('the module builder on a Spring Boot project', () => {
     expect(fs.existsSync(path.join(spring, 'custom/modules/dealers/DealersService.java'))).toBe(true);
     const { checkCore } = await checkModule();
     expect(checkCore(spring)).toEqual([]);
-    await api(`/api/projects/${id}/modules/dealers`, { method: 'DELETE' });
+    const removed = await json(await api(`/api/projects/${id}/modules/dealers`, { method: 'DELETE' }));
     expect(fs.existsSync(path.join(spring, 'core/modules/dealers'))).toBe(false);
-    // the client's service stays: it is theirs
-    expect(fs.existsSync(path.join(spring, 'custom/modules/dealers/DealersService.java'))).toBe(true);
+    // the service was never changed: it goes with the module, so the project still builds (D80)
+    expect(removed.body.retired).toEqual([{ file: 'custom/modules/dealers/DealersService.java', to: null }]);
+    expect(fs.existsSync(path.join(spring, 'custom/modules/dealers/DealersService.java'))).toBe(false);
     expect(checkCore(spring)).toEqual([]);
   });
 });

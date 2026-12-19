@@ -113,6 +113,12 @@ async function run(argv: string[]): Promise<number> {
     else {
       console.log(`Generated ${r.files.length} core files in core/modules, fingerprinted in core/manifest.json.`);
       for (const f of r.created) console.log(`  created  ${f} (the client's: its code slot)`);
+      for (const x of r.retired)
+        console.log(
+          x.to
+            ? `  set aside  ${x.file} → ${x.to} (its module is gone; your code is kept, out of the build)`
+            : `  removed  ${x.file} (its module is gone; it was never changed)`,
+        );
     }
     return 0;
   }

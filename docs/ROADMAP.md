@@ -32,7 +32,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 ## Phase 7b notes for what comes next
 
 - Spring Boot runs the same spec suite as Express and Nest (the starter with two modules, in `projects.test.ts`), on this machine (Temurin JDK 25) and in CI (`actions/setup-java`). The Docker image is written but not built: there is no Docker here.
-- Deleting a module on Nest or Spring Boot keeps the client's service in `custom/modules/<name>/`, which then refers to generated code that is gone, so the build fails until it is removed (TODO in `apps/platform/server/modules.ts`).
+- Removing a module on Nest or Spring Boot retires its service (D80): deleted when the client never changed it, else renamed `.removed`, out of the build. Other files the client added for that module are not looked at.
 - A Spring Boot project's `pom.xml` is core: an upgrade moves its Spring Boot version with FrescoKit's (unlike Nest's dependencies, in the client's `package.json`).
 - D79 lists the calls made while building phase 7b, open to review.
 

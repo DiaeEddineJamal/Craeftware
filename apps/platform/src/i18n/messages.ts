@@ -501,11 +501,16 @@ export const messages = {
   module_remove: { fr: 'Retirer le module', en: 'Remove the module', ar: 'إزالة الوحدة' },
   module_remove_title: { fr: 'Retirer {name} ?', en: 'Remove {name}?', ar: 'إزالة {name}؟' },
   module_remove_text: {
-    fr: 'Le module quitte le projet ; ses données restent en base et le code de son emplacement reste dans custom/.',
-    en: 'The module leaves the project; its data stays in the database and its slot’s code stays in custom/.',
-    ar: 'تغادر الوحدة المشروع؛ تبقى بياناتها في قاعدة البيانات وتبقى شيفرة خانتها في custom/.',
+    fr: 'Le module quitte le projet ; ses données restent en base. Votre code dans custom/ est gardé : sur Nest et Spring Boot, un service modifié est mis de côté (renommé .removed) pour que le projet compile.',
+    en: 'The module leaves the project; its data stays in the database. Your code in custom/ is kept: on Nest and Spring Boot, a service you changed is set aside (renamed .removed) so the project still builds.',
+    ar: 'تغادر الوحدة المشروع؛ تبقى بياناتها في قاعدة البيانات. تُحفظ شيفرتك في custom/: على Nest وSpring Boot تُنحّى الخدمة التي عدّلتها (يُعاد تسميتها ‎.removed) كي يبقى المشروع قابلًا للبناء.',
   },
   module_removed: { fr: 'Module retiré.', en: 'Module removed.', ar: 'تمت إزالة الوحدة.' },
+  module_removed_aside: {
+    fr: 'Module retiré. Votre code est mis de côté dans {to}.',
+    en: 'Module removed. Your code is set aside in {to}.',
+    ar: 'تمت إزالة الوحدة. نُحّيت شيفرتك في {to}.',
+  },
   module_promote: { fr: 'Partager dans FrescoKit', en: 'Promote to FrescoKit', ar: 'مشاركة في FrescoKit' },
   module_promote_title: {
     fr: 'Partager {name} dans FrescoKit ?',

@@ -566,5 +566,11 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Build:** the pom builds into `dist/spring` (outside `core/`, which holds only fingerprinted files) and adds `core/modules` and `custom/modules` as sources (build-helper-maven-plugin 3.9.0); Maven 3.9.16 through the wrapper 3.3.4 (only-script, from Maven Central). The project gets a `.gitattributes` keeping `mvnw` LF and `mvnw.cmd` CRLF; this repository's `.gitattributes` gives `*.cmd` CRLF.
 - **Running:** the Node host picks a free local port (or `SPRING_PORT`), starts `java -jar` (from `JAVA_HOME` when set), waits up to two minutes for `/internal/ready`, and exits if Spring stops on its own, so the process manager restarts both. The Docker image builds the jar on `eclipse-temurin:25-jdk` and runs on `node:22-slim` with Temurin's JRE copied in; it is not built here (no Docker).
 - **Hooks:** the engine's JavaScript entry hooks don't run for Spring modules; the Java service's hooks replace them, refusals logged like the engine's (`hook.refuse`).
-- **Not covered:** deleting a module on Nest or Spring Boot leaves the client's service, which stops the build (TODO in `apps/platform/server/modules.ts`); the Docker image is untested.
+- **Not covered:** the Docker image is untested. (Deleting a module used to leave a service that stopped the build: D80.)
 - **Decided by:** Claude, 2026-12-19, while building; open to Luzi's review.
+
+## D80. A removed module's service is retired
+
+- **Decision:** on Nest and Spring Boot, a module's service extends its generated code, so it can't outlive the module. When a module is removed, `frescokit generate` (which the platform runs) deletes its service if the client never changed it (it is what FrescoKit wrote), and otherwise renames it `<file>.removed` (`.removed-2`… when taken): out of the build, the client's code kept. The platform's removal reports it. Other files the client added for that module are not touched.
+- **Considered:** keeping the service as it is (the project stops building, the bug this fixes); refusing to remove a module with a changed service (the user would have to edit files by hand first); deleting it whatever it holds (loses the client's code).
+- **Decided by:** Claude, 2026-12-19, on Luzi's "Fix it now"; open to review.

@@ -281,9 +281,13 @@ export default function ModulesTab({
             <AlertDialogAction
               variant="destructive"
               onClick={() =>
-                void api(`/api/projects/${projectId}/modules/${removing}`, { method: 'DELETE' })
-                  .then(() => {
-                    toast.success(t('module_removed'));
+                void api<{ retired?: { file: string; to: string | null }[] }>(
+                  `/api/projects/${projectId}/modules/${removing}`,
+                  { method: 'DELETE' },
+                )
+                  .then((r) => {
+                    const aside = r.retired?.find((x) => x.to);
+                    toast.success(aside ? t('module_removed_aside', { to: aside.to! }) : t('module_removed'));
                     changed();
                   })
                   .catch((e) => toast.error(t(errorKey(e))))

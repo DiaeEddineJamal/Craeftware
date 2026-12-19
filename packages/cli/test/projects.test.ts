@@ -38,7 +38,15 @@ const freePort = () =>
     });
   });
 
-const sh = (cmd: string, cwd: string) => execSync(cmd, { cwd, encoding: 'utf8', stdio: 'pipe', timeout: 300_000 });
+/** Run a command in a project; a failure carries its output, to see why. */
+const sh = (cmd: string, cwd: string) => {
+  try {
+    return execSync(cmd, { cwd, encoding: 'utf8', stdio: 'pipe', timeout: 300_000 });
+  } catch (e: any) {
+    e.message += `\n${String(e.stdout ?? '').slice(-3000)}\n${String(e.stderr ?? '').slice(-3000)}`;
+    throw e;
+  }
+};
 
 /** A JDK to build and run a Spring Boot project (D77). */
 const JAVA = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
@@ -118,7 +126,16 @@ async function startServer(root: string) {
   for (let i = 0; i < 100; i++) {
     if (child.exitCode !== null) throw new Error(`the server stopped:\n${output}`);
     try {
-      if ((await fetch(`${base}/api/health`)).ok) return { base, admin, output: () => output };
+      if ((await fetch(`${base}/api/health`)).ok)
+        return {
+          base,
+          admin,
+          output: () => output,
+          stop: async () => {
+            child.kill();
+            await stopped;
+          },
+        };
     } catch {
       /* not listening yet */
     }
@@ -194,6 +211,7 @@ public class DealersService extends DealersBase {
 describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, form, backend }) => {
   let root: string;
   let target: SpecTarget | undefined;
+  let stopServer = async () => {};
 
   it('is generated outside FrescoKit, installs from its vendored engine and builds', async () => {
     root = (
@@ -247,7 +265,8 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
   }, 600_000);
 
   it('runs on a database, with the client’s own route and hook', async () => {
-    const { base, admin } = await startServer(root);
+    const { base, admin, stop } = await startServer(root);
+    stopServer = stop;
     expect(await (await fetch(`${base}/api/custom/hello`)).json()).toEqual({ hello: name });
     const login = await (
       await fetch(`${base}/api/auth/login`, {
@@ -320,6 +339,25 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
   // the spec suite (D61), on the project as it runs: the reference for the other stacks
   if (from === 'starter')
     describe.each([TEST_DRIVES, forEditors])('the spec suite: $name', (spec) => specSuite(spec, () => target!));
+
+  // a removed module's changed service is set aside, so the project still builds (D80)
+  if (from === 'starter' && backend !== 'express')
+    it('still builds after a module with a changed service is removed', async () => {
+      fs.rmSync(path.join(root, 'custom/modules/dealers.module.json'));
+      fs.writeFileSync(
+        path.join(root, 'custom/modules/index.ts'),
+        MODULES_INDEX.replace("import dealers from './dealers.module.json' with { type: 'json' };\n", '').replace(
+          ', dealers as ModuleSpec',
+          '',
+        ),
+      );
+      const service =
+        backend === 'nest' ? 'custom/modules/dealers/dealers.service.ts' : 'custom/modules/dealers/DealersService.java';
+      expect((await generate(root)).retired).toEqual([{ file: service, to: `${service}.removed` }]);
+      // the server is stopped first: Windows keeps a running app's jar locked
+      await stopServer();
+      sh('npm run build', root);
+    }, 300_000);
 
   it('fails its check, and refuses a commit, when a core file is changed', () => {
     expect(sh('node core/check.mjs', root)).toContain('intact');

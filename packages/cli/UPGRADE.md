@@ -5,6 +5,7 @@ Newest first. The CLI's version is the FrescoKit version a project's `core/manif
 ## 0.4.0
 
 - **Spring Boot** (D71–D78): `frescokit create --backend spring` makes a project whose modules are Java on Spring Boot 4.2 (Java 25): the engine forwards the modules' admin routes to a Spring Boot app it starts on a local port (`core/spring.ts`, `core/spring/`), and each module is generated from its spec into `core/modules/<name>/` (a base service and a controller); its service, `custom/modules/<name>/<Name>Service.java`, is the client's, written once. `npm run build` also builds `dist/spring/app.jar` with the Maven wrapper: a JDK 25 is needed to build and run. `frescokit generate` and `upgrade` handle Spring like Nest.
+- `frescokit generate` retires the service of a module that was removed, on Nest and Spring Boot (D80): deleted when it was never changed, else renamed `.removed`, so the project still builds.
 - The vendored engine moves to `@frescokit/api` 0.5.0.
 - To do on Express and Nest: `frescokit upgrade --yes`, then `npm install` and `npm run build`.
 

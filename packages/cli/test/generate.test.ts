@@ -110,6 +110,15 @@ describe('a Nest project', () => {
     expect(plan.scaffold).toEqual([]);
   });
 
+  it('deletes an untouched service when its module is removed (D80)', async () => {
+    fs.writeFileSync(path.join(root, 'custom/modules/gone.module.json'), JSON.stringify({ ...spec, name: 'gone' }));
+    await generate(root);
+    expect(fs.existsSync(path.join(root, 'custom/modules/gone/gone.service.ts'))).toBe(true);
+    fs.rmSync(path.join(root, 'custom/modules/gone.module.json'));
+    expect((await generate(root)).retired).toEqual([{ file: 'custom/modules/gone/gone.service.ts', to: null }]);
+    expect(fs.existsSync(path.join(root, 'custom/modules/gone'))).toBe(false);
+  });
+
   it('names modules for TypeScript', () => {
     expect(pascal('test-drives')).toBe('TestDrives');
     expect(pascal('a2-b')).toBe('A2B');
@@ -119,7 +128,7 @@ describe('a Nest project', () => {
 describe('an Express project', () => {
   it('has nothing to generate', async () => {
     const express = (await create(path.join(dir, 'express-client'), { from: 'starter', git: false })).root;
-    expect(await generate(express)).toEqual({ backend: 'express', files: [], created: [] });
+    expect(await generate(express)).toEqual({ backend: 'express', files: [], created: [], retired: [] });
   });
 });
 
@@ -181,6 +190,28 @@ describe('a Spring Boot project', () => {
     const plan = await planUpgrade(spring);
     expect(plan.changes).toEqual([]);
     expect(plan.scaffold).toEqual([]);
+  });
+
+  it('retires the service of a removed module: deleted when untouched, set aside when changed (D80)', async () => {
+    const dealers = (name: string) => ({ ...spec, name, screen: { titleField: 'customer' } });
+    fs.writeFileSync(path.join(spring, 'custom/modules/a.module.json'), JSON.stringify(dealers('a')));
+    fs.writeFileSync(path.join(spring, 'custom/modules/b.module.json'), JSON.stringify(dealers('b')));
+    await generate(spring);
+    fs.appendFileSync(path.join(spring, 'custom/modules/b/BService.java'), '// my rule\n');
+    fs.rmSync(path.join(spring, 'custom/modules/a.module.json'));
+    fs.rmSync(path.join(spring, 'custom/modules/b.module.json'));
+    const r = await generate(spring);
+    expect(r.retired).toEqual([
+      { file: 'custom/modules/a/AService.java', to: null },
+      { file: 'custom/modules/b/BService.java', to: 'custom/modules/b/BService.java.removed' },
+    ]);
+    expect(fs.existsSync(path.join(spring, 'custom/modules/a'))).toBe(false);
+    expect(readS('custom/modules/b/BService.java.removed')).toContain('// my rule');
+    expect(fs.existsSync(path.join(spring, 'core/modules/b'))).toBe(false);
+    // the modules that are still there keep their services
+    expect(fs.existsSync(path.join(spring, 'custom/modules/test-drives/TestDrivesService.java'))).toBe(true);
+    expect((await generate(spring)).retired).toEqual([]);
+    expect((await checkModule()).checkCore(spring)).toEqual([]);
   });
 
   it('names Java packages that compile', () => {
