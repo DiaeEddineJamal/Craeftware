@@ -165,16 +165,18 @@ export function Workspace() {
   return (
     <Tabs variant="underline" value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
       <PageHeader
+        crumbs={
+          <Crumb>
+            <Link to="/">{t('clients_title')}</Link>
+          </Crumb>
+        }
         title={
           <>
-            <Crumb>
-              <Link to="/">{t('clients_title')}</Link>
-            </Crumb>
             <Monogram name={p.name} />
             <span className="truncate">{p.name}</span>
-            <CoreSeal intact={p.core.intact} problems={p.core.problems.length} />
           </>
         }
+        after={<CoreSeal intact={p.core.intact} problems={p.core.problems.length} />}
         meta={
           <span className="font-mono" dir="ltr" title={p.path}>
             {p.path}

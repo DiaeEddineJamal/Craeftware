@@ -7,14 +7,20 @@ import type { ReactNode } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';
 
 export function PageHeader({
+  crumbs,
   title,
+  after,
   meta,
   actions,
   children,
   className,
 }: {
-  /** The page's name, or a breadcrumb ending in it. Rendered inside the page's only h1. */
+  /** The steps before this page (Crumb elements), outside the h1. */
+  crumbs?: ReactNode;
+  /** The page's name: the page's only h1. */
   title: ReactNode;
+  /** Marks after the name (a status, a seal), outside the h1. */
+  after?: ReactNode;
   /** Quiet text after the title: a count, a path, a state. */
   meta?: ReactNode;
   /** The page's actions, at the end of the row. */
@@ -26,7 +32,11 @@ export function PageHeader({
   return (
     <header className={cn('sticky top-0 z-20 shrink-0 border-b bg-background', className)}>
       <div className="flex h-12 items-center gap-3 px-4 md:px-6">
-        <h1 className="flex min-w-0 items-center gap-2 text-sm font-medium">{title}</h1>
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          {crumbs}
+          <h1 className="flex min-w-0 items-center gap-2 truncate font-medium">{title}</h1>
+          {after}
+        </div>
         {meta ? <div className="hidden min-w-0 truncate text-xs text-foreground-subtle sm:block">{meta}</div> : null}
         {actions ? <div className="ms-auto flex shrink-0 items-center gap-2">{actions}</div> : null}
       </div>

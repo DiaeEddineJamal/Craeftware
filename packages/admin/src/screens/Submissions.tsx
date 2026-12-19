@@ -10,7 +10,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useSchema, type AdminSchema } from '@/api/schema';
-import { useCrumbs } from '@/app/crumbs';
+import { PageActions, useCrumbs } from '@/app/crumbs';
 import { formatDate, timeAgo } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
@@ -115,21 +115,23 @@ export function Submissions() {
     <div className="flex min-h-0 flex-1 flex-col gap-4 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-medium">{t('nav_submissions')}</h1>
-          <p className="mt-1 text-muted-foreground">{t('submissions_lead')}</p>
+          <p className="text-sm text-muted-foreground">{t('submissions_lead')}</p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() =>
-            void download(
-              `/api/admin/submissions.csv${type ? `?type=${encodeURIComponent(type)}` : ''}`,
-              'submissions.csv',
-            ).catch((e) => toast.error(errorText(e, t('error_network'))))
-          }
-        >
-          <DownloadSimple data-icon="inline-start" />
-          {t('export_csv')}
-        </Button>
+        <PageActions>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void download(
+                `/api/admin/submissions.csv${type ? `?type=${encodeURIComponent(type)}` : ''}`,
+                'submissions.csv',
+              ).catch((e) => toast.error(errorText(e, t('error_network'))))
+            }
+          >
+            <DownloadSimple data-icon="inline-start" />
+            {t('export_csv')}
+          </Button>
+        </PageActions>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={type || 'all'} onValueChange={(v) => setType(v === 'all' ? '' : v)}>

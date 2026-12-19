@@ -11,6 +11,7 @@ import { useBranding } from '@/app/branding';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@frescokit/ui/button';
+import { OtpInput } from '@frescokit/ui/rare/otp-input';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
 import { Loader } from '@frescokit/ui/loader';
@@ -192,22 +193,20 @@ export function SignIn() {
                 {t('code_lead', { email: challenge.email, minutes: Math.round(challenge.expiresIn / 60) })}
               </p>
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="code">{t('code_label')}</Label>
-              <Input
-                id="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                dir="ltr"
+            <div className="grid gap-2">
+              <span aria-hidden className="text-sm font-medium">
+                {t('code_label')}
+              </span>
+              {/* Rare UI's OTP input (D99): one slot a digit; a paste or an SMS autofill fills them all */}
+              <OtpInput
                 autoFocus
-                maxLength={6}
-                inputClassName="text-center font-mono text-lg tracking-[0.4em]"
+                size="sm"
                 value={code}
-                onChange={(e) => {
-                  const v = e.target.value.replace(/\D/g, '').slice(0, 6);
-                  setCode(v);
-                  if (v.length === 6) void verify(v);
-                }}
+                status={error ? 'error' : 'idle'}
+                label={t('code_label')}
+                digitLabel={(n, total) => t('code_digit', { n, total })}
+                onChange={(v) => setCode(v)}
+                onComplete={(v) => void verify(v)}
               />
             </div>
             {error ? (

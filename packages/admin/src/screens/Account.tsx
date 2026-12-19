@@ -5,6 +5,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
+import { useCrumbs } from '@/app/crumbs';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
@@ -12,6 +13,7 @@ import { roleName } from '@/app/roles';
 
 export function Account() {
   const { t } = useI18n();
+  useCrumbs([{ label: t('account') }]);
   const { data: me } = useSession();
   const qc = useQueryClient();
   const [name, setName] = useState(me?.name ?? '');
@@ -53,7 +55,6 @@ export function Account() {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-10 p-6">
-      <h1 className="text-xl font-medium">{t('account')}</h1>
       <form onSubmit={saveName} className="flex flex-col gap-4">
         <h2 className="font-medium">{t('profile')}</h2>
         <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-muted-foreground">

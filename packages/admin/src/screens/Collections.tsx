@@ -28,6 +28,7 @@ import {
   Image as ImageIcon,
   MagnifyingGlass,
   Plus,
+  Stack,
   Trash,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,7 +39,7 @@ import type { CollectionDef } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
-import { useCrumbs } from '@/app/crumbs';
+import { PageActions, useCrumbs } from '@/app/crumbs';
 import { timeAgo } from '@/app/format';
 import { EditProvider, type EditContext } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
@@ -54,7 +55,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@frescokit/ui/dialog';
-import { Badge } from '@frescokit/ui/reui/badge';
 import { Button } from '@frescokit/ui/button';
 import {
   DropdownMenu,
@@ -65,8 +65,8 @@ import {
 } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
 import { Switch } from '@frescokit/ui/switch';
-import { Segmented } from '@frescokit/ui/segmented';
 import { Loader } from '@frescokit/ui/loader';
+import { EmptyState } from '@frescokit/ui/empty-state';
 import { cn } from '@frescokit/ui/lib/utils';
 import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { NotFound } from './Soon';
@@ -102,7 +102,7 @@ export function CollectionList() {
 }
 
 function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
-  const { t, label, locale } = useI18n();
+  const { t, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const key = ['collection', def.name, schema.defaultLocale];
@@ -169,67 +169,116 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
     }
   };
 
+  const published = all.filter((e) => e._published).length;
+  const chips: { value: typeof status; label: string; n: number; dot?: string }[] = [
+    { value: 'all', label: t('all'), n: all.length },
+    { value: 'published', label: t('published'), n: published, dot: 'bg-success' },
+    { value: 'draft', label: t('draft'), n: all.length - published, dot: 'bg-foreground-subtle' },
+  ];
+
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="me-auto">
-          <h1 className="text-xl font-medium">{label(def.label)}</h1>
-          <p className="mt-1 font-mono text-xs text-foreground-subtle">{t('items_count', { n: all.length })}</p>
-        </div>
-        <Button onClick={() => navigate(`/collections/${def.name}/new`)}>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-6">
+      <PageActions>
+        <Button size="sm" onClick={() => navigate(`/collections/${def.name}/new`)}>
           <Plus data-icon="inline-start" />
           {t('new')}
         </Button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          icon={<MagnifyingGlass />}
-          className="w-full sm:w-64"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t('filter')}
-          aria-label={t('filter')}
-        />
-        <Segmented
-          label={t('status')}
-          value={status}
-          onChange={(v) => setStatus(v as typeof status)}
-          options={[
-            { value: 'all', label: t('all') },
-            { value: 'published', label: t('published') },
-            { value: 'draft', label: t('draft') },
-          ]}
-        />
-        <p className="ms-auto text-xs text-muted-foreground">
-          {canReorder ? t('reorder_hint') : q || status !== 'all' ? t('reorder_off') : ''}
-        </p>
-      </div>
+      </PageActions>
 
       {all.length === 0 ? (
-        <p className="rounded-xl border px-4 py-10 text-center text-muted-foreground">{t('no_items')}</p>
-      ) : list.length === 0 ? (
-        <p className="rounded-xl border px-4 py-10 text-center text-muted-foreground">{t('no_match')}</p>
+        <EmptyState
+          icon={<Stack />}
+          title={t('no_items')}
+          action={
+            <Button size="sm" onClick={() => navigate(`/collections/${def.name}/new`)}>
+              <Plus data-icon="inline-start" />
+              {t('new')}
+            </Button>
+          }
+        />
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={list.map((e) => e.id)} strategy={verticalListSortingStrategy} disabled={!canReorder}>
-            <ul className="divide-y rounded-xl border">
-              {list.map((e) => (
-                <Row
-                  key={e.id}
-                  entry={e}
-                  def={def}
-                  title={title(e)}
-                  siteUrl={schema.siteUrl}
-                  canReorder={canReorder}
-                  updated={timeAgo(e._updatedAt, locale)}
-                  onPublish={(p) => void setPublished(e, p)}
-                  onDuplicate={() => void duplicate(e)}
-                  onDelete={() => setToDelete(e)}
-                />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
+        // Beautiful UI's Filter Table (MIT, D99): status chips with their counts over one table
+        <section className="overflow-hidden rounded-xl border bg-card">
+          <div className="flex flex-wrap items-center gap-1 border-b px-2 py-2">
+            <div role="group" aria-label={t('status')} className="flex items-center gap-1">
+              {chips.map((c) => {
+                const on = status === c.value;
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={c.label}
+                    onClick={() => setStatus(c.value)}
+                    className={cn(
+                      'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium outline-none transition-colors duration-100',
+                      'focus-visible:ring-2 focus-visible:ring-ring',
+                      on
+                        ? 'bg-muted text-foreground shadow-[inset_0_0_0_1px_var(--border)]'
+                        : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                    )}
+                  >
+                    {c.dot ? <span aria-hidden className={cn('size-1.5 rounded-full', c.dot)} /> : null}
+                    {c.label}
+                    <span aria-hidden className="font-mono text-[11px] tabular-nums text-foreground-subtle">
+                      {c.n}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <Input
+              icon={<MagnifyingGlass />}
+              className="ms-auto h-7 w-full sm:w-56"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t('filter')}
+              aria-label={t('filter')}
+            />
+          </div>
+          <div
+            aria-hidden
+            className="hidden grid-cols-[1.75rem_minmax(0,1fr)_9rem_7rem_2rem] items-center gap-3 border-b px-3 py-1.5 text-[11px] text-foreground-subtle sm:grid"
+          >
+            <span />
+            <span>{t('col_title')}</span>
+            <span>{t('status')}</span>
+            <span>{t('col_updated')}</span>
+            <span />
+          </div>
+          {list.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('no_match')}</p>
+          ) : (
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <SortableContext
+                items={list.map((e) => e.id)}
+                strategy={verticalListSortingStrategy}
+                disabled={!canReorder}
+              >
+                <ul className="divide-y">
+                  {list.map((e) => (
+                    <Row
+                      key={e.id}
+                      entry={e}
+                      def={def}
+                      title={title(e)}
+                      siteUrl={schema.siteUrl}
+                      canReorder={canReorder}
+                      updated={timeAgo(e._updatedAt, locale)}
+                      onPublish={(p) => void setPublished(e, p)}
+                      onDuplicate={() => void duplicate(e)}
+                      onDelete={() => setToDelete(e)}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          )}
+          <p className="border-t px-3 py-2 text-[11px] text-foreground-subtle">
+            {t('items_count', { n: all.length })}
+            {canReorder ? ` · ${t('reorder_hint')}` : q || status !== 'all' ? ` · ${t('reorder_off')}` : ''}
+          </p>
+        </section>
       )}
 
       <DeleteDialog
@@ -279,43 +328,49 @@ function Row({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'flex items-center gap-3 bg-card px-2 py-2 first:rounded-t-xl last:rounded-b-xl',
+        'grid grid-cols-[1.75rem_minmax(0,1fr)_auto_2rem] items-center gap-3 bg-card px-3 py-2 transition-colors duration-100 hover:bg-accent/40 sm:grid-cols-[1.75rem_minmax(0,1fr)_9rem_7rem_2rem]',
         isDragging && 'relative z-10 shadow-lg',
       )}
     >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        disabled={!canReorder}
-        aria-label={t('drag_to_move')}
-        className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:bg-accent disabled:cursor-default disabled:opacity-30"
-      >
-        <DotsSixVertical />
-      </button>
-      {def.imageField ? (
-        <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-          {src ? (
-            <img src={src} alt="" className="size-full object-cover" loading="lazy" />
-          ) : (
-            <ImageIcon className="text-muted-foreground" />
-          )}
-        </span>
-      ) : null}
-      <Link to={`/collections/${def.name}/${e.id}`} className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{title}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {def.subtitleField ? plain(e[def.subtitleField]) || updated : updated}
+      {canReorder ? (
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={t('drag_to_move')}
+          className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-foreground-subtle hover:bg-accent hover:text-foreground"
+        >
+          <DotsSixVertical />
+        </button>
+      ) : (
+        <span />
+      )}
+      <Link to={`/collections/${def.name}/${e.id}`} className="flex min-w-0 items-center gap-3">
+        {def.imageField ? (
+          <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+            {src ? (
+              <img src={src} alt="" className="size-full object-cover" loading="lazy" />
+            ) : (
+              <ImageIcon className="size-4 text-foreground-subtle" />
+            )}
+          </span>
+        ) : null}
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{title}</span>
+          {def.subtitleField && plain(e[def.subtitleField]) ? (
+            <span className="block truncate text-xs text-muted-foreground">{plain(e[def.subtitleField])}</span>
+          ) : null}
         </span>
       </Link>
-      <Badge variant={e._published ? 'secondary' : 'outline'} className="hidden sm:inline-flex">
-        {e._published ? t('published') : t('draft')}
-      </Badge>
-      <Switch checked={e._published} onCheckedChange={onPublish} aria-label={t('published')} />
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Switch checked={e._published} onCheckedChange={onPublish} aria-label={t('published')} />
+        <span className="hidden sm:inline">{e._published ? t('published') : t('draft')}</span>
+      </label>
+      <time className="hidden truncate text-xs text-foreground-subtle sm:block">{updated}</time>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={t('more_actions')}>
+          <Button variant="ghost" size="icon-xs" aria-label={t('more_actions')}>
             <DotsThree weight="bold" />
           </Button>
         </DropdownMenuTrigger>
@@ -482,8 +537,7 @@ function ItemEditor({ schema, def, id }: { schema: AdminSchema; def: CollectionD
 
   return (
     <EditProvider value={ctx}>
-      <div className="sticky top-12 z-[5] flex flex-wrap items-center gap-2 border-b bg-background/95 px-6 py-2.5 backdrop-blur">
-        <h1 className="me-auto min-w-0 truncate text-lg font-medium">{title}</h1>
+      <PageActions>
         {/* a new item is created in the default language first */}
         {isNew ? null : <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />}
         <label className="flex items-center gap-2 text-sm">
@@ -508,10 +562,10 @@ function ItemEditor({ schema, def, id }: { schema: AdminSchema; def: CollectionD
             </Button>
           </>
         ) : null}
-        <Button onClick={() => void save()} disabled={(!dirty && !isNew) || saving}>
+        <Button size="sm" onClick={() => void save()} disabled={(!dirty && !isNew) || saving}>
           {saving ? t('saving') : dirty || isNew ? t('save') : t('saved')}
         </Button>
-      </div>
+      </PageActions>
       <div className="mx-auto w-full max-w-3xl px-6 py-6">
         <div className="rounded-xl border bg-card p-5">
           <FieldsForm

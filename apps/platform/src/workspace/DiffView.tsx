@@ -59,8 +59,12 @@ export function DiffView({ diff }: { diff: string }) {
             {f.name ? (
               <header className="flex h-10 items-center gap-2 border-b px-4 text-xs">
                 <code className="min-w-0 flex-1 truncate font-mono text-foreground">{f.name}</code>
-                <span className="font-mono tabular-nums text-success">+{added}</span>
-                <span className="font-mono tabular-nums text-destructive">−{removed}</span>
+                <span className="font-mono tabular-nums text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success">
+                  +{added}
+                </span>
+                <span className="font-mono tabular-nums text-[color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-destructive">
+                  −{removed}
+                </span>
               </header>
             ) : null}
             <div className="relative max-h-[28rem] overflow-auto py-2 font-mono text-xs leading-5">
@@ -89,7 +93,7 @@ export function DiffView({ diff }: { diff: string }) {
                       />
                     ) : null}
                     <span
-                      className={`select-none pe-3 text-end text-[11px] ${add ? 'text-success' : del ? 'text-destructive' : 'text-foreground-subtle'}`}
+                      className={`select-none pe-3 text-end text-[11px] ${add ? 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success' : del ? 'text-[color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-destructive' : 'text-foreground-subtle'}`}
                     >
                       {r.num}
                     </span>

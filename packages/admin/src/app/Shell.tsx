@@ -1,21 +1,23 @@
 /*
- * The frame around every screen: beUI's animated sidebar built from the schema and permissions
- * (folds to an icon rail, a focus-managed sheet on small screens), a header with the breadcrumbs,
- * search (Ctrl+K) and "view the site".
+ * The frame around every screen (D96): beUI's animated sidebar built from the schema and permissions,
+ * with the site and its fold toggle at the top, search as its first row and the user at the bottom;
+ * a page header with the breadcrumb (ending in the page's h1) and the page's actions; Settings in a
+ * dialog (Ctrl+,).
  */
 import {
   ArrowSquareOut,
   CaretUpDown,
-  Desktop,
+  GearSix,
+  Info,
+  Keyboard,
   MagnifyingGlass,
-  Moon,
   SidebarSimple,
   SignOut,
-  Sun,
+  SlidersHorizontal,
   User,
 } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
 import { api } from '@/api/client';
 import { useSchema } from '@/api/schema';
@@ -28,9 +30,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@frescokit/ui/dropdown-menu';
 import { Loader } from '@frescokit/ui/loader';
@@ -50,18 +51,13 @@ import {
   AnimatedSidebarTrigger,
   useAnimatedSidebar,
 } from '@frescokit/ui/motion/animated-sidebar';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@frescokit/ui/motion/breadcrumb';
-import { Kbd, Separator } from '@frescokit/ui/small';
+import { DARK, LIGHT, ThemeSelector } from '@frescokit/ui/rare/theme-selector';
+import { Segmented } from '@frescokit/ui/segmented';
+import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
+import { Kbd } from '@frescokit/ui/small';
 import { useBranding } from './branding';
 import { CommandPalette, useCommandPalette } from './CommandPalette';
-import { CrumbsProvider, useCrumbList } from './crumbs';
+import { CrumbsProvider, useActionSlot, useCrumbList } from './crumbs';
 import { ErrorBoundary } from './ErrorBoundary';
 import { buildNav, navLabel } from './nav';
 import { useSession, useSignOut } from './session';
@@ -78,57 +74,57 @@ export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: () => api
 
 export function Shell() {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, locale, setLocale } = i18n;
+  const { mode, setMode } = useTheme();
   const brand = useBranding();
   const schema = useSchema();
   const { data: me } = useSession();
   const stats = useStats();
   const { pathname } = useLocation();
   const palette = useCommandPalette();
+  const [settings, setSettings] = useState(false);
+  const openSettings = useCallback(() => setSettings(true), []);
+  useSettingsShortcut(openSettings);
 
   if (schema.isPending || !me) return <Loader fullscreen />;
   if (!schema.data) return <p className="p-6 text-destructive">{t('error_network')}</p>;
   const unread = stats.data?.submissions.reduce((n, s) => n + s.unread, 0) ?? 0;
   const nav = buildNav(schema.data, me, unread);
   const active = (to: string) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(to + '/'));
+  const mark = brand?.logo ? (
+    <img src={brand.logo} alt="" className="size-4 rounded-[4px] object-contain" />
+  ) : (
+    // no logo yet: the site's initial on its brand colour, not an empty tile (D95)
+    <span
+      aria-hidden
+      className="inline-flex size-4 items-center justify-center rounded-[4px] bg-primary text-[10px] font-medium text-primary-foreground"
+    >
+      {schema.data.name.slice(0, 1)}
+    </span>
+  );
 
   return (
     <CrumbsProvider>
       <AnimatedSidebarProvider>
-        <AnimatedSidebar collapsible="icon">
+        <AnimatedSidebar collapsible="icon" ariaLabel={schema.data.name}>
           <AnimatedSidebarHeader>
+            <SidebarTop name={schema.data.name} mark={mark} />
             <AnimatedSidebarMenu>
               <AnimatedSidebarMenuItem>
-                <NavButton
-                  to="/"
-                  className="font-medium text-foreground"
-                  icon={
-                    brand?.logo ? (
-                      <img src={brand.logo} alt="" className="size-6 rounded-md object-contain" />
-                    ) : (
-                      // no logo yet: the site's initial on its brand colour, not an empty tile (D95)
-                      <span
-                        aria-hidden
-                        className="inline-flex size-6 items-center justify-center rounded-md bg-primary text-xs font-medium text-primary-foreground"
-                      >
-                        {schema.data.name.slice(0, 1)}
-                      </span>
-                    )
-                  }
+                <AnimatedSidebarMenuButton
+                  onSelect={() => palette.setOpen(true)}
+                  icon={<MagnifyingGlass />}
+                  badge={<Kbd className="h-[18px] px-1 text-[10px]">Ctrl K</Kbd>}
                 >
-                  {schema.data.name}
-                </NavButton>
+                  {t('search')}
+                </AnimatedSidebarMenuButton>
               </AnimatedSidebarMenuItem>
             </AnimatedSidebarMenu>
           </AnimatedSidebarHeader>
           <AnimatedSidebarContent>
             {nav.map((g) => (
               <AnimatedSidebarGroup key={g.key}>
-                {g.label ? (
-                  <AnimatedSidebarGroupLabel className="h-6 text-xs tracking-normal normal-case">
-                    {t(g.label)}
-                  </AnimatedSidebarGroupLabel>
-                ) : null}
+                {g.label ? <AnimatedSidebarGroupLabel>{t(g.label)}</AnimatedSidebarGroupLabel> : null}
                 <AnimatedSidebarMenu>
                   {g.items.map((item) => {
                     const on = active(item.to);
@@ -138,7 +134,7 @@ export function Shell() {
                         <NavButton
                           to={item.to}
                           isActive={on}
-                          icon={<Icon className="size-4" weight={on ? 'fill' : 'regular'} />}
+                          icon={<Icon weight={on ? 'fill' : 'regular'} />}
                           badge={item.badge ? <span className="tabular-nums">{item.badge}</span> : undefined}
                         >
                           {navLabel(item.label, i18n)}
@@ -150,39 +146,13 @@ export function Shell() {
               </AnimatedSidebarGroup>
             ))}
           </AnimatedSidebarContent>
-          <AnimatedSidebarFooter className="p-2">
-            <UserMenu />
+          <AnimatedSidebarFooter>
+            <UserMenu onSettings={openSettings} />
           </AnimatedSidebarFooter>
           <AnimatedSidebarRail />
         </AnimatedSidebar>
         <AnimatedSidebarInset>
-          <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur">
-            <AnimatedSidebarTrigger className={buttonClass('ghost', 'icon-sm')}>
-              <SidebarSimple className="size-4" />
-            </AnimatedSidebarTrigger>
-            <Separator orientation="vertical" className="h-4" />
-            <Crumbs />
-            <div className="ms-auto flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2 text-muted-foreground"
-                onClick={() => palette.setOpen(true)}
-              >
-                <MagnifyingGlass />
-                <span className="hidden sm:inline">{t('search')}</span>
-                <Kbd className="hidden sm:inline-flex">Ctrl K</Kbd>
-              </Button>
-              {schema.data.siteUrl ? (
-                <Button variant="ghost" size="sm" asChild>
-                  <a href={schema.data.siteUrl} target="_blank" rel="noreferrer">
-                    <ArrowSquareOut />
-                    <span className="hidden md:inline">{t('view_site')}</span>
-                  </a>
-                </Button>
-              ) : null}
-            </div>
-          </header>
+          <TopBar siteUrl={schema.data.siteUrl} />
           <div className="flex flex-1 flex-col">
             <ErrorBoundary
               resetKey={pathname}
@@ -200,8 +170,134 @@ export function Shell() {
           </div>
         </AnimatedSidebarInset>
         <CommandPalette nav={nav} open={palette.open} onOpenChange={palette.setOpen} />
+        <SettingsDialog
+          open={settings}
+          onOpenChange={setSettings}
+          title={t('settings')}
+          sections={[
+            {
+              id: 'general',
+              label: t('settings_general'),
+              icon: <SlidersHorizontal />,
+              content: (
+                <SettingsGroup>
+                  <SettingsRow label={t('theme')} description={t('theme_lead')} stacked>
+                    <ThemeSelector
+                      label={t('theme')}
+                      value={mode}
+                      onChange={(v) => setMode(v as typeof mode)}
+                      themes={[
+                        { value: 'light', label: t('theme_light'), colors: LIGHT },
+                        { value: 'dark', label: t('theme_dark'), colors: DARK },
+                        { value: 'system', label: t('theme_system'), colors: [LIGHT, DARK] },
+                      ]}
+                    />
+                  </SettingsRow>
+                  <SettingsRow label={t('language')} description={t('language_lead')}>
+                    <Segmented
+                      label={t('language')}
+                      value={locale}
+                      onChange={(v) => setLocale(v)}
+                      options={UI_LOCALES.map((l) => ({ value: l.code, label: l.label, lang: l.code }))}
+                    />
+                  </SettingsRow>
+                </SettingsGroup>
+              ),
+            },
+            {
+              id: 'shortcuts',
+              label: t('settings_shortcuts'),
+              icon: <Keyboard />,
+              content: (
+                <SettingsGroup>
+                  {(
+                    [
+                      ['Ctrl K', t('shortcut_palette')],
+                      ['[', t('toggle_sidebar')],
+                      ['Ctrl ,', t('settings')],
+                      ['Ctrl S', t('shortcut_save')],
+                    ] as const
+                  ).map(([keys, what]) => (
+                    <SettingsRow key={keys} label={what}>
+                      <Kbd>{keys}</Kbd>
+                    </SettingsRow>
+                  ))}
+                </SettingsGroup>
+              ),
+            },
+            {
+              id: 'about',
+              label: t('settings_about'),
+              icon: <Info />,
+              content: <Credits />,
+            },
+          ]}
+        />
       </AnimatedSidebarProvider>
     </CrumbsProvider>
+  );
+}
+
+/** The sidebar's top row: the site and the fold toggle; folded, only the toggle. */
+function SidebarTop({ name, mark }: { name: string; mark: ReactNode }) {
+  const { t } = useI18n();
+  const { state } = useAnimatedSidebar();
+  const folded = state === 'collapsed';
+  return (
+    <div className="flex h-9 items-center gap-1">
+      {folded ? null : (
+        <Link
+          to="/"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {mark}
+          <span className="truncate">{name}</span>
+        </Link>
+      )}
+      <AnimatedSidebarTrigger
+        className={buttonClass('ghost', 'icon-sm', folded ? 'mx-auto text-muted-foreground' : 'text-muted-foreground')}
+        title={`${t('toggle_sidebar')} ([)`}
+      >
+        <SidebarSimple className="size-4 rtl:-scale-x-100" />
+      </AnimatedSidebarTrigger>
+    </div>
+  );
+}
+
+/** The page header (D96): the breadcrumb, whose last step is the page's h1, and the page's actions. */
+function TopBar({ siteUrl }: { siteUrl?: string | null }) {
+  const { t } = useI18n();
+  const crumbs = useCrumbList();
+  const setSlot = useActionSlot();
+  const last = crumbs.at(-1);
+  return (
+    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-3 border-b bg-background px-4 md:px-6">
+      <div className="flex min-w-0 items-center gap-2 text-sm">
+        {crumbs.slice(0, -1).map((c, i) => (
+          <Fragment key={`${i}:${c.label}`}>
+            {c.to ? (
+              <Link to={c.to} className="truncate text-muted-foreground transition-colors hover:text-foreground">
+                {c.label}
+              </Link>
+            ) : (
+              <span className="truncate text-muted-foreground">{c.label}</span>
+            )}
+            <span aria-hidden className="text-foreground-subtle">
+              /
+            </span>
+          </Fragment>
+        ))}
+        {last ? <h1 className="truncate font-medium">{last.label}</h1> : null}
+      </div>
+      <div ref={setSlot} className="ms-auto flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto" />
+      {siteUrl ? (
+        <Button variant="ghost" size="icon-sm" asChild aria-label={t('view_site')} title={t('view_site')}>
+          <a href={siteUrl} target="_blank" rel="noreferrer">
+            <ArrowSquareOut />
+          </a>
+        </Button>
+      ) : null}
+    </header>
   );
 }
 
@@ -222,32 +318,8 @@ function NavButton({
   return <AnimatedSidebarMenuButton href={href} navigate={() => navigate(to)} {...rest} />;
 }
 
-function Crumbs() {
-  const crumbs = useCrumbList();
-  if (!crumbs.length) return null;
-  return (
-    <Breadcrumb className="min-w-0">
-      <BreadcrumbList className="flex-nowrap gap-x-0" maxItems={Infinity}>
-        {crumbs.map((c, i) => (
-          <BreadcrumbItem key={`${i}:${c.label}`} className="min-w-0">
-            {i > 0 ? <BreadcrumbSeparator /> : null}
-            {c.to && i < crumbs.length - 1 ? (
-              <BreadcrumbLink className="min-h-7 rounded-md px-2" render={(props) => <Link {...props} to={c.to!} />}>
-                {c.label}
-              </BreadcrumbLink>
-            ) : (
-              <BreadcrumbPage className="min-h-7 truncate rounded-md px-2">{c.label}</BreadcrumbPage>
-            )}
-          </BreadcrumbItem>
-        ))}
-      </BreadcrumbList>
-    </Breadcrumb>
-  );
-}
-
-function UserMenu() {
-  const { t, locale, setLocale } = useI18n();
-  const { mode, setMode } = useTheme();
+function UserMenu({ onSettings }: { onSettings(): void }) {
+  const { t } = useI18n();
   const { data: me } = useSession();
   const signOut = useSignOut();
   const navigate = useNavigate();
@@ -260,11 +332,11 @@ function UserMenu() {
         <button
           type="button"
           aria-label={folded ? me.name || me.email : undefined}
-          className="flex w-full min-w-0 items-center gap-2 rounded-md p-1.5 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-start text-[13px] outline-none transition-colors duration-100 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span
             aria-hidden
-            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted font-medium uppercase"
+            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium uppercase"
           >
             {(me.name || me.email).slice(0, 1)}
           </span>
@@ -272,9 +344,9 @@ function UserMenu() {
             <>
               <span className="grid min-w-0 flex-1 leading-tight">
                 <span className="truncate font-medium">{me.name || me.email}</span>
-                <span className="truncate text-xs text-muted-foreground">{roleName(me.role, me.roleLabel, t)}</span>
+                <span className="truncate text-xs text-foreground-subtle">{roleName(me.role, me.roleLabel, t)}</span>
               </span>
-              <CaretUpDown className="ms-auto size-4 shrink-0 text-muted-foreground" />
+              <CaretUpDown className="ms-auto size-3.5 shrink-0 text-foreground-subtle" />
             </>
           )}
         </button>
@@ -287,31 +359,11 @@ function UserMenu() {
           <User />
           {t('account')}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>{t('theme')}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-          <DropdownMenuRadioItem value="light">
-            <Sun />
-            {t('theme_light')}
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark">
-            <Moon />
-            {t('theme_dark')}
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="system">
-            <Desktop />
-            {t('theme_system')}
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>{t('language')}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={locale} onValueChange={(v) => setLocale(v as typeof locale)}>
-          {UI_LOCALES.map((l) => (
-            <DropdownMenuRadioItem key={l.code} value={l.code} lang={l.code}>
-              {l.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        <DropdownMenuItem onSelect={onSettings}>
+          <GearSix />
+          {t('settings')}
+          <DropdownMenuShortcut>Ctrl ,</DropdownMenuShortcut>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void signOut()}>
           <SignOut />
@@ -319,5 +371,35 @@ function UserMenu() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The libraries the back office is built with; Rare UI's licence asks for this visible link (D99). */
+function Credits() {
+  const { t } = useI18n();
+  const libs: [string, string][] = [
+    ['Rare UI', 'https://rareui.com'],
+    ['beUI', 'https://beui.dev'],
+    ['ReUI', 'https://reui.io'],
+    ['Beautiful UI', 'https://www.beautifului.dev'],
+    ['libraries.dev', 'https://libraries.dev'],
+    ['Phosphor Icons', 'https://phosphoricons.com'],
+  ];
+  return (
+    <SettingsGroup title={t('about_credits')}>
+      {libs.map(([name, url]) => (
+        <SettingsRow key={name} label={name}>
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="font-mono text-xs text-primary-ink hover:underline"
+            dir="ltr"
+          >
+            {url.replace(/^https:\/\/(www\.)?/, '')}
+          </a>
+        </SettingsRow>
+      ))}
+    </SettingsGroup>
   );
 }

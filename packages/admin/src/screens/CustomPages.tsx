@@ -20,7 +20,7 @@ import { toast } from '@frescokit/ui/toast';
 import type { CPDoc, CPPlacement, CPSection, CustomPage } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
-import { useCrumbs } from '@/app/crumbs';
+import { PageActions, useCrumbs } from '@/app/crumbs';
 import { timeAgo } from '@/app/format';
 import { Builder, useUndo } from '@/builder/Builder';
 import { HeroInspector } from '@/builder/Inspector';
@@ -116,14 +116,15 @@ export function CustomPagesList() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-medium">{t('nav_custom_pages')}</h1>
-          <p className="mt-1 text-muted-foreground">{t('custom_pages_lead')}</p>
+          <p className="text-sm text-muted-foreground">{t('custom_pages_lead')}</p>
         </div>
-        <LanguageTabs locales={schema.locales} value={code} onChange={setLang} />
-        <Button onClick={() => setCreating(true)}>
-          <Plus data-icon="inline-start" />
-          {t('new_page')}
-        </Button>
+        <PageActions>
+          <LanguageTabs locales={schema.locales} value={code} onChange={setLang} />
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus data-icon="inline-start" />
+            {t('new_page')}
+          </Button>
+        </PageActions>
       </div>
       {!rows.data?.length ? (
         <p className="rounded-xl border px-4 py-10 text-center text-muted-foreground">{t('no_pages')}</p>

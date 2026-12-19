@@ -6,11 +6,12 @@
 import { Link } from 'react-router';
 import { useSchema } from '@/api/schema';
 import { useCrumbs } from '@/app/crumbs';
-import { formatNumber, timeAgo } from '@/app/format';
+import { timeAgo } from '@/app/format';
 import { can, useSession } from '@/app/session';
 import { useStats } from '@/app/Shell';
 import { useI18n } from '@/i18n/i18n';
 import { Loader } from '@frescokit/ui/loader';
+import { AnimatedCounter } from '@frescokit/ui/rare/animated-counter';
 
 /** A readable name for a submission: the person's name, else their e-mail. */
 export function submitterOf(data: Record<string, any>): string {
@@ -34,6 +35,8 @@ export function Dashboard() {
     return f ? label(f.label) : type === 'form' ? t('nav_custom_pages') : type;
   };
   const pageLabel = (slug: string) => label(schema.pages.find((p) => p.slug === slug)?.label ?? slug);
+  // the counts roll to a new value (Rare UI, D99); the thousands mark follows the interface language
+  const group = new Intl.NumberFormat(locale).formatToParts(10000).find((p) => p.type === 'group')?.value ?? ',';
   const today = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   const counts: { value: number; text: string; to: string; show: boolean; urgent?: boolean }[] = [
@@ -52,7 +55,6 @@ export function Dashboard() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
       <div>
-        <h1 className="text-xl font-medium">{t('nav_dashboard')}</h1>
         <p className="mt-1 text-muted-foreground first-letter:uppercase">{today}</p>
       </div>
       {shown.length ? (
@@ -62,7 +64,7 @@ export function Dashboard() {
               <Link to={c.to} className="flex h-full flex-col gap-1 px-4 py-3.5 transition-colors hover:bg-accent">
                 <span className="truncate text-xs text-foreground-subtle">{c.text}</span>
                 <span className={`text-2xl font-medium tabular-nums ${c.urgent ? 'text-primary-ink' : ''}`}>
-                  {formatNumber(c.value, locale)}
+                  <AnimatedCounter value={c.value} separator={group} />
                 </span>
               </Link>
             </li>

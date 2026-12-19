@@ -40,8 +40,7 @@ export function PagesList() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-medium">{t('nav_pages')}</h1>
-          <p className="mt-1 text-muted-foreground">{t('pages_lead')}</p>
+          <p className="text-sm text-muted-foreground">{t('pages_lead')}</p>
         </div>
         <Input
           icon={<MagnifyingGlass />}
@@ -118,8 +117,14 @@ export function PageEditor() {
       key={slug}
       title={label(def.label)}
       header={
-        <span className="block truncate text-xs text-muted-foreground" dir="ltr">
-          {def.route}
+        <span className="flex items-center gap-2 text-xs text-foreground-subtle">
+          {t('page_address')}
+          <code
+            className="rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+            dir="ltr"
+          >
+            {def.route}
+          </code>
         </span>
       }
       sectioned

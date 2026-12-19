@@ -32,8 +32,7 @@ export function MediaLibrary() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-6">
       <div>
-        <h1 className="text-xl font-medium">{t('nav_media')}</h1>
-        <p className="mt-1 text-muted-foreground">{t('media_lead')}</p>
+        <p className="text-sm text-muted-foreground">{t('media_lead')}</p>
       </div>
       <MediaGrid onSelect={setOpen} />
       <Details media={open} onClose={() => setOpen(null)} />

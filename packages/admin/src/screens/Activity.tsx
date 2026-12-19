@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
-import { useCrumbs } from '@/app/crumbs';
+import { PageActions, useCrumbs } from '@/app/crumbs';
 import { formatDate } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
@@ -74,23 +74,25 @@ export function Activity() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-medium">{t('nav_activity')}</h1>
-          <p className="mt-1 text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {t('activity_lead')}
             {facets.data ? ` ${t('today_count', { n: facets.data.today, failed: facets.data.failedToday })}` : ''}
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() =>
-            void download(`/api/admin/logs.csv?${filters}`, 'activity.csv').catch((e) =>
-              toast.error(e instanceof ApiError && e.message ? e.message : t('error_network')),
-            )
-          }
-        >
-          <DownloadSimple data-icon="inline-start" />
-          {t('export_csv')}
-        </Button>
+        <PageActions>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void download(`/api/admin/logs.csv?${filters}`, 'activity.csv').catch((e) =>
+                toast.error(e instanceof ApiError && e.message ? e.message : t('error_network')),
+              )
+            }
+          >
+            <DownloadSimple data-icon="inline-start" />
+            {t('export_csv')}
+          </Button>
+        </PageActions>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={user || ALL} onValueChange={(v) => setUser(v === ALL ? '' : v)}>

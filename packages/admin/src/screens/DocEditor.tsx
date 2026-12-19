@@ -25,6 +25,7 @@ import { useContentLocale, withLocale } from '@/app/contentLocale';
 import { EditProvider, type EditContext } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { useI18n } from '@/i18n/i18n';
+import { PageActions } from '@/app/crumbs';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,6 +39,7 @@ import {
 import { Button } from '@frescokit/ui/button';
 import { Switch } from '@frescokit/ui/switch';
 import { Loader } from '@frescokit/ui/loader';
+import { HookRail } from '@frescokit/ui/rare/hook-rail';
 import { cn } from '@frescokit/ui/lib/utils';
 
 export type DocSection = { key: string; label: Label; description?: Label; fields: Field[] };
@@ -70,7 +72,8 @@ export function DocEditor(props: DocEditorProps) {
 
 function Editor({
   schema,
-  title,
+  // shown by the page header, as the breadcrumb's last step (D96)
+  title: _title,
   sectioned,
   sections,
   seoFields,
@@ -153,11 +156,8 @@ function Editor({
 
   return (
     <EditProvider value={ctx}>
-      <div className="sticky top-12 z-[5] flex flex-wrap items-center gap-2 border-b bg-background/95 px-6 py-2.5 backdrop-blur">
-        <div className="me-auto min-w-0">
-          <h1 className="truncate text-lg font-medium">{title}</h1>
-          {header}
-        </div>
+      {/* the editor's toolbar sits in the page header; its title is the breadcrumb's last step (D96) */}
+      <PageActions>
         <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />
         {history ? (
           <Button variant="ghost" size="sm" onClick={() => setShowHistory(true)}>
@@ -186,10 +186,11 @@ function Editor({
             </Button>
           </>
         ) : null}
-        <Button onClick={() => void save()} disabled={!dirty || saving}>
+        <Button size="sm" onClick={() => void save()} disabled={!dirty || saving}>
           {saving ? t('saving') : dirty ? t('save') : t('saved')}
         </Button>
-      </div>
+      </PageActions>
+      {header ? <div className="mx-auto w-full max-w-5xl px-6 pt-5 text-sm text-muted-foreground">{header}</div> : null}
 
       <div className={cn('flex flex-1', preview && 'xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')}>
         <div className="mx-auto flex w-full max-w-5xl gap-8 px-6 py-6">
@@ -303,33 +304,47 @@ function SectionNav({
   sectioned: boolean;
 }) {
   const { t, label } = useI18n();
+  const [active, setActive] = useState(0);
+  // follow the section in view (the rail hooks into it), as Rare UI's hook sidebar does for routes
+  useEffect(() => {
+    const els = sections.map((x) => document.getElementById(`sec-${x.key}`)).filter(Boolean) as HTMLElement[];
+    if (!els.length || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const seen = entries
+          .filter((e) => e.isIntersecting)
+          .sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0];
+        if (seen) setActive(els.indexOf(seen.target as HTMLElement));
+      },
+      { rootMargin: '-64px 0px -60% 0px' },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [sections]);
   return (
-    <nav
-      aria-label={t('sections')}
-      className="sticky top-32 hidden max-h-[calc(100svh-9rem)] w-48 shrink-0 self-start overflow-y-auto lg:block"
-    >
-      <p className="mb-2 text-xs font-medium text-muted-foreground">{t('sections')}</p>
-      <ol className="flex flex-col gap-0.5">
-        {sections.map((s, i) => (
-          <li key={s.key}>
-            <a
-              href={`#sec-${s.key}`}
-              onClick={(e) => {
-                e.preventDefault();
-                document.getElementById(`sec-${s.key}`)?.scrollIntoView({ block: 'start' });
-              }}
-              className={cn(
-                'flex items-center gap-2 rounded-md px-2 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground',
-                sectioned && data[s.key]?.[HIDDEN] && 'line-through opacity-60',
-              )}
-            >
-              <span className="w-4 shrink-0 text-xs tabular-nums">{s.seo ? '' : i + 1}</span>
-              <span className="truncate">{label(s.label)}</span>
-            </a>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <div className="sticky top-16 hidden max-h-[calc(100svh-5rem)] w-48 shrink-0 self-start overflow-y-auto lg:block">
+      <p className="mb-2 ps-5 text-xs text-foreground-subtle">{t('sections')}</p>
+      <HookRail
+        label={t('sections')}
+        active={active}
+        onSelect={(i) => {
+          setActive(i);
+          document.getElementById(`sec-${sections[i]!.key}`)?.scrollIntoView({ block: 'start' });
+        }}
+        items={sections.map((x, i) => ({
+          key: x.key,
+          className: sectioned && data[x.key]?.[HIDDEN] ? 'line-through opacity-60' : undefined,
+          label: (
+            <span className="flex items-center gap-2">
+              <span className="w-3 shrink-0 font-mono text-[10px] tabular-nums text-foreground-subtle">
+                {x.seo ? '' : i + 1}
+              </span>
+              <span className="truncate">{label(x.label)}</span>
+            </span>
+          ),
+        }))}
+      />
+    </div>
   );
 }
 
@@ -351,7 +366,7 @@ function SectionCard({
   const { t } = useI18n();
   const [open, setOpen] = useState(true);
   return (
-    <section id={`sec-${id}`} className={cn('scroll-mt-32 rounded-xl border bg-card', hidden && 'opacity-70')}>
+    <section id={`sec-${id}`} className={cn('scroll-mt-16 rounded-xl border bg-card', hidden && 'opacity-70')}>
       <div className="flex items-center gap-3 px-4 py-3">
         <button
           type="button"
@@ -412,7 +427,7 @@ function Preview({
   // PLAN-phase-3 §1, docs/preview-protocol.md: the site shows the draft named by fk-draft
   const src = token ? `${siteHref(siteUrl, route)}${route.includes('?') ? '&' : '?'}fk-draft=${token}` : '';
   return (
-    <aside className="sticky top-28 hidden h-[calc(100svh-7rem)] flex-col border-s bg-muted xl:flex">
+    <aside className="sticky top-12 hidden h-[calc(100svh-3rem)] flex-col border-s bg-muted xl:flex">
       <div className="flex items-center justify-center gap-1 border-b bg-background p-1.5">
         <Button
           size="sm"

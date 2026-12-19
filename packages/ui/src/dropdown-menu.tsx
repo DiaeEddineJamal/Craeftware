@@ -17,6 +17,7 @@ export {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
 } from '@frescokit/ui/motion/dropdown-menu';
 
 /** A heading inside a menu; `dir` and `lang` apply to its text. */

@@ -12,7 +12,7 @@ import type { CPSection } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
-import { useCrumbs } from '@/app/crumbs';
+import { PageActions, useCrumbs } from '@/app/crumbs';
 import { Builder, useUndo } from '@/builder/Builder';
 import type { Zone } from '@/builder/Inspector';
 import { LiveCanvas } from '@/builder/LiveCanvas';
@@ -122,13 +122,7 @@ function Editor({
         routes: schema.pages.map((p) => ({ href: p.route, label: label(p.label) })),
       }}
     >
-      <div className="sticky top-12 z-[5] flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur">
-        <div className="me-auto min-w-0">
-          <h1 className="truncate font-medium">
-            {label(def.label)} · {t('added_blocks')}
-          </h1>
-          <p className="truncate text-xs text-muted-foreground">{t('page_blocks_lead')}</p>
-        </div>
+      <PageActions>
         <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />
         {live ? (
           <Segmented
@@ -145,10 +139,10 @@ function Editor({
           <ClockCounterClockwise data-icon="inline-start" />
           <span className="hidden xl:inline">{t('history')}</span>
         </Button>
-        <Button onClick={() => void save()} disabled={!dirty || saving}>
+        <Button size="sm" onClick={() => void save()} disabled={!dirty || saving}>
           {saving ? t('saving') : dirty ? t('save') : t('saved')}
         </Button>
-      </div>
+      </PageActions>
       {warnings.length ? (
         <div className="flex gap-2 border-b bg-warning/10 px-4 py-2 text-sm">
           <WarningCircle className="mt-0.5 shrink-0 text-warning" />

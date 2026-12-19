@@ -162,14 +162,12 @@ export function NewClient() {
   return (
     <>
       <PageHeader
-        title={
-          <>
-            <Crumb>
-              <Link to="/">{t('clients_title')}</Link>
-            </Crumb>
-            <span className="truncate">{t('wizard_title')}</span>
-          </>
+        crumbs={
+          <Crumb>
+            <Link to="/">{t('clients_title')}</Link>
+          </Crumb>
         }
+        title={t('wizard_title')}
       />
       <main className="mx-auto grid w-full max-w-5xl items-start gap-6 px-4 py-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 md:px-6 md:py-10">
         <nav aria-label={t('wizard_title')} className="md:sticky md:top-20">

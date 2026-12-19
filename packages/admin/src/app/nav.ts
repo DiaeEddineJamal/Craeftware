@@ -3,13 +3,23 @@
  * feeds the sidebar and the Ctrl+K palette, so every screen is reachable from both.
  */
 import {
+  Briefcase,
+  Browser,
+  CalendarBlank,
+  Car,
+  ChatCircleText,
   ClockCounterClockwise,
-  FilePlus,
   Files,
+  IdentificationCard,
   Images,
   type Icon,
-  Palette,
+  Layout,
+  Newspaper,
+  Package,
+  Question,
   ShieldCheck,
+  SlidersHorizontal,
+  SquareHalfBottom,
   SquaresFour,
   Stack,
   Tray,
@@ -25,18 +35,51 @@ export type NavGroup = { key: string; label?: MessageKey; items: NavItem[] };
 
 const ui = (key: MessageKey) => ({ key });
 
+/**
+ * No two rows with the same glyph (D96): a settings screen or a collection gets an icon from what it
+ * is, read from its key; anything else keeps a neutral one.
+ */
+const pick = (key: string, table: [RegExp, Icon][], fallback: Icon) =>
+  table.find(([re]) => re.test(key.toLowerCase()))?.[1] ?? fallback;
+export const settingsIcon = (key: string) =>
+  pick(
+    key,
+    [
+      [/identit|site|brand|general/, IdentificationCard],
+      [/header|menu|nav/, Browser],
+      [/footer/, SquareHalfBottom],
+    ],
+    SlidersHorizontal,
+  );
+export const collectionIcon = (name: string) =>
+  pick(
+    name,
+    [
+      [/news|blog|article|post|actualit/, Newspaper],
+      [/event|agenda|calendar/, CalendarBlank],
+      [/product|offer|catalog/, Package],
+      [/car|vehicle|model|vehicule/, Car],
+      [/job|career|offre/, Briefcase],
+      [/faq|question/, Question],
+      [/testimonial|review|temoign/, ChatCircleText],
+      [/team|member|people|staff/, UsersThree],
+    ],
+    Stack,
+  );
+
 export function buildNav(schema: AdminSchema, me: Admin, unread = 0): NavGroup[] {
   const content: NavItem[] = [];
   if (can(me, 'pages')) {
     content.push({ to: '/pages', label: ui('nav_pages'), icon: Files });
-    content.push({ to: '/custom-pages', label: ui('nav_custom_pages'), icon: FilePlus });
+    content.push({ to: '/custom-pages', label: ui('nav_custom_pages'), icon: Layout });
   }
   for (const c of schema.collections)
-    if (can(me, `collection:${c.name}`)) content.push({ to: `/collections/${c.name}`, label: c.label, icon: Stack });
+    if (can(me, `collection:${c.name}`))
+      content.push({ to: `/collections/${c.name}`, label: c.label, icon: collectionIcon(c.name) });
 
   const appearance = schema.settings
     .filter((s) => can(me, `settings:${s.key}`))
-    .map<NavItem>((s) => ({ to: `/settings/${s.key}`, label: s.label, icon: Palette }));
+    .map<NavItem>((s) => ({ to: `/settings/${s.key}`, label: s.label, icon: settingsIcon(s.key) }));
 
   const management: NavItem[] = [];
   if (can(me, 'media')) management.push({ to: '/media', label: ui('nav_media'), icon: Images });
