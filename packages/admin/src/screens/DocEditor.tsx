@@ -155,7 +155,7 @@ function Editor({
     <EditProvider value={ctx}>
       <div className="sticky top-12 z-[5] flex flex-wrap items-center gap-2 border-b bg-background/95 px-6 py-2.5 backdrop-blur">
         <div className="me-auto min-w-0">
-          <h1 className="truncate text-lg font-semibold tracking-tight">{title}</h1>
+          <h1 className="truncate text-lg font-medium">{title}</h1>
           {header}
         </div>
         <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />

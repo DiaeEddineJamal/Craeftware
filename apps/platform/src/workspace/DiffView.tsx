@@ -9,7 +9,7 @@ export function DiffView({ diff }: { diff: string }) {
       {diff.split('\n').map((line, i) => {
         const tone =
           line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')
-            ? 'font-semibold text-foreground'
+            ? 'font-medium text-foreground'
             : line.startsWith('@@')
               ? 'text-muted-foreground'
               : line.startsWith('+')

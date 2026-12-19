@@ -115,7 +115,7 @@ export function Submissions() {
     <div className="flex min-h-0 flex-1 flex-col gap-4 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-semibold tracking-tight">{t('nav_submissions')}</h1>
+          <h1 className="text-xl font-medium">{t('nav_submissions')}</h1>
           <p className="mt-1 text-muted-foreground">{t('submissions_lead')}</p>
         </div>
         <Button
@@ -212,7 +212,7 @@ function List({
               className={cn('size-2 shrink-0 rounded-full', s.status === 'new' ? 'bg-primary' : 'bg-transparent')}
             />
             <span className="min-w-0 flex-1">
-              <span className={cn('block truncate', s.status === 'new' && 'font-semibold')}>
+              <span className={cn('block truncate', s.status === 'new' && 'font-medium')}>
                 {submitterOf(s.data) || '—'}
               </span>
               <span className="block truncate text-xs text-muted-foreground">{formName(s.type)}</span>
@@ -267,7 +267,7 @@ function Detail({
     <article className="flex min-w-0 flex-col gap-5 self-start rounded-xl border bg-card p-5">
       <header className="flex flex-wrap items-start gap-3">
         <div className="me-auto min-w-0">
-          <h2 className="truncate text-lg font-semibold">{submitterOf(s.data) || '—'}</h2>
+          <h2 className="truncate text-lg font-medium">{submitterOf(s.data) || '—'}</h2>
           <p className="text-muted-foreground">
             {s.type === BUILDER && s.data?.form ? `${formName} · ${s.data.form}` : formName}
           </p>

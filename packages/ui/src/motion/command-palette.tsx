@@ -128,7 +128,7 @@ type Entry =
   | { kind: 'row'; key: string; item: CommandItem; index: number; size: number };
 
 const KEY =
-  'inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-border px-1 font-sans text-[11px] text-muted-foreground';
+  'inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-border bg-muted px-1 font-mono text-[11px] text-muted-foreground shadow-[inset_0_-1px_0_var(--border-strong)]';
 
 export function CommandPalette({
   items,

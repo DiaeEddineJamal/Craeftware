@@ -83,7 +83,7 @@ export const messages = {
   nav_activity: { fr: 'Journal d’activité', en: 'Activity log', ar: 'سجل النشاط' },
   view_site: { fr: 'Voir le site', en: 'View the site', ar: 'عرض الموقع' },
   toggle_sidebar: { fr: 'Afficher ou masquer le menu', en: 'Show or hide the menu', ar: 'إظهار القائمة أو إخفاؤها' },
-  search: { fr: 'Rechercher…', en: 'Search…', ar: 'بحث…' },
+  search: { fr: 'Rechercher', en: 'Search', ar: 'بحث' },
   palette_title: { fr: 'Aller à ou faire…', en: 'Go to or do…', ar: 'انتقل إلى أو نفّذ…' },
   palette_placeholder: {
     fr: 'Une page, une collection, une action…',
@@ -102,24 +102,18 @@ export const messages = {
   retry: { fr: 'Réessayer', en: 'Try again', ar: 'إعادة المحاولة' },
   not_found: { fr: 'Cette page n’existe pas.', en: 'This page does not exist.', ar: 'هذه الصفحة غير موجودة.' },
 
+  // the built-in roles, shown in the interface language unless the site renamed them (D95)
+  role_superadmin: { fr: 'Super administrateur', en: 'Super administrator', ar: 'المسؤول الأعلى' },
+  role_admin: { fr: 'Administrateur', en: 'Administrator', ar: 'مسؤول' },
+  role_editor: { fr: 'Éditeur', en: 'Editor', ar: 'محرر' },
   // dashboard
-  hello: { fr: 'Bonjour {name}', en: 'Hello {name}', ar: 'مرحبا {name}' },
-  dashboard_lead: {
-    fr: 'Que souhaitez-vous mettre à jour aujourd’hui ?',
-    en: 'What would you like to update today?',
-    ar: 'ماذا تريد أن تحدّث اليوم؟',
-  },
-  stat_pages: { fr: 'Pages modifiables', en: 'Editable pages', ar: 'صفحات قابلة للتعديل' },
-  stat_items: {
-    fr: 'Éléments dans {count} collections',
-    en: 'Items in {count} collections',
-    ar: 'عناصر في {count} مجموعات',
-  },
-  stat_media: { fr: 'Fichiers dans la médiathèque', en: 'Files in the media library', ar: 'ملفات في مكتبة الوسائط' },
+  stat_pages: { fr: 'Pages', en: 'Pages', ar: 'الصفحات' },
+  stat_items: { fr: 'Éléments de collection', en: 'Collection items', ar: 'عناصر المجموعات' },
+  stat_media: { fr: 'Fichiers', en: 'Files', ar: 'الملفات' },
   stat_unread: { fr: 'Demandes non lues', en: 'Unread submissions', ar: 'طلبات غير مقروءة' },
   recent_submissions: { fr: 'Dernières demandes', en: 'Latest submissions', ar: 'آخر الطلبات' },
   recent_pages: { fr: 'Pages modifiées récemment', en: 'Recently edited pages', ar: 'صفحات عُدّلت مؤخرا' },
-  none_yet: { fr: 'Rien pour l’instant.', en: 'Nothing yet.', ar: 'لا شيء حتى الآن.' },
+  none_yet: { fr: 'Rien pour l’instant', en: 'Nothing yet', ar: 'لا شيء حتى الآن' },
   status_new: { fr: 'Nouveau', en: 'New', ar: 'جديد' },
   // field editors
   add_item: { fr: 'Ajouter', en: 'Add', ar: 'إضافة' },
@@ -157,7 +151,7 @@ export const messages = {
   choose: { fr: 'Choisir…', en: 'Choose…', ar: 'اختر…' },
   none: { fr: 'Aucun', en: 'None', ar: 'لا شيء' },
   search_in: { fr: 'Rechercher dans {name}…', en: 'Search {name}…', ar: 'ابحث في {name}…' },
-  n_selected: { fr: '{n} sélectionné(s)', en: '{n} selected', ar: '{n} محدد' },
+  n_selected: { fr: '{n, plural, one {# sélectionné} other {# sélectionnés}}', en: '{n} selected', ar: 'المحدد: {n}' },
   unknown_item: { fr: 'Élément introuvable ({id})', en: 'Item not found ({id})', ar: 'عنصر غير موجود ({id})' },
   // rich text
   rt_heading: { fr: 'Titre', en: 'Heading', ar: 'عنوان' },
@@ -241,7 +235,11 @@ export const messages = {
   all: { fr: 'Tous', en: 'All', ar: 'الكل' },
   status: { fr: 'Statut', en: 'Status', ar: 'الحالة' },
   untitled: { fr: 'Sans titre', en: 'Untitled', ar: 'بدون عنوان' },
-  items_count: { fr: '{n} éléments', en: '{n} items', ar: '{n} عنصر' },
+  items_count: {
+    fr: '{n, plural, one {# élément} other {# éléments}}',
+    en: '{n, plural, one {# item} other {# items}}',
+    ar: 'العناصر: {n}',
+  },
   no_items: {
     fr: 'Rien ici pour l’instant. Créez le premier élément.',
     en: 'Nothing here yet. Create the first item.',
@@ -283,7 +281,11 @@ export const messages = {
     ar: 'أفلت الملفات لإضافتها',
   },
   uploading: { fr: 'Envoi en cours…', en: 'Uploading…', ar: 'جارٍ الرفع…' },
-  uploaded: { fr: '{n} fichier(s) ajouté(s).', en: '{n} file(s) added.', ar: 'تمت إضافة {n} ملف.' },
+  uploaded: {
+    fr: '{n, plural, one {# fichier ajouté} other {# fichiers ajoutés}}',
+    en: '{n, plural, one {# file added} other {# files added}}',
+    ar: 'الملفات المضافة: {n}',
+  },
   kind_all: { fr: 'Tout', en: 'All', ar: 'الكل' },
   kind_images: { fr: 'Images', en: 'Images', ar: 'صور' },
   kind_videos: { fr: 'Vidéos', en: 'Videos', ar: 'فيديوهات' },
@@ -382,7 +384,11 @@ export const messages = {
     en: 'No data for this address.',
     ar: 'لا توجد معطيات لهذا العنوان.',
   },
-  person_found: { fr: '{n} envoi(s) trouvé(s).', en: '{n} submission(s) found.', ar: 'تم العثور على {n} إرسال.' },
+  person_found: {
+    fr: '{n, plural, one {# envoi trouvé} other {# envois trouvés}}',
+    en: '{n, plural, one {# submission found} other {# submissions found}}',
+    ar: 'الإرسالات الموجودة: {n}',
+  },
   unsubscribed_from: { fr: 'Désinscrit de : {list}', en: 'Unsubscribed from: {list}', ar: 'ألغى الاشتراك في: {list}' },
   export_json: { fr: 'Exporter ses données', en: 'Export their data', ar: 'تصدير معطياته' },
   erase_all: { fr: 'Effacer ses données', en: 'Erase their data', ar: 'محو معطياته' },
@@ -393,7 +399,7 @@ export const messages = {
     ar: 'تُحذف كل إجاباته. وتُجعل مجهولة الهوية تلك التي يفرض القانون حفظها. لا يمكن التراجع عن ذلك.',
   },
   erased: {
-    fr: '{deleted} supprimé(s), {anonymised} anonymisé(s).',
+    fr: '{deleted, plural, one {# supprimé} other {# supprimés}}, {anonymised, plural, one {# anonymisé} other {# anonymisés}}.',
     en: '{deleted} deleted, {anonymised} made anonymous.',
     ar: 'حُذف {deleted}، وجُعل {anonymised} مجهول الهوية.',
   },
@@ -427,8 +433,8 @@ export const messages = {
   cndp_receipt: { fr: 'Récépissé CNDP', en: 'CNDP receipt', ar: 'وصل اللجنة الوطنية' },
   missing: { fr: 'À renseigner', en: 'Missing', ar: 'غير متوفر' },
   stored_now: {
-    fr: '{n} envoi(s) conservé(s), dont {held} anonymisé(s)',
-    en: '{n} submission(s) kept, {held} of them anonymous',
+    fr: '{n, plural, one {# envoi conservé} other {# envois conservés}}, dont {held, plural, one {# anonymisé} other {# anonymisés}}',
+    en: '{n, plural, one {# submission kept} other {# submissions kept}}, {held} of them anonymous',
     ar: '{n} إرسال محفوظ، منها {held} مجهول الهوية',
   },
   activity_log_rule: {
@@ -460,7 +466,11 @@ export const messages = {
     en: 'This person will no longer be able to sign in. Their actions stay in the log.',
     ar: 'لن يتمكن هذا الشخص من الدخول بعد الآن. تبقى أفعاله في السجل.',
   },
-  role_users: { fr: '{n} utilisateur(s)', en: '{n} user(s)', ar: '{n} مستخدم' },
+  role_users: {
+    fr: '{n, plural, one {# utilisateur} other {# utilisateurs}}',
+    en: '{n, plural, one {# user} other {# users}}',
+    ar: 'المستخدمون: {n}',
+  },
   role_all: {
     fr: 'Le super administrateur a toutes les permissions.',
     en: 'The super administrator has every permission.',
@@ -488,8 +498,8 @@ export const messages = {
   load_more: { fr: 'Voir plus', en: 'Show more', ar: 'عرض المزيد' },
   no_activity: { fr: 'Aucune activité.', en: 'No activity.', ar: 'لا يوجد نشاط.' },
   today_count: {
-    fr: '{n} aujourd’hui, dont {failed} connexion(s) refusée(s)',
-    en: '{n} today, {failed} of them refused sign-ins',
+    fr: '{n} aujourd’hui, dont {failed, plural, one {# connexion refusée} other {# connexions refusées}}',
+    en: '{n} today, {failed, plural, one {# of them a refused sign-in} other {# of them refused sign-ins}}',
     ar: '{n} اليوم، منها {failed} عملية دخول مرفوضة',
   },
   // page builder

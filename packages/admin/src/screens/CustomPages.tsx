@@ -116,7 +116,7 @@ export function CustomPagesList() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-semibold tracking-tight">{t('nav_custom_pages')}</h1>
+          <h1 className="text-xl font-medium">{t('nav_custom_pages')}</h1>
           <p className="mt-1 text-muted-foreground">{t('custom_pages_lead')}</p>
         </div>
         <LanguageTabs locales={schema.locales} value={code} onChange={setLang} />
@@ -442,7 +442,7 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
           dir="auto"
           lang={locale.code}
           className="w-56"
-          inputClassName="font-semibold"
+          inputClassName="font-medium"
           value={meta.title}
           onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
         />

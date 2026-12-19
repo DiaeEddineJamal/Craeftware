@@ -59,7 +59,7 @@ export function SheetHeader({ className, ...rest }: HTMLAttributes<HTMLDivElemen
 
 export function SheetTitle({ className, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
   const ids = useContext(IdsCtx);
-  return <h2 id={ids?.title} className={cn('text-base font-semibold', className)} {...rest} />;
+  return <h2 id={ids?.title} className={cn('text-base font-medium', className)} {...rest} />;
 }
 
 export function SheetDescription({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) {

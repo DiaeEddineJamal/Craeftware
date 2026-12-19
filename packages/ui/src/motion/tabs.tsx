@@ -238,9 +238,9 @@ export function Tabs<T extends string = string>({
 }
 
 const listClasses: Record<Variant, string> = {
-  pill: 'inline-flex items-center gap-1 rounded-full bg-card p-1',
+  pill: 'inline-flex items-center gap-1 rounded-lg bg-card p-1',
   underline: 'inline-flex items-center gap-1 border-b border-border',
-  segment: 'inline-flex items-center gap-0 rounded-full bg-card p-0.5',
+  segment: 'inline-flex items-center gap-0 rounded-lg bg-card p-0.5',
 };
 
 export function TabsList({
@@ -473,8 +473,7 @@ export function TabsList({
   };
   const controlClass =
     'absolute inset-y-0 z-20 inline-flex w-9 items-center justify-center text-foreground transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0';
-  const surfaceClass =
-    variant === 'pill' ? 'rounded-full bg-card' : variant === 'segment' ? 'rounded-full bg-card' : '';
+  const surfaceClass = variant === 'pill' || variant === 'segment' ? 'rounded-lg bg-card' : '';
 
   return (
     <div
@@ -689,7 +688,7 @@ export function TabsTrigger({
           <motion.span
             layoutId={layoutId}
             layout
-            className={cn('absolute bottom-0 start-0 end-0 h-px bg-primary', indicatorClassName)}
+            className={cn('absolute bottom-0 start-0 end-0 h-px bg-foreground', indicatorClassName)}
           />
         ) : null}
       </button>
@@ -710,8 +709,11 @@ export function TabsTrigger({
         <motion.span
           key="tracked"
           data-tabs-indicator=""
-          style={{ ...track, borderRadius: 9999 }}
-          className={cn('absolute top-0 start-0 rounded-full bg-primary', indicatorClassName)}
+          style={{ ...track, borderRadius: 6 }}
+          className={cn(
+            'absolute top-0 start-0 rounded-md bg-muted shadow-[inset_0_0_0_1px_var(--border-strong)]',
+            indicatorClassName,
+          )}
         />
       ) : active ? (
         <motion.span
@@ -719,8 +721,11 @@ export function TabsTrigger({
           data-tabs-indicator=""
           layoutId={layoutId}
           layout
-          style={{ borderRadius: 9999 }}
-          className={cn('absolute inset-0 rounded-full bg-primary', indicatorClassName)}
+          style={{ borderRadius: 6 }}
+          className={cn(
+            'absolute inset-0 rounded-md bg-muted shadow-[inset_0_0_0_1px_var(--border-strong)]',
+            indicatorClassName,
+          )}
         />
       ) : null}
       <button
@@ -742,7 +747,7 @@ export function TabsTrigger({
           // scrolling tab list cannot clip it. A mid gray reads on the page
           // and on the selected pill's fill in both themes.
           'focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-muted-foreground',
-          'text-muted-foreground hover:text-foreground rounded-full',
+          'text-muted-foreground hover:text-foreground rounded-md',
           className,
         )}
       >
@@ -751,7 +756,7 @@ export function TabsTrigger({
           data-tabs-label=""
           aria-hidden="true"
           inert
-          className="pointer-events-none absolute inset-0 inline-flex items-center justify-center text-primary-foreground [gap:inherit] [padding:inherit]"
+          className="pointer-events-none absolute inset-0 inline-flex items-center justify-center text-foreground [gap:inherit] [padding:inherit]"
           style={{ clipPath: initialClip }}
         >
           {content}

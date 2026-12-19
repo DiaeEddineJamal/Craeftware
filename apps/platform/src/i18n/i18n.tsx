@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createTranslate, labelText, negotiateLocale, type Label } from '@frescokit/schema';
 import { messages, UI_LOCALES, type MessageKey, type UiLocale } from './messages';
+import { plural } from '@frescokit/ui/lib/plural';
 
 const translate = createTranslate(messages, 'fr');
 const STORAGE_KEY = 'fk-platform-locale';
@@ -43,7 +44,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       locale,
       dir,
       setLocale,
-      t: (key, params) => translate(key, locale, params),
+      t: (key, params) => plural(translate(key, locale, params), locale, params),
       label: (l) => labelText(l, locale, 'fr'),
     }),
     [locale, dir, setLocale],

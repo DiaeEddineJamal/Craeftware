@@ -10,35 +10,40 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * The ramp is lime plaster (D95): one neutral scale with the faintest warm tint, so surfaces never
+ * read as a colour. Three text roles: foreground, muted-foreground (secondary), foreground-subtle (meta).
+ */
 :root {
   color-scheme: light;
-  /* surfaces and text: one neutral grey scale */
-  --background: oklch(1 0 0);
-  --background-subtle: oklch(0.985 0.001 286);
-  --foreground: oklch(0.21 0.006 286);
-  --foreground-subtle: oklch(0.552 0.014 286);
-  --card: var(--background);
+  --background: #ffffff;
+  --background-subtle: #f8f7f5;
+  --foreground: #1c1b19;
+  --foreground-subtle: #75716b;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: var(--background);
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.967 0.002 286);
-  --muted-foreground: oklch(0.442 0.012 286);
+  --muted: #f3f2f0;
+  --muted-foreground: #57534e;
   /* shadcn's "accent" is the hover surface, not the brand */
-  --accent: oklch(0.945 0.003 286);
+  --accent: #eeedea;
   --accent-foreground: var(--foreground);
   --secondary: var(--muted);
   --secondary-foreground: var(--foreground);
-  --border: oklch(0.922 0.004 286);
-  --border-strong: oklch(0.871 0.006 286);
+  --border: #e9e7e3;
+  --border-strong: #d9d6d1;
   --input: var(--border-strong);
-  /* the one accent colour: the client's brand, set by theme/brand.ts */
-  --primary: #2563eb;
+  /* the one accent colour: the client's brand in the back office, terracotta on the platform (theme/brand.ts) */
+  --primary: #b4532a;
   --primary-foreground: #ffffff;
+  /* the accent as text or ink on the page: darker or lighter until it reads at 4.5:1 */
+  --primary-ink: #b4532a;
   --primary-soft: color-mix(in oklab, var(--primary) 10%, var(--background));
   --ring: color-mix(in oklab, var(--primary) 55%, transparent);
-  --destructive: oklch(0.55 0.2 27);
-  --success: oklch(0.527 0.137 150);
-  --warning: oklch(0.6 0.14 70);
+  --destructive: #dc2626;
+  --success: #16a34a;
+  --warning: #b45309;
   --sidebar: var(--background-subtle);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
@@ -47,48 +52,41 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --radius: 0.5rem;
-  --neon: oklch(80% 0.22 145);
-  --glass-bg: oklch(99% 0 0 / 0.55);
-  --glass-border: oklch(15% 0 0 / 0.08);
-  --glass-strong-bg: rgb(255 255 255 / 0.7);
-  --glass-thin-bg: rgb(255 255 255 / 0.45);
+  --radius: 0.625rem;
   --destructive-foreground: var(--color-red-800);
   --success-foreground: var(--color-emerald-900);
-  --info: var(--color-violet-500);
-  --info-foreground: var(--color-violet-900);
-  --warning-foreground: var(--color-yellow-900);
-  --invert: var(--color-zinc-900);
-  --invert-foreground: var(--color-zinc-50);
+  --info: var(--color-sky-600);
+  --info-foreground: var(--color-sky-900);
+  --warning-foreground: var(--color-amber-900);
+  --invert: #1c1b19;
+  --invert-foreground: #f8f7f5;
 }
 
 .dark {
   color-scheme: dark;
-  /* the page is #191919 (DECISIONS.md D36): one neutral grey scale, surfaces a step above it */
+  /* the page stays #191919 (DECISIONS.md D36); the sidebar sits a step below it, cards a step above */
   --background: #191919;
-  --background-subtle: oklch(0.235 0 0);
-  --foreground: oklch(0.967 0 0);
-  --foreground-subtle: oklch(0.66 0 0);
-  --muted: oklch(0.255 0 0);
-  --muted-foreground: oklch(0.77 0 0);
-  --accent: oklch(0.285 0 0);
-  --border: oklch(0.31 0 0);
-  --border-strong: oklch(0.37 0 0);
-  --destructive: oklch(0.7 0.19 25);
-  --success: oklch(0.72 0.15 150);
-  --warning: oklch(0.78 0.14 75);
-  --neon: oklch(80% 0.22 145);
-  --glass-bg: rgb(28 28 28 / 0.55);
-  --glass-border: rgb(255 255 255 / 0.08);
-  --glass-strong-bg: rgb(28 28 28 / 0.6);
-  --glass-thin-bg: rgb(21 21 21 / 0.45);
-  --destructive-foreground: var(--color-red-600);
-  --success-foreground: var(--color-emerald-600);
-  --info: var(--color-violet-500);
-  --info-foreground: var(--color-violet-600);
-  --warning-foreground: var(--color-yellow-600);
-  --invert: var(--color-zinc-700);
-  --invert-foreground: var(--color-zinc-50);
+  --background-subtle: #151514;
+  --foreground: #edecea;
+  --foreground-subtle: #8d8a85;
+  --card: #1e1d1c;
+  --popover: #1e1d1c;
+  --muted: #262523;
+  --muted-foreground: #aaa7a1;
+  --accent: #2c2b29;
+  --border: #2e2d2b;
+  --border-strong: #3b3a37;
+  --primary-ink: #e08458;
+  --destructive: #e5484d;
+  --success: #4cc38a;
+  --warning: #e0a84a;
+  --destructive-foreground: var(--color-red-400);
+  --success-foreground: var(--color-emerald-400);
+  --info: var(--color-sky-400);
+  --info-foreground: var(--color-sky-300);
+  --warning-foreground: var(--color-amber-300);
+  --invert: #3b3a37;
+  --invert-foreground: #edecea;
 }
 
 @theme inline {
@@ -112,6 +110,7 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
@@ -124,8 +123,10 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  /* Inter has no Arabic letters: the browser takes them from IBM Plex Sans Arabic (DECISIONS.md D31) */
-  --font-sans: 'Inter Variable', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  /* Geist has no Arabic letters: the browser takes them from IBM Plex Sans Arabic (D31, D95) */
+  --font-sans: 'Geist Variable', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  /* versions, paths, keyboard shortcuts and code only (D95) */
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Code', monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -135,14 +136,6 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --color-neon: var(--neon);
-  --animate-marquee: marquee 30s linear infinite;
-  --animate-marquee-vertical: marquee-vertical 30s linear infinite;
-  --animate-shimmer: shimmer 2.5s linear infinite;
-  --color-glass-thin-bg: var(--glass-thin-bg);
-  --color-glass-strong-bg: var(--glass-strong-bg);
-  --color-glass-border: var(--glass-border);
-  --color-glass-bg: var(--glass-bg);
   --color-invert-foreground: var(--invert-foreground);
   --color-invert: var(--invert);
   --color-warning-foreground: var(--warning-foreground);
@@ -150,30 +143,6 @@
   --color-info: var(--info);
   --color-success-foreground: var(--success-foreground);
   --color-destructive-foreground: var(--destructive-foreground);
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(calc(-100% - var(--gap, 1rem)));
-    }
-  }
-  @keyframes marquee-vertical {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(calc(-100% - var(--gap, 1rem)));
-    }
-  }
-  @keyframes shimmer {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: -200% 0;
-    }
-  }
 }
 
 @layer base {
@@ -182,7 +151,6 @@
   }
   html {
     font-family: var(--font-sans);
-    font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
     background: var(--background);
     color: var(--foreground);
@@ -190,6 +158,26 @@
   body {
     font-size: 0.875rem;
     line-height: 1.45;
+  }
+  /* Arabic reads smaller than Latin and needs room for its dots and marks (unslop rtl.md); never tracked */
+  :lang(ar) {
+    letter-spacing: 0 !important;
+  }
+  html:lang(ar) {
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.6;
+    --text-sm: 0.9375rem;
+    --text-sm--line-height: 1.65;
+    --text-base: 1.0625rem;
+    --text-base--line-height: 1.7;
+  }
+  html:lang(ar) body {
+    font-size: 0.9375rem;
+    line-height: 1.65;
+  }
+  .tabular,
+  time {
+    font-variant-numeric: tabular-nums;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -216,44 +204,6 @@
     display: none;
   }
   scrollbar-width: none;
-}
-/*
- ---break---
- */
-@utility mask-radial-fade {
-  mask-image: radial-gradient(ellipse at center, black 40%, transparent 75%);
-}
-/*
- ---break---
- */
-@utility mask-b-fade {
-  mask-image: linear-gradient(to bottom, black 60%, transparent);
-}
-/*
- ---break---
- */
-@utility glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid var(--glass-border);
-  box-shadow:
-    0 1px 0 0 rgb(255 255 255 / 0.06) inset,
-    0 24px 60px -24px rgb(0 0 0 / 0.45);
-}
-/*
- ---break---
- */
-@utility glass-strong {
-  background: var(--glass-strong-bg);
-  backdrop-filter: blur(16px);
-}
-/*
- ---break---
- */
-@utility glass-thin {
-  background: var(--glass-thin-bg);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-border);
 }
 /*
  ---break---

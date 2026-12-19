@@ -136,7 +136,7 @@ export function ToastBody({
         className={cn(
           'inline-flex h-7 items-center rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1',
           kind === 'action'
-            ? 'bg-primary/10 text-primary hover:bg-primary/15 focus-visible:outline-primary'
+            ? 'bg-primary/10 text-primary-ink hover:bg-primary/15 focus-visible:outline-primary'
             : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-foreground/30',
           classNames[kind],
         )}

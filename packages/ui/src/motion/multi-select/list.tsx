@@ -61,10 +61,7 @@ export interface MultiSelectLabelProps {
 
 export function MultiSelectLabel({ children, className }: MultiSelectLabelProps) {
   const groupId = useContext(MultiSelectGroupContext);
-  const labelClassName = cn(
-    'w-full px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground',
-    className,
-  );
+  const labelClassName = cn('w-full px-3 py-1.5 text-xs font-medium text-foreground-subtle', className);
   return groupId ? (
     <legend className={labelClassName}>{children}</legend>
   ) : (

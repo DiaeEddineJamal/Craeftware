@@ -45,6 +45,7 @@ import { useTheme } from '@frescokit/ui/theme/theme';
 import { useProjects, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
+import { Logo } from './Logo';
 
 /** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
 function NavButton({
@@ -123,11 +124,7 @@ export function Shell() {
         <AnimatedSidebarHeader>
           <AnimatedSidebarMenu>
             <AnimatedSidebarMenuItem>
-              <NavButton
-                to="/"
-                className="font-semibold text-foreground"
-                icon={<span aria-hidden className="size-6 rounded-md bg-primary" />}
-              >
+              <NavButton to="/" className="font-medium text-foreground" icon={<Logo className="size-4" />}>
                 {t('app_name')}
               </NavButton>
             </AnimatedSidebarMenuItem>

@@ -1,5 +1,8 @@
-/* The home screen: a greeting, the counts this user may see, the latest submissions and page edits. */
-import { Files, Images, Stack, Tray, type Icon } from '@phosphor-icons/react';
+/*
+ * The home screen: the date, the counts this user may see, the latest submissions and page edits.
+ * No greeting (D95): the title names the place. The counts sit in one quiet row; the one that asks
+ * for action (unread submissions) takes the accent when there is something to read.
+ */
 import { Link } from 'react-router';
 import { useSchema } from '@/api/schema';
 import { useCrumbs } from '@/app/crumbs';
@@ -7,7 +10,6 @@ import { formatNumber, timeAgo } from '@/app/format';
 import { can, useSession } from '@/app/session';
 import { useStats } from '@/app/Shell';
 import { useI18n } from '@/i18n/i18n';
-import { Badge } from '@frescokit/ui/reui/badge';
 import { Loader } from '@frescokit/ui/loader';
 
 /** A readable name for a submission: the person's name, else their e-mail. */
@@ -32,86 +34,97 @@ export function Dashboard() {
     return f ? label(f.label) : type === 'form' ? t('nav_custom_pages') : type;
   };
   const pageLabel = (slug: string) => label(schema.pages.find((p) => p.slug === slug)?.label ?? slug);
+  const today = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
-  const cards: { icon: Icon; value: number; text: string; to: string; show: boolean }[] = [
-    { icon: Files, value: schema.pages.length, text: t('stat_pages'), to: '/pages', show: can(me, 'pages') },
+  const counts: { value: number; text: string; to: string; show: boolean; urgent?: boolean }[] = [
+    { value: unread, text: t('stat_unread'), to: '/submissions', show: can(me, 'submissions'), urgent: unread > 0 },
+    { value: schema.pages.length, text: t('stat_pages'), to: '/pages', show: can(me, 'pages') },
     {
-      icon: Stack,
       value: items,
-      text: t('stat_items', { count: s?.entries.length ?? 0 }),
+      text: t('stat_items'),
       to: s?.entries[0] ? `/collections/${s.entries[0].collection}` : '/',
       show: (s?.entries.length ?? 0) > 0,
     },
-    { icon: Images, value: s?.media.n ?? 0, text: t('stat_media'), to: '/media', show: can(me, 'media') },
-    { icon: Tray, value: unread, text: t('stat_unread'), to: '/submissions', show: can(me, 'submissions') },
+    { value: s?.media.n ?? 0, text: t('stat_media'), to: '/media', show: can(me, 'media') },
   ];
+  const shown = counts.filter((c) => c.show);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t('hello', { name: me.name || me.email })}</h1>
-        <p className="mt-1 text-muted-foreground">{t('dashboard_lead')}</p>
+        <h1 className="text-xl font-medium">{t('nav_dashboard')}</h1>
+        <p className="mt-1 text-muted-foreground first-letter:uppercase">{today}</p>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {cards
-          .filter((c) => c.show)
-          .map((c) => (
-            <Link
-              key={c.text}
-              to={c.to}
-              className="group rounded-xl border bg-card p-4 transition-colors hover:border-border-strong"
-            >
-              <c.icon className="size-5 text-muted-foreground group-hover:text-foreground" />
-              <div className="mt-3 text-2xl font-semibold tabular-nums">{formatNumber(c.value, locale)}</div>
-              <div className="text-muted-foreground">{c.text}</div>
-            </Link>
+      {shown.length ? (
+        <ul className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card sm:flex">
+          {shown.map((c) => (
+            <li key={c.text} className="min-w-0 flex-1 sm:border-s sm:first:border-s-0">
+              <Link to={c.to} className="flex h-full flex-col gap-1 px-4 py-3.5 transition-colors hover:bg-accent">
+                <span className="truncate text-xs text-foreground-subtle">{c.text}</span>
+                <span className={`text-2xl font-medium tabular-nums ${c.urgent ? 'text-primary-ink' : ''}`}>
+                  {formatNumber(c.value, locale)}
+                </span>
+              </Link>
+            </li>
           ))}
-      </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+        </ul>
+      ) : null}
+      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         {can(me, 'submissions') ? (
           <section>
-            <h2 className="mb-2 font-medium">{t('recent_submissions')}</h2>
-            <ul className="divide-y rounded-xl border">
+            <h2 className="mb-2 text-sm font-medium">{t('recent_submissions')}</h2>
+            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
               {s?.recentSubmissions.length ? (
                 s.recentSubmissions.map((x) => (
                   <li key={x.id}>
                     <Link
                       to={`/submissions?open=${x.id}`}
-                      className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent"
+                      className="flex h-14 items-center gap-3 px-4 transition-colors hover:bg-accent"
                     >
+                      <span
+                        aria-hidden
+                        className={`size-1.5 shrink-0 rounded-full ${x.status === 'new' ? 'bg-primary' : 'bg-transparent'}`}
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{submitterOf(x.data) || '—'}</span>
-                        <span className="block truncate text-muted-foreground">{formLabel(x.type)}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {formLabel(x.type)}
+                          {x.status === 'new' ? <span className="sr-only"> · {t('status_new')}</span> : null}
+                        </span>
                       </span>
-                      {x.status === 'new' ? <Badge>{t('status_new')}</Badge> : null}
-                      <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(x.created_at, locale)}</span>
+                      <time className="shrink-0 text-xs text-foreground-subtle">{timeAgo(x.created_at, locale)}</time>
                     </Link>
                   </li>
                 ))
               ) : (
-                <li className="px-4 py-6 text-center text-muted-foreground">{t('none_yet')}</li>
+                <li className="px-4 py-8 text-center text-muted-foreground">{t('none_yet')}</li>
               )}
             </ul>
           </section>
         ) : null}
         {can(me, 'pages') ? (
           <section>
-            <h2 className="mb-2 font-medium">{t('recent_pages')}</h2>
-            <ul className="divide-y rounded-xl border">
+            <h2 className="mb-2 text-sm font-medium">{t('recent_pages')}</h2>
+            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
               {s?.recentPages.length ? (
                 s.recentPages.map((p) => (
                   <li key={p.slug}>
-                    <Link to={`/pages/${p.slug}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent">
-                      <span className="min-w-0 flex-1 truncate font-medium">{pageLabel(p.slug)}</span>
-                      <span className="shrink-0 truncate text-xs text-muted-foreground">
-                        {p.updated_by ? `${p.updated_by} · ` : ''}
-                        {timeAgo(p.updated_at, locale)}
+                    <Link
+                      to={`/pages/${p.slug}`}
+                      className="flex h-14 items-center gap-3 px-4 transition-colors hover:bg-accent"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{pageLabel(p.slug)}</span>
+                        {p.updated_by ? (
+                          <span className="block truncate text-xs text-muted-foreground">{p.updated_by}</span>
+                        ) : null}
                       </span>
+                      <time className="shrink-0 text-xs text-foreground-subtle">{timeAgo(p.updated_at, locale)}</time>
                     </Link>
                   </li>
                 ))
               ) : (
-                <li className="px-4 py-6 text-center text-muted-foreground">{t('none_yet')}</li>
+                <li className="px-4 py-8 text-center text-muted-foreground">{t('none_yet')}</li>
               )}
             </ul>
           </section>

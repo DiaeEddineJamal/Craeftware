@@ -63,7 +63,7 @@ export function Privacy() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t('nav_privacy')}</h1>
+        <h1 className="text-xl font-medium">{t('nav_privacy')}</h1>
         <p className="mt-1 text-muted-foreground">{t('privacy_lead')}</p>
       </div>
       <Tabs
@@ -459,7 +459,7 @@ function RequestDialog({
               </DialogDescription>
             </DialogHeader>
             <Link
-              className="text-sm text-primary underline"
+              className="text-sm text-primary-ink underline"
               to={`/privacy?tab=person&email=${encodeURIComponent(r.email)}`}
               onClick={onClose}
             >

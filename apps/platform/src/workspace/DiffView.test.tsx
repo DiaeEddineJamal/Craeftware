@@ -13,7 +13,7 @@ describe('a unified diff', () => {
     const cls = (text: string) => lines.find((l) => l.textContent === text)!.className;
     expect(cls('-old')).toContain('text-destructive');
     expect(cls('+new')).toContain('text-success');
-    expect(cls('--- a/core/server.ts')).toContain('font-semibold');
+    expect(cls('--- a/core/server.ts')).toContain('font-medium');
     expect(cls(' keep')).toContain('text-foreground');
   });
 });

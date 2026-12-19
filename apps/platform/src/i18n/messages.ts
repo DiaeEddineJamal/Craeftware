@@ -17,7 +17,7 @@ export const messages = {
   retry: { fr: 'Réessayer', en: 'Try again', ar: 'أعد المحاولة' },
   cancel: { fr: 'Annuler', en: 'Cancel', ar: 'إلغاء' },
   save: { fr: 'Enregistrer', en: 'Save', ar: 'حفظ' },
-  search: { fr: 'Rechercher…', en: 'Search…', ar: 'بحث…' },
+  search: { fr: 'Rechercher', en: 'Search', ar: 'بحث' },
   // session
   no_session_title: {
     fr: 'Ouvrez l’adresse du terminal',
@@ -69,6 +69,7 @@ export const messages = {
     en: 'Folder not found: {path}',
     ar: 'المجلد غير موجود: {path}',
   },
+  card_stack: { fr: 'Pile', en: 'Stack', ar: 'التقنيات' },
   stack_backend: { fr: 'Back end', en: 'Back end', ar: 'الواجهة الخلفية' },
   stack_frontend: { fr: 'Front end', en: 'Front end', ar: 'الواجهة الأمامية' },
   stack_express: { fr: 'Express', en: 'Express', ar: 'Express' },
@@ -76,7 +77,11 @@ export const messages = {
   versions: { fr: 'Versions', en: 'Versions', ar: 'الإصدارات' },
   core_intact: { fr: 'Cœur intact', en: 'Core intact', ar: 'النواة سليمة' },
   core_changed: { fr: 'Cœur modifié ({n})', en: 'Core changed ({n})', ar: 'النواة معدلة ({n})' },
-  changes: { fr: '{n} changement(s) non commité(s)', en: '{n} uncommitted change(s)', ar: '{n} تغيير(ات) غير مثبتة' },
+  changes: {
+    fr: '{n, plural, one {# changement non commité} other {# changements non commités}}',
+    en: '{n, plural, one {# uncommitted change} other {# uncommitted changes}}',
+    ar: 'تغييرات غير مثبتة: {n}',
+  },
   no_changes: { fr: 'Rien à commiter', en: 'Nothing to commit', ar: 'لا شيء للتثبيت' },
   no_git: { fr: 'Pas un dépôt git', en: 'Not a git repository', ar: 'ليس مستودع git' },
   no_commit: { fr: 'Aucun commit', en: 'No commit yet', ar: 'لا توجد عمليات تثبيت بعد' },
@@ -233,7 +238,7 @@ export const messages = {
   },
   generate: { fr: 'Générer le projet', en: 'Generate the project', ar: 'إنشاء المشروع' },
   generating: { fr: 'Génération…', en: 'Generating…', ar: 'جارٍ الإنشاء…' },
-  generated: { fr: '{name} est prêt.', en: '{name} is ready.', ar: '{name} جاهز.' },
+  generated: { fr: '{name} est prêt', en: '{name} is ready', ar: '{name} جاهز' },
   generate_failed: { fr: 'La génération a échoué.', en: 'Generating failed.', ar: 'فشل الإنشاء.' },
   error_folder_exists: {
     fr: 'Ce dossier existe déjà et n’est pas vide.',
@@ -300,8 +305,16 @@ export const messages = {
     en: 'New pages and blocks: {blocks} blocks, {templates} templates.',
     ar: 'صفحات وكتل جديدة: {blocks} كتلة، {templates} قالب.',
   },
-  fields_n: { fr: '{n} champ(s)', en: '{n} field(s)', ar: '{n} حقل' },
-  hooks_n: { fr: '{n} hook(s)', en: '{n} hook(s)', ar: '{n} خطاف' },
+  fields_n: {
+    fr: '{n, plural, one {# champ} other {# champs}}',
+    en: '{n, plural, one {# field} other {# fields}}',
+    ar: 'الحقول: {n}',
+  },
+  hooks_n: {
+    fr: '{n, plural, one {# hook} other {# hooks}}',
+    en: '{n, plural, one {# hook} other {# hooks}}',
+    ar: 'الخطافات: {n}',
+  },
   panel_fields: { fr: 'Champs', en: 'Fields', ar: 'الحقول' },
   panel_hooks: { fr: 'Hooks du client', en: 'Client hooks', ar: 'خطافات العميل' },
   panel_no_hooks: {
@@ -600,9 +613,9 @@ export const messages = {
   ai_apply: { fr: 'Appliquer ({n})', en: 'Apply ({n})', ar: 'تطبيق ({n})' },
   ai_discard: { fr: 'Abandonner', en: 'Discard', ar: 'تجاهل' },
   ai_applied: {
-    fr: '{n} fichier(s) écrit(s) dans le projet. Relisez-les et commitez-les.',
-    en: '{n} file(s) written to the project. Review and commit them.',
-    ar: 'كُتب {n} ملف في المشروع. راجعها ثم ثبّتها.',
+    fr: '{n, plural, one {# fichier écrit} other {# fichiers écrits}} dans le projet. Relisez puis commitez.',
+    en: '{n, plural, one {# file} other {# files}} written to the project. Review and commit them.',
+    ar: 'ملفات كُتبت في المشروع: {n}. راجعها ثم ثبّتها.',
   },
   error_ai_unavailable: {
     fr: 'Cet outil n’est pas installé ou pas connecté.',

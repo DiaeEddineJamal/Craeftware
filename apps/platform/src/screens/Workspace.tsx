@@ -5,6 +5,7 @@
  */
 import {
   Background,
+  BackgroundVariant,
   Controls,
   Handle,
   Position,
@@ -18,7 +19,7 @@ import '@xyflow/react/dist/style.css';
 import { Code, Cube, Database, FileText, Gear, Lightning, ListChecks, X, type Icon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
 import { Loader } from '@frescokit/ui/loader';
 import { Button } from '@frescokit/ui/button';
@@ -27,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
 import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, type ProjectSummary } from '@/api';
+import { CoreSeal } from '@/CoreSeal';
 import { shortName } from '@/format';
 import { AiHelper } from '@/workspace/AiHelper';
 import { useI18n } from '@/i18n/i18n';
@@ -69,6 +71,17 @@ const ICON: Record<BlockKind, Icon> = {
   collection: Database,
   form: ListChecks,
 };
+/**
+ * Each kind of block wears a pigment (D95): the client's own pages, collections and forms in fresco
+ * colours, the core the platform owns (platform modules, settings) in plain grey. Defined in styles.css.
+ */
+const PIGMENT: Record<BlockKind, string> = {
+  platform: 'var(--pigment-core)',
+  settings: 'var(--pigment-core)',
+  page: 'var(--pigment-ochre)',
+  collection: 'var(--pigment-verdigris)',
+  form: 'var(--pigment-lapis)',
+};
 const KIND: Record<BlockKind, MessageKey> = {
   platform: 'kind_platform',
   page: 'kind_page',
@@ -92,29 +105,38 @@ function BlockCard({ data }: NodeProps<BlockNode>) {
   const { block: b } = data;
   const Glyph = ICON[b.kind];
   const n = fieldCount(b);
+  const meta = [
+    n ? t('fields_n', { n }) : null,
+    b.module ? t('module_badge', { version: b.module.version }) : null,
+  ].filter(Boolean);
   return (
     <div
-      className={`flex w-52 flex-col gap-1.5 rounded-lg border bg-card p-3 text-start shadow-sm transition-colors ${
-        data.selected ? 'border-primary ring-2 ring-ring' : 'hover:border-border-strong'
+      className={`flex w-52 flex-col gap-2 rounded-xl border bg-card p-3 text-start transition-colors ${
+        data.selected ? 'border-primary shadow-[0_0_0_1px_var(--primary)]' : 'hover:border-border-strong'
       }`}
     >
       <Handle type="target" position={Position.Left} className="opacity-0" isConnectable={false} />
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Glyph className="size-4 shrink-0" weight={data.selected ? 'fill' : 'regular'} />
-        <span className="truncate">{t(KIND[b.kind])}</span>
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-md"
+          style={{ color: PIGMENT[b.kind], background: `color-mix(in oklab, ${PIGMENT[b.kind]} 16%, transparent)` }}
+        >
+          <Glyph className="size-3.5" weight={data.selected ? 'fill' : 'regular'} />
+        </span>
+        <span className="truncate text-xs text-foreground-subtle">{t(KIND[b.kind])}</span>
       </div>
       <p className="truncate text-sm font-medium">{text(b)}</p>
-      {n || b.hooks.length || b.module ? (
-        <div className="flex flex-wrap gap-1">
-          {n ? <Badge variant="outline">{t('fields_n', { n })}</Badge> : null}
-          {b.module ? <Badge variant="primary-light">{t('module_badge', { version: b.module.version })}</Badge> : null}
+      {meta.length || b.hooks.length ? (
+        <p className="flex items-center gap-2 font-mono text-[11px] text-foreground-subtle">
+          {meta.length ? <span className="truncate">{meta.join(' · ')}</span> : null}
           {b.hooks.length ? (
-            <Badge variant="primary-light">
-              <Lightning />
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-primary-ink">
+              <Lightning aria-hidden className="size-3" weight="fill" />
               {t('hooks_n', { n: b.hooks.length })}
-            </Badge>
+            </span>
           ) : null}
-        </div>
+        </p>
       ) : null}
       <Handle type="source" position={Position.Right} className="opacity-0" isConnectable={false} />
     </div>
@@ -126,7 +148,10 @@ export function Workspace() {
   const { id = '' } = useParams();
   const { t } = useI18n();
   const project = useProject(id);
-  const [tab, setTab] = useState('canvas');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(() =>
+    ['canvas', 'modules', 'code', 'upgrades'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'canvas',
+  );
   const openInCode = () =>
     void api(`/api/projects/${id}/open`, { method: 'POST' })
       .then(() => toast.success(t('opened_vscode')))
@@ -139,8 +164,11 @@ export function Workspace() {
     <main className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-end gap-3 border-b px-6 py-4">
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold">{p.name}</h1>
-          <p className="truncate text-xs text-muted-foreground" dir="ltr">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate text-xl font-medium">{p.name}</h1>
+            <CoreSeal intact={p.core.intact} problems={p.core.problems.length} />
+          </div>
+          <p className="truncate font-mono text-xs text-foreground-subtle" dir="ltr" title={p.path}>
             {p.path}
           </p>
         </div>
@@ -164,7 +192,7 @@ export function Workspace() {
         </TabsList>
         <TabsContent value="canvas" className="flex min-h-0 flex-1 flex-col">
           {!p.site?.ok ? (
-            <p className="m-6 rounded-lg border px-4 py-10 text-center text-muted-foreground">
+            <p className="m-6 rounded-xl border px-4 py-10 text-center text-muted-foreground">
               {t(
                 p.site?.reason === 'build-failed'
                   ? 'site_build_failed'
@@ -271,10 +299,13 @@ function Canvas({ project, site }: { project: ProjectDetail; site: SiteSummary }
           nodesConnectable={false}
           forceColorMode={dark ? 'dark' : 'light'}
           fitView
-          fitViewOptions={{ padding: 0.1, minZoom: 0.6, maxZoom: 1 }}
+          fitViewOptions={{ padding: '40px', minZoom: 0.3, maxZoom: 1 }}
+          // fit again once the tab and side panel have their final width, so no block opens cut off
+          onInit={(rf) => requestAnimationFrame(() => void rf.fitView({ padding: '40px', minZoom: 0.3, maxZoom: 1 }))}
           minZoom={0.3}
         >
-          <Background gap={20} size={1} />
+          {/* squared paper: the canvas is a plan of the site */}
+          <Background variant={BackgroundVariant.Lines} gap={24} lineWidth={1} />
           <Controls showInteractive={false} position="bottom-left" />
         </ReactFlow>
       </div>
@@ -332,10 +363,19 @@ function SidePanel({
   return (
     <aside className="w-72 shrink-0 overflow-y-auto border-s p-5 text-sm" aria-label={text(block)}>
       <header className="mb-4 flex items-start gap-2">
-        <Glyph className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        <span
+          aria-hidden
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md"
+          style={{
+            color: PIGMENT[block.kind],
+            background: `color-mix(in oklab, ${PIGMENT[block.kind]} 16%, transparent)`,
+          }}
+        >
+          <Glyph className="size-4" />
+        </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">{t(KIND[block.kind])}</p>
-          <h2 className="font-semibold">{text(block)}</h2>
+          <h2 className="font-medium">{text(block)}</h2>
         </div>
         <button
           type="button"

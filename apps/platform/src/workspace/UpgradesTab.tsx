@@ -84,8 +84,8 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
       ) : (
         <>
           <header className="flex flex-wrap items-center gap-3">
-            <h2 className="flex items-center gap-2 text-lg font-semibold" dir="ltr">
-              <ArrowCircleUp className="size-5 text-primary" />
+            <h2 className="flex items-center gap-2 text-lg font-medium" dir="ltr">
+              <ArrowCircleUp className="size-5 text-primary-ink" />
               {t('upgrade_title', { from: plan.data.from, to: plan.data.to })}
             </h2>
             <Button className="ms-auto" disabled={job.running} onClick={() => setConfirming(true)}>
@@ -127,7 +127,7 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
               <h3 className="text-sm font-medium">{t('upgrade_notes')}</h3>
               {plan.data.notes.map((n) => (
                 <article key={n.package} className="rounded-lg border p-4">
-                  <h4 className="mb-2 text-sm font-semibold" dir="ltr">
+                  <h4 className="mb-2 text-sm font-medium" dir="ltr">
                     {shortName(n.package)} {n.from ?? '–'} → {n.to}
                   </h4>
                   <p className="text-sm whitespace-pre-wrap text-muted-foreground" dir="ltr">

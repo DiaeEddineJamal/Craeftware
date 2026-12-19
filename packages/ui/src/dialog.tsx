@@ -107,7 +107,7 @@ export function DialogFooter({ className, ...rest }: HTMLAttributes<HTMLDivEleme
 
 export function DialogTitle({ className, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
   const ids = useIds();
-  return <h2 id={ids?.title} className={cn('text-base leading-snug font-semibold', className)} {...rest} />;
+  return <h2 id={ids?.title} className={cn('text-base leading-snug font-medium', className)} {...rest} />;
 }
 
 export function DialogDescription({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) {

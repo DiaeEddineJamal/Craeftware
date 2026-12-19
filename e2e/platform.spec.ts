@@ -128,7 +128,7 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await expect(sheet.getByText('+// written by the fake Claude Code: un hook pour les essais')).toBeVisible();
   await accessible(page);
   await sheet.getByRole('button', { name: 'Appliquer (2)' }).click();
-  await expect(page.getByText('2 fichier(s) écrit(s) dans le projet.', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('2 fichiers écrits dans le projet.', { exact: false }).first()).toBeVisible();
 });
 
 test('reads well in dark mode and in Arabic', async () => {

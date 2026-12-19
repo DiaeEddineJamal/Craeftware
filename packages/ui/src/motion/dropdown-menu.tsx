@@ -611,7 +611,7 @@ export interface DropdownMenuShortcutProps {
 
 export function DropdownMenuShortcut({ children, className }: DropdownMenuShortcutProps) {
   return (
-    <span aria-hidden="true" className={cn('ms-auto ps-4 text-xs tracking-wide text-muted-foreground', className)}>
+    <span aria-hidden="true" className={cn('ms-auto ps-4 font-mono text-xs text-foreground-subtle', className)}>
       {children}
     </span>
   );

@@ -65,6 +65,7 @@ import { CrumbsProvider, useCrumbList } from './crumbs';
 import { ErrorBoundary } from './ErrorBoundary';
 import { buildNav, navLabel } from './nav';
 import { useSession, useSignOut } from './session';
+import { roleName } from '@/app/roles';
 
 export type Stats = {
   entries: { collection: string; n: number }[];
@@ -100,12 +101,18 @@ export function Shell() {
               <AnimatedSidebarMenuItem>
                 <NavButton
                   to="/"
-                  className="font-semibold text-foreground"
+                  className="font-medium text-foreground"
                   icon={
                     brand?.logo ? (
                       <img src={brand.logo} alt="" className="size-6 rounded-md object-contain" />
                     ) : (
-                      <span aria-hidden className="size-6 rounded-md bg-primary" />
+                      // no logo yet: the site's initial on its brand colour, not an empty tile (D95)
+                      <span
+                        aria-hidden
+                        className="inline-flex size-6 items-center justify-center rounded-md bg-primary text-xs font-medium text-primary-foreground"
+                      >
+                        {schema.data.name.slice(0, 1)}
+                      </span>
                     )
                   }
                 >
@@ -265,7 +272,7 @@ function UserMenu() {
             <>
               <span className="grid min-w-0 flex-1 leading-tight">
                 <span className="truncate font-medium">{me.name || me.email}</span>
-                <span className="truncate text-xs text-muted-foreground">{me.roleLabel}</span>
+                <span className="truncate text-xs text-muted-foreground">{roleName(me.role, me.roleLabel, t)}</span>
               </span>
               <CaretUpDown className="ms-auto size-4 shrink-0 text-muted-foreground" />
             </>

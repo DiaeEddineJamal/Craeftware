@@ -124,7 +124,7 @@ function Editor({
     >
       <div className="sticky top-12 z-[5] flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur">
         <div className="me-auto min-w-0">
-          <h1 className="truncate font-semibold">
+          <h1 className="truncate font-medium">
             {label(def.label)} · {t('added_blocks')}
           </h1>
           <p className="truncate text-xs text-muted-foreground">{t('page_blocks_lead')}</p>

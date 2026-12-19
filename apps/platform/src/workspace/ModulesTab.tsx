@@ -231,7 +231,7 @@ export default function ModulesTab({
             <li key={m.spec.name} className="flex flex-col gap-2 rounded-lg border p-4">
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate font-semibold">{Object.values(m.spec.label).find(Boolean)}</h3>
+                  <h3 className="truncate font-medium">{Object.values(m.spec.label).find(Boolean)}</h3>
                   <p className="text-xs text-muted-foreground" dir="ltr">
                     {m.spec.name} · v{m.spec.version}
                   </p>
@@ -627,7 +627,7 @@ function ModuleEditor({
       }}
     >
       <header className="flex items-center gap-3">
-        <h2 className="flex-1 text-lg font-semibold">{isNew ? t('module_new') : spec.name}</h2>
+        <h2 className="flex-1 text-lg font-medium">{isNew ? t('module_new') : spec.name}</h2>
         <Button type="button" variant="outline" onClick={() => onDone(false)}>
           {t('cancel')}
         </Button>

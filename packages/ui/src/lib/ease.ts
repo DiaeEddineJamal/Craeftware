@@ -55,9 +55,10 @@ export const SPRING_GLIDE = {
 } as const;
 
 /** Shared-surface morphs: a trigger growing into its panel and back on one
- * weighted spring, so opening and closing travel the same path. */
+ * spring, so opening and closing travel the same path. Under 300 ms, no
+ * overshoot (BRIEF §4.3, D95). */
 export const SPRING_MORPH = {
   type: 'spring',
-  duration: 0.5,
-  bounce: 0.22,
+  duration: 0.28,
+  bounce: 0,
 } as const;

@@ -77,7 +77,7 @@ export function FieldLabel({ htmlFor, text, localized }: { htmlFor?: string; tex
         <Tooltip>
           <TooltipTrigger asChild>
             <span
-              className="inline-flex items-center gap-0.5 rounded-sm bg-muted px-1 text-[10px] font-medium uppercase text-muted-foreground"
+              className="inline-flex h-4 items-center gap-0.5 rounded-[4px] border px-1 font-mono text-[10px] uppercase text-foreground-subtle"
               aria-label={t('per_language')}
             >
               <Translate className="size-3" />

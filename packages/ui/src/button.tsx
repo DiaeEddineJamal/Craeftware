@@ -21,12 +21,15 @@ const BE_VARIANT = {
 
 const VARIANT = {
   // hover darkens the brand colour: fading it toward the page (beUI's /90) drops the text's contrast below 4.5:1
-  default: 'hover:bg-[color-mix(in_oklab,var(--primary)_85%,black)]',
+  // disabled: a neutral surface, not a faded accent (a faded brand colour reads as a broken button);
+  // colour animates only into hover, so a button that becomes enabled is never caught half-coloured
+  default:
+    'transition-none hover:transition-colors hover:bg-[color-mix(in_oklab,var(--primary)_85%,black)] disabled:bg-muted disabled:text-foreground-subtle disabled:opacity-100',
   secondary: '',
   outline: '',
   ghost: '',
   destructive: 'bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive',
-  link: 'h-auto px-0 text-primary underline-offset-4 hover:bg-transparent hover:text-primary hover:underline',
+  link: 'h-auto px-0 text-primary-ink underline-offset-4 hover:bg-transparent hover:text-primary-ink hover:underline',
 } as const;
 
 /** FrescoKit's density: a back office used all day, not a landing page. */

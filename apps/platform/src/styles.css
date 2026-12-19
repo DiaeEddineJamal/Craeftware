@@ -1,10 +1,26 @@
 /* The platform: FrescoKit's shared tokens and components (packages/ui, D49). */
 @import '../../../packages/ui/src/styles.css';
 
+/*
+ * Fresco pigments for the canvas blocks only (D95): the client's pages, collections and forms. The
+ * core keeps the plain grey of the ramp. Muted earth colours, so the terracotta accent still leads.
+ */
+:root {
+  --pigment-core: var(--foreground-subtle);
+  --pigment-ochre: #a06d1c;
+  --pigment-verdigris: #2c7a6d;
+  --pigment-lapis: #4a62b4;
+}
+.dark {
+  --pigment-ochre: #d4a24b;
+  --pigment-verdigris: #5db3a2;
+  --pigment-lapis: #8a9fe0;
+}
+
 /* React Flow (the workspace canvas, D48) drawn with our tokens */
 .react-flow {
   --xy-background-color: var(--background-subtle);
-  --xy-background-pattern-color: var(--border-strong);
+  --xy-background-pattern-color: color-mix(in oklab, var(--foreground) 5%, transparent);
   --xy-edge-stroke: var(--border-strong);
   --xy-edge-stroke-selected: var(--primary);
   --xy-controls-button-background-color: var(--background);

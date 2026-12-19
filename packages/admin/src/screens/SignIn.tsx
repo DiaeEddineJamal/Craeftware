@@ -110,9 +110,14 @@ export function SignIn() {
           {brand?.logo ? (
             <img src={brand.logo} alt="" className="h-8 w-auto" />
           ) : (
-            <span aria-hidden className="size-8 rounded-lg bg-primary" />
+            <span
+              aria-hidden
+              className="inline-flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground"
+            >
+              {(brand?.name ?? t('app_name')).slice(0, 1)}
+            </span>
           )}
-          <span className="font-semibold">{brand?.name ?? t('app_name')}</span>
+          <span className="font-medium">{brand?.name ?? t('app_name')}</span>
         </div>
 
         {params.get('expired') && !challenge ? (
@@ -124,7 +129,7 @@ export function SignIn() {
         {!challenge ? (
           <form onSubmit={signIn} className="flex flex-col gap-4" noValidate>
             <div>
-              <h1 className="text-xl font-semibold tracking-tight">{t('sign_in_title')}</h1>
+              <h1 className="text-xl font-medium">{t('sign_in_title')}</h1>
               <p className="mt-1 text-muted-foreground">{t('sign_in_lead')}</p>
             </div>
             <div className="grid gap-1.5">
@@ -182,7 +187,7 @@ export function SignIn() {
             noValidate
           >
             <div>
-              <h1 className="text-xl font-semibold tracking-tight">{t('code_title')}</h1>
+              <h1 className="text-xl font-medium">{t('code_title')}</h1>
               <p className="mt-1 text-muted-foreground">
                 {t('code_lead', { email: challenge.email, minutes: Math.round(challenge.expiresIn / 60) })}
               </p>

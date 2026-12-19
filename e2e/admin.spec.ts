@@ -39,7 +39,7 @@ test('signs in with the e-mailed code, into an httpOnly session', async () => {
   await page.getByRole('button', { name: 'Continuer' }).click();
   await expect(page.getByRole('heading', { name: 'Vérifiez vos e-mails' })).toBeVisible();
   await page.getByLabel('Code à 6 chiffres').fill(lastCode());
-  await expect(page.getByRole('heading', { name: 'Bonjour E2E' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tableau de bord' })).toBeVisible();
   // the session cookie is not readable by the page
   expect(await page.evaluate(() => document.cookie)).not.toContain('fk_session');
   await accessible(page);
@@ -65,7 +65,7 @@ test('mirrors the whole interface in Arabic', async () => {
   await page.evaluate(() => localStorage.setItem('fk-admin-locale', 'ar'));
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByRole('heading', { name: /مرحبا/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'لوحة القيادة' })).toBeVisible();
   const sidebar = await page.locator('[data-slot="sidebar"]').boundingBox();
   const main = await page.locator('main').boundingBox();
   expect(sidebar!.x).toBeGreaterThan(main!.x);
@@ -126,7 +126,7 @@ test('finds and erases a person’s data (law 09-08)', async () => {
   });
   expect(sent.ok()).toBe(true);
   await page.goto('privacy?tab=person&email=salma@example.test');
-  await expect(page.getByText('1 envoi(s) trouvé(s).')).toBeVisible();
+  await expect(page.getByText('1 envoi trouvé')).toBeVisible();
   await page.getByRole('button', { name: 'Effacer ses données' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Effacer ses données' }).click();
   // the toast (its screen-reader copy says it again outside the region)

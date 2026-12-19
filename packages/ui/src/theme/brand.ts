@@ -56,10 +56,30 @@ export function accentFor(brand: string | undefined, background: string, neutral
   return { ...accentFor(neutral, background, neutral), adjusted: true };
 }
 
+/** FrescoKit's own accent, on the platform: terracotta, the pigment on lime plaster (DECISIONS.md D95). */
+export const FRESCOKIT_ACCENT = '#b4532a';
+
+/**
+ * The accent used as text or ink on the page (links, a key figure): moved toward black on a light page
+ * or white on a dark one until it reads at 4.5:1, which a fill colour does not need.
+ */
+export function inkFor(accent: string, background: string): string {
+  const bg = parseColor(background) ?? WHITE;
+  const start = parseColor(accent) ?? BLACK;
+  const toward = luminance(bg) > 0.5 ? BLACK : WHITE;
+  for (let step = 0; step <= 20; step++) {
+    const c = mix(start, toward, step * 0.05);
+    if (contrast(c, bg) >= 4.5) return toHex(c);
+  }
+  return toHex(toward);
+}
+
 /** Light and dark accents, written as CSS variables on <html>. */
 export function applyBrand(primary: string | undefined, dark: boolean) {
-  const a = accentFor(primary, dark ? '#191919' : '#ffffff');
+  const page = dark ? '#191919' : '#ffffff';
+  const a = accentFor(primary, page);
   const root = document.documentElement.style;
   root.setProperty('--primary', a.accent);
   root.setProperty('--primary-foreground', a.foreground);
+  root.setProperty('--primary-ink', inkFor(a.accent, page));
 }

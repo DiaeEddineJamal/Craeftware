@@ -74,7 +74,7 @@ export function Activity() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-semibold tracking-tight">{t('nav_activity')}</h1>
+          <h1 className="text-xl font-medium">{t('nav_activity')}</h1>
           <p className="mt-1 text-muted-foreground">
             {t('activity_lead')}
             {facets.data ? ` ${t('today_count', { n: facets.data.today, failed: facets.data.failedToday })}` : ''}

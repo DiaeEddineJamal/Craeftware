@@ -88,9 +88,8 @@ describe('the home dashboard', () => {
     });
     expect(await screen.findByRole('heading', { name: 'acme' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'legacy' })).toBeTruthy();
-    expect(screen.getAllByText('Back end: Express')).toHaveLength(2);
-    expect(screen.getAllByText('Front end: built by hand')).toHaveLength(2);
-    expect(screen.getAllByText('api 0.2.0').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Express · built by hand')).toHaveLength(2);
+    expect(screen.getAllByText(/\bapi 0\.2\.0\b/).length).toBeGreaterThan(0);
     expect(screen.getByText('Core intact')).toBeTruthy();
     expect(screen.getByText('Core changed (1)')).toBeTruthy();
     expect(screen.getAllByText(/2 uncommitted change/)).toHaveLength(2);

@@ -10,6 +10,7 @@ import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-rou
 import { KitLocale } from '@frescokit/ui/kit';
 import { SoundProvider } from '@frescokit/ui/lib/sound';
 import { Loader } from '@frescokit/ui/loader';
+import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
 import { ThemeProvider } from '@frescokit/ui/theme/theme';
 import { Toaster } from '@frescokit/ui/toast';
 import { TooltipProvider } from '@frescokit/ui/tooltip';
@@ -38,7 +39,7 @@ export function Providers({ client, children }: { client: QueryClient; children:
   return (
     <QueryClientProvider client={client}>
       <I18nProvider>
-        <ThemeProvider storageKey="fk-platform-theme">
+        <ThemeProvider storageKey="fk-platform-theme" accent={FRESCOKIT_ACCENT}>
           <MotionConfig reducedMotion="user">
             {/* BRIEF §4.3: the first tooltip waits, the next ones open at once; no sounds in a tool */}
             <SoundProvider enabled={false}>
@@ -65,7 +66,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
     const missing = session.error instanceof PlatformError && session.error.status === 401;
     return (
       <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-3 p-6">
-        <h1 className="text-lg font-semibold">{missing ? t('no_session_title') : t('error_network')}</h1>
+        <h1 className="text-lg font-medium">{missing ? t('no_session_title') : t('error_network')}</h1>
         {missing ? <p className="text-muted-foreground">{t('no_session_text')}</p> : null}
       </main>
     );

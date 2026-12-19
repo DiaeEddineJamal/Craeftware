@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n/i18n';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
+import { roleName } from '@/app/roles';
 
 export function Account() {
   const { t } = useI18n();
@@ -52,7 +53,7 @@ export function Account() {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-10 p-6">
-      <h1 className="text-xl font-semibold tracking-tight">{t('account')}</h1>
+      <h1 className="text-xl font-medium">{t('account')}</h1>
       <form onSubmit={saveName} className="flex flex-col gap-4">
         <h2 className="font-medium">{t('profile')}</h2>
         <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-muted-foreground">
@@ -61,7 +62,7 @@ export function Account() {
             {me.email}
           </dd>
           <dt>{t('role')}</dt>
-          <dd className="text-foreground">{me.roleLabel}</dd>
+          <dd className="text-foreground">{roleName(me.role, me.roleLabel, t)}</dd>
         </dl>
         <div className="grid gap-1.5">
           <Label htmlFor="name">{t('name')}</Label>

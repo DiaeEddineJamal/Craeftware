@@ -9,13 +9,24 @@ const Ctx = createContext<Theme | null>(null);
 
 const systemDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 
-/** `storageKey`: where the choice is kept, one per app (`fk-admin-theme`, `fk-platform-theme`). */
-export function ThemeProvider({ storageKey, children }: { storageKey: string; children: ReactNode }) {
+/**
+ * `storageKey`: where the choice is kept, one per app (`fk-admin-theme`, `fk-platform-theme`).
+ * `accent`: the colour used until `setBrand` gives one (the platform's own; the back office waits for the client's).
+ */
+export function ThemeProvider({
+  storageKey,
+  accent,
+  children,
+}: {
+  storageKey: string;
+  accent?: string;
+  children: ReactNode;
+}) {
   const [mode, setModeState] = useState<ThemeMode>(
     () => (localStorage.getItem(storageKey) as ThemeMode | null) ?? 'system',
   );
   const [system, setSystem] = useState(systemDark);
-  const [brand, setBrand] = useState<string | undefined>();
+  const [brand, setBrand] = useState<string | undefined>(accent);
   const dark = mode === 'dark' || (mode === 'system' && system);
 
   useEffect(() => {

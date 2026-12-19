@@ -151,7 +151,7 @@ export function NewClient() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
       <header>
-        <h1 className="text-xl font-semibold">{t('wizard_title')}</h1>
+        <h1 className="text-xl font-medium">{t('wizard_title')}</h1>
         <p className="text-sm text-muted-foreground">{t('wizard_lead')}</p>
       </header>
       <Stepper
@@ -272,7 +272,7 @@ export function NewClient() {
                 placeholder="https://…"
               />
             </div>
-            <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-primary hover:underline">
+            <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-primary-ink hover:underline">
               <FileArrowUp className="size-4" />
               {t('import_tokens')}
               <input

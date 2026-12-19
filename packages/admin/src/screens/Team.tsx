@@ -35,6 +35,7 @@ import { Label } from '@frescokit/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
 import { Loader } from '@frescokit/ui/loader';
+import { roleName } from '@/app/roles';
 
 type User = { id: number; email: string; name: string; role: string; created_at: string; locked_until: string | null };
 type Role = { key: string; label: string; description?: string; users: number; locked: boolean; permissions: string[] };
@@ -51,7 +52,7 @@ export function Team() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t('nav_team')}</h1>
+        <h1 className="text-xl font-medium">{t('nav_team')}</h1>
         <p className="mt-1 text-muted-foreground">{t('team_lead')}</p>
       </div>
       <Tabs
@@ -86,7 +87,7 @@ function Users() {
   const roles = useRoles();
   const [editing, setEditing] = useState<User | 'new' | null>(null);
   if (users.isPending || roles.isPending) return <Loader />;
-  const roleLabel = (k: string) => roles.data?.roles.find((r) => r.key === k)?.label ?? k;
+  const roleLabel = (k: string) => roleName(k, roles.data?.roles.find((r) => r.key === k)?.label ?? k, t);
   return (
     <div className="flex flex-col gap-4">
       <Button className="self-start" onClick={() => setEditing('new')}>

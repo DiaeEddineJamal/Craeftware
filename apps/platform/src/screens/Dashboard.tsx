@@ -3,17 +3,7 @@
  * its core and its health. Only what is real (DECISIONS.md D47): "last deploy" waits for the DevOps
  * hand-off (phase 9).
  */
-import {
-  ArrowCircleUp,
-  CheckCircle,
-  DotsThree,
-  FolderPlus,
-  GitCommit,
-  Globe,
-  Package,
-  Plus,
-  WarningCircle,
-} from '@phosphor-icons/react';
+import { ArrowCircleUp, DotsThree, FolderPlus, Globe, Plus } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -38,9 +28,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
 import { Loader } from '@frescokit/ui/loader';
-import { Badge } from '@frescokit/ui/reui/badge';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, useProjects, type ProjectSummary } from '@/api';
+import { CoreSeal, StatusDot } from '@/CoreSeal';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 
@@ -53,7 +43,7 @@ export function Dashboard() {
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">{t('clients_title')}</h1>
+          <h1 className="text-xl font-medium">{t('clients_title')}</h1>
           <p className="text-sm text-muted-foreground">{t('clients_lead')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -74,7 +64,7 @@ export function Dashboard() {
       ) : projects.error ? (
         <p className="text-destructive">{t(errorKey(projects.error))}</p>
       ) : !projects.data.length ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-16 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-16 text-center">
           <p className="text-muted-foreground">{t('clients_empty')}</p>
           <Button onClick={() => setAdding(true)}>
             <FolderPlus />
@@ -95,17 +85,6 @@ export function Dashboard() {
   );
 }
 
-function Line({ ok, icon, children }: { ok?: boolean; icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <li className={`flex items-center gap-2 ${ok === false ? 'text-warning' : 'text-muted-foreground'}`}>
-      <span aria-hidden className="[&_svg]:size-4">
-        {icon}
-      </span>
-      <span className="min-w-0 truncate">{children}</span>
-    </li>
-  );
-}
-
 function ProjectCard({ project: p }: { project: ProjectSummary }) {
   const { t, locale } = useI18n();
   const [editing, setEditing] = useState<'url' | 'remove' | null>(null);
@@ -120,20 +99,25 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             ? t('stack_by_hand')
             : s;
 
+  const health = !p.health ? 'none' : p.health.ok ? 'up' : 'down';
+
   return (
-    <article className="flex h-full flex-col gap-4 rounded-lg border bg-card p-4">
-      <header className="flex items-start gap-2">
+    <article className="flex h-full flex-col rounded-xl border bg-card">
+      <header className="flex items-start gap-3 px-4 pt-4">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold">
-            {p.found ? (
-              <Link to={`/projects/${p.id}`} className="hover:underline">
-                {p.name}
-              </Link>
-            ) : (
-              p.name
-            )}
-          </h2>
-          <p className="truncate text-xs text-muted-foreground" dir="ltr" title={p.path}>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-[0.9375rem] font-medium">
+              {p.found ? (
+                <Link to={`/projects/${p.id}`} className="hover:underline">
+                  {p.name}
+                </Link>
+              ) : (
+                p.name
+              )}
+            </h2>
+            {p.found ? <CoreSeal intact={p.core.intact} problems={p.core.problems.length} /> : null}
+          </div>
+          <p className="truncate font-mono text-xs text-foreground-subtle" dir="ltr" title={p.path}>
             {p.path}
           </p>
         </div>
@@ -142,7 +126,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             <button
               type="button"
               aria-label={t('project_actions', { name: p.name })}
-              className={buttonClass('ghost', 'icon-sm')}
+              className={buttonClass('ghost', 'icon-sm', '-me-1.5 -mt-1')}
             >
               <DotsThree className="size-4" weight="bold" />
             </button>
@@ -160,46 +144,12 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
       </header>
 
       {!p.found ? (
-        <p className="text-sm text-destructive">{t('project_missing', { path: p.path })}</p>
+        <p className="px-4 pb-4 pt-3 text-sm text-destructive">{t('project_missing', { path: p.path })}</p>
       ) : (
         <>
-          <dl className="flex flex-wrap gap-1.5 text-xs">
-            <dt className="sr-only">{t('stack_backend')}</dt>
-            <dd>
-              <Badge variant="outline">
-                {t('stack_backend')}: {stack(p.stacks.backend)}
-              </Badge>
-            </dd>
-            <dt className="sr-only">{t('stack_frontend')}</dt>
-            <dd>
-              <Badge variant="outline">
-                {t('stack_frontend')}: {stack(p.stacks.frontend)}
-              </Badge>
-            </dd>
-          </dl>
-          <div>
-            <h3 className="sr-only">{t('versions')}</h3>
-            <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" dir="ltr">
-              {Object.entries(p.packages).map(([name, v]) => (
-                <li key={name} className="flex items-center gap-1">
-                  <Package aria-hidden className="size-3.5" />
-                  {shortName(name)} {v}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <ul className="flex flex-col gap-1.5 text-sm">
-            <Line ok={p.core.intact} icon={p.core.intact ? <CheckCircle /> : <WarningCircle />}>
-              {p.core.intact ? t('core_intact') : t('core_changed', { n: p.core.problems.length })}
-            </Line>
-            <Line icon={<GitCommit />}>
-              {!p.git
-                ? t('no_git')
-                : `${p.git.lastCommit ? t('last_commit', { when: relativeTime(p.git.lastCommit.date, locale) }) : t('no_commit')} · ${
-                    p.git.changes ? t('changes', { n: p.git.changes }) : t('no_changes')
-                  }`}
-            </Line>
-            <Line ok={p.health ? p.health.ok : undefined} icon={<Globe />}>
+          <p className="flex items-center gap-2 px-4 pt-4 text-sm">
+            <StatusDot state={health} />
+            <span className={health === 'none' ? 'text-muted-foreground' : 'text-foreground'}>
               {!p.health
                 ? t('health_none')
                 : !p.health.ok
@@ -210,16 +160,42 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
                         frescokit: p.health.version.frescokit ?? '?',
                       })
                     : t('health_up')}
-            </Line>
-            <Line icon={<ArrowCircleUp />}>{t('last_deploy')}</Line>
-          </ul>
-          <footer className="mt-auto flex flex-wrap gap-1.5">
+            </span>
+          </p>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 px-4 pb-4 pt-3 text-xs">
+            <dt className="text-foreground-subtle">{t('card_stack')}</dt>
+            <dd className="truncate text-muted-foreground">
+              {stack(p.stacks.backend)} · {stack(p.stacks.frontend)}
+            </dd>
+            <dt className="text-foreground-subtle">{t('versions')}</dt>
+            <dd className="font-mono text-[11px] leading-4 text-muted-foreground" dir="ltr">
+              {Object.entries(p.packages)
+                .map(([name, v]) => `${shortName(name)} ${v}`)
+                .join(' · ')}
+            </dd>
+            <dt className="text-foreground-subtle">Git</dt>
+            <dd className="truncate text-muted-foreground">
+              {!p.git
+                ? t('no_git')
+                : `${p.git.lastCommit ? t('last_commit', { when: relativeTime(p.git.lastCommit.date, locale) }) : t('no_commit')} · ${
+                    p.git.changes ? t('changes', { n: p.git.changes }) : t('no_changes')
+                  }`}
+            </dd>
+          </dl>
+          <footer className="mt-auto flex items-center gap-3 border-t px-4 py-3 text-xs">
             {p.upgrade.available ? (
-              <Badge variant="primary-light">{t('upgrade_available')}</Badge>
+              <Link
+                to={`/projects/${p.id}?tab=upgrades`}
+                className="inline-flex items-center gap-1.5 font-medium text-primary-ink hover:underline"
+              >
+                <ArrowCircleUp aria-hidden className="size-4" />
+                {t('upgrade_available')}
+              </Link>
             ) : (
-              <Badge variant="success-light">{t('up_to_date')}</Badge>
+              <span className="text-foreground-subtle">{t('up_to_date')}</span>
             )}
-            {!p.installed ? <Badge variant="warning-light">{t('not_installed')}</Badge> : null}
+            {!p.installed ? <span className="text-warning">{t('not_installed')}</span> : null}
+            <span className="ms-auto truncate text-foreground-subtle">{t('last_deploy')}</span>
           </footer>
         </>
       )}

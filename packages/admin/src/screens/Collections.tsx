@@ -173,12 +173,12 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="me-auto">
-          <h1 className="text-xl font-semibold tracking-tight">{label(def.label)}</h1>
-          <p className="mt-1 text-muted-foreground">{t('items_count', { n: all.length })}</p>
+          <h1 className="text-xl font-medium">{label(def.label)}</h1>
+          <p className="mt-1 font-mono text-xs text-foreground-subtle">{t('items_count', { n: all.length })}</p>
         </div>
         <Button onClick={() => navigate(`/collections/${def.name}/new`)}>
           <Plus data-icon="inline-start" />
-          {t('new_named', { name: label(def.singular) })}
+          {t('new')}
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -483,7 +483,7 @@ function ItemEditor({ schema, def, id }: { schema: AdminSchema; def: CollectionD
   return (
     <EditProvider value={ctx}>
       <div className="sticky top-12 z-[5] flex flex-wrap items-center gap-2 border-b bg-background/95 px-6 py-2.5 backdrop-blur">
-        <h1 className="me-auto min-w-0 truncate text-lg font-semibold tracking-tight">{title}</h1>
+        <h1 className="me-auto min-w-0 truncate text-lg font-medium">{title}</h1>
         {/* a new item is created in the default language first */}
         {isNew ? null : <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />}
         <label className="flex items-center gap-2 text-sm">

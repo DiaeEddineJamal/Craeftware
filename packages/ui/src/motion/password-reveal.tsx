@@ -43,25 +43,20 @@ export interface PasswordRevealProps extends Omit<ComponentProps<'input'>, 'type
   sound?: boolean;
 }
 
-// The reveal walks left to right: each dot bursts and its letter drops in on
-// a bouncy spring, the start times spread so the word lands within ~0.35s.
+// The reveal walks left to right: each dot bursts and its letter drops in, the start times spread so the word lands within ~0.35s.
 const REVEAL_STEP = 0.035;
 const REVEAL_SPAN = 0.3;
 // Hiding walks right to left and runs quicker, so masking never lags.
 const HIDE_STEP = 0.018;
 const HIDE_SPAN = 0.14;
-// Letters land with a visible bounce: well under critical damping, so each
-// one overshoots its line once and settles. Specific to this playful reveal.
-const LETTER_SPRING = { type: 'spring', stiffness: 520, damping: 13, mass: 0.6 } as const;
-// Dots pop back in with the same character, a touch stiffer so masking
-// still reads as quick.
-const DOT_SPRING = { type: 'spring', stiffness: 640, damping: 15, mass: 0.5 } as const;
+// Critically damped (D95, BRIEF §4.3: no bounce on simple UI): fast, no overshoot.
+const LETTER_SPRING = { type: 'spring', stiffness: 520, damping: 36, mass: 0.6 } as const;
+const DOT_SPRING = { type: 'spring', stiffness: 640, damping: 36, mass: 0.5 } as const;
 const BURST = { duration: 0.2, ease: EASE_OUT } as const;
 const QUICK = { duration: 0.12, ease: EASE_OUT } as const;
-// The lids morph between open and shut on an underdamped spring, so the eye
-// snaps open with a little overshoot instead of easing like a fade.
-const LID_SPRING = { type: 'spring', stiffness: 480, damping: 17, mass: 0.6 } as const;
-const PUPIL_SPRING = { type: 'spring', stiffness: 600, damping: 14, mass: 0.5 } as const;
+// The lids morph between open and shut, critically damped: quick, no overshoot.
+const LID_SPRING = { type: 'spring', stiffness: 480, damping: 34, mass: 0.6 } as const;
+const PUPIL_SPRING = { type: 'spring', stiffness: 600, damping: 35, mass: 0.5 } as const;
 // How far the pupil can look from center, in units of the 24-unit icon:
 // wider than tall, so it stays inside the almond. It reaches the edge once
 // the pointer is LOOK_REACH px away; closer in, it looks proportionally less.

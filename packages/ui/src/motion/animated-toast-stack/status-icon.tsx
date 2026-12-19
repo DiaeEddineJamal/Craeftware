@@ -32,7 +32,7 @@ export function StatusIcon({ status }: { status: ToastStatus }) {
       );
     case 'info':
       return (
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" className="text-primary">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" className="text-primary-ink">
           <circle cx="8" cy="8" r="7" fill="currentColor" />
           <path d="M8 7.4v3.8" stroke={MARK} strokeWidth="1.6" strokeLinecap="round" />
           <circle cx="8" cy="4.9" r="0.9" fill={MARK} />

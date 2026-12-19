@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.3.0
+
+- The design language of DECISIONS.md D95: Geist instead of Inter, a warm-neutral ramp, the client's colour kept as the one accent, a home screen titled by its place and the date instead of a greeting, real plurals in every language, built-in role names in the interface language.
+- Nothing to do: same screens, same addresses, same API.
+
 ## 0.2.0
 
 - The back office is drawn with beUI's components instead of stock shadcn ones (DECISIONS.md D36, D37); dark mode is on `#191919`. Same screens, same addresses, same API.
