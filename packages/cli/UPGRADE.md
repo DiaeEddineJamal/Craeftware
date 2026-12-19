@@ -2,6 +2,10 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
+## 0.6.0
+
+- **Importing a Legacy-engine site** (D89–D94): `frescokit import --from-legacy-engine <backend> <folder>` and `frescokit import-data <folder> --from <copy> --into <new> [--uploads <folder>]`. Nothing changes in existing projects: their core is the same as 0.5.0's.
+
 ## 0.5.0
 
 - **The hand-off** (D83): `core/deploy.json` and `core/DEPLOY.md` describe what the app needs to run: its image, port, health check and start-up time, every environment variable (required, secret, default, meaning), the uploads volume and the database. Generated for the project's stack, fingerprinted, kept current by upgrades.

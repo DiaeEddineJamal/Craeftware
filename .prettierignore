@@ -6,3 +6,5 @@ docs/BRIEF.md
 # Legacy's site, copied as it is (D18): its own style
 clients/legacy/front
 packages/cli/test/.generated-*
+# a made-up site in another code base's style, imported by the tests as it is
+packages/cli/test/fixtures

@@ -35,7 +35,7 @@ export default defineConfig({
         test: {
           name: 'cli',
           include: ['packages/cli/test/**/*.test.ts'],
-          exclude: ['packages/cli/test/projects.test.ts'],
+          exclude: ['packages/cli/test/projects.test.ts', 'packages/cli/test/import.test.ts'],
         },
       },
       {
@@ -48,6 +48,8 @@ export default defineConfig({
             'clients/*/test/{api,compare}.test.ts',
             // two generated client projects, run on this Postgres (DECISIONS.md D41)
             'packages/cli/test/projects.test.ts',
+            // a Legacy-engine site imported into a project, with its data (D93)
+            'packages/cli/test/import.test.ts',
           ],
           // a real Postgres for the run: embedded locally, the CI service when TEST_DATABASE_URL is set
           globalSetup: ['packages/api/test/global-setup.ts'],

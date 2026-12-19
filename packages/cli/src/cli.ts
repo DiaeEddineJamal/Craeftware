@@ -4,12 +4,15 @@
  * frescokit check [folder]
  * frescokit upgrade [folder] [--yes]
  * frescokit generate [folder]
+ * frescokit import --from-legacy-engine <backend> <folder> [--name <name>] [--no-git]
+ * frescokit import-data <folder> --from <URL> --into <URL> [--uploads <folder>]
  */
 import { parseArgs } from 'node:util';
 import path from 'node:path';
 import { BACKENDS, checkModule, CliError, type Stacks } from './core.js';
 import { create } from './create.js';
 import { generate } from './generate.js';
+import { importLegacyData, importLegacyEngine } from './import.js';
 import { FRONTENDS, type SiteOptions } from './site-template.js';
 import { applyUpgrade, formatPlan, planUpgrade } from './upgrade.js';
 
@@ -25,7 +28,11 @@ const USAGE = `FrescoKit
   frescokit check [folder]   is the project's core intact? (same as its own node core/check.mjs)
   frescokit upgrade [folder]   what moving the core to this FrescoKit would change
       --yes        apply it (custom/ is never touched)
-  frescokit generate [folder]   a Nest project's modules written again from custom/modules/*.module.json
+  frescokit generate [folder]   a Nest or Spring Boot project's modules written again from their specs
+  frescokit import --from-legacy-engine <copy of the backend> <folder>   a project from a Legacy-engine site
+      [--name <name>] [--no-git]   (its content model, assembled for FrescoKit; then read its IMPORT.md)
+  frescokit import-data <folder> --from <copy's database URL> --into <new database URL>
+      [--uploads <copy of the uploads folder>]   the content, into an empty database (never production)
 `;
 
 async function run(argv: string[]): Promise<number> {
@@ -83,6 +90,42 @@ async function run(argv: string[]): Promise<number> {
     const versions = Object.entries(manifest.packages).map(([n, p]) => `${n} ${p.version}`);
     console.log(`Created ${root} (FrescoKit ${manifest.frescokit}: ${versions.join(', ')}).`);
     console.log('Next: npm install, copy .env.example to .env, npm run build, npm start.');
+    return 0;
+  }
+  if (command === 'import') {
+    const { values, positionals } = parseArgs({
+      args: rest,
+      allowPositionals: true,
+      options: { 'from-legacy-engine': { type: 'string' }, name: { type: 'string' }, 'no-git': { type: 'boolean' } },
+    });
+    if (positionals.length !== 1 || !values['from-legacy-engine']) throw new CliError(USAGE);
+    const r = await importLegacyEngine({
+      from: values['from-legacy-engine'],
+      folder: positionals[0]!,
+      name: values.name,
+      git: !values['no-git'],
+    });
+    console.log(`Created ${r.root} from the Legacy-engine site. To finish by hand (IMPORT.md):`);
+    for (const t of r.todo) console.log(`  ${t}`);
+    return 0;
+  }
+  if (command === 'import-data') {
+    const { values, positionals } = parseArgs({
+      args: rest,
+      allowPositionals: true,
+      options: { from: { type: 'string' }, into: { type: 'string' }, uploads: { type: 'string' } },
+    });
+    if (positionals.length !== 1 || !values.from || !values.into) throw new CliError(USAGE);
+    const r = await importLegacyData({
+      project: positionals[0]!,
+      from: values.from,
+      into: values.into,
+      uploads: values.uploads,
+    });
+    for (const [t, n] of Object.entries(r.rows)) console.log(`  ${t}: ${n}`);
+    console.log(`  files: ${r.files.copied} copied, ${r.files.missing.length} missing`);
+    for (const n of r.notes) console.log(`  note: ${n}`);
+    console.log('Written to IMPORT-REPORT.md.');
     return 0;
   }
   if (command === 'check') {

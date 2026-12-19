@@ -1,0 +1,12 @@
+-- The engine's tables, as a site built on it has them (no language columns, no storage key).
+CREATE TABLE admins (id SERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT '', password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'editor', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE roles (key TEXT PRIMARY KEY, label TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', rank INTEGER NOT NULL DEFAULT 0, permissions JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT);
+CREATE TABLE settings (key TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT);
+CREATE TABLE pages (slug TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, seo JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT);
+CREATE TABLE entries (id SERIAL PRIMARY KEY, collection TEXT NOT NULL, slug TEXT, data JSONB NOT NULL DEFAULT '{}'::jsonb, sort INTEGER NOT NULL DEFAULT 0, published BOOLEAN NOT NULL DEFAULT true, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT);
+CREATE TABLE media (id SERIAL PRIMARY KEY, filename TEXT NOT NULL, original_name TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '', size BIGINT NOT NULL DEFAULT 0, url TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', folder TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE submissions (id SERIAL PRIMARY KEY, type TEXT NOT NULL, data JSONB NOT NULL DEFAULT '{}'::jsonb, status TEXT NOT NULL DEFAULT 'new', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE revisions (id SERIAL PRIMARY KEY, kind TEXT NOT NULL, ref TEXT NOT NULL, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), created_by TEXT);
+CREATE TABLE custom_pages (id SERIAL PRIMARY KEY, route TEXT UNIQUE NOT NULL, title TEXT NOT NULL DEFAULT '', published BOOLEAN NOT NULL DEFAULT false, doc JSONB NOT NULL DEFAULT '{}'::jsonb, placements JSONB NOT NULL DEFAULT '[]'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), created_by TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT);
+CREATE TABLE page_blocks (slug TEXT PRIMARY KEY, sections JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT);
+CREATE TABLE login_challenges (id TEXT PRIMARY KEY, admin_id INTEGER NOT NULL, code_hash TEXT NOT NULL);

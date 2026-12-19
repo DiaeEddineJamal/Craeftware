@@ -19,5 +19,5 @@
     "apps/*/test/**/*.ts",
     "packages/spec-tests/src/**/*.ts"
   ],
-  "exclude": ["packages/admin/**", "packages/ui/**", "apps/platform/src/**"]
+  "exclude": ["packages/admin/**", "packages/ui/**", "apps/platform/src/**", "packages/cli/test/fixtures/**"]
 }
