@@ -207,3 +207,82 @@ async function eventsSoFar(job: string) {
     .filter(Boolean)
     .map((l) => JSON.parse(l.replace(/^data: /, '')));
 }
+
+describe('conversations (D105)', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  beforeAll(async () => {
+    p = await platform(fakeAiEnv().env);
+  });
+  const turn = async (cid: string, cli: string, prompt: string) => {
+    const r = await p.api(`/api/projects/${p.id}/conversations/${cid}/turns`, {
+      method: 'POST',
+      body: { cli, prompt },
+    });
+    expect(r.status).toBe(200);
+    const events = await p.follow(r.body.job);
+    return {
+      lines: events.filter((e: any) => e.type === 'line').map((e: any) => e.text) as string[],
+      end: events.at(-1),
+    };
+  };
+
+  it('keeps one context for both CLIs, and follow-ups build on the same working copy', async () => {
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    expect(c.turns).toEqual([]);
+
+    const first = await turn(c.id, 'claude', 'a hook for test drives\nwith an e-mail');
+    expect(first.lines).not.toContain('I can see 1 earlier requests.');
+    const run = first.end.result.run;
+
+    // Codex takes the next turn: it is given what Claude Code did, and carries on its copy
+    const second = await turn(c.id, 'codex', 'now a route for them');
+    expect(second.lines).toContain('I can see 1 earlier requests.');
+    expect(second.end.result.run).toBe(run);
+    expect(second.end.result.changes.map((x: any) => x.path)).toEqual(
+      expect.arrayContaining(['custom/hooks.ts', 'custom/routes.ts']),
+    );
+
+    const saved = (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body;
+    expect(saved.title).toBe('a hook for test drives');
+    expect(saved.turns.map((t: any) => [t.cli, t.outcome])).toEqual([
+      ['claude', 'pending'],
+      ['codex', 'pending'],
+    ]);
+    expect(saved.turns[0].said).toContain('Looking at the hooks.');
+    expect(saved.turns[0].actions).toContain('Edit custom/hooks.ts');
+    expect(saved.review.run).toBe(run);
+
+    // applying settles both turns, and the next request starts on a fresh copy
+    const applied = await p.api(`/api/projects/${p.id}/conversations/${c.id}/apply`, {
+      method: 'POST',
+      body: { files: ['custom/routes.ts'] },
+    });
+    expect(applied.body.applied).toEqual(['custom/routes.ts']);
+    const after = (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body;
+    expect(after.run).toBeNull();
+    expect(after.turns.map((t: any) => t.outcome)).toEqual(['applied', 'applied']);
+    expect(after.turns[1].applied).toEqual(['custom/routes.ts']);
+
+    const third = await turn(c.id, 'claude', 'and a test');
+    expect(third.lines).toContain('I can see 2 earlier requests.');
+    expect(third.end.result.run).not.toBe(run);
+    await p.api(`/api/projects/${p.id}/conversations/${c.id}/discard`, { method: 'POST', body: {} });
+    expect((await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns[2].outcome).toBe('discarded');
+  });
+
+  it('lists, renames and deletes conversations', async () => {
+    const a = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: { title: 'Hooks' } })).body;
+    const b = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    await p.api(`/api/projects/${p.id}/conversations/${b.id}`, { method: 'PATCH', body: { title: 'Routes' } });
+    const list = (await p.api(`/api/projects/${p.id}/conversations`)).body;
+    expect(list.map((c: any) => c.title)).toEqual(expect.arrayContaining(['Hooks', 'Routes']));
+    expect(list[0].id).toBe(b.id);
+
+    expect(
+      (await p.api(`/api/projects/${p.id}/conversations/${a.id}`, { method: 'PATCH', body: { title: ' ' } })).status,
+    ).toBe(400);
+    await p.api(`/api/projects/${p.id}/conversations/${a.id}`, { method: 'DELETE' });
+    expect((await p.api(`/api/projects/${p.id}/conversations/${a.id}`)).status).toBe(404);
+    expect((await p.api(`/api/projects/${p.id}/conversations/not-an-id`)).status).toBe(404);
+  });
+});

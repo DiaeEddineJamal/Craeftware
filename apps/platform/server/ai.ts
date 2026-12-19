@@ -39,14 +39,19 @@ const MAX_PROMPT = 4000;
 const TIME_LIMIT = 10 * 60_000;
 
 /** The rules every run gets first: Codex doesn't read CLAUDE.md, and both get them the same way. */
-export const PREAMBLE = `You are changing a FrescoKit client project. Its rules (CLAUDE.md says the same):
+export const RULES = `You are changing a FrescoKit client project. Its rules (CLAUDE.md says the same):
 - Never edit core/, CLAUDE.md, .github/ or .githooks/: they are FrescoKit's and an upgrade replaces them.
 - The client's code goes in custom/: hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/ (core/HOOKS.md explains hooks and routes).
 - Every user-facing text has French, English and Arabic versions.
 - Only edit files; don't run commands.
 
-The request:
 `;
+export const PREAMBLE = `${RULES}The request:
+`;
+
+/** What a CLI reads on stdin: the rules, the conversation so far (D105), then the request, last. */
+export const promptFor = (request: string, context = '') => `${RULES}${context}The request:
+${request}`;
 
 type Exec = { file: string; shell: boolean };
 
@@ -255,7 +260,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       cli: CliName,
       prompt: string,
       log: Log,
-      opts: { web?: boolean } = {},
+      opts: {
+        web?: boolean;
+        /** The conversation so far, written before the request (D105). */
+        context?: string;
+        /** An earlier run whose working copy this one carries on (a follow-up, D105). */
+        continue?: string | null;
+      } = {},
     ): Promise<{ run: string; changes: Change[] }> {
       const exec =
         which(cli) ??
@@ -263,13 +274,12 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           throw new AiError(400, 'ai_unavailable');
         })();
       busy.add(root);
-      const run: Run = {
-        id: crypto.randomBytes(8).toString('hex'),
-        root,
-        copy: copyProject(root),
-        child: null,
-        changes: null,
-      };
+      const earlier = opts.continue ? runs.get(opts.continue) : undefined;
+      const carried = !!earlier && earlier.root === root && !earlier.child;
+      const run: Run = carried
+        ? earlier!
+        : { id: crypto.randomBytes(8).toString('hex'), root, copy: copyProject(root), child: null, changes: null };
+      run.changes = null;
       runs.set(run.id, run);
       log(`run ${run.id}`);
       try {
@@ -315,17 +325,27 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
             else if (code !== 0) reject(new AiError(502, 'ai_failed'));
             else resolve();
           });
-          child.stdin!.end(PREAMBLE + prompt);
+          child.stdin!.end(promptFor(prompt, opts.context));
         });
         run.child = null;
         run.changes = changes(root, run.copy);
         return { run: run.id, changes: run.changes };
       } catch (e) {
-        discard(run.id);
+        // a follow-up that fails keeps the copy: the earlier turns' changes are still on it
+        if (carried) {
+          run.child = null;
+          run.changes = changes(root, run.copy);
+        } else discard(run.id);
         throw e;
       } finally {
         busy.delete(root);
       }
+    },
+
+    /** A run's changes, while its copy is kept (a conversation reopened, D105). */
+    changesOf(id: string): Change[] | null {
+      const run = runs.get(id);
+      return run && !run.child ? (run.changes ?? changes(run.root, run.copy)) : null;
     },
 
     /** Stop a run that is still working. */

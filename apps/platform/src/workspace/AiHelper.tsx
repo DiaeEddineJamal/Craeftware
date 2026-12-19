@@ -1,39 +1,68 @@
 /*
- * "Help me write this" (BRIEF §6, DECISIONS.md D65–D69, D103, D104): shown only when Claude Code or
- * the Codex CLI is installed and signed in here. It has its own page (`/projects/:id/ai`), drawn with
- * Rare UI's AI kit: the prompt box with the model picker (and, for Claude Code, a web search switch),
- * then the run as a thread (the request, its inline status, the pages it looked up, its words as they
- * stream in). The request runs on a copy of the project; what it changed comes back as a diff, file by
- * file, and only the files ticked (and allowed) reach the project.
+ * "Help me write this" (BRIEF §6, DECISIONS.md D65–D69, D103–D105): shown only when Claude Code or
+ * the Codex CLI is installed and signed in here. It has its own page (`/projects/:id/ai/:conversation`):
+ * the project's conversations on one side, the open one on the other, drawn with Rare UI's AI kit.
+ * A conversation is the platform's, not a CLI's, so Claude Code and Codex share it: either can take the
+ * next turn with everything said before. Turns work on one copy of the project until its changes are
+ * applied (only the files ticked and allowed) or discarded.
  */
-import { Globe, TerminalWindow } from '@phosphor-icons/react';
+import { ChatCircle, Globe, MagnifyingGlass, PencilSimple, Plus, TerminalWindow } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
 import { Loader } from '@frescokit/ui/loader';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
 import { AiStatus, type AiStatusState } from '@frescokit/ui/rare/ai-status';
+import { DeleteButton } from '@frescokit/ui/rare/delete-button';
 import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
 import { ModelPicker } from '@frescokit/ui/rare/model-picker';
 import { PromptBox } from '@frescokit/ui/rare/prompt-box';
-import { StreamingResponse } from '@frescokit/ui/rare/streaming-response';
-import { WebSearch, type WebSource } from '@frescokit/ui/rare/web-search';
+import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/rare/streaming-response';
+import { WebSearch, type WebSearchLabels, type WebSource } from '@frescokit/ui/rare/web-search';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
 import { toast } from '@frescokit/ui/toast';
 import { cn } from '@frescokit/ui/lib/utils';
 import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
+import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { Monogram } from '@/Monogram';
 import { DiffView } from '@/workspace/DiffView';
 
-type Cli = { name: 'claude' | 'codex'; label: string; version: string; signedIn: boolean; method: string | null };
+type CliName = 'claude' | 'codex';
+type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
 type Change = { path: string; kind: 'added' | 'changed' | 'deleted'; allowed: boolean; reason?: string; diff: string };
+type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped';
+type Turn = {
+  id: string;
+  at: string;
+  cli: CliName;
+  prompt: string;
+  web: boolean;
+  said: string[];
+  actions: string[];
+  files: { path: string; kind: Change['kind'] }[];
+  outcome: Outcome;
+  applied?: string[];
+};
+type Conversation = {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  turns: Turn[];
+  run: string | null;
+  review: { run: string; changes: Change[] } | null;
+};
+type Summary = { id: string; title: string; createdAt: string; updatedAt: string; turns: number; clis: CliName[] };
+
+const CLI_LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CLI' };
 
 /** The run's id, from its first activity line (`run <id>`), for Stop. */
 export const runOf = (lines: string[]) => lines.find((l) => l.startsWith('run '))?.slice(4) ?? null;
@@ -88,6 +117,27 @@ export function readActivity(lines: string[]): Activity {
   return { text: said.join('\n\n'), state, detail, query, pages };
 }
 
+/** Today, this week (the last 7 days) or older, for grouping the list. */
+export function ageOf(iso: string, now = Date.now()): 'today' | 'week' | 'older' {
+  const d = new Date(iso);
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  if (d.getTime() >= start.getTime()) return 'today';
+  return now - d.getTime() < 7 * 86_400_000 ? 'week' : 'older';
+}
+
+const sourcesOf = (pages: string[]): WebSource[] =>
+  pages.map((url) => {
+    let title = url;
+    try {
+      const u = new URL(url);
+      title = `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : u.pathname}`;
+    } catch {
+      /* not a full address: shown as it came */
+    }
+    return { id: url, title, url };
+  });
+
 const useClis = () => {
   const clis = useQuery({ queryKey: ['ai'], queryFn: () => api<Cli[]>('/api/ai'), staleTime: 60_000 });
   return { ...clis, ready: (clis.data ?? []).filter((c) => c.signedIn) };
@@ -112,15 +162,8 @@ export function AiButton({ projectId }: { projectId: string }) {
           // no hover surface: the orb waking is the hover state
           className="-my-2 grid size-11 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {/* the same 44 px, drawn closer: fewer, bigger dots, so their motion reads (D104) */}
-          <MatrixOrb
-            size={44}
-            dots={11}
-            zoom={1.9}
-            color={FRESCOKIT_ACCENT}
-            state={wake ? 'thinking' : 'idle'}
-            showLabel={false}
-          />
+          {/* the same 44 px, drawn closer: fewer, bigger dots, so their motion reads (D104); the theme's accent (D105) */}
+          <MatrixOrb size={44} dots={11} zoom={1.9} state={wake ? 'thinking' : 'idle'} showLabel={false} />
         </Link>
       </TooltipTrigger>
       <TooltipContent>{t('ai_help_hint')}</TooltipContent>
@@ -128,9 +171,9 @@ export function AiButton({ projectId }: { projectId: string }) {
   );
 }
 
-/** The page: write the request, watch the AI work, then review and apply. */
+/** The page: the project's conversations, and the open one. */
 export function AiPage() {
-  const { id = '' } = useParams();
+  const { id = '', cid } = useParams();
   const { t } = useI18n();
   const project = useQuery({
     queryKey: ['project', id],
@@ -142,7 +185,8 @@ export function AiPage() {
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // exactly one window tall: the thread scrolls, the composer stays in view
+    <div className="flex h-svh min-h-0 flex-col">
       <PageHeader
         crumbs={
           <>
@@ -160,13 +204,168 @@ export function AiPage() {
         title={t('ai_page_title')}
       />
       {clis.ready.length ? (
-        <Session projectId={p.id} clis={clis.ready} />
+        <div className="flex min-h-0 flex-1">
+          <ConversationList projectId={p.id} current={cid} />
+          {/* a new key for each conversation: its thread, its job and its composer start afresh */}
+          <Session key={cid ?? 'new'} projectId={p.id} cid={cid} clis={clis.ready} />
+        </div>
       ) : (
         <main className="flex-1">
           <p className="m-6 rounded-xl border px-4 py-10 text-center text-muted-foreground">{t('ai_none')}</p>
         </main>
       )}
     </div>
+  );
+}
+
+/** The project's conversations: new, search, rename in place, delete in place (Rare UI's delete button). */
+function ConversationList({ projectId, current }: { projectId: string; current?: string }) {
+  const { t, locale } = useI18n();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const list = useQuery({
+    queryKey: ['conversations', projectId],
+    queryFn: () => api<Summary[]>(`/api/projects/${projectId}/conversations`),
+  });
+  const q = query.trim().toLowerCase();
+  const shown = (list.data ?? []).filter((c) => !q || (c.title || t('ai_conv_untitled')).toLowerCase().includes(q));
+  const groups = (['today', 'week', 'older'] as const)
+    .map((age) => ({ age, items: shown.filter((c) => ageOf(c.updatedAt) === age) }))
+    .filter((g) => g.items.length);
+
+  const rename = (c: Summary, title: string) => {
+    setRenaming(null);
+    if (!title.trim() || title.trim() === c.title) return;
+    void api(`/api/projects/${projectId}/conversations/${c.id}`, { method: 'PATCH', body: { title } })
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+        void qc.invalidateQueries({ queryKey: ['conversation', projectId, c.id] });
+      })
+      .catch((e) => toast.error(t(errorKey(e))));
+  };
+  const remove = (c: Summary) =>
+    void api(`/api/projects/${projectId}/conversations/${c.id}`, { method: 'DELETE' })
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+        if (c.id === current) navigate(`/projects/${projectId}/ai`, { replace: true });
+      })
+      .catch((e) => toast.error(t(errorKey(e))));
+
+  return (
+    <nav
+      aria-label={t('ai_conversations')}
+      className="hidden w-72 shrink-0 flex-col border-e bg-background-subtle md:flex"
+    >
+      <div className="grid gap-2 p-3">
+        <Button variant="outline" className="justify-start" asChild>
+          <Link to={`/projects/${projectId}/ai`}>
+            <Plus />
+            {t('ai_conv_new')}
+          </Link>
+        </Button>
+        <Input
+          icon={<MagnifyingGlass />}
+          placeholder={t('ai_conv_search')}
+          aria-label={t('ai_conv_search')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {list.isPending ? (
+          <Loader className="py-8" />
+        ) : !groups.length ? (
+          <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+            {q ? t('ai_conv_none_match') : t('ai_conv_none')}
+          </p>
+        ) : (
+          groups.map((g) => (
+            <section key={g.age} className="mt-3 first:mt-1">
+              <h2 className="px-2 pb-1 text-xs text-foreground-subtle">{t(`ai_conv_${g.age}` as MessageKey)}</h2>
+              <ul className="grid gap-0.5">
+                {g.items.map((c) => (
+                  <li key={c.id} className="group relative">
+                    {renaming === c.id ? (
+                      <form
+                        className="px-1 py-1"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          rename(c, new FormData(e.currentTarget).get('title') as string);
+                        }}
+                      >
+                        <Input
+                          name="title"
+                          aria-label={t('ai_conv_rename')}
+                          defaultValue={c.title}
+                          autoFocus
+                          maxLength={120}
+                          onBlur={(e) => rename(c, (e.target as unknown as HTMLInputElement).value)}
+                          onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
+                        />
+                      </form>
+                    ) : (
+                      <>
+                        <Link
+                          to={`/projects/${projectId}/ai/${c.id}`}
+                          aria-current={c.id === current ? 'page' : undefined}
+                          className={cn(
+                            'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg py-2 ps-3 pe-20 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                            c.id === current
+                              ? 'bg-accent text-foreground'
+                              : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                          )}
+                        >
+                          <span className="truncate text-sm">{c.title || t('ai_conv_untitled')}</span>
+                          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <time dateTime={c.updatedAt} className="shrink-0 whitespace-nowrap">
+                              {relativeTime(c.updatedAt, locale)}
+                            </time>
+                            {c.clis.length ? (
+                              <>
+                                <span aria-hidden>·</span>
+                                <span className="truncate">{c.clis.map((x) => CLI_LABEL[x]).join(', ')}</span>
+                              </>
+                            ) : null}
+                          </span>
+                        </Link>
+                        {/* shown on hover and focus, so the list stays quiet */}
+                        <div className="absolute inset-y-0 end-1 flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={t('ai_conv_rename_one', { title: c.title || t('ai_conv_untitled') })}
+                                onClick={() => setRenaming(c.id)}
+                                className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <PencilSimple className="size-4" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t('ai_conv_rename')}</TooltipContent>
+                          </Tooltip>
+                          <DeleteButton
+                            onConfirm={() => remove(c)}
+                            labels={{
+                              delete: t('ai_conv_delete_one', { title: c.title || t('ai_conv_untitled') }),
+                              confirm: t('ai_conv_delete_confirm'),
+                              cancel: t('cancel'),
+                              deleted: t('ai_conv_deleted'),
+                              kept: t('ai_conv_kept'),
+                            }}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
+    </nav>
   );
 }
 
@@ -182,77 +381,200 @@ function useElapsed() {
   };
 }
 
-function Session({ projectId, clis }: { projectId: string; clis: Cli[] }) {
+function useKitLabels() {
+  const { t } = useI18n();
+  const stream: StreamingResponseLabels = {
+    copy: t('ai_copy'),
+    copied: t('copied'),
+    copyCode: t('copy_code'),
+    code: t('code_word'),
+    retry: t('ai_retry'),
+    good: t('ai_good'),
+    bad: t('ai_bad'),
+  };
+  const web: WebSearchLabels = {
+    searching: (query) => (query ? t('ai_web_searching', { query }) : t('ai_web_searching_any')),
+    searched: (n) => t('ai_web_searched', { n }),
+    more: (n) => t('ai_web_more', { n }),
+    showLess: t('ai_web_less'),
+  };
+  return { stream, web };
+}
+
+/** A finished turn, as saved: the request, who answered and how it ended, the pages, the words. */
+function SavedTurn({ turn }: { turn: Turn }) {
+  const { t } = useI18n();
+  const labels = useKitLabels();
+  const activity = readActivity(turn.actions);
+  const text = turn.said.join('\n\n');
+  const ended: Record<Exclude<Outcome, 'working'>, { label: string; tone: string }> = {
+    pending: { label: t('ai_out_pending', { n: turn.files.length }), tone: 'text-primary' },
+    applied: {
+      label: t('ai_out_applied', { n: turn.applied?.length ?? 0 }),
+      tone: 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success',
+    },
+    discarded: { label: t('ai_out_discarded'), tone: 'text-foreground-subtle' },
+    failed: { label: t('ai_st_error_short'), tone: 'text-destructive' },
+    stopped: { label: t('ai_out_stopped'), tone: 'text-foreground-subtle' },
+  };
+  const end = turn.outcome === 'working' ? null : ended[turn.outcome];
+  return (
+    <article className="grid gap-4" aria-label={turn.prompt}>
+      <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
+        {turn.prompt}
+      </p>
+      <p className="flex flex-wrap items-center gap-2 text-xs text-foreground-subtle">
+        <TerminalWindow aria-hidden className="size-3.5" />
+        <span>{CLI_LABEL[turn.cli]}</span>
+        {end ? (
+          <>
+            <span aria-hidden>·</span>
+            <span className={end.tone}>{end.label}</span>
+          </>
+        ) : (
+          <>
+            <span aria-hidden>·</span>
+            <span>{t('ai_st_thinking')}</span>
+          </>
+        )}
+      </p>
+      {activity.query || activity.pages.length ? (
+        <WebSearch
+          sources={sourcesOf(activity.pages)}
+          query={activity.query}
+          status="done"
+          defaultOpen={false}
+          labels={labels.web}
+        />
+      ) : null}
+      {text ? <StreamingResponse text={text} status="done" labels={labels.stream} /> : null}
+    </article>
+  );
+}
+
+function Session({ projectId, cid, clis }: { projectId: string; cid?: string; clis: Cli[] }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const elapsed = useElapsed();
-  const [cli, setCli] = useState(clis[0]!.name);
+  const labels = useKitLabels();
+  const [cli, setCli] = useState<CliName>(clis[0]!.name);
   const [web, setWeb] = useState(false);
   const [prompt, setPrompt] = useState('');
-  const [asked, setAsked] = useState<{ prompt: string; web: boolean } | null>(null);
+  type Live = { prompt: string; web: boolean; cli: CliName };
+  // a conversation just made for the first request: its job comes along in the navigation
+  const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
+  const [live, setLive] = useState<Live | null>(arrival?.job ? (arrival.live ?? null) : null);
   const [failed, setFailed] = useState(false);
-  const [result, setResult] = useState<{ run: string; changes: Change[] } | null>(null);
   const [reviewing, setReviewing] = useState(false);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [shown, setShown] = useState<string | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const conversation = useQuery({
+    queryKey: ['conversation', projectId, cid],
+    queryFn: () => api<Conversation>(`/api/projects/${projectId}/conversations/${cid}`),
+    enabled: !!cid,
+    // a turn left working (another tab, a reload) is followed until it ends
+    refetchInterval: (q) => (q.state.data?.turns.some((x) => x.outcome === 'working') && !live ? 2000 : false),
+  });
+  const c = conversation.data;
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
+    void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+  };
+
   const job = useJob((e) => {
     if (e.type === 'failed') {
       setFailed(true);
-      return toast.error(t(errorKey(new PlatformError(0, e.error))));
+      toast.error(t(errorKey(new PlatformError(0, e.error))));
     }
-    const r = e.result as { run: string; changes: Change[] };
-    setResult(r);
-    setChosen(new Set(r.changes.filter((c) => c.allowed).map((c) => c.path)));
-    // the first file that can be applied, else the first one
-    setShown((r.changes.find((c) => c.allowed) ?? r.changes[0])?.path ?? null);
+    // the turn is saved by now: the thread shows it from the conversation
+    setLive(null);
+    setChosen(null);
+    refresh();
   });
-  const canWeb = cli === 'claude';
 
-  const start = (text: string) => {
+  useEffect(() => {
+    if (arrival?.job) {
+      job.follow(arrival.job);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    // once, on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: 'end' });
+  }, [c?.turns.length, live, job.lines.length]);
+
+  const canWeb = cli === 'claude';
+  const send = async (text: string) => {
     const useWeb = web && canWeb;
-    setAsked({ prompt: text, web: useWeb });
+    const next = { prompt: text, web: useWeb, cli };
     setFailed(false);
-    setResult(null);
     setReviewing(false);
-    void api<{ job: string }>(`/api/projects/${projectId}/ai`, { body: { cli, prompt: text, web: useWeb } })
-      .then((r) => job.follow(r.job))
-      .catch((e) => {
-        setFailed(true);
-        toast.error(t(errorKey(e)));
+    try {
+      // the first request makes the conversation
+      const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
+      const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
+        body: { cli, prompt: text, web: useWeb },
       });
+      if (cid) {
+        setLive(next);
+        job.follow(r.job);
+        void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+      } else {
+        void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+        navigate(`/projects/${projectId}/ai/${id}`, { state: { job: r.job, live: next } });
+      }
+    } catch (e) {
+      setPrompt(text);
+      toast.error(t(errorKey(e)));
+    }
   };
   const stop = () => {
     const run = runOf(job.lines);
     if (run) void api(`/api/projects/${projectId}/ai/${run}/cancel`, { body: {} });
   };
-  const discard = () => {
-    if (result) void api(`/api/projects/${projectId}/ai/${result.run}`, { method: 'DELETE' });
-    setResult(null);
-    setReviewing(false);
-    setAsked(null);
-  };
+  const discard = () =>
+    void api(`/api/projects/${projectId}/conversations/${cid}/discard`, { body: {} })
+      .then(() => {
+        setReviewing(false);
+        refresh();
+      })
+      .catch((e) => toast.error(t(errorKey(e))));
+
+  const review = c?.review ?? null;
+  const picked = chosen ?? new Set(review?.changes.filter((x) => x.allowed).map((x) => x.path));
   const apply = () =>
-    void api<{ applied: string[] }>(`/api/projects/${projectId}/ai/${result!.run}/apply`, {
-      body: { files: [...chosen] },
+    void api<{ applied: string[] }>(`/api/projects/${projectId}/conversations/${cid}/apply`, {
+      body: { files: [...picked] },
     })
       .then((r) => {
         toast.success(t('ai_applied', { n: r.applied.length }));
-        void qc.invalidateQueries({ queryKey: ['files', projectId] });
-        void qc.invalidateQueries({ queryKey: ['file', projectId] });
-        void qc.invalidateQueries({ queryKey: ['project', projectId] });
-        void qc.invalidateQueries({ queryKey: ['modules', projectId] });
-        // back to the project, on its code
-        navigate(`/projects/${projectId}?tab=code`);
+        for (const key of ['files', 'file', 'project', 'modules'])
+          void qc.invalidateQueries({ queryKey: [key, projectId] });
+        setReviewing(false);
+        setChosen(null);
+        refresh();
       })
       .catch((e) => toast.error(t(errorKey(e))));
 
   // review: the files on one side, the chosen file's diff on the other
-  if (result && reviewing) {
-    const diff = result.changes.find((c) => c.path === shown)?.diff ?? '';
+  if (review && reviewing) {
+    const file =
+      shown && review.changes.some((x) => x.path === shown)
+        ? shown
+        : (review.changes.find((x) => x.allowed) ?? review.changes[0])?.path;
+    const diff = review.changes.find((x) => x.path === file)?.diff ?? '';
     return (
-      <main className="flex min-h-0 flex-1 flex-col">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
+          <Button variant="ghost" size="sm" onClick={() => setReviewing(false)}>
+            {t('ai_back_to_conv')}
+          </Button>
           <div className="min-w-0 flex-1">
             <h2 className="font-medium">{t('ai_review')}</h2>
             <p className="text-sm text-muted-foreground">{t('ai_review_lead')}</p>
@@ -260,43 +582,41 @@ function Session({ projectId, clis }: { projectId: string; clis: Cli[] }) {
           <Button variant="outline" onClick={discard}>
             {t('ai_discard')}
           </Button>
-          <Button onClick={apply} disabled={!chosen.size}>
-            {t('ai_apply', { n: chosen.size })}
+          <Button onClick={apply} disabled={!picked.size}>
+            {t('ai_apply', { n: picked.size })}
           </Button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-80 md:overflow-y-auto md:border-e md:border-b-0">
-            {result.changes.map((c) => (
-              <li key={c.path} className={cn('grid gap-1 rounded-lg px-2 py-2', shown === c.path && 'bg-accent')}>
+            {review.changes.map((x) => (
+              <li key={x.path} className={cn('grid gap-1 rounded-lg px-2 py-2', file === x.path && 'bg-accent')}>
                 <div className="flex items-center gap-2">
                   <Checkbox
-                    checked={chosen.has(c.path)}
-                    disabled={!c.allowed}
-                    aria-label={c.path}
-                    onCheckedChange={(on) =>
-                      setChosen((s) => {
-                        const n = new Set(s);
-                        if (on) n.add(c.path);
-                        else n.delete(c.path);
-                        return n;
-                      })
-                    }
+                    checked={picked.has(x.path)}
+                    disabled={!x.allowed}
+                    aria-label={x.path}
+                    onCheckedChange={(on) => {
+                      const n = new Set(picked);
+                      if (on) n.add(x.path);
+                      else n.delete(x.path);
+                      setChosen(n);
+                    }}
                   />
                   <button
                     type="button"
                     className="min-w-0 flex-1 truncate text-start font-mono text-xs hover:underline"
                     dir="ltr"
-                    aria-pressed={shown === c.path}
-                    onClick={() => setShown(c.path)}
+                    aria-pressed={file === x.path}
+                    onClick={() => setShown(x.path)}
                   >
-                    {c.path}
+                    {x.path}
                   </button>
-                  <Badge variant={c.allowed ? 'outline' : 'warning-light'}>
-                    {t(`ai_kind_${c.kind}` as MessageKey)}
+                  <Badge variant={x.allowed ? 'outline' : 'warning-light'}>
+                    {t(`ai_kind_${x.kind}` as MessageKey)}
                   </Badge>
                 </div>
-                {c.reason ? (
-                  <p className="ps-7 text-xs text-muted-foreground">{t(`ai_reason_${c.reason}` as MessageKey)}</p>
+                {x.reason ? (
+                  <p className="ps-7 text-xs text-muted-foreground">{t(`ai_reason_${x.reason}` as MessageKey)}</p>
                 ) : null}
               </li>
             ))}
@@ -307,38 +627,37 @@ function Session({ projectId, clis }: { projectId: string; clis: Cli[] }) {
     );
   }
 
+  if (cid && conversation.isPending) return <Loader className="flex-1 py-24" />;
+  if (cid && conversation.error)
+    return <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>;
+
+  const saved = (c?.turns ?? []).filter((x) => !(live && x.outcome === 'working'));
   const lines = failed ? job.lines.slice(0, -1) : job.lines;
   const activity = readActivity(lines);
   const status: AiStatusState = job.running ? activity.state : failed ? 'error' : 'done';
-  const sources: WebSource[] = activity.pages.map((url) => {
-    let title = url;
-    try {
-      const u = new URL(url);
-      title = `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : u.pathname}`;
-    } catch {
-      /* not a full address: shown as it came */
-    }
-    return { id: url, title, url };
-  });
+  const empty = !saved.length && !live;
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-10">
-          {!asked ? (
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 py-10">
+          {empty ? (
             // before the first request: the orb, and how it works
             <div className="flex flex-col items-center gap-4 pt-8 text-center">
-              <MatrixOrb size={96} dots={11} zoom={1.4} color={FRESCOKIT_ACCENT} state="idle" showLabel={false} />
+              <MatrixOrb size={96} dots={11} zoom={1.4} state="idle" showLabel={false} />
               <div className="grid gap-1.5">
                 <h2 className="text-xl font-medium tracking-tight">{t('ai_help')}</h2>
-                <p className="max-w-lg text-pretty text-muted-foreground">{t('ai_lead')}</p>
+                <p className="max-w-lg text-pretty text-muted-foreground">{t('ai_lead_conv')}</p>
               </div>
             </div>
-          ) : (
-            <>
-              {/* the request, as sent */}
+          ) : null}
+          {saved.map((x) => (
+            <SavedTurn key={x.id} turn={x} />
+          ))}
+          {live ? (
+            <article className="grid gap-4" aria-label={live.prompt}>
               <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
-                {asked.prompt}
+                {live.prompt}
               </p>
               <AiStatus
                 state={status}
@@ -353,86 +672,71 @@ function Session({ projectId, clis }: { projectId: string; clis: Cli[] }) {
                   error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
                 }}
               />
-              {asked.web && (activity.query || sources.length) ? (
+              {live.web && (activity.query || activity.pages.length) ? (
                 <WebSearch
-                  sources={sources}
+                  sources={sourcesOf(activity.pages)}
                   query={activity.query}
                   status={job.running && activity.state === 'researching' ? 'searching' : 'done'}
-                  labels={{
-                    searching: (query) => (query ? t('ai_web_searching', { query }) : t('ai_web_searching_any')),
-                    searched: (n) => t('ai_web_searched', { n }),
-                    more: (n) => t('ai_web_more', { n }),
-                    showLess: t('ai_web_less'),
-                  }}
+                  labels={labels.web}
                 />
               ) : null}
               {activity.text || job.running ? (
                 <StreamingResponse
                   text={activity.text}
                   status={job.running ? 'streaming' : failed ? 'stopped' : 'done'}
-                  actions={!job.running && !!activity.text}
-                  labels={{
-                    copy: t('ai_copy'),
-                    copied: t('copied'),
-                    copyCode: t('copy_code'),
-                    code: t('code_word'),
-                    retry: t('ai_retry'),
-                    good: t('ai_good'),
-                    bad: t('ai_bad'),
-                  }}
-                  onRetry={failed ? () => start(asked.prompt) : undefined}
+                  actions={false}
+                  labels={labels.stream}
                 />
               ) : null}
-              {result ? (
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
-                  <p className="min-w-0 flex-1 text-sm">
-                    {result.changes.length ? t('ai_changes_ready', { n: result.changes.length }) : t('ai_no_changes')}
-                  </p>
-                  {result.changes.length ? (
-                    <Button size="sm" onClick={() => setReviewing(true)}>
-                      {t('ai_review_open')}
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={discard}>
-                      {t('ai_discard')}
-                    </Button>
-                  )}
-                </div>
-              ) : null}
-            </>
-          )}
+            </article>
+          ) : null}
+          {review && !live ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
+              <p className="min-w-0 flex-1 text-sm">
+                {review.changes.length ? t('ai_changes_ready', { n: review.changes.length }) : t('ai_no_changes')}
+                <span className="block text-xs text-muted-foreground">{t('ai_followup_hint')}</span>
+              </p>
+              {review.changes.length ? (
+                <Button size="sm" onClick={() => setReviewing(true)}>
+                  {t('ai_review_open')}
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={discard}>
+                  {t('ai_discard')}
+                </Button>
+              )}
+            </div>
+          ) : null}
+          <div ref={bottom} />
         </div>
       </div>
 
-      {/* the composer stays at the bottom, as in a chat */}
+      {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="mx-auto w-full max-w-2xl px-6 pb-6">
         <PromptBox
           value={prompt}
           onValueChange={setPrompt}
-          onSubmit={(text) => {
-            start(text);
-          }}
+          onSubmit={(text) => void send(text)}
           status={job.running ? 'streaming' : 'idle'}
           onStop={stop}
-          disabled={!!result}
-          placeholder={t('ai_placeholder')}
+          placeholder={empty ? t('ai_placeholder') : t('ai_placeholder_followup')}
           efforts={[{ id: 'send', label: t('ai_start'), color: FRESCOKIT_ACCENT }]}
           labels={{ send: t('ai_start'), sendHold: t('ai_start'), stop: t('ai_stop') }}
           inputProps={{ 'aria-label': t('ai_prompt'), autoFocus: true, maxLength: 4000 }}
           actions={
             <>
               <ModelPicker
-                models={clis.map((c) => ({
-                  id: c.name,
-                  name: c.label,
+                models={clis.map((x) => ({
+                  id: x.name,
+                  name: x.label,
                   // both are command-line tools; the name says which
                   icon: <TerminalWindow className="size-4 text-muted-foreground" />,
-                  description: [c.version, c.method ? t('ai_signed_in', { method: c.method }) : '']
+                  description: [x.version, x.method ? t('ai_signed_in', { method: x.method }) : '']
                     .filter(Boolean)
                     .join(' · '),
                 }))}
                 value={cli}
-                onChange={(v) => setCli(v as Cli['name'])}
+                onChange={(v) => setCli(v as CliName)}
                 searchable={false}
                 labels={{
                   trigger: (name) => t('ai_model', { name }),
@@ -468,6 +772,12 @@ function Session({ projectId, clis }: { projectId: string; clis: Cli[] }) {
             </>
           }
         />
+        {c && c.turns.length ? (
+          <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-foreground-subtle">
+            <ChatCircle aria-hidden className="size-3.5" />
+            {t('ai_shared_context')}
+          </p>
+        ) : null}
       </div>
     </main>
   );

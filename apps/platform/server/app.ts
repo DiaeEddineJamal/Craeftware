@@ -24,6 +24,7 @@ import {
   type SiteOptions,
 } from '@frescokit/cli';
 import { AiError, createAi, type CliName } from './ai.js';
+import { contextFor, ConversationError, createConversations, type Conversation } from './conversations.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
 import { addShared, listModules, listShared, ModuleProblem, promote, removeModule, saveModule } from './modules.js';
@@ -79,6 +80,7 @@ export function createPlatform({
   const app = express();
   const jobs = createJobs();
   const ai = createAi(aiEnv);
+  const conversations = createConversations(home.dir);
   app.disable('x-powered-by');
 
   app.use((req, res, next) => {
@@ -280,6 +282,123 @@ export function createPlatform({
     res.json({ ok: true });
   });
 
+  // conversations with the AI about a project (D105): kept in the platform's home, shared by both CLIs
+  /** A conversation as the page needs it: with the working copy's changes when one is still kept. */
+  const conversationOut = (pid: string, c: Conversation) => {
+    if (c.run && !ai.changesOf(c.run) && !c.turns.some((t) => t.outcome === 'working'))
+      // the platform restarted and its copies went: what was left pending can no longer be applied
+      c = conversations.update(pid, c.id, (x) => {
+        x.run = null;
+        for (const t of x.turns) if (t.outcome === 'pending') t.outcome = 'discarded';
+      });
+    const changes = c.run ? ai.changesOf(c.run) : null;
+    return { ...c, review: c.run && changes ? { run: c.run, changes } : null };
+  };
+  /** Settles the pending turns once the working copy is applied or discarded. */
+  const settle = (pid: string, cid: string, outcome: 'applied' | 'discarded', applied: string[] = []) =>
+    conversations.update(pid, cid, (x) => {
+      x.run = null;
+      for (const t of x.turns)
+        if (t.outcome === 'pending') {
+          t.outcome = outcome;
+          if (outcome === 'applied') t.applied = applied.filter((f) => t.files.some((g) => g.path === f));
+        }
+    });
+
+  api.get('/projects/:id/conversations', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(conversations.list(req.params.id!));
+  });
+  api.post('/projects/:id/conversations', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(conversations.create(req.params.id!, String(req.body?.title ?? '')));
+  });
+  api.get('/projects/:id/conversations/:cid', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(conversationOut(req.params.id!, conversations.get(req.params.id!, req.params.cid!)));
+  });
+  api.patch('/projects/:id/conversations/:cid', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(conversations.rename(req.params.id!, req.params.cid!, String(req.body?.title ?? '')));
+  });
+  api.delete('/projects/:id/conversations/:cid', (req, res) => {
+    projectRoot(req.params.id!);
+    const c = conversations.remove(req.params.id!, req.params.cid!);
+    if (c.run) ai.discard(c.run);
+    res.json({ ok: true });
+  });
+  api.post('/projects/:id/conversations/:cid/turns', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const root = projectRoot(pid);
+    const cli = String(req.body?.cli ?? '');
+    const prompt = String(req.body?.prompt ?? '');
+    // searching the web is a choice per request, and only Claude Code is given it (D104)
+    const web = req.body?.web === true && cli === 'claude';
+    const before = conversations.get(pid, cid);
+    await ai.check(root, cli, prompt);
+    // the context is the same whichever CLI takes the turn: the conversation is ours, not a CLI's
+    const context = contextFor(before.turns);
+    const turn = conversations.begin(pid, cid, { cli: cli as CliName, prompt, web });
+    const lines: string[] = [];
+    const record = (change: (c: Conversation) => void) => {
+      try {
+        conversations.update(pid, cid, change);
+      } catch {
+        // deleted while it worked: nothing to record
+      }
+    };
+    const job = jobs.start('ai', async (log) => {
+      const tee = (l: string) => {
+        lines.push(l);
+        log(l);
+      };
+      try {
+        const r = await ai.run(root, cli as CliName, prompt, tee, { web, context, continue: before.run });
+        record((c) => {
+          const t = c.turns.find((x) => x.id === turn.id);
+          if (t)
+            Object.assign(t, conversations.split(lines), {
+              files: r.changes.map(({ path: p, kind }) => ({ path: p, kind })),
+              outcome: 'pending',
+            });
+          c.run = r.run;
+        });
+        return { ...r, turn: turn.id };
+      } catch (e) {
+        record((c) => {
+          const t = c.turns.find((x) => x.id === turn.id);
+          if (t)
+            Object.assign(t, conversations.split(lines), {
+              outcome: e instanceof AiError && e.code === 'ai_stopped' ? 'stopped' : 'failed',
+            });
+          // a follow-up keeps its copy (and its earlier changes); a first turn's copy is gone
+          c.run = before.run && ai.changesOf(before.run) ? before.run : null;
+        });
+        throw e;
+      }
+    });
+    res.json({ job: job.id, turn: turn.id });
+  });
+  api.post('/projects/:id/conversations/:cid/apply', (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    const c = conversations.get(pid, req.params.cid!);
+    if (!c.run) throw new AiError(404, 'ai_run_unknown');
+    const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
+    const out = ai.apply(root, c.run, files);
+    settle(pid, c.id, 'applied', out.applied);
+    res.json(out);
+  });
+  api.post('/projects/:id/conversations/:cid/discard', (req, res) => {
+    const pid = req.params.id!;
+    projectRoot(pid);
+    const c = conversations.get(pid, req.params.cid!);
+    if (c.run) ai.discard(c.run);
+    settle(pid, c.id, 'discarded');
+    res.json({ ok: true });
+  });
+
   // a Nest or Spring Boot project's modules are generated from their specs after every change (D63, D78)
   api.put('/projects/:id/modules/:name', async (req, res) => {
     const root = projectRoot(req.params.id!);
@@ -354,7 +473,8 @@ export function createPlatform({
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code, ...err.details });
-    if (err instanceof FileError || err instanceof AiError) return res.status(err.status).json({ error: err.code });
+    if (err instanceof FileError || err instanceof AiError || err instanceof ConversationError)
+      return res.status(err.status).json({ error: err.code });
     if (err instanceof ModuleProblem)
       return res
         .status(err.status)

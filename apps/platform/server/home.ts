@@ -27,6 +27,8 @@ export function createHome(dir: string) {
     }
   };
   return {
+    /** The folder itself: other platform data (the AI conversations, D105) lives beside platform.json. */
+    dir,
     read,
     /** Change the data and save it (written to a temporary file, then renamed: never half-written). */
     update(change: (d: HomeData) => void): HomeData {

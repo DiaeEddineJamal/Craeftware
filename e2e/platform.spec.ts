@@ -133,8 +133,26 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await accessible(page);
   await sheet.getByRole('button', { name: 'Appliquer (2)' }).click();
   await expect(page.getByText('2 fichiers écrits dans le projet.', { exact: false }).first()).toBeVisible();
-  // back on the project, on its code
-  await expect(page.getByRole('tab', { name: 'Code' })).toHaveAttribute('aria-selected', 'true');
+  await expect(sheet.getByText('2 fichiers appliqués')).toBeVisible();
+
+  // the conversation goes on with Codex, which sees what Claude Code did (D105)
+  await sheet.getByRole('button', { name: 'IA : Claude Code' }).click();
+  await sheet.getByRole('option', { name: 'Codex CLI' }).click();
+  await sheet.getByLabel('Ce que vous voulez').fill('une route pour les essais');
+  await sheet.getByRole('button', { name: 'Lancer' }).click();
+  await expect(sheet.getByText('I can see 1 earlier requests.')).toBeVisible({ timeout: 60_000 });
+  await accessible(page);
+
+  // the list: named from the first request, renamed in place, deleted in place
+  const list = page.getByRole('navigation', { name: 'Conversations' });
+  await expect(list.getByRole('link', { name: /un hook pour les essais/ })).toBeVisible();
+  await list.getByRole('button', { name: 'Renommer « un hook pour les essais »' }).click();
+  await list.getByLabel('Renommer').fill('Essais');
+  await list.getByLabel('Renommer').press('Enter');
+  await expect(list.getByRole('link', { name: /Essais/ })).toBeVisible();
+  await list.getByRole('button', { name: 'Supprimer « Essais »' }).click();
+  await list.getByRole('button', { name: 'Supprimer la conversation' }).click();
+  await expect(list.getByText('Pas encore de conversation')).toBeVisible();
 });
 
 test('reads well in dark mode and in Arabic', async () => {

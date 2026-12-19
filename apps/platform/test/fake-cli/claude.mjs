@@ -31,6 +31,13 @@ if (args[0] === '--version') {
       for (const url of ['https://docs.nestjs.com/techniques/events', 'https://developer.mozilla.org/en-US/docs/Web'])
         say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'WebFetch', input: { url } }] } });
     }
+    // how much of the shared conversation (D105) it was given
+    const earlier = (prompt.match(/^\d+\. Request \(answered by /gm) ?? []).length;
+    if (earlier)
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: `I can see ${earlier} earlier requests.` }] },
+      });
     say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Looking at the hooks.' }] } });
     fs.appendFileSync(hooks, `\n// written by the fake Claude Code: ${request.split('\n')[0]}\n`);
     say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: hooks } }] } });

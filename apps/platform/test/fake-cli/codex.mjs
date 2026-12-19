@@ -24,6 +24,10 @@ if (args[0] === '--version') {
       type: 'item.completed',
       item: { type: 'file_change', changes: [{ path: path.join(cwd, 'custom', 'routes.ts'), kind: 'update' }] },
     });
+    // how much of the shared conversation (D105) it was given
+    const earlier = (prompt.match(/^\d+\. Request \(answered by /gm) ?? []).length;
+    if (earlier)
+      say({ type: 'item.completed', item: { type: 'agent_message', text: `I can see ${earlier} earlier requests.` } });
     say({ type: 'item.completed', item: { type: 'agent_message', text: 'Done.' } });
     say({ type: 'turn.completed' });
   });

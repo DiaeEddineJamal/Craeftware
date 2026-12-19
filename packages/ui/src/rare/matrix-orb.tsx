@@ -2,7 +2,8 @@
  * Rare UI: Matrix orb (https://rareui.com), adapted for FrescoKit (D101): the mark of the AI helper in
  * a project's header, a dot-matrix orb that wakes (thinks) when pointed at. Changes: its spoken state
  * can be left out (showLabel) when the button around it already says what it is; it can draw closer
- * (zoom, D104) so a small orb still shows its dots and their motion.
+ * (zoom, D104) so a small orb still shows its dots and their motion; its colour is the theme's accent
+ * (--primary) unless one is given (D105).
  *
  * Copyright (c) 2026 Swami Malode
  * MIT + Commons Clause License Condition v1.0 + Attribution. Permission is granted to use, copy,
@@ -104,7 +105,8 @@ const MatrixOrb = ({
   state = 'idle',
   level,
   size = 240,
-  color = '#F75001',
+  // the theme's accent by default (D105): FrescoKit's terracotta, or a client's colour
+  color = 'var(--primary)',
   dots = 11,
   labels,
   className,
@@ -132,7 +134,9 @@ const MatrixOrb = ({
     const buffer = Math.round(size * dpr);
     canvas.width = canvas.height = buffer;
     ctx.scale(buffer / size, buffer / size);
-    ctx.fillStyle = color;
+    // a canvas cannot read css variables, so a var(--token) is resolved against the page first
+    const token = /^var\((--[\w-]+)\)$/.exec(color)?.[1];
+    ctx.fillStyle = token ? getComputedStyle(canvas).getPropertyValue(token).trim() || '#b4532a' : color;
 
     const grid = Math.max(3, Math.round(dots));
     const half = (grid - 1) / 2;

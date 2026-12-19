@@ -67,7 +67,13 @@ export function DiffView({ diff }: { diff: string }) {
                 </span>
               </header>
             ) : null}
-            <div className="relative max-h-[28rem] overflow-auto py-2 font-mono text-xs leading-5">
+            {/* a scrolling region the keyboard can reach and scroll */}
+            <div
+              tabIndex={0}
+              role={f.name ? 'region' : undefined}
+              aria-label={f.name || undefined}
+              className="relative max-h-[28rem] overflow-auto py-2 font-mono text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
               {f.rows.map((r, j) => {
                 const add = r.kind === 'add';
                 const del = r.kind === 'del';

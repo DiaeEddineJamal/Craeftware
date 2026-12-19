@@ -1,0 +1,237 @@
+/*
+ * Conversations with the AI about a project (DECISIONS.md D105). Each is a JSON file in the platform's
+ * home, `conversations/<project id>/<conversation id>.json`, never in the client's repository. A
+ * conversation is ours, not a CLI's session: every turn records which CLI answered, so Claude Code and
+ * the Codex CLI share one context; `contextFor` writes it into the next request, whichever CLI takes it.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Change, CliName } from './ai.js';
+
+export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped';
+
+export type Turn = {
+  id: string;
+  at: string;
+  cli: CliName;
+  prompt: string;
+  web: boolean;
+  /** What the AI said, in order. */
+  said: string[];
+  /** What it did: its tool lines (reads, edits, searches), capped. */
+  actions: string[];
+  /** The files changed on the working copy once this turn ended (cumulative, against the project). */
+  files: { path: string; kind: Change['kind'] }[];
+  outcome: TurnOutcome;
+  /** The files Apply wrote, once applied. */
+  applied?: string[];
+};
+
+export type Conversation = {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  turns: Turn[];
+  /** The working copy follow-ups build on, until Apply or Discard. */
+  run: string | null;
+};
+
+export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt' | 'updatedAt'> & {
+  turns: number;
+  clis: CliName[];
+};
+
+export class ConversationError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+const MAX_TITLE = 120;
+const MAX_ACTIONS = 60;
+/** The context sent with a request stays under this many characters; older turns shrink first. */
+export const MAX_CONTEXT = 12_000;
+const ID = /^[0-9a-f]{12}$/;
+
+/** A title from the first request: its first line, cut at a word. */
+export const titleFrom = (prompt: string) => {
+  const line = prompt.trim().split(/\r?\n/)[0] ?? '';
+  if (line.length <= 60) return line;
+  const cut = line.slice(0, 60);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 30 ? cut.lastIndexOf(' ') : 60)}…`;
+};
+
+const LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CLI' };
+
+/**
+ * The conversation so far, for the next request (D105): each earlier request, who answered, what it
+ * said and which files it changed, and what became of them. The newest turns are kept whole; older
+ * ones shrink to their request and files, then drop, so the context stays under `max`.
+ */
+export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
+  const done = turns.filter((t) => t.outcome !== 'working');
+  if (!done.length) return '';
+  const fate = (t: Turn) =>
+    t.outcome === 'applied'
+      ? `applied to the project${t.applied?.length ? `: ${t.applied.join(', ')}` : ''}`
+      : t.outcome === 'discarded'
+        ? 'discarded, not in the project'
+        : t.outcome === 'pending'
+          ? 'on the working copy you are in now, not applied yet'
+          : t.outcome === 'stopped'
+            ? 'stopped before it finished'
+            : 'failed';
+  const block = (t: Turn, n: number, whole: boolean) => {
+    const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${t.prompt}`];
+    if (whole && t.said.length) lines.push(`   Answer: ${t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
+    if (t.files.length) lines.push(`   Files changed: ${t.files.map((f) => f.path).join(', ')} (${fate(t)})`);
+    else lines.push(`   No files changed (${fate(t)}).`);
+    return lines.join('\n');
+  };
+  const head = 'The conversation so far (the same for every AI that takes part, oldest first):\n';
+  // newest first, whole while it fits, then short, then nothing
+  const kept: string[] = [];
+  let size = head.length;
+  for (let i = done.length - 1; i >= 0; i--) {
+    const whole = block(done[i]!, i + 1, true);
+    const short = block(done[i]!, i + 1, false);
+    const piece = size + whole.length < max ? whole : size + short.length < max ? short : null;
+    if (!piece) break;
+    kept.unshift(piece);
+    size += piece.length + 1;
+  }
+  return `${head}${kept.join('\n')}\n\n`;
+}
+
+export function createConversations(homeDir: string) {
+  const dirOf = (projectId: string) => path.join(homeDir, 'conversations', projectId);
+  const fileOf = (projectId: string, id: string) => {
+    if (!ID.test(id)) throw new ConversationError(404, 'conversation_unknown');
+    return path.join(dirOf(projectId), `${id}.json`);
+  };
+  const write = (projectId: string, c: Conversation) => {
+    fs.mkdirSync(dirOf(projectId), { recursive: true });
+    const file = fileOf(projectId, c.id);
+    // written whole, then renamed: never half-written
+    fs.writeFileSync(file + '.tmp', JSON.stringify(c, null, 2) + '\n');
+    fs.renameSync(file + '.tmp', file);
+    return c;
+  };
+  const get = (projectId: string, id: string): Conversation => {
+    try {
+      return JSON.parse(fs.readFileSync(fileOf(projectId, id), 'utf8'));
+    } catch (e) {
+      if (e instanceof ConversationError) throw e;
+      throw new ConversationError(404, 'conversation_unknown');
+    }
+  };
+  const now = () => new Date().toISOString();
+  /** Change a conversation and save it. */
+  const update = (projectId: string, id: string, change: (c: Conversation) => void): Conversation => {
+    const c = get(projectId, id);
+    change(c);
+    c.updatedAt = now();
+    return write(projectId, c);
+  };
+
+  return {
+    /** A project's conversations, newest first. */
+    list(projectId: string): ConversationSummary[] {
+      let names: string[] = [];
+      try {
+        names = fs.readdirSync(dirOf(projectId)).filter((f) => f.endsWith('.json'));
+      } catch {
+        return [];
+      }
+      return names
+        .map((f) => {
+          try {
+            const c: Conversation = JSON.parse(fs.readFileSync(path.join(dirOf(projectId), f), 'utf8'));
+            return {
+              id: c.id,
+              title: c.title,
+              createdAt: c.createdAt,
+              updatedAt: c.updatedAt,
+              turns: c.turns.length,
+              clis: [...new Set(c.turns.map((t) => t.cli))],
+            };
+          } catch {
+            return null;
+          }
+        })
+        .filter((c): c is ConversationSummary => !!c)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
+
+    get,
+
+    create(projectId: string, title = ''): Conversation {
+      const at = now();
+      return write(projectId, {
+        id: crypto.randomBytes(6).toString('hex'),
+        title: title.trim().slice(0, MAX_TITLE),
+        createdAt: at,
+        updatedAt: at,
+        turns: [],
+        run: null,
+      });
+    },
+
+    rename(projectId: string, id: string, title: string): Conversation {
+      const t = title.trim();
+      if (!t || t.length > MAX_TITLE) throw new ConversationError(400, 'conversation_title');
+      const c = get(projectId, id);
+      c.title = t;
+      c.updatedAt = now();
+      return write(projectId, c);
+    },
+
+    remove(projectId: string, id: string): Conversation {
+      const c = get(projectId, id);
+      fs.rmSync(fileOf(projectId, id), { force: true });
+      return c;
+    },
+
+    update,
+
+    /** A new turn, saved as working before the CLI starts; the first one names the conversation. */
+    begin(projectId: string, id: string, turn: Pick<Turn, 'cli' | 'prompt' | 'web'>): Turn {
+      const t: Turn = {
+        id: crypto.randomBytes(6).toString('hex'),
+        at: now(),
+        ...turn,
+        said: [],
+        actions: [],
+        files: [],
+        outcome: 'working',
+      };
+      update(projectId, id, (c) => {
+        if (!c.title) c.title = titleFrom(turn.prompt);
+        c.turns.push(t);
+      });
+      return t;
+    },
+
+    /** Note a line of a working turn: what the AI said, or a tool line. */
+    split(lines: string[]): { said: string[]; actions: string[] } {
+      const said: string[] = [];
+      const actions: string[] = [];
+      for (const l of lines) {
+        if (l.startsWith('run ')) continue;
+        if (TOOL.test(l) || l.startsWith('$ ')) actions.push(l);
+        else said.push(l);
+      }
+      return { said, actions: actions.slice(-MAX_ACTIONS) };
+    },
+  };
+}
+export type Conversations = ReturnType<typeof createConversations>;
+
+/** A tool line of the activity (ai.ts): Claude Code's "<Tool> <arg>", Codex's "<kind> <path>". */
+export const TOOL =
+  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|add|update|delete|edit)(?: .*)?$/;

@@ -88,6 +88,8 @@ export const routes: RouteObject[] = [
       { path: 'projects/:id', element: <Workspace /> },
       // writing with AI has its own page (D103), not a side panel
       { path: 'projects/:id/ai', element: <AiPage /> },
+      // a conversation of its own (D105)
+      { path: 'projects/:id/ai/:cid', element: <AiPage /> },
     ],
   },
 ];
