@@ -14,7 +14,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { SharedLayoutBg } from '@frescokit/ui/motion/shared-layout-bg';
 import { SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
 import { useMessages } from '@frescokit/ui/lib/i18n';
 import { cn } from '@frescokit/ui/lib/utils';
@@ -472,18 +471,16 @@ export const AnimatedSidebarGroupContent = forwardRef<HTMLDivElement, HTMLAttrib
 export const AnimatedSidebarMenu = forwardRef<HTMLUListElement, HTMLAttributes<HTMLUListElement>>(
   function AnimatedSidebarMenu({ children, className, ...props }, forwardedRef) {
     return (
-      <SharedLayoutBg
+      // FrescoKit (D96): no hover pill gliding between rows (it slid under the active one); each row
+      // tints on hover at once, and only the active highlight moves, when the page changes
+      <ul
         {...props}
-        ref={forwardedRef as React.Ref<HTMLElement>}
-        as="ul"
-        inset={0}
-        pillClassName="rounded-md bg-muted/70" // FrescoKit: our radius
-        pillContainerClassName="inset-y-auto top-0 h-9"
+        ref={forwardedRef}
         data-slot="sidebar-menu"
         className={cn('flex w-full min-w-0 list-none flex-col gap-0.5', className)}
       >
         {children}
-      </SharedLayoutBg>
+      </ul>
     );
   },
 );

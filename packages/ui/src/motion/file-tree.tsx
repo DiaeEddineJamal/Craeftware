@@ -15,7 +15,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { SharedLayoutBg } from '@frescokit/ui/motion/shared-layout-bg';
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
 import { useMessages } from '@frescokit/ui/lib/i18n';
 import { cn } from '@frescokit/ui/lib/utils';
@@ -316,14 +315,13 @@ export function FileTree({
   );
 
   return (
-    <SharedLayoutBg
+    // FrescoKit (D96): no shared pill gliding between rows (it slid under the selected file); each
+    // row tints on hover at once, and the selected row is its own fixed surface
+    <div
       role="tree"
       aria-label={ariaLabel ?? t('label')}
       aria-multiselectable="false"
-      inset={0}
-      pillClassName="rounded-full bg-muted"
-      pillContainerClassName="inset-y-auto top-0 h-9"
-      className={cn('min-w-0', className, classNames?.tree)}
+      className={cn('flex min-w-0 flex-col gap-px', className, classNames?.tree)}
     >
       {rows.map((row) => {
         const isFolder = row.item.type === 'folder';
@@ -369,10 +367,12 @@ export function FileTree({
                 if (isFolder) toggleFolder(row.item.value);
               }}
               className={cn(
-                'group/file-tree relative flex h-9 w-full items-center gap-2 overflow-hidden rounded-full pe-3 text-start text-sm text-muted-foreground outline-none',
-                'transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                'group/file-tree relative flex h-8 w-full items-center gap-2 overflow-hidden rounded-md pe-3 text-start text-[13px] text-muted-foreground outline-none',
+                'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                 'aria-disabled:cursor-not-allowed',
-                isSelected && 'bg-muted font-medium text-foreground',
+                isSelected
+                  ? 'bg-muted text-foreground shadow-[inset_0_0_0_1px_var(--border)]'
+                  : 'hover:bg-accent/60 hover:text-foreground',
                 classNames?.item,
                 row.item.className,
               )}
@@ -414,6 +414,6 @@ export function FileTree({
           </motion.div>
         );
       })}
-    </SharedLayoutBg>
+    </div>
   );
 }
