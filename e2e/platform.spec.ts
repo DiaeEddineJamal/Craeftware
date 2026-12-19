@@ -53,7 +53,7 @@ test('creates a client with the wizard, generated and installed', async () => {
   const next = page.getByRole('button', { name: 'Suivant' });
   await next.click(); // stacks
   await expect(page.getByRole('radio', { name: /Nest/ })).toBeEnabled();
-  await expect(page.getByRole('radio', { name: /Spring Boot/ })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: /Spring Boot/ })).toBeEnabled();
   await next.click(); // modules
   await next.click(); // brand
   await next.click(); // languages

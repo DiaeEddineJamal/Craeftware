@@ -129,17 +129,27 @@ export const messages = {
     en: 'Recorded in the project. No front end is generated yet: it is built by hand.',
     ar: 'يُسجَّل في المشروع. لا تُنشأ أي واجهة أمامية حاليًا: تُبنى يدويًا.',
   },
-  later_phase: {
-    fr: 'Plus tard : quand un client tourne sur Nest',
-    en: 'Later: once a client runs on Nest',
-    ar: 'لاحقًا: عندما يعمل عميل على Nest',
-  },
   backend_nest_lead: {
     fr: 'Les modules sont générés en code Nest ; le reste est le moteur partagé.',
     en: 'Modules are generated as Nest code; the rest is the shared engine.',
     ar: 'تُولَّد الوحدات كشيفرة Nest؛ والباقي هو المحرك المشترك.',
   },
+  backend_spring_lead: {
+    fr: 'Les modules sont générés en Java (Spring Boot 4, Java 25) ; le reste est le moteur partagé. Il faut un JDK pour construire.',
+    en: 'Modules are generated as Java (Spring Boot 4, Java 25); the rest is the shared engine. Building needs a JDK.',
+    ar: 'تُولَّد الوحدات كشيفرة Java (Spring Boot 4، Java 25)؛ والباقي هو المحرك المشترك. يتطلب البناء JDK.',
+  },
   module_service: { fr: 'Code du module (Nest)', en: 'Module code (Nest)', ar: 'شيفرة الوحدة (Nest)' },
+  module_service_spring: {
+    fr: 'Code du module (Spring Boot)',
+    en: 'Module code (Spring Boot)',
+    ar: 'شيفرة الوحدة (Spring Boot)',
+  },
+  module_service_spring_lead: {
+    fr: 'custom/modules/{name}/{Name}Service.java : le service Java du module, à vous ; écrit une fois, jamais remplacé.',
+    en: 'custom/modules/{name}/{Name}Service.java: the module’s Java service, yours; written once, never replaced.',
+    ar: 'custom/modules/{name}/{Name}Service.java: خدمة Java الخاصة بالوحدة، ملكك؛ تُكتب مرة واحدة ولا تُستبدل أبدًا.',
+  },
   module_service_lead: {
     fr: 'custom/modules/{name}/{name}.service.ts : le service Nest du module, à vous ; écrit une fois, jamais remplacé.',
     en: 'custom/modules/{name}/{name}.service.ts: the module’s Nest service, yours; written once, never replaced.',

@@ -79,6 +79,13 @@ export const TYPES = [
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
+/** test-drives → TestDrives, as the generators name a module's classes. */
+const pascal = (name: string) =>
+  name
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .join('');
 const filled = (l: L10n) => Object.values(l).some((v) => v.trim());
 
 /** What to fix before saving, as message keys (the server checks everything again). */
@@ -144,7 +151,7 @@ export default function ModulesTab({
   projectId: string;
   /** The project's FrescoKit: modules need 0.2.0's core. */
   frescokit: string | null;
-  /** On Nest, a module's code slot is its generated service's subclass (D60). */
+  /** On Nest and Spring Boot, a module's code slot is its generated service's subclass (D60, D75). */
   backend?: string;
   locales: Locale[];
   /** The site's own collections, for relations. */
@@ -193,7 +200,7 @@ export default function ModulesTab({
         locales={locales}
         collections={[...collections, ...modules.data.map((m) => m.spec.name)]}
         taken={[...collections, ...modules.data.map((m) => m.spec.name)]}
-        nest={backend === 'nest'}
+        backend={backend}
         onDone={(saved) => {
           setEditing(null);
           if (saved) changed();
@@ -571,7 +578,7 @@ function ModuleEditor({
   locales,
   collections,
   taken,
-  nest,
+  backend,
   onDone,
 }: {
   projectId: string;
@@ -580,7 +587,7 @@ function ModuleEditor({
   locales: Locale[];
   collections: string[];
   taken: string[];
-  nest: boolean;
+  backend: string;
   onDone(saved: boolean): void;
 }) {
   const { t } = useI18n();
@@ -739,10 +746,14 @@ function ModuleEditor({
         <p className="text-xs text-muted-foreground">{t('module_editors_lead')}</p>
       </div>
 
-      {nest ? (
+      {backend === 'nest' || backend === 'spring' ? (
         <div className="grid gap-1 rounded-md border p-3">
-          <p className="text-sm font-medium">{t('module_service')}</p>
-          <p className="text-xs text-muted-foreground">{t('module_service_lead', { name: spec.name || '…' })}</p>
+          <p className="text-sm font-medium">{t(backend === 'nest' ? 'module_service' : 'module_service_spring')}</p>
+          <p className="text-xs text-muted-foreground">
+            {backend === 'nest'
+              ? t('module_service_lead', { name: spec.name || '…' })
+              : t('module_service_spring_lead', { name: spec.name || '…', Name: pascal(spec.name) || '…' })}
+          </p>
         </div>
       ) : (
         <div className="grid gap-1">

@@ -444,3 +444,35 @@ describe('the module builder on a Nest project', () => {
     expect(checkCore(nest)).toEqual([]);
   });
 });
+
+describe('the module builder on a Spring Boot project', () => {
+  it('generates the module’s Java code after each change, and keeps the core intact', async () => {
+    const spring = (
+      await create(path.join(dir, 'clients', 'spring-client'), {
+        from: 'starter',
+        stacks: { backend: 'spring', frontend: 'by-hand' },
+        git: false,
+      })
+    ).root;
+    const id = (await json(await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: spring }) }))).body
+      .id;
+    const spec = {
+      label: { fr: 'Concessionnaires' },
+      singular: { fr: 'Concessionnaire' },
+      fields: [{ type: 'text', name: 'name', label: 'Nom' }],
+      screen: { titleField: 'name' },
+      access: { editors: true },
+    };
+    const saved = await api(`/api/projects/${id}/modules/dealers`, { method: 'PUT', body: JSON.stringify({ spec }) });
+    expect(saved.status).toBe(200);
+    expect(fs.existsSync(path.join(spring, 'core/modules/dealers/DealersController.java'))).toBe(true);
+    expect(fs.existsSync(path.join(spring, 'custom/modules/dealers/DealersService.java'))).toBe(true);
+    const { checkCore } = await checkModule();
+    expect(checkCore(spring)).toEqual([]);
+    await api(`/api/projects/${id}/modules/dealers`, { method: 'DELETE' });
+    expect(fs.existsSync(path.join(spring, 'core/modules/dealers'))).toBe(false);
+    // the client's service stays: it is theirs
+    expect(fs.existsSync(path.join(spring, 'custom/modules/dealers/DealersService.java'))).toBe(true);
+    expect(checkCore(spring)).toEqual([]);
+  });
+});

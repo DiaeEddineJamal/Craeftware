@@ -85,7 +85,7 @@ export function NewClient() {
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [frontend, setFrontend] = useState<Frontend>('by-hand');
-  const [backend, setBackend] = useState<'express' | 'nest'>('express');
+  const [backend, setBackend] = useState<'express' | 'nest' | 'spring'>('express');
   const [modules, setModules] = useState<Module[]>(['news', 'contact']);
   const [primary, setPrimary] = useState('#2563eb');
   const [font, setFont] = useState('');
@@ -200,12 +200,12 @@ export function NewClient() {
               <legend className="mb-2 text-sm font-medium">{t('backend')}</legend>
               <RadioGroup
                 value={backend}
-                onValueChange={(v) => setBackend(v as 'express' | 'nest')}
+                onValueChange={(v) => setBackend(v as 'express' | 'nest' | 'spring')}
                 aria-label={t('backend')}
               >
                 <RadioGroupItem value="express" label="Express" />
                 <RadioGroupItem value="nest" label="Nest" description={t('backend_nest_lead')} />
-                <RadioGroupItem value="spring" label="Spring Boot" description={t('later_phase')} disabled />
+                <RadioGroupItem value="spring" label="Spring Boot" description={t('backend_spring_lead')} />
               </RadioGroup>
             </fieldset>
             <fieldset className="grid gap-2">

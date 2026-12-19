@@ -269,7 +269,7 @@ export function createPlatform({
     res.json({ ok: true });
   });
 
-  // a Nest project's modules are generated from their specs after every change (D63)
+  // a Nest or Spring Boot project's modules are generated from their specs after every change (D63, D78)
   api.put('/projects/:id/modules/:name', async (req, res) => {
     const root = projectRoot(req.params.id!);
     const spec = { ...(req.body?.spec ?? {}), name: req.params.name };
