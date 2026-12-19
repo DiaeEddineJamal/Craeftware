@@ -1,13 +1,15 @@
 /*
  * What FrescoKit owns in a client project (DECISIONS.md D38, D39): `core/` (the vendored engine
  * packages, the server, the Dockerfile, the core check, the hooks guide) and three generated files
- * outside it (CLAUDE.md, the CI workflow, the pre-commit hook). `create` and `upgrade` both write
+ * outside it (CLAUDE.md, the CI workflow, the pre-commit hook). core/ also carries the hand-off,
+ * deploy.json and DEPLOY.md (D83). `create` and `upgrade` both write
  * them with `writeCore`, then fingerprint them in core/manifest.json.
  */
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { deployGuide, deployManifest } from './deploy.js';
 
 /** This FrescoKit checkout: the CLI runs from it (`packages/cli`). */
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -121,6 +123,14 @@ export function writeCore(
     copyTree(path.join(TEMPLATES, 'core-spring', 'spring'), path.join(core, 'spring'), all);
   }
   copyTemplate(path.join(REPO, 'docs', 'hooks.md'), path.join(core, 'HOOKS.md'), {});
+  // the hand-off (D83): what the app needs to run, for a platform and for a person
+  const envExample = fill(fs.readFileSync(path.join(TEMPLATES, 'root', 'env.example'), 'utf8'), {
+    ...all,
+    dbname: vars.name.replace(/-/g, '_'),
+  });
+  const deploy = deployManifest({ name: vars.name, frescokit: all.frescokit, backend, envExample });
+  fs.writeFileSync(path.join(core, 'deploy.json'), JSON.stringify(deploy, null, 2) + '\n');
+  fs.writeFileSync(path.join(core, 'DEPLOY.md'), deployGuide(deploy));
   for (const f of GENERATED) copyTemplate(path.join(TEMPLATES, 'root', f), path.join(root, f), all);
   fs.chmodSync(path.join(root, '.githooks', 'pre-commit'), 0o755);
   return packages;

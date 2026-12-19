@@ -156,6 +156,13 @@ describe('a Spring Boot project', () => {
     expect(readS('.gitattributes')).toContain('core/spring/mvnw text eol=lf');
     expect(JSON.parse(readS('package.json')).scripts.build).toContain('core/build-spring.mjs');
     expect(readS('.github/workflows/frescokit.yml')).toContain('actions/setup-java');
+    // the hand-off (D83), fingerprinted with the rest of the core
+    expect(JSON.parse(readS('core/deploy.json'))).toMatchObject({
+      name: 'spring-client',
+      stack: { backend: 'spring' },
+    });
+    expect(readS('core/DEPLOY.md')).toContain('# Deploying spring-client');
+    expect(readManifest(spring).files).toHaveProperty(['core/deploy.json']);
     expect((await checkModule()).checkCore(spring)).toEqual([]);
   });
 

@@ -30,11 +30,17 @@ const port = Number(env.PORT || 4100);
 // the back office, at /admin on this address
 const backOffice = fs.existsSync(path.join(adminDir, 'index.html')) ? { dir: adminDir } : undefined;
 if (!backOffice) console.warn('The back office files are missing: /admin is off.');
+// what is deployed, for /api/health (D84): this project's version and its core's FrescoKit
+const version = {
+  app: String(JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version),
+  frescokit: '{{frescokit}}',
+};
 const site = withModules(baseSite, modules);
 const config = configFromEnv(env);
 const spring = await prepareSpring(env);
 const api = createApi(site, {
   ...config,
+  version,
   externalCollections: modules.map((m) => m.name),
   upstream: { url: spring.url, secret: spring.secret },
   admin: backOffice,

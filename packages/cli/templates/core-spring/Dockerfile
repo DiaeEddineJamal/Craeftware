@@ -5,12 +5,13 @@
 
 FROM eclipse-temurin:25-jdk AS spring
 WORKDIR /app
-COPY core/spring core/spring
-COPY core/modules core/modules
-COPY custom/modules custom/modules
+# the whole core and custom/: core/modules may be absent in a checkout (a project with no module)
+COPY core core
+COPY custom custom
 RUN cd core/spring && sh mvnw -q -B package -DskipTests
 
-FROM node:22-alpine AS build
+# the same Debian base as the final image
+FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY core/vendor core/vendor

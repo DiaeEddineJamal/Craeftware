@@ -2,6 +2,14 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
+## 0.5.0
+
+- **The hand-off** (D83): `core/deploy.json` and `core/DEPLOY.md` describe what the app needs to run: its image, port, health check and start-up time, every environment variable (required, secret, default, meaning), the uploads volume and the database. Generated for the project's stack, fingerprinted, kept current by upgrades.
+- The core servers report the project's version and FrescoKit's in `/api/health` (D84); the vendored engine moves to `@frescokit/api` 0.6.0.
+- The Spring Boot image copies all of `core/` and `custom/` to build (a project with no module has no `core/modules` in git) and builds its Node part on the same Debian image it runs on.
+- The generated CI workflow is unchanged; `.env.example` has comments for `PORT`, `SESSION_TTL` and `LOGIN_*` in new projects (it is the client's file: an upgrade doesn't touch it).
+- To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`.
+
 ## 0.4.0
 
 - **Spring Boot** (D71–D78): `frescokit create --backend spring` makes a project whose modules are Java on Spring Boot 4.2 (Java 25): the engine forwards the modules' admin routes to a Spring Boot app it starts on a local port (`core/spring.ts`, `core/spring/`), and each module is generated from its spec into `core/modules/<name>/` (a base service and a controller); its service, `custom/modules/<name>/<Name>Service.java`, is the client's, written once. `npm run build` also builds `dist/spring/app.jar` with the Maven wrapper: a JDK 25 is needed to build and run. `frescokit generate` and `upgrade` handle Spring like Nest.

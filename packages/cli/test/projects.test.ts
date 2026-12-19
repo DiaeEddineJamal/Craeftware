@@ -19,7 +19,7 @@ import path from 'node:path';
 import { everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../api/test/helpers.js';
-import { REPO } from '../src/core.js';
+import { frescokitVersion, REPO } from '../src/core.js';
 import { create } from '../src/create.js';
 import { generate } from '../src/generate.js';
 
@@ -268,6 +268,13 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
     const { base, admin, stop } = await startServer(root);
     stopServer = stop;
     expect(await (await fetch(`${base}/api/custom/hello`)).json()).toEqual({ hello: name });
+    // the health check says what is deployed (D84), and on Spring Boot that the Java side answers
+    expect(await (await fetch(`${base}/api/health`)).json()).toEqual({
+      ok: true,
+      db: true,
+      ...(backend === 'spring' ? { modules: true } : {}),
+      version: { app: '0.1.0', frescokit: frescokitVersion() },
+    });
     const login = await (
       await fetch(`${base}/api/auth/login`, {
         method: 'POST',
