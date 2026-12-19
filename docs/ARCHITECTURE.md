@@ -173,7 +173,7 @@ my-client/
 
 ## @frescokit/ui
 
-The back office's and the platform's UI layer (D49): beUI's copied components in `src/motion/`, ReUI's in `src/reui/`, both edited to our rules; our components at the top level; `lib/` (beUI's helpers), `theme/` (light / dark / system, the brand accent), `kit.tsx` (the libraries' built-in texts in fr / en / ar) and the tokens stylesheet. Read from its sources and bundled by Vite into each app; never published or vendored into client projects. Its shadcn config installs new components into it.
+The back office's and the platform's UI layer (D49): beUI's copied components in `src/motion/`, ReUI's in `src/reui/`, both edited to our rules; our components at the top level; `lib/` (beUI's helpers), `theme/` (light / dark / system, the brand accent), `kit.tsx` (the libraries' built-in texts in fr / en / ar) and the tokens stylesheet. Read from its sources and bundled by Vite into each app; never published or vendored into client projects. Its shadcn config installs new components into it. Since D96–D99 it also holds the shared frame (`page-header.tsx`, `settings-dialog.tsx`, `empty-state.tsx` with the skeleton) and Rare UI's components adapted in `src/rare/` (theme selector, OTP input, animated counter, hook rail), each keeping its licence notice; they reach client projects only inside the back office's built bundle, with the credit link in Settings → About.
 
 ## apps/platform
 

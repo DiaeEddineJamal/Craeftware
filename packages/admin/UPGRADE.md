@@ -2,6 +2,12 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.4.0
+
+- The back office's frame of DECISIONS.md D96–D99: the site and its fold toggle at the top of the sidebar (`[` folds it), search as its first row, one header row per screen (breadcrumb and actions), Settings in a dialog (Ctrl+,) with theme previews and language, collection lists as a filtered table, the sign-in code in six slots.
+- Rare UI components are inside (MIT + Commons Clause + attribution): the credit link to rareui.com is in Settings → About. Keep it.
+- Nothing to do: same screens, same addresses, same API.
+
 ## 0.3.0
 
 - The design language of DECISIONS.md D95: Geist instead of Inter, a warm-neutral ramp, the client's colour kept as the one accent, a home screen titled by its place and the date instead of a greeting, real plurals in every language, built-in role names in the interface language.

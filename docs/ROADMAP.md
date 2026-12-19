@@ -20,6 +20,10 @@ Engine first, then the platform UI (see `BRIEF.md` §8).
 
 Both apps follow the lime plaster and terracotta design language (D95): Geist, a warm-neutral ramp, terracotta on the platform, the client's colour in the back office, the core seal, the block canvas in fresco pigments, real plurals. Done on 2026-12-19.
 
+## Design maturity pass (D96–D99)
+
+Both apps on one frame after Linear and Supabase: the sidebar with its fold toggle and search, one header row per screen, Settings in a dialog, the step-list wizard, cards or list on the platform's home, filtered tables in the back office, skeletons, and components from Rare UI, Beautiful UI, libraries.dev and beUI. Done on 2026-12-19 (`docs/PLAN-design-maturity.md`). Open: Rare UI's redistribution clause for `@frescokit/admin` copied into client projects (D99).
+
 ## Deliberately left for later
 
 These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(frescokit)"` to list them.
