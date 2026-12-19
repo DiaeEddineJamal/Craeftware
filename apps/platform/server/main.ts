@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPlatform } from './app.js';
+import { closeAllRuns } from './runner.js';
 import { createHome, defaultHome } from './home.js';
 
 const port = Number(process.env.PLATFORM_PORT || 4400);
@@ -17,3 +18,7 @@ app.listen(port, '127.0.0.1', () => {
   console.log(`FrescoKit platform: http://localhost:${port}/?token=${token}`);
   console.log('Only this machine can reach it. Stop with Ctrl+C.');
 });
+
+// projects run here and their database stop with the platform (D109)
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  process.on(signal, () => void closeAllRuns().finally(() => process.exit(0)));

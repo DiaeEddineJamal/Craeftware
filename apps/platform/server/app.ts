@@ -32,6 +32,7 @@ import { createJobs, run } from './jobs.js';
 import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
 import { activityOf } from './activity.js';
+import { createRunner, track } from './runner.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
@@ -82,6 +83,7 @@ export function createPlatform({
   const jobs = createJobs();
   const ai = createAi(aiEnv);
   const conversations = createConversations(home.dir);
+  const runner = track(createRunner(home.dir));
   app.disable('x-powered-by');
 
   app.use((req, res, next) => {
@@ -227,6 +229,23 @@ export function createPlatform({
     res.json(writeFile(projectRoot(req.params.id!), String(req.body?.path ?? ''), req.body.content));
   });
   /** The whole project as a .zip (D101): what builds it, without node_modules, builds, git or .env. */
+  // running a project here, to open its back office (D109): status, start, stop
+  api.get('/projects/:id/run', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    res.json(runner.status(req.params.id!, path.basename(root)));
+  });
+  api.post('/projects/:id/run', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const name = path.basename(root);
+    if (req.query.restart === '1') runner.stop(req.params.id!);
+    void runner.start(req.params.id!, root, name);
+    res.json(runner.status(req.params.id!, name));
+  });
+  api.post('/projects/:id/run/stop', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    runner.stop(req.params.id!);
+    res.json(runner.status(req.params.id!, path.basename(root)));
+  });
   /** The project's commits over the last year, from its git history (D108). */
   api.get('/projects/:id/activity', (req, res) => {
     res.json(activityOf(projectRoot(req.params.id!)));

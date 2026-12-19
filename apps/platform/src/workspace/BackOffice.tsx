@@ -1,0 +1,187 @@
+/*
+ * A project's back office, from its page (D109). "Back office" runs the project here (the platform's
+ * own PostgreSQL, a free port, its first administrator made for local runs) and opens /admin; the
+ * panel shows the state, the administrator to sign in with, the sign-in codes the project sent (they
+ * go to the platform's mail catcher, not to a real inbox), the server's log, and the production
+ * back office when the project has an address.
+ */
+import { ArrowSquareOut, Check, Copy, Desktop, Globe } from '@phosphor-icons/react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Button } from '@frescokit/ui/button';
+import { Spinner } from '@frescokit/ui/loader';
+import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
+import { cn } from '@frescokit/ui/lib/utils';
+import { toast } from '@frescokit/ui/toast';
+import { api, errorKey, type ProjectSummary } from '@/api';
+import { relativeTime } from '@/format';
+import { useI18n } from '@/i18n/i18n';
+import { JobLog } from '@/jobs';
+
+type RunStatus = {
+  state: 'stopped' | 'starting' | 'running' | 'failed';
+  port: number | null;
+  url: string | null;
+  admin: { email: string; password: string } | null;
+  log: string[];
+  mails: { at: string; to: string; subject: string; code: string | null }[];
+  error: string | null;
+};
+
+function CopyValue({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-24 shrink-0 text-xs text-muted-foreground">{label}</span>
+      <code dir="ltr" className={cn('min-w-0 flex-1 truncate text-xs', mono ? 'font-mono' : '')}>
+        {value}
+      </code>
+      <button
+        type="button"
+        aria-label={t('copy_value', { label })}
+        onClick={() => {
+          void navigator.clipboard?.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        }}
+        className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      </button>
+    </div>
+  );
+}
+
+export function BackOfficeButton({ project }: { project: ProjectSummary }) {
+  const { t, locale } = useI18n();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const key = ['run', project.id];
+  const run = useQuery({
+    queryKey: key,
+    queryFn: () => api<RunStatus>(`/api/projects/${project.id}/run`),
+    // followed closely while it starts or the panel is open
+    refetchInterval: (q) => (q.state.data?.state === 'starting' || open ? 1500 : false),
+  });
+  const s = run.data;
+  const act = (path: string) =>
+    api<RunStatus>(`/api/projects/${project.id}/${path}`, { body: {} })
+      .then((r) => qc.setQueryData(key, r))
+      .catch((e) => toast.error(t(errorKey(e))));
+  const adminUrl = s?.url ? `${s.url}/admin` : null;
+  const production = project.health?.url ? `${project.health.url.replace(/\/+$/, '')}/admin` : null;
+  const code = s?.mails.find((m) => m.code);
+  const state = s?.state ?? 'stopped';
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm">
+          {state === 'starting' ? (
+            <Spinner size={14} className="text-current" />
+          ) : (
+            <span
+              aria-hidden
+              className={cn(
+                'size-2 rounded-full',
+                state === 'running' ? 'bg-success' : state === 'failed' ? 'bg-destructive' : 'bg-foreground-subtle',
+              )}
+            />
+          )}
+          {t('bo_button')}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[26rem] p-0">
+        <div className="grid gap-3 border-b p-4">
+          <div className="flex items-start gap-3">
+            <Desktop aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <p className="text-sm font-medium">{t('bo_local')}</p>
+              <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+                {state === 'running'
+                  ? t('bo_running', { port: s?.port ?? '' })
+                  : state === 'starting'
+                    ? t('bo_starting')
+                    : state === 'failed'
+                      ? t('bo_failed')
+                      : t('bo_stopped')}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {state === 'running' && adminUrl ? (
+              <>
+                <Button size="sm" asChild>
+                  <a href={adminUrl} target="_blank" rel="noreferrer">
+                    <ArrowSquareOut />
+                    {t('bo_open')}
+                  </a>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => void act('run?restart=1')}>
+                  {t('bo_restart')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => void act('run/stop')}>
+                  {t('bo_stop')}
+                </Button>
+              </>
+            ) : state === 'starting' ? (
+              <Button size="sm" variant="ghost" onClick={() => void act('run/stop')}>
+                {t('bo_stop')}
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => void act('run')}>
+                {state === 'failed' ? t('bo_retry') : t('bo_run')}
+              </Button>
+            )}
+          </div>
+          {state === 'stopped' && !s?.admin ? (
+            <p className="text-xs text-muted-foreground">{t('bo_first_lead')}</p>
+          ) : null}
+          {s?.error ? <p className="text-xs text-destructive">{s.error}</p> : null}
+        </div>
+
+        {s?.admin ? (
+          <div className="grid gap-1.5 border-b p-4">
+            <p className="text-xs font-medium">{t('bo_sign_in_with')}</p>
+            <CopyValue label={t('bo_email')} value={s.admin.email} />
+            <CopyValue label={t('bo_password')} value={s.admin.password} />
+            {code?.code ? (
+              <div className="mt-1 rounded-lg bg-muted px-3 py-2">
+                <CopyValue label={t('bo_code')} value={code.code} />
+                <p className="mt-0.5 text-[11px] text-foreground-subtle">
+                  {t('bo_code_lead', { when: relativeTime(code.at, locale) })}
+                </p>
+              </div>
+            ) : (
+              <p className="text-[11px] text-foreground-subtle">{t('bo_code_none')}</p>
+            )}
+          </div>
+        ) : null}
+
+        {s?.log.length ? (
+          <div className="border-b p-3 [&_pre]:max-h-40">
+            <JobLog lines={s.log} />
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-2 p-4 text-xs">
+          <Globe aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          {production ? (
+            <a
+              href={production}
+              target="_blank"
+              rel="noreferrer"
+              className="truncate text-primary-ink underline-offset-4 hover:underline"
+              dir="ltr"
+            >
+              {production}
+            </a>
+          ) : (
+            <span className="text-muted-foreground">{t('bo_no_production')}</span>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

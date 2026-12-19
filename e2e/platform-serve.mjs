@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPlatform } from '../apps/platform/dist/server/app.js';
 import { createHome } from '../apps/platform/dist/server/home.js';
+import { closeAllRuns } from '../apps/platform/dist/server/runner.js';
 import { fakeAiEnv } from '../apps/platform/test/fake-cli/bin.mjs';
 
 const state = process.env.E2E_PLATFORM_STATE ?? path.join(os.tmpdir(), 'frescokit-e2e-platform');
@@ -30,3 +31,7 @@ createPlatform({
   libraryDir: path.join(state, 'library'), // the fake CLIs for the tests; E2E_REAL_AI=1 uses this machine's Claude Code and Codex (D108)
   aiEnv: process.env.E2E_REAL_AI ? undefined : fakeAiEnv().env,
 }).listen(port, '127.0.0.1', () => console.log(`e2e platform on http://localhost:${port}`));
+
+// projects run from this platform, and their database, stop with it (D109)
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.on(signal, () => void closeAllRuns().finally(() => process.exit(0)));

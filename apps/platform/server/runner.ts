@@ -1,0 +1,325 @@
+/*
+ * Running a project on this machine, to open its back office (D109). The platform keeps one local
+ * PostgreSQL of its own (embedded-postgres, data in the platform's home), a database per project,
+ * and per project its secrets and first administrator (home/runs/<id>.json), so the project's .env is
+ * never read or written. A run installs the project when needed, builds it, starts its server
+ * (`node dist/core/server.js`: Nest and Spring Boot cores start their second process themselves) on a
+ * free port, and waits for /api/health. Its sign-in codes go to a mail catcher the platform reads.
+ * Everything stops with the platform (closeAllRuns).
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { run as shell } from './jobs.js';
+import { startMailSink, type CaughtMail } from './mailsink.js';
+
+export type RunState = 'stopped' | 'starting' | 'running' | 'failed';
+export type RunStatus = {
+  state: RunState;
+  port: number | null;
+  url: string | null;
+  /** The first administrator the platform created for local runs. */
+  admin: { email: string; password: string } | null;
+  log: string[];
+  /** Mails the project sent (sign-in codes), newest first. */
+  mails: CaughtMail[];
+  error: string | null;
+};
+
+type Saved = { db: string; jwtSecret: string; admin: { email: string; password: string } };
+type Live = {
+  state: RunState;
+  port: number | null;
+  child: ChildProcess | null;
+  log: string[];
+  mails: CaughtMail[];
+  error: string | null;
+};
+
+type Pg = { port: number; password: string; stop(): Promise<void> };
+
+const MAX_LOG = 400;
+const MAX_MAILS = 20;
+const win = process.platform === 'win32';
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const port = (s.address() as net.AddressInfo).port;
+      s.close(() => resolve(port));
+    });
+  });
+
+/** Stop a process and what it started (on Windows, its whole tree). */
+function killTree(child: ChildProcess) {
+  if (!child.pid || child.exitCode !== null) return;
+  if (win) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+  else child.kill('SIGTERM');
+}
+
+const runners = new Set<{ closeAll(): Promise<void> }>();
+/** Stops every project run and the local PostgreSQL (the platform is stopping). */
+export async function closeAllRuns() {
+  await Promise.all([...runners].map((r) => r.closeAll()));
+}
+
+export function createRunner(homeDir: string) {
+  const runsDir = path.join(homeDir, 'runs');
+  const live = new Map<string, Live>();
+  let pg: Pg | null = null;
+  let pgStarting: Promise<Pg> | null = null;
+  let sink: { port: number; close(): void } | null = null;
+  // which project a mail is for: the catcher is shared, so each run's mails carry its address
+  const mailTo = new Map<string, string>();
+
+  const liveOf = (id: string): Live => {
+    let l = live.get(id);
+    if (!l) live.set(id, (l = { state: 'stopped', port: null, child: null, log: [], mails: [], error: null }));
+    return l;
+  };
+  const say = (l: Live, line: string) => {
+    l.log.push(line);
+    if (l.log.length > MAX_LOG) l.log.splice(0, l.log.length - MAX_LOG);
+  };
+
+  /** The project's saved secrets and administrator, made once. */
+  function saved(id: string, name: string): Saved {
+    const file = path.join(runsDir, `${id}.json`);
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      const slug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'project';
+      const s: Saved = {
+        db: `fk_${slug.replace(/-/g, '_')}_${id.slice(0, 6)}`,
+        jwtSecret: crypto.randomBytes(48).toString('base64url'),
+        admin: { email: `admin@${slug}.test`, password: crypto.randomBytes(12).toString('base64url') },
+      };
+      fs.mkdirSync(runsDir, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n', { mode: 0o600 });
+      return s;
+    }
+  }
+
+  /** The platform's own PostgreSQL, started once, on a free port. */
+  async function postgres(): Promise<Pg> {
+    if (pg) return pg;
+    pgStarting ??= (async () => {
+      const dataDir = path.join(homeDir, 'postgres');
+      const secretFile = path.join(homeDir, 'postgres.json');
+      let password: string;
+      let lastPort = 0;
+      try {
+        ({ password, port: lastPort = 0 } = JSON.parse(fs.readFileSync(secretFile, 'utf8')));
+      } catch {
+        password = crypto.randomBytes(24).toString('base64url');
+      }
+      const save = (port: number) => {
+        fs.mkdirSync(homeDir, { recursive: true });
+        fs.writeFileSync(secretFile, JSON.stringify({ password, port }) + '\n', { mode: 0o600 });
+      };
+      // still running from a platform that was killed (no chance to stop it): use it as it is
+      if (lastPort && (await reachable(lastPort, password))) return { port: lastPort, password, stop: async () => {} };
+      const port = await freePort();
+      save(port);
+      const { default: EmbeddedPostgres } = await import('embedded-postgres');
+      const instance = new EmbeddedPostgres({
+        databaseDir: dataDir,
+        user: 'frescokit',
+        password,
+        port,
+        persistent: true,
+        initdbFlags: ['--encoding=UTF8', '--locale=C'],
+        onLog: () => {},
+        onError: () => {},
+      });
+      if (!fs.existsSync(path.join(dataDir, 'PG_VERSION'))) await instance.initialise();
+      await instance.start();
+      pg = { port, password, stop: () => instance.stop() };
+      return pg;
+    })();
+    try {
+      pg = await pgStarting;
+      return pg;
+    } finally {
+      pgStarting = null;
+    }
+  }
+
+  /** Whether the platform's PostgreSQL answers on that port. */
+  async function reachable(port: number, password: string) {
+    const { default: pgClient } = await import('pg');
+    const c = new pgClient.Client({
+      connectionString: `postgresql://frescokit:${encodeURIComponent(password)}@127.0.0.1:${port}/postgres`,
+      connectionTimeoutMillis: 1500,
+    });
+    try {
+      await c.connect();
+      await c.end();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function mails() {
+    sink ??= await startMailSink((mail) => {
+      const id = [...mailTo.entries()].find(([, to]) => mail.to.includes(to))?.[0];
+      // a mail to the local administrator, or to anyone while one project runs
+      const target = id ?? (live.size === 1 ? [...live.keys()][0] : undefined);
+      if (!target) return;
+      const l = liveOf(target);
+      l.mails.unshift(mail);
+      if (l.mails.length > MAX_MAILS) l.mails.length = MAX_MAILS;
+    });
+    return sink;
+  }
+
+  async function health(port: number) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
+      return r.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  return {
+    status(id: string, name: string): RunStatus {
+      const l = liveOf(id);
+      const s = fs.existsSync(path.join(runsDir, `${id}.json`)) ? saved(id, name) : null;
+      return {
+        state: l.state,
+        port: l.port,
+        url: l.port && l.state === 'running' ? `http://localhost:${l.port}` : null,
+        admin: s?.admin ?? null,
+        log: l.log.slice(-200),
+        mails: l.mails,
+        error: l.error,
+      };
+    },
+
+    /** Start the project (install and build first when needed); returns once it answers, or fails. */
+    async start(id: string, root: string, name: string) {
+      const l = liveOf(id);
+      if (l.state === 'running' || l.state === 'starting') return;
+      l.state = 'starting';
+      l.error = null;
+      l.log = [];
+      const log = (line: string) => say(l, line);
+      try {
+        const s = saved(id, name);
+        mailTo.set(id, s.admin.email);
+        if (!fs.existsSync(path.join(root, 'node_modules'))) await shell('npm install --no-audit --no-fund', root, log);
+        await shell('npm run build', root, log);
+        log('Starting the local database…');
+        const db = await postgres();
+        const { default: pgClient } = await import('pg');
+        const client = new pgClient.Client({
+          connectionString: `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/postgres`,
+        });
+        await client.connect();
+        const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [s.db]);
+        if (!exists.rowCount) await client.query(`CREATE DATABASE "${s.db}" ENCODING 'UTF8' TEMPLATE template0`);
+        await client.end();
+        const sinkPort = (await mails()).port;
+        const port = await freePort();
+        const uploads = path.join(runsDir, id, 'uploads');
+        fs.mkdirSync(uploads, { recursive: true });
+        log(`Starting ${name} on port ${port}…`);
+        const child = spawn(process.execPath, [path.join('dist', 'core', 'server.js')], {
+          cwd: root,
+          windowsHide: true,
+          env: {
+            ...process.env,
+            NODE_ENV: 'development',
+            PORT: String(port),
+            DATABASE_URL: `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/${s.db}`,
+            JWT_SECRET: s.jwtSecret,
+            UPLOAD_DIR: uploads,
+            ADMIN_EMAIL: s.admin.email,
+            ADMIN_PASSWORD: s.admin.password,
+            ADMIN_NAME: 'FrescoKit',
+            SMTP_HOST: '127.0.0.1',
+            SMTP_PORT: String(sinkPort),
+            SMTP_AUTH: 'false',
+            SMTP_STARTTLS: 'false',
+            MAIL_FROM: `backoffice@${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.test`,
+            CORS_ORIGINS: '',
+            TRUST_PROXY: '',
+          },
+        });
+        l.child = child;
+        l.port = port;
+        const take = (chunk: Buffer) =>
+          chunk
+            .toString('utf8')
+            .split(/\r?\n/)
+            .filter((x) => x.trim())
+            .forEach(log);
+        child.stdout?.on('data', take);
+        child.stderr?.on('data', take);
+        child.on('close', (code) => {
+          if (l.child !== child) return;
+          l.child = null;
+          if (l.state !== 'stopped') {
+            l.state = 'failed';
+            l.error = `The server stopped (exit ${code}).`;
+          }
+        });
+        // a Spring Boot core builds and starts Java first: give it time
+        const deadline = Date.now() + 240_000;
+        while (Date.now() < deadline) {
+          if (l.child !== child) throw new Error(l.error ?? 'The server stopped.');
+          if (await health(port)) {
+            l.state = 'running';
+            log(`Ready: http://localhost:${port}/admin`);
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 750));
+        }
+        throw new Error('The server did not answer within 4 minutes.');
+      } catch (e) {
+        if (l.child) killTree(l.child);
+        l.child = null;
+        l.state = 'failed';
+        l.error = e instanceof Error ? e.message : String(e);
+        log(l.error);
+      }
+    },
+
+    stop(id: string) {
+      const l = liveOf(id);
+      l.state = 'stopped';
+      if (l.child) killTree(l.child);
+      l.child = null;
+      l.port = null;
+    },
+
+    async closeAll() {
+      for (const [, l] of live) {
+        l.state = 'stopped';
+        if (l.child) killTree(l.child);
+        l.child = null;
+      }
+      sink?.close();
+      sink = null;
+      if (pg) await pg.stop().catch(() => {});
+      pg = null;
+    },
+  };
+}
+export type Runner = ReturnType<typeof createRunner>;
+
+/** Every runner, so the platform's exit stops them all. */
+export function track(r: Runner) {
+  runners.add(r);
+  return r;
+}

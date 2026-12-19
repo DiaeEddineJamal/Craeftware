@@ -838,3 +838,25 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - The logo inline in the site definition (a data: image).
   - GitHub's API for the activity (needs an account, sends requests out).
 - **Decided by:** Luzi (all of the above, the export's strict separation, the assets folder, unpacking into the projects folder, the activity on the project page); the details are Claude's, open to review.
+
+## D109. A project's back office, from its page: run it here, or open production
+
+- **Decision (Luzi, 2026-12-19):** a "Back office" button in a project's header, beside Write with AI and Export. Its panel shows:
+  - the run's state (stopped, starting, running on a port, failed), with Run, Open, Restart and Stop
+  - the administrator to sign in with
+  - the latest sign-in code the project sent
+  - the server's log
+  - the production back office (`<address>/admin`) when the project has a production address
+- **Run here** (`GET/POST /api/projects/:id/run`, `POST …/run/stop`):
+  - It installs the project when it has no `node_modules`, runs `npm run build`, then starts `node dist/core/server.js` on a free port. Nest and Spring Boot cores start their second process themselves, so a Spring project needs Java. It waits up to four minutes for `/api/health`.
+  - The project's `.env` is never read or written.
+- **Its database:** the platform keeps one PostgreSQL of its own (`embedded-postgres`, MIT, data in `~/.frescokit/postgres`) and one database per project. Its password and last port are in `postgres.json`; if a PostgreSQL left running by a killed platform still answers, it is reused rather than started twice.
+- **Per project** (`~/.frescokit/runs/<id>.json`, readable by its owner only): the database name, a session secret, and a first administrator (`admin@<name>.test` with a random password, created on the first run). Uploads go to `runs/<id>/uploads`.
+- **Sign-in codes stay here:** the project's mail goes to a mail catcher the platform runs on 127.0.0.1, a minimal SMTP server that keeps messages in memory and never relays. The panel shows the latest code; the two-step sign-in stays on, as in production.
+- **Stopping:** each run stops with Stop. Everything (runs, mail catcher, PostgreSQL) stops when the platform gets SIGINT or SIGTERM. A platform killed outright leaves PostgreSQL running, and the next launch reuses it.
+- **Checked by hand:** atlas-motors was built, its database made, its server started on its port, and its back office reached; signing in with the shown administrator and the caught code worked. Tests cover the mail catcher (nodemailer, as the project sends; base64, quoted-printable, encoded subjects).
+- **Alternatives:**
+  - The production link only (nothing to open before deploying).
+  - Using the project's own `.env` and a PostgreSQL the user installs (more set-up, and it could touch the client's settings).
+  - Turning sign-in codes off locally (a different flow from production).
+- **Decided by:** Luzi ("as proposed"); the details are Claude's, open to review.
