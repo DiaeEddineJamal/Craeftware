@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@frescokit/admin": "0.2.0",
-    "@frescokit/api": "0.4.0",
+    "@frescokit/api": "0.5.0",
     "@frescokit/schema": "0.2.0"
   }
 }

@@ -4,6 +4,7 @@
  */
 import type pg from 'pg';
 import type { AdminOptions } from './admin.js';
+import type { Upstream } from './forward.js';
 import type { CustomRoutes, Hooks } from './hooks.js';
 import type { Mailer } from './mail.js';
 import type { StorageAdapter } from './storage.js';
@@ -52,6 +53,12 @@ export type ApiOptions = {
    * The engine still checks the session first, and serves everything else about them.
    */
   externalCollections?: readonly string[];
+  /**
+   * Where the external collections are served, when another process serves them (a Spring Boot
+   * project's modules, D72): the engine forwards their admin requests there, with the signed-in
+   * user and `secret` in headers (forward.ts). Without it they are passed on in this process.
+   */
+  upstream?: Upstream;
 };
 
 export type ResolvedOptions = Required<

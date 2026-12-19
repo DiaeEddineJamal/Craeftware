@@ -144,6 +144,11 @@ const catalogue = {
   collection_unknown: { fr: 'Collection inconnue.', en: 'Unknown collection.', ar: 'مجموعة غير معروفة.' },
   settings_unknown: { fr: 'Réglage inconnu.', en: 'Unknown setting.', ar: 'إعداد غير معروف.' },
   copy_suffix: { fr: 'copie', en: 'copy', ar: 'نسخة' },
+  module_unavailable: {
+    fr: 'Ce module ne répond pas pour le moment. Réessayez dans un instant.',
+    en: 'This module is not responding right now. Try again in a moment.',
+    ar: 'هذه الوحدة لا تستجيب حاليا. أعد المحاولة بعد قليل.',
+  },
 
   // ---- public forms
   type_unknown: { fr: 'Type de formulaire inconnu.', en: 'Unknown form type.', ar: 'نوع نموذج غير معروف.' },

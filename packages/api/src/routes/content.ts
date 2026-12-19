@@ -6,13 +6,19 @@
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import { collectionActions } from '../collections.js';
+import { forwarder, type Upstream } from '../forward.js';
 import type { ContentStore } from '../content.js';
 import { body, fail, label, messageLocale, need, param, runBefore, type Ctx } from '../http.js';
 import { changedKeys } from '../security/audit.js';
 import { can } from '../security/rbac.js';
 import { fieldLabels, labelText, type Field } from '@frescokit/schema';
 
-export function contentRoutes(ctx: Ctx, store: ContentStore, externalCollections: readonly string[] = []): Router {
+export function contentRoutes(
+  ctx: Ctx,
+  store: ContentStore,
+  externalCollections: readonly string[] = [],
+  upstream?: Upstream,
+): Router {
   const r = Router();
   const { db, site, audit } = ctx;
   const by = (req: Request) => req.admin?.email;
@@ -291,13 +297,19 @@ export function contentRoutes(ctx: Ctx, store: ContentStore, externalCollections
   /* ---------- collections (collections.ts)
      Listing a collection is open to every signed-in user: reference fields in other forms (a page
      picking articles) need it. Everything else needs the collection's permission. A collection
-     another layer serves (a Nest project's modules, D59) passes on to it. */
+     another layer serves (a Nest project's modules, D59) passes on to it, or is forwarded to the
+     process that serves it (a Spring Boot project's modules, D72). */
   const actions = collectionActions(ctx, store);
   const collPerm = need(ctx, (req) => `collection:${param(req, 'name')}`);
   const name = (req: Request) => param(req, 'name');
   const id = (req: Request) => Number(param(req, 'id')) || 0;
   const external = new Set(externalCollections);
-  r.use('/collections/:name', (req, _res, next) => next(external.has(param(req, 'name')) ? 'router' : undefined));
+  const forward = upstream && forwarder(ctx, upstream);
+  r.use('/collections/:name', (req, res, next) => {
+    if (!external.has(param(req, 'name'))) return next();
+    if (forward) return void forward(req, res).catch(next);
+    next('router');
+  });
 
   r.get('/collections/:name', async (req, res) => void res.json(await actions.list(req, name(req))));
   r.get(

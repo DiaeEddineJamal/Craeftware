@@ -150,7 +150,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
 
   const admin = express.Router();
   admin.use(authenticate(ctx));
-  admin.use(contentRoutes(ctx, store, options.externalCollections));
+  admin.use(contentRoutes(ctx, store, options.externalCollections, options.upstream));
   admin.use(mediaRoutes(ctx));
   admin.use(adminSubmissionRoutes(ctx));
   admin.use(adminPrivacyRoutes(ctx));
@@ -252,6 +252,7 @@ export {
 export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './config.js';
 export type { AdminOptions } from './admin.js';
 export type { CollectionActions } from './collections.js';
+export { UPSTREAM_HEADERS, type Upstream } from './forward.js';
 export { Db } from './db.js';
 export { smtpMailer, type Mailer, type MailMessage, type SmtpConfig } from './mail.js';
 export { MIGRATIONS, type Migration } from './migrations.js';
