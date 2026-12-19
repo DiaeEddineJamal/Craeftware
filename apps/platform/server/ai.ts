@@ -182,7 +182,11 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     if (e.type === 'assistant' && Array.isArray(e.message?.content))
       for (const c of e.message.content) {
         if (c.type === 'text' && c.text?.trim()) out.push(short(c.text.trim()));
-        if (c.type === 'tool_use') out.push(`${c.name} ${rel(c.input?.file_path) || c.input?.pattern || ''}`.trim());
+        if (c.type === 'tool_use')
+          // a web search keeps its query and a fetch its address, so the page can show what was looked up (D104)
+          out.push(
+            `${c.name} ${rel(c.input?.file_path) || c.input?.pattern || c.input?.query || c.input?.url || ''}`.trim(),
+          );
       }
     if (e.type === 'result' && e.is_error) throw new AiError(502, 'ai_failed');
     // Codex (exec --json)
@@ -215,7 +219,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     });
   }
 
-  function argsFor(cli: CliName, copy: string): string[] {
+  /** The CLI's arguments. The web stays off unless the request asks for it, and then only search and fetch (D104). */
+  function argsFor(cli: CliName, copy: string, web = false): string[] {
     return cli === 'claude'
       ? [
           '-p',
@@ -225,9 +230,9 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           '--permission-mode',
           'acceptEdits',
           '--allowedTools',
-          'Read,Edit,Write,Glob,Grep',
+          web ? 'Read,Edit,Write,Glob,Grep,WebSearch,WebFetch' : 'Read,Edit,Write,Glob,Grep',
           '--disallowedTools',
-          'Bash,WebFetch,WebSearch',
+          web ? 'Bash' : 'Bash,WebFetch,WebSearch',
         ]
       : ['exec', '--json', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', copy, '-'];
   }
@@ -245,7 +250,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     },
 
     /** Run the CLI in a copy of the project; returns the run and its changes. */
-    async run(root: string, cli: CliName, prompt: string, log: Log): Promise<{ run: string; changes: Change[] }> {
+    async run(
+      root: string,
+      cli: CliName,
+      prompt: string,
+      log: Log,
+      opts: { web?: boolean } = {},
+    ): Promise<{ run: string; changes: Change[] }> {
       const exec =
         which(cli) ??
         (() => {
@@ -263,7 +274,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       log(`run ${run.id}`);
       try {
         await new Promise<void>((resolve, reject) => {
-          const child = start(exec, argsFor(cli, run.copy), run.copy);
+          const child = start(exec, argsFor(cli, run.copy, opts.web === true && cli === 'claude'), run.copy);
           run.child = child;
           let rest = '';
           let failure: unknown = null;

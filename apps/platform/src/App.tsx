@@ -19,6 +19,7 @@ import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { Dashboard } from '@/screens/Dashboard';
 import { NewClient } from '@/screens/NewClient';
 import { Workspace } from '@/screens/Workspace';
+import { AiPage } from '@/workspace/AiHelper';
 import { Shell } from './Shell';
 
 export const newQueryClient = () =>
@@ -85,6 +86,8 @@ export const routes: RouteObject[] = [
       { index: true, element: <Dashboard /> },
       { path: 'new', element: <NewClient /> },
       { path: 'projects/:id', element: <Workspace /> },
+      // writing with AI has its own page (D103), not a side panel
+      { path: 'projects/:id/ai', element: <AiPage /> },
     ],
   },
 ];

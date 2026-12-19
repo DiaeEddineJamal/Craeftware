@@ -23,6 +23,14 @@ if (args[0] === '--version') {
     }
     const cwd = process.cwd();
     const hooks = path.join(cwd, 'custom', 'hooks.ts');
+    // with the web allowed (D104), it looks something up first, like the real one would
+    const allowed = args[args.indexOf('--allowedTools') + 1] ?? '';
+    if (allowed.includes('WebSearch')) {
+      const query = request.split('\n')[0];
+      say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'WebSearch', input: { query } }] } });
+      for (const url of ['https://docs.nestjs.com/techniques/events', 'https://developer.mozilla.org/en-US/docs/Web'])
+        say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'WebFetch', input: { url } }] } });
+    }
     say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Looking at the hooks.' }] } });
     fs.appendFileSync(hooks, `\n// written by the fake Claude Code: ${request.split('\n')[0]}\n`);
     say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: hooks } }] } });

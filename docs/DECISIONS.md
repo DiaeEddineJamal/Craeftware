@@ -748,3 +748,32 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - **Widths and empty states:** every list screen uses one column (`max-w-5xl`, `p-6`; the media library was wider, collections padded differently). The media library's empty state has an icon and a line saying how to add files. The home screen's empty lists say what will appear there.
 - **Alternatives:** react-day-picker for the date (MIT, but a new dependency for one field); a centred card for sign-in (calmer, but no place for the client's colour, which Luzi wanted richer).
 - **Decided by:** Luzi (what); the layout and panel are Claude's, open to review.
+
+## D103. Writing with AI gets its own page; a bigger orb
+
+- **Decision (Luzi, 2026-12-19):**
+  - **Its own page:** the matrix orb in a project's header is now a link to `/projects/:id/ai` ("Write with AI"), not a button that opens a side sheet. The page has three states:
+    - **Write:** the orb, one sentence on how it works, and a composer card (the request, the CLI switch with its version and sign-in, Ctrl+Enter or Start).
+    - **Working:** a large thinking orb, Stop, and the activity under it.
+    - **Review:** the files on one side and the selected file's diff on the other, with Apply and Discard at the top. Applying returns to the project's Code tab.
+  - **The orb:** 44 px with 9 × 9 dots (it was 30 px with 13 × 13, which read as a smudge). There is no hover surface behind it: the orb waking (thinking) is the hover state.
+- **Alternatives:** a wider sheet (still covers the project and is cramped for a diff); a tab next to Code (the AI is optional and absent when no CLI is signed in, so a tab would come and go).
+- **Decided by:** Luzi (own page, bigger orb, no hover container); the layout is Claude's, open to review.
+
+## D104. Rare UI's AI kit on the Write with AI page; the orb drawn closer; web search per request
+
+- **Decision (Luzi, 2026-12-19):**
+  - **The AI kit:** the page is drawn with Rare UI's AI kit, adapted in `packages/ui/src/rare/`:
+    - **Prompt box:** the composer at the bottom. Enter sends, Shift+Enter breaks the line, and the button turns into Stop while a run goes. It has one effort only, since our CLIs take no effort level, so there is no hold-to-charge.
+    - **Model picker:** in the box's action row, choosing Claude Code or the Codex CLI, with each one's version and sign-in. This also fixes the Start button wrapping when Codex was chosen.
+    - **Inline AI status:** thinking, reading the project, researching, writing, then "Worked for 12 s" or "Failed after…", with the file it is on.
+    - **Web search:** the pages looked up, when the web is on.
+    - **Streaming response:** what the AI says, word by word, with a copy button.
+
+    The run reads as a thread: the request, its status, the searches, the answer, then a card that opens the review (files and diff, Apply / Discard).
+
+  - **Adaptations:** our tokens, Geist, Phosphor instead of Lucide, labels from the catalogue (real plurals), logical classes (positions measured in JavaScript stay physical, in inline styles), a ResizeObserver hook instead of `react-use-measure`. Web Search's citation and answer helpers are left out. Each file keeps Rare UI's notice; the credit stays in Settings → About. No new dependency.
+  - **Web search, per request:** a "Search the web" switch, off by default and shown for Claude Code only. When on, that one run may use `WebSearch` and `WebFetch` (still never `Bash`); otherwise both stay disallowed as in D65–D69. The activity keeps a search's query and a fetch's address, which the page shows as sources. Favicons are not loaded from the sites (no requests to third parties); each source gets a lettered tile.
+  - **The orb, closer:** the matrix orb gets a `zoom` option. In the project header it stays 44 px but draws 11 × 11 dots at 1.9× inside a circle, so fewer, bigger dots show their motion, like Rare UI's demo.
+- **Alternatives:** keeping web search off entirely (the component would never show anything); a separate setting for the web (it is a choice per request, and the switch sits where the request is written).
+- **Decided by:** Luzi (the kit, the closer orb, the Start fix); the web switch's default (off) and scope (Claude Code only, search and fetch only) are Claude's, open to review.

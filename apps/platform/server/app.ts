@@ -260,7 +260,9 @@ export function createPlatform({
     const cli = String(req.body?.cli ?? '');
     const prompt = String(req.body?.prompt ?? '');
     await ai.check(root, cli, prompt);
-    const job = jobs.start('ai', (log) => ai.run(root, cli as CliName, prompt, log));
+    // searching the web is a choice per request, and only Claude Code is given it (D104)
+    const web = req.body?.web === true;
+    const job = jobs.start('ai', (log) => ai.run(root, cli as CliName, prompt, log, { web }));
     res.json({ job: job.id });
   });
   api.post('/projects/:id/ai/:run/cancel', (req, res) => {

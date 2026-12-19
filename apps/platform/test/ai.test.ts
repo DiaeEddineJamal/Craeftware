@@ -96,6 +96,8 @@ describe('a run', () => {
     const lines = events.filter((e: any) => e.type === 'line').map((e: any) => e.text);
     expect(lines).toContain('Looking at the hooks.');
     expect(lines).toContain('Edit custom/hooks.ts');
+    // the web stays off unless asked for (D104)
+    expect(lines.some((l: string) => l.startsWith('Web'))).toBe(false);
     const done = events.at(-1);
     expect(done.type).toBe('done');
     const changes = done.result.changes as any[];
@@ -138,6 +140,18 @@ describe('a run', () => {
     const done = (await p.follow(r.body.job)).at(-1);
     expect(done.result.changes.map((c: any) => [c.path, c.allowed])).toEqual([['custom/routes.ts', true]]);
     await p.api(`/api/projects/${p.id}/ai/${done.result.run}`, { method: 'DELETE' });
+  });
+
+  it('searches the web only when asked, and says what it looked up (D104)', async () => {
+    const r = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'an events hook', web: true },
+    });
+    const events = await p.follow(r.body.job);
+    const lines = events.filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('WebSearch an events hook');
+    expect(lines).toContain('WebFetch https://docs.nestjs.com/techniques/events');
+    await p.api(`/api/projects/${p.id}/ai/${events.at(-1).result.run}`, { method: 'DELETE' });
   });
 
   it('fails cleanly, and can be stopped', async () => {

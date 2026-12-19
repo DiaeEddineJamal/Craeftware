@@ -115,13 +115,17 @@ test('builds a module, and finds it on the canvas', async () => {
 
 test('helps write code with a (fake) AI CLI, applying only what the rules allow', async () => {
   test.setTimeout(2 * 60_000);
-  await page.getByRole('button', { name: 'Aide-moi à l’écrire' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Aide-moi à l’écrire' });
-  await expect(sheet.getByRole('group', { name: 'Avec' })).toBeVisible();
+  // the orb opens its own page (D103)
+  await page.getByRole('link', { name: 'Aide-moi à l’écrire' }).click();
+  await expect(page.getByRole('heading', { name: 'Écrire avec l’IA', level: 1 })).toBeVisible();
+  const sheet = page.getByRole('main').last();
+  // Rare UI's AI kit (D104): the model picker and the prompt box
+  await expect(sheet.getByRole('button', { name: 'IA : Claude Code' })).toBeVisible();
   await sheet.getByLabel('Ce que vous voulez').fill('un hook pour les essais');
   await accessible(page);
   await sheet.getByRole('button', { name: 'Lancer' }).click();
-  await expect(sheet.getByText('Changements proposés')).toBeVisible({ timeout: 60_000 });
+  await sheet.getByRole('button', { name: 'Relire les changements' }).click({ timeout: 60_000 });
+  await expect(sheet.getByText('Changements proposés')).toBeVisible();
   await expect(sheet.getByRole('checkbox', { name: 'custom/hooks.ts' })).toBeChecked();
   await expect(sheet.getByRole('checkbox', { name: 'core/server.ts' })).toBeDisabled();
   await expect(sheet.getByText('Le cœur de FrescoKit : jamais modifié ici.')).toBeVisible();
@@ -129,6 +133,8 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await accessible(page);
   await sheet.getByRole('button', { name: 'Appliquer (2)' }).click();
   await expect(page.getByText('2 fichiers écrits dans le projet.', { exact: false }).first()).toBeVisible();
+  // back on the project, on its code
+  await expect(page.getByRole('tab', { name: 'Code' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('reads well in dark mode and in Arabic', async () => {

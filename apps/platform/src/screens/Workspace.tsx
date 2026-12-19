@@ -41,7 +41,7 @@ import { CoreSeal } from '@/CoreSeal';
 import { Monogram } from '@/Monogram';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { shortName } from '@/format';
-import { AiHelper } from '@/workspace/AiHelper';
+import { AiButton } from '@/workspace/AiHelper';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import {
@@ -189,7 +189,7 @@ export function Workspace() {
         }
         actions={
           <>
-            <AiHelper projectId={p.id} />
+            <AiButton projectId={p.id} />
             {/* the code is already here (Code tab): the header exports the whole project (D101) */}
             <Button variant="outline" size="sm" asChild>
               <a href={`/api/projects/${p.id}/export`} download title={t('export_lead')}>

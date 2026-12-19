@@ -1,7 +1,8 @@
 /*
  * Rare UI: Matrix orb (https://rareui.com), adapted for FrescoKit (D101): the mark of the AI helper in
- * a project's header, a dot-matrix orb that wakes (thinks) when pointed at. Change: its spoken state
- * can be left out (showLabel) when the button around it already says what it is.
+ * a project's header, a dot-matrix orb that wakes (thinks) when pointed at. Changes: its spoken state
+ * can be left out (showLabel) when the button around it already says what it is; it can draw closer
+ * (zoom, D104) so a small orb still shows its dots and their motion.
  *
  * Copyright (c) 2026 Swami Malode
  * MIT + Commons Clause License Condition v1.0 + Attribution. Permission is granted to use, copy,
@@ -27,6 +28,8 @@ export type MatrixOrbProps = React.ComponentProps<'div'> & {
   labels?: Partial<Record<MatrixOrbState, string>>;
   /** Say the state under the orb (off inside a button that names itself). */
   showLabel?: boolean;
+  /** Draw closer: above 1 the grid runs past the edges, so fewer, bigger dots show at the same size. */
+  zoom?: number;
 };
 
 const TAU = Math.PI * 2;
@@ -106,6 +109,7 @@ const MatrixOrb = ({
   labels,
   className,
   showLabel = true,
+  zoom = 1,
   ...props
 }: MatrixOrbProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -132,7 +136,7 @@ const MatrixOrb = ({
 
     const grid = Math.max(3, Math.round(dots));
     const half = (grid - 1) / 2;
-    const spacing = (size * 0.74) / (grid - 1);
+    const spacing = ((size * 0.74) / (grid - 1)) * zoom;
     const maxRadius = spacing * 0.6;
     const center = size / 2;
 
@@ -222,7 +226,7 @@ const MatrixOrb = ({
 
     return () => cancelAnimationFrame(raf);
     // state stays out of the deps on purpose: the loop retargets, it never restarts
-  }, [size, color, dots, dpr]);
+  }, [size, color, dots, dpr, zoom]);
 
   useEffect(() => {
     redrawRef.current?.();
@@ -235,7 +239,13 @@ const MatrixOrb = ({
       className={cn('flex flex-col items-center gap-3', className)}
       {...props}
     >
-      <canvas ref={canvasRef} aria-hidden className="block" style={{ width: size, height: size }} />
+      {/* a zoomed grid would fill the square: the circle keeps it an orb */}
+      <canvas
+        ref={canvasRef}
+        aria-hidden
+        className={zoom > 1 ? 'block rounded-full' : 'block'}
+        style={{ width: size, height: size }}
+      />
       {showLabel ? (
         <span role="status" aria-live="polite" className="text-sm text-foreground/70">
           {labels?.[state] ?? LABELS[state]}
