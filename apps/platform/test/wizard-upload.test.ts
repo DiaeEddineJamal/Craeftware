@@ -1,0 +1,142 @@
+/*
+ * The platform's D108 additions: a logo dropped in the wizard lands in the project's custom/assets and
+ * the site points at /assets; a project's .zip (FrescoKit's three-folder export) comes back as one
+ * project in the projects folder; a project's activity comes from its git history.
+ */
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { create } from '@frescokit/cli';
+import { daysOf } from '../server/activity.js';
+import { createPlatform } from '../server/app.js';
+import { zipProject } from '../server/export.js';
+import { createHome } from '../server/home.js';
+
+const TOKEN = 'test-token-0123456789';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-d108-'));
+let base: string;
+let server: ReturnType<ReturnType<typeof createPlatform>['listen']>;
+const projects = path.join(dir, 'new-clients');
+
+const api = (p: string, init: RequestInit = {}) =>
+  fetch(base + p, { ...init, headers: { authorization: `Bearer ${TOKEN}`, ...(init.headers as object) } });
+/** A job's last event, once it ended. */
+const follow = async (job: string) => {
+  const text = await (await api(`/api/jobs/${job}/events`)).text();
+  return JSON.parse(
+    text
+      .trim()
+      .split('\n\n')
+      .at(-1)!
+      .replace(/^data: /, ''),
+  );
+};
+
+beforeAll(async () => {
+  const home = createHome(path.join(dir, 'home'));
+  home.update((d) => void (d.projectsDir = projects));
+  server = createPlatform({ home, token: TOKEN, libraryDir: path.join(dir, 'library') }).listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://localhost:${(server.address() as AddressInfo).port}`;
+}, 60_000);
+afterAll(async () => {
+  await new Promise((r) => server.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+const site = (name: string) => ({
+  name,
+  locales: ['fr', 'en', 'ar'],
+  defaultLocale: 'fr',
+  modules: ['news'],
+  brand: { primary: '#2563eb' },
+  privacy: { address: '1 rue de Fès, Rabat', email: 'privacy@example.test' },
+});
+
+describe('the wizard’s logo', () => {
+  it('is saved in custom/assets and the site points at /assets', async () => {
+    const r = await api('/api/projects/new', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        site: site('Logo Garage'),
+        install: false,
+        logoFile: { type: 'image/png', data: PNG.toString('base64') },
+      }),
+    });
+    expect(r.status).toBe(200);
+    const end = await follow((await r.json()).job);
+    expect(end.type).toBe('done');
+    const root = end.result.path as string;
+    expect(fs.readFileSync(path.join(root, 'custom', 'assets', 'logo.png'))).toEqual(PNG);
+    expect(fs.readFileSync(path.join(root, 'custom', 'site', 'index.ts'), 'utf8')).toContain(
+      "logo: '/assets/logo.png'",
+    );
+  }, 120_000);
+
+  it('refuses a file that is not an image', async () => {
+    const r = await api('/api/projects/new', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        site: site('Bad Logo'),
+        install: false,
+        logoFile: { type: 'text/html', data: Buffer.from('<script>').toString('base64') },
+      }),
+    });
+    expect(r.status).toBe(400);
+    expect((await r.json()).problems).toContain('logo: a PNG, JPEG, SVG or WebP image');
+  });
+});
+
+describe('adding a project from a .zip', () => {
+  it('joins an export’s three folders back into one project, then lists it', async () => {
+    const made = (await create(path.join(dir, 'made', 'shop'), { from: 'starter', git: false })).root;
+    const body = new Uint8Array(zipProject(made, 'shop'));
+    const r = await api('/api/projects/upload?name=shop.zip&install=0', {
+      method: 'POST',
+      headers: { 'content-type': 'application/zip' },
+      body,
+    });
+    expect(r.status).toBe(200);
+    const end = await follow((await r.json()).job);
+    expect(end.type).toBe('done');
+    const root = path.join(projects, 'shop');
+    expect(fs.readdirSync(path.join(root, 'core', 'vendor')).some((f) => f.startsWith('frescokit-admin-'))).toBe(true);
+    expect(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).not.toContain('../backoffice');
+    expect(fs.existsSync(path.join(root, 'backend'))).toBe(false);
+    const list = (await (await api('/api/projects')).json()) as { path: string }[];
+    expect(list.map((p) => p.path)).toContain(root);
+    // the same name again: the folder is taken
+    const again = await api('/api/projects/upload?name=shop.zip&install=0', { method: 'POST', body });
+    expect(again.status).toBe(400);
+  }, 120_000);
+
+  it('refuses what is not a zip, or not a FrescoKit project', async () => {
+    const notZip = await api('/api/projects/upload', { method: 'POST', body: new Uint8Array(Buffer.from('hello')) });
+    expect((await notZip.json()).error).toBe('upload_not_zip');
+    const { zip } = await import('../server/export.js');
+    const other = await api('/api/projects/upload', {
+      method: 'POST',
+      body: new Uint8Array(zip([{ name: 'readme.txt', data: Buffer.from('x') }])),
+    });
+    expect((await other.json()).error).toBe('not_a_project');
+  });
+});
+
+describe('a project’s activity', () => {
+  it('lays a year of commits out in weeks, the busiest day at level 4', () => {
+    const today = new Date(2026, 11, 19);
+    const days = daysOf(['2026-12-19', '2026-12-19', '2026-12-18'], today);
+    expect(new Date(`${days[0]!.date}T00:00:00`).getDay()).toBe(0);
+    expect(days.at(-1)).toEqual({ date: '2026-12-19', count: 2, level: 4 });
+    expect(days.at(-2)).toEqual({ date: '2026-12-18', count: 1, level: 2 });
+    expect(days.length % 7 === 0 || days.length > 364).toBe(true);
+  });
+});

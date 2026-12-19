@@ -66,6 +66,7 @@ export type ProjectDetail = ProjectSummary & {
 const CodeTab = lazy(() => import('@/workspace/CodeTab'));
 const UpgradesTab = lazy(() => import('@/workspace/UpgradesTab'));
 const ModulesTab = lazy(() => import('@/workspace/ModulesTab'));
+const ActivityTab = lazy(() => import('@/workspace/ActivityTab'));
 const UI_DEFAULT_LOCALES = [
   { code: 'fr', label: 'Français', dir: 'ltr' as const },
   { code: 'en', label: 'English', dir: 'ltr' as const },
@@ -161,7 +162,9 @@ export function Workspace() {
   const project = useProject(id);
   const [params] = useSearchParams();
   const [tab, setTab] = useState(() =>
-    ['canvas', 'modules', 'code', 'upgrades'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'canvas',
+    ['canvas', 'modules', 'code', 'upgrades', 'activity'].includes(params.get('tab') ?? '')
+      ? params.get('tab')!
+      : 'canvas',
   );
 
   if (project.isPending) return <Loader className="py-24" />;
@@ -208,6 +211,7 @@ export function Workspace() {
             {t('tab_upgrades')}
             {p.upgrade.available ? <span aria-hidden className="ms-1.5 size-1.5 rounded-full bg-primary" /> : null}
           </TabsTrigger>
+          <TabsTrigger value="activity">{t('tab_activity')}</TabsTrigger>
         </TabsList>
       </PageHeader>
       <main className="flex min-h-0 flex-1 flex-col">
@@ -245,6 +249,13 @@ export function Workspace() {
           {tab === 'code' ? (
             <Suspense fallback={<Loader className="py-24" />}>
               <CodeTab projectId={p.id} />
+            </Suspense>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="activity" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {tab === 'activity' ? (
+            <Suspense fallback={<Loader className="py-24" />}>
+              <ActivityTab projectId={p.id} />
             </Suspense>
           ) : null}
         </TabsContent>

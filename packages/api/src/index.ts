@@ -182,6 +182,20 @@ export function createApi(site: Site, options: ApiOptions): Api {
     app.use('/api/custom', custom);
   }
   if (options.admin) app.use('/admin', adminRoutes(options.admin, options.siteUrl));
+  // the project's own files, like the logo the wizard saved (D108); never listed, an hour in caches
+  if (options.assets)
+    app.use(
+      '/assets',
+      express.static(options.assets.dir, {
+        index: false,
+        dotfiles: 'ignore',
+        maxAge: '1h',
+        fallthrough: false,
+        // a file opened on its own (an SVG logo) runs nothing on this address
+        setHeaders: (res) =>
+          res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+      }),
+    );
 
   app.use(errorHandler(ctx));
 

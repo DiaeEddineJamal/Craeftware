@@ -348,6 +348,41 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       return run && !run.child ? (run.changes ?? changes(run.root, run.copy)) : null;
     },
 
+    /**
+     * Sign a CLI in with its own login (D108): Claude Code with the Claude subscription, Codex with
+     * ChatGPT, never an API key. It opens the browser; what it prints (an address to open when it
+     * cannot) goes to the log. Ends when the CLI does, within five minutes.
+     */
+    async login(cli: string, log: Log): Promise<{ signedIn: boolean }> {
+      if (!(CLIS as readonly string[]).includes(cli)) throw new AiError(400, 'ai_unknown');
+      const exec =
+        which(cli) ??
+        (() => {
+          throw new AiError(400, 'ai_not_installed');
+        })();
+      const args = cli === 'claude' ? ['auth', 'login', '--claudeai'] : ['login'];
+      await new Promise<void>((resolve) => {
+        const child = start(exec, args);
+        const out = (d: Buffer) =>
+          d
+            .toString('utf8')
+            .split(/\r?\n/)
+            .filter((l) => l.trim())
+            .forEach((l) => log(l.trim()));
+        child.stdout?.on('data', out);
+        child.stderr?.on('data', out);
+        child.stdin?.end();
+        const timer = setTimeout(() => kill(child), 5 * 60_000);
+        child.on('error', () => resolve());
+        child.on('close', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+      const info = (await detect(true)).find((c) => c.name === cli);
+      return { signedIn: !!info?.signedIn };
+    },
+
     /** Stop a run that is still working. */
     cancel(id: string) {
       const run =

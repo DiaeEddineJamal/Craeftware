@@ -32,7 +32,9 @@ import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
-import { api, errorKey, useProjects, type ProjectSummary } from '@/api';
+import { api, errorKey, upload, useProjects, type ProjectSummary } from '@/api';
+import { useJob } from '@/jobs';
+import { AttachmentUpload, type AttachmentUploadItem } from '@frescokit/ui/motion/attachment-upload';
 import { CoreSeal, StatusDot } from '@/CoreSeal';
 import { Monogram, pigmentOf } from '@/Monogram';
 import { Folder } from '@frescokit/ui/rare/folder';
@@ -432,6 +434,27 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const [path, setPath] = useState('');
+  const navigate = useNavigate();
+  // a .zip dropped or browsed (D108): unpacked into the projects folder, then installed, as a job
+  const [items, setItems] = useState<AttachmentUploadItem[]>([]);
+  const mark = (status: AttachmentUploadItem['status'], error?: string) =>
+    setItems((xs) => xs.map((x) => ({ ...x, status, error })));
+  const job = useJob((e) => {
+    void qc.invalidateQueries({ queryKey: ['projects'] });
+    if (e.type === 'done') {
+      mark('complete');
+      const r = e.result as { id: string };
+      onClose();
+      setItems([]);
+      navigate(`/projects/${r.id}`);
+    } else mark('failed', t('upload_failed'));
+  });
+  const send = (file: File) => {
+    mark('uploading');
+    upload<{ job: string }>(`/api/projects/upload?name=${encodeURIComponent(file.name)}`, file)
+      .then((r) => job.follow(r.job))
+      .catch((e) => mark('failed', t(errorKey(e))));
+  };
   const add = useMutation({
     mutationFn: () => api<ProjectSummary>('/api/projects', { body: { path } }),
     onSuccess: (p) => {
@@ -455,12 +478,38 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
             <DialogTitle>{t('add_project')}</DialogTitle>
             <DialogDescription>{t('add_project_lead')}</DialogDescription>
           </DialogHeader>
+          {/* beUI's attachment upload (D108): a project's .zip, an export of FrescoKit or a plain one */}
+          <AttachmentUpload
+            accept=".zip,application/zip,application/x-zip-compressed"
+            multiple={false}
+            maxFiles={1}
+            maxFileSize={300 * 1024 * 1024}
+            title={t('upload_project')}
+            description={t('upload_project_lead')}
+            value={items}
+            onValueChange={setItems}
+            onFilesAdded={(_added, files) => files[0] && send(files[0])}
+            onRetry={(item) => item.file && send(item.file)}
+            onFilesRejected={(_files, reason) =>
+              toast.error(t(reason === 'too-large' ? 'upload_too_large' : 'upload_one'))
+            }
+            disabled={job.running}
+          />
+          {job.running ? (
+            <p className="truncate font-mono text-xs text-muted-foreground" dir="ltr" role="status">
+              {job.lines.at(-1) ?? ''}
+            </p>
+          ) : null}
+          <div className="flex items-center gap-3 text-xs text-foreground-subtle">
+            <span className="h-px flex-1 bg-border" />
+            {t('or_by_path')}
+            <span className="h-px flex-1 bg-border" />
+          </div>
           <div className="grid gap-1.5">
             <Label htmlFor="project-path">{t('folder')}</Label>
             <Input
               id="project-path"
               dir="ltr"
-              required
               value={path}
               onChange={(e) => setPath(e.target.value)}
               error={add.error ? t(errorKey(add.error)) : undefined}

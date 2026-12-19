@@ -6,7 +6,15 @@
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
  */
-import { ChatCircle, Globe, MagnifyingGlass, PencilSimple, Plus, TerminalWindow } from '@phosphor-icons/react';
+import {
+  ChatCircle,
+  Globe,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  SidebarSimple,
+  TerminalWindow,
+} from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -61,6 +69,8 @@ type Conversation = {
   review: { run: string; changes: Change[] } | null;
 };
 type Summary = { id: string; title: string; createdAt: string; updatedAt: string; turns: number; clis: CliName[] };
+
+const LIST_KEY = 'fk-platform-ai-list';
 
 const CLI_LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CLI' };
 
@@ -150,9 +160,10 @@ const useClis = () => {
  */
 export function AiButton({ projectId }: { projectId: string }) {
   const { t } = useI18n();
-  const { ready } = useClis();
+  const { data } = useClis();
   const [wake, setWake] = useState(false);
-  if (!ready.length) return null;
+  // shown once a CLI is installed, signed in or not: the page offers to sign it in (D108)
+  if (!data?.length) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -184,6 +195,13 @@ export function AiPage() {
     queryFn: () => api<ProjectSummary>(`/api/projects/${id}`),
   });
   const clis = useClis();
+  // the conversation list folds away for a wider thread (D108); the choice is kept for next time
+  const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
+  const toggleList = () =>
+    setListOpen((o) => {
+      localStorage.setItem(LIST_KEY, o ? 'closed' : 'open');
+      return !o;
+    });
 
   if (project.isPending || clis.isPending) return <Loader className="py-24" />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
@@ -206,16 +224,35 @@ export function AiPage() {
           </>
         }
         title={t('ai_page_title')}
+        actions={
+          clis.ready.length ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t(listOpen ? 'ai_conv_hide' : 'ai_conv_show')}
+                  aria-pressed={listOpen}
+                  onClick={toggleList}
+                  className="text-muted-foreground"
+                >
+                  <SidebarSimple className="rtl:-scale-x-100" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t(listOpen ? 'ai_conv_hide' : 'ai_conv_show')}</TooltipContent>
+            </Tooltip>
+          ) : null
+        }
       />
       {clis.ready.length ? (
         <div className="flex min-h-0 flex-1">
-          <ConversationList projectId={p.id} current={cid} />
+          {listOpen ? <ConversationList projectId={p.id} current={cid} /> : null}
           {/* a new key for each conversation: its thread, its job and its composer start afresh */}
           <Session key={cid ?? 'new'} projectId={p.id} cid={cid} clis={clis.ready} />
         </div>
       ) : (
-        <main className="flex-1">
-          <p className="m-6 rounded-xl border px-4 py-10 text-center text-muted-foreground">{t('ai_none')}</p>
+        <main className="flex-1 overflow-y-auto">
+          <Setup clis={clis.data ?? []} />
         </main>
       )}
     </div>
@@ -790,6 +827,7 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
             </>
           }
         />
+        <SignInHint />
         {c && c.turns.length ? (
           <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-foreground-subtle">
             <ChatCircle aria-hidden className="size-3.5" />
@@ -798,5 +836,114 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
         ) : null}
       </div>
     </main>
+  );
+}
+
+const INSTALL: Record<CliName, string> = {
+  claude: 'npm install -g @anthropic-ai/claude-code',
+  codex: 'npm install -g @openai/codex',
+};
+
+/** Signs a CLI in with its own browser login (D108), then reads the CLIs again. */
+function SignInButton({ cli, size = 'sm' }: { cli: Cli; size?: 'sm' | 'xs' }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const job = useJob((e) => {
+    void qc.invalidateQueries({ queryKey: ['ai'] });
+    if (e.type === 'failed') toast.error(t(errorKey(new PlatformError(0, e.error))));
+    else if ((e.result as { signedIn: boolean }).signedIn) toast.success(t('ai_signed_in_now', { cli: cli.label }));
+    else toast.error(t('ai_sign_in_not_done', { cli: cli.label }));
+  });
+  const start = () =>
+    void api<{ job: string }>(`/api/ai/${cli.name}/login`, { body: {} })
+      .then((r) => job.follow(r.job))
+      .catch((e) => toast.error(t(errorKey(e))));
+  // the CLI prints an address to open when it cannot open the browser itself
+  const link = job.lines
+    .map((l) => /https:\/\/\S+/.exec(l)?.[0])
+    .filter(Boolean)
+    .at(-1);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button size={size} variant={size === 'xs' ? 'link' : 'default'} onClick={start} disabled={job.running}>
+        {job.running ? t('ai_signing_in') : t('ai_sign_in', { cli: cli.label })}
+      </Button>
+      {job.running && link ? (
+        <a
+          href={link}
+          target="_blank"
+          rel="noreferrer"
+          className="text-xs text-primary-ink underline-offset-4 hover:underline"
+        >
+          {t('ai_open_sign_in')}
+        </a>
+      ) : null}
+    </span>
+  );
+}
+
+/** When no CLI is signed in: each one, signed out (sign in) or missing (how to install it). */
+function Setup({ clis }: { clis: Cli[] }) {
+  const { t } = useI18n();
+  const all: CliName[] = ['claude', 'codex'];
+  return (
+    <div className="mx-auto grid w-full max-w-xl gap-6 px-6 py-14">
+      <div className="flex flex-col items-center gap-4 text-center">
+        <MatrixOrb size={80} dots={11} zoom={1.4} state="idle" showLabel={false} />
+        <div className="grid gap-1.5">
+          <h2 className="text-xl font-medium tracking-tight">{t('ai_setup_title')}</h2>
+          <p className="text-pretty text-muted-foreground">{t('ai_setup_lead')}</p>
+        </div>
+      </div>
+      <ul className="grid gap-3">
+        {all.map((name) => {
+          const cli = clis.find((c) => c.name === name);
+          return (
+            <li key={name} className="grid gap-2 rounded-xl border bg-card p-4">
+              <p className="flex items-center gap-2 font-medium">
+                <TerminalWindow aria-hidden className="size-4 text-muted-foreground" />
+                {CLI_LABEL[name]}
+                <span className="ms-auto text-xs font-normal text-muted-foreground">
+                  {!cli ? t('ai_not_installed') : cli.signedIn ? t('ai_ready') : t('ai_signed_out')}
+                </span>
+              </p>
+              {!cli ? (
+                <>
+                  <p className="text-sm text-muted-foreground">{t('ai_install_lead')}</p>
+                  <code dir="ltr" className="rounded-md bg-muted px-3 py-2 font-mono text-xs">
+                    {INSTALL[name]}
+                  </code>
+                </>
+              ) : cli.signedIn ? null : (
+                <>
+                  <p className="text-sm text-muted-foreground">{t('ai_sign_in_lead')}</p>
+                  <div>
+                    <SignInButton cli={cli} />
+                  </div>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** Under the composer: a CLI installed here but signed out can be signed in without leaving. */
+function SignInHint() {
+  const { t } = useI18n();
+  const { data } = useClis();
+  const out = (data ?? []).filter((c) => !c.signedIn);
+  if (!out.length) return null;
+  return (
+    <p className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-muted-foreground">
+      {out.map((c) => (
+        <span key={c.name} className="inline-flex items-center gap-1">
+          {t('ai_cli_signed_out', { cli: c.label })}
+          <SignInButton cli={c} size="xs" />
+        </span>
+      ))}
+    </p>
   );
 }

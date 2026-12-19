@@ -10,6 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { adminDir } from '@frescokit/admin';
 import { composeHooks, composeRoutes, configFromEnv, createApi } from '@frescokit/api';
 import { withModules } from '@frescokit/schema';
@@ -33,6 +34,8 @@ const api = createApi(site, {
   ...configFromEnv(env),
   version,
   admin: backOffice,
+  // the project's own files, like its logo, at /assets (D108)
+  assets: { dir: fileURLToPath(new URL('../../custom/assets/', import.meta.url)) },
   hooks: composeHooks(hooks, ...slots.map((s) => s.slot.hooks)),
   routes: composeRoutes(
     routes,

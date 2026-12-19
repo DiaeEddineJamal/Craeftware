@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.7.0
+
+- **New option `assets: { dir }`** (D108): serves that folder at `/assets`, files only (no listing, no dotfiles, an hour in caches), each with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` so an SVG opened on its own runs nothing. FrescoKit 0.7.0's core servers pass `custom/assets`.
+- Nothing to do: without the option nothing changes.
+
 ## 0.6.1
 
 - The activity log (list, CSV, filters) waits for the log lines still being written, so an action done just before always shows (DECISIONS.md D106).

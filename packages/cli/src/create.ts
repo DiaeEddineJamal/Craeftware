@@ -35,6 +35,8 @@ export type CreateOptions = {
   git?: boolean;
   /** Run `npm install` (default false). */
   install?: boolean;
+  /** Files for custom/assets, served at /assets (the wizard's logo, D108): plain names only. */
+  assets?: Record<string, Uint8Array>;
 };
 
 /** A package name from the folder name: my-client. */
@@ -81,6 +83,10 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
     }
     fs.mkdirSync(path.join(root, 'custom', 'assets'), { recursive: true });
     fs.writeFileSync(path.join(root, 'custom', 'assets', '.gitkeep'), '');
+    for (const [file, bytes] of Object.entries(o.assets ?? {})) {
+      if (!/^[\w.-]+$/.test(file) || file.startsWith('.')) throw new CliError(`Not an asset name: ${file}`);
+      fs.writeFileSync(path.join(root, 'custom', 'assets', file), bytes);
+    }
 
     const stacks = o.stacks ?? { backend: 'express', frontend: 'by-hand' };
     const packages = writeCore(root, { name }, stacks.backend);

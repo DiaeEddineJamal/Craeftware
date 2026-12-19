@@ -31,7 +31,8 @@ import { addShared, listModules, listShared, ModuleProblem, promote, removeModul
 import { createJobs, run } from './jobs.js';
 import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
-import { zipProject } from './export.js';
+import { activityOf } from './activity.js';
+import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
 
@@ -134,6 +135,51 @@ export function createPlatform({
     });
     res.json(await summarize({ path: p }));
   });
+  /**
+   * Add a project from a .zip (D108): an export of FrescoKit (its three folders are joined again) or a
+   * plain zip of a project. Unpacked into the projects folder under its name, then installed, as a job.
+   */
+  api.post('/projects/upload', express.raw({ type: () => true, limit: '300mb' }), (req, res) => {
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) throw new PlatformError(400, 'upload_empty');
+    let joined: ReturnType<typeof joinProject>;
+    try {
+      joined = joinProject(unzip(body));
+    } catch (e) {
+      if (e instanceof ZipError || e instanceof RangeError || (e as NodeJS.ErrnoException).code?.startsWith('Z_'))
+        throw new PlatformError(400, 'upload_not_zip');
+      throw e;
+    }
+    if (!joined.files.some((f) => f.name === 'core/manifest.json')) throw new PlatformError(400, 'not_a_project');
+    const fromFile = String(req.query.name ?? '').replace(/\.zip$/i, '');
+    const name = projectName(joined.name || fromFile || 'project');
+    const folder = path.join(home.read().projectsDir, name);
+    if (fs.existsSync(folder) && fs.readdirSync(folder).length)
+      throw new PlatformError(400, 'folder_exists', { folder });
+    const install = req.query.install !== '0';
+    const job = jobs.start('upload', async (log) => {
+      log(`Unpacking into ${folder}`);
+      try {
+        for (const f of joined.files) {
+          const to = path.join(folder, f.name);
+          // never outside the folder, whatever the zip says
+          if (!to.startsWith(folder + path.sep)) continue;
+          fs.mkdirSync(path.dirname(to), { recursive: true });
+          fs.writeFileSync(to, f.data);
+        }
+      } catch (e) {
+        fs.rmSync(folder, { recursive: true, force: true });
+        throw e;
+      }
+      log(`${joined.files.length} files.`);
+      home.update((d) => {
+        if (!d.projects.some((x) => projectId(x.path) === projectId(folder))) d.projects.push({ path: folder });
+      });
+      if (install) await run('npm install --no-audit --no-fund', folder, log);
+      return { id: projectId(folder), path: folder };
+    });
+    res.json({ job: job.id, folder });
+  });
   /** Take a project off the list; its folder stays as it is. */
   api.delete('/projects/:id', (req, res) => {
     entry(req.params.id!);
@@ -181,6 +227,10 @@ export function createPlatform({
     res.json(writeFile(projectRoot(req.params.id!), String(req.body?.path ?? ''), req.body.content));
   });
   /** The whole project as a .zip (D101): what builds it, without node_modules, builds, git or .env. */
+  /** The project's commits over the last year, from its git history (D108). */
+  api.get('/projects/:id/activity', (req, res) => {
+    res.json(activityOf(projectRoot(req.params.id!)));
+  });
   api.get('/projects/:id/export', (req, res) => {
     const root = projectRoot(req.params.id!);
     const name = path.basename(root);
@@ -256,6 +306,12 @@ export function createPlatform({
   /* ---------- optional AI (BRIEF §6, D65–D69) */
   api.get('/ai', async (req, res) => {
     res.json(await ai.detect(req.query.refresh === '1'));
+  });
+  /** Sign a CLI in (D108), as a job: its browser login, then detection again. */
+  api.post('/ai/:cli/login', (req, res) => {
+    const cli = req.params.cli!;
+    const job = jobs.start('ai-login', (log) => ai.login(cli, log));
+    res.json({ job: job.id });
   });
   api.post('/projects/:id/ai', async (req, res) => {
     const root = projectRoot(req.params.id!);
@@ -435,7 +491,28 @@ export function createPlatform({
     const site = req.body?.site as SiteOptions;
     const frontend = String(req.body?.frontend ?? 'by-hand');
     const backend = String(req.body?.backend ?? 'express');
+    // a logo dropped in the wizard (D108): saved in custom/assets, which the project serves at /assets
+    const logoFile = req.body?.logoFile as { type?: string; data?: string } | undefined;
+    const LOGO: Record<string, string> = {
+      'image/png': 'png',
+      'image/jpeg': 'jpg',
+      'image/svg+xml': 'svg',
+      'image/webp': 'webp',
+    };
+    let assets: Record<string, Uint8Array> | undefined;
+    const logoProblems: string[] = [];
+    if (logoFile && site?.brand) {
+      const ext = LOGO[String(logoFile.type)];
+      const bytes = Buffer.from(String(logoFile.data ?? ''), 'base64');
+      if (!ext) logoProblems.push('logo: a PNG, JPEG, SVG or WebP image');
+      else if (!bytes.length || bytes.length > 1024 * 1024) logoProblems.push('logo: up to 1 MB');
+      else {
+        assets = { [`logo.${ext}`]: bytes };
+        site.brand.logo = `/assets/logo.${ext}`;
+      }
+    }
     const problems = site ? checkSiteOptions(site) : ['site is required'];
+    problems.push(...logoProblems);
     if (!(FRONTENDS as readonly string[]).includes(frontend)) problems.push('frontend');
     if (!(BACKENDS as readonly string[]).includes(backend)) problems.push('backend');
     if (problems.length) throw new PlatformError(400, 'site_invalid', { problems });
@@ -447,6 +524,7 @@ export function createPlatform({
       log(`Creating ${folder}`);
       const { root } = await create(folder, {
         site,
+        assets,
         stacks: {
           backend: backend as (typeof BACKENDS)[number],
           frontend: frontend as (typeof FRONTENDS)[number],

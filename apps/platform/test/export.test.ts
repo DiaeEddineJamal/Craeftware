@@ -1,10 +1,15 @@
+/*
+ * Exporting a project as three folders and bringing it back (DECISIONS.md D101, D108): what goes
+ * where, the back office linked by a relative path, a zip any tool reads, the round trip, and the
+ * reader refusing paths that would write outside its folder.
+ */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { exportedFiles, zipProject } from '../server/export.js';
+import { exportedFiles, joinProject, splitProject, unzip, zip, ZipError, zipProject } from '../server/export.js';
 
+const ADMIN = 'frescokit-admin-0.7.1.tgz';
 let root: string;
 beforeAll(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-export-'));
@@ -12,9 +17,16 @@ beforeAll(() => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.writeFileSync(path.join(root, rel), text);
   };
-  put('package.json', '{"name":"acme"}');
+  put('package.json', `{"name":"acme","dependencies":{"@frescokit/admin":"file:core/vendor/${ADMIN}"}}`);
+  put('package-lock.json', `{"packages":{"node_modules/@frescokit/admin":{"resolved":"file:core/vendor/${ADMIN}"}}}`);
   put('custom/hooks.ts', 'export default {};\n');
-  put('core/manifest.json', '{}');
+  put(
+    'core/manifest.json',
+    `{"stacks":{"frontend":"nextjs"},"files":{"core/vendor/${ADMIN}":"abc","core/server.ts":"def"}}`,
+  );
+  put('core/server.ts', '// core\n');
+  put(`core/vendor/${ADMIN}`, 'the back office');
+  put('core/vendor/frescokit-api-0.6.1.tgz', 'the api');
   put('.env', 'SECRET=1');
   put('.env.local', 'SECRET=2');
   put('.env.example', 'SECRET=');
@@ -24,37 +36,74 @@ beforeAll(() => {
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-/** Reads back a zip's entries: name and inflated text. */
-function unzip(buf: Buffer) {
-  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  const count = buf.readUInt16LE(end + 10);
-  let at = buf.readUInt32LE(end + 16);
-  const out: Record<string, string> = {};
-  for (let i = 0; i < count; i++) {
-    const nameLen = buf.readUInt16LE(at + 28);
-    const local = buf.readUInt32LE(at + 42);
-    const size = buf.readUInt32LE(at + 20);
-    const name = buf.subarray(at + 46, at + 46 + nameLen).toString('utf8');
-    const start = local + 30 + buf.readUInt16LE(local + 26);
-    out[name] = zlib.inflateRawSync(buf.subarray(start, start + size)).toString('utf8');
-    at += 46 + nameLen;
-  }
-  return out;
-}
+const text = (entries: { name: string; data: Buffer }[]) =>
+  Object.fromEntries(entries.map((e) => [e.name, e.data.toString('utf8')]));
 
 describe('exporting a project', () => {
   it('takes what builds it, without secrets, dependencies, builds or git', () => {
-    expect(exportedFiles(root)).toEqual(['.env.example', 'core/manifest.json', 'custom/hooks.ts', 'package.json']);
+    expect([...exportedFiles(root)].sort()).toEqual(
+      [
+        '.env.example',
+        'core/manifest.json',
+        'core/server.ts',
+        'core/vendor/frescokit-api-0.6.1.tgz',
+        `core/vendor/${ADMIN}`,
+        'custom/hooks.ts',
+        'package-lock.json',
+        'package.json',
+      ].sort(),
+    );
   });
 
-  it('writes a zip any tool can read back, under the project folder', () => {
-    const files = unzip(zipProject(root, 'acme'));
-    expect(Object.keys(files).sort()).toEqual([
-      'acme/.env.example',
-      'acme/core/manifest.json',
-      'acme/custom/hooks.ts',
-      'acme/package.json',
-    ]);
-    expect(files['acme/custom/hooks.ts']).toBe('export default {};\n');
+  it('puts each part in its own folder, the backend linked to the back office beside it', () => {
+    const files = text(splitProject(root, 'acme'));
+    expect(Object.keys(files).sort()).toEqual(
+      [
+        'acme/backend/.env.example',
+        'acme/backend/README.md',
+        'acme/backend/core/manifest.json',
+        'acme/backend/core/server.ts',
+        'acme/backend/core/vendor/frescokit-api-0.6.1.tgz',
+        'acme/backend/custom/hooks.ts',
+        'acme/backend/package-lock.json',
+        'acme/backend/package.json',
+        `acme/backoffice/${ADMIN}`,
+        'acme/backoffice/README.md',
+        'acme/frontend/README.md',
+      ].sort(),
+    );
+    expect(files['acme/backend/package.json']).toContain(`file:../backoffice/${ADMIN}`);
+    expect(files['acme/backend/package-lock.json']).toContain(`file:../backoffice/${ADMIN}`);
+    expect(files['acme/backend/core/manifest.json']).toContain(`"../backoffice/${ADMIN}":"abc"`);
+    expect(files[`acme/backoffice/${ADMIN}`]).toBe('the back office');
+    expect(files['acme/frontend/README.md']).toContain('(nextjs)');
+    // nothing of the back office or the front end is left in the backend
+    expect(Object.keys(files).filter((f) => f.startsWith('acme/backend/') && f.includes('admin'))).toEqual([]);
+  });
+
+  it('writes a zip any tool can read back, and an export comes back as the project it was', () => {
+    const back = joinProject(unzip(zipProject(root, 'acme')));
+    expect(back.name).toBe('acme');
+    const files = text(back.files);
+    expect(Object.keys(files).sort()).toEqual([...exportedFiles(root)].sort());
+    for (const rel of exportedFiles(root)) expect(files[rel]).toBe(fs.readFileSync(path.join(root, rel), 'utf8'));
+  });
+
+  it('takes a plain zip of a project too, with or without a folder around it', () => {
+    const plain = [
+      { name: 'core/manifest.json', data: Buffer.from('{}') },
+      { name: 'custom/hooks.ts', data: Buffer.from('x') },
+    ];
+    expect(joinProject(unzip(zip(plain)))).toMatchObject({ name: null });
+    const wrapped = joinProject(unzip(zip(plain.map((e) => ({ ...e, name: `shop/${e.name}` })))));
+    expect(wrapped.name).toBe('shop');
+    expect(wrapped.files.map((f) => f.name)).toEqual(['core/manifest.json', 'custom/hooks.ts']);
+  });
+
+  it('refuses what is not a zip, and paths that leave the folder', () => {
+    expect(() => unzip(Buffer.from('hello'))).toThrow(ZipError);
+    expect(() => unzip(zip([{ name: '../evil.txt', data: Buffer.from('x') }]))).toThrow('unsafe path');
+    expect(() => unzip(zip([{ name: 'a/../../evil.txt', data: Buffer.from('x') }]))).toThrow('unsafe path');
+    expect(() => unzip(zip([{ name: 'C:/evil.txt', data: Buffer.from('x') }]))).toThrow('unsafe path');
   });
 });

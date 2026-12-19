@@ -33,6 +33,24 @@ export async function api<T = unknown>(path: string, o: { method?: string; body?
   return json as T;
 }
 
+/** Sends a file as the request body (a project's .zip, D108), with the same errors as api(). */
+export async function upload<T = unknown>(path: string, file: File): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': file.type || 'application/zip' },
+      body: file,
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new PlatformError(0, 'network');
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new PlatformError(res.status, String(json.error ?? 'server'), json);
+  return json as T;
+}
+
 /** The message for an error from api(): its own when the catalogue has one. */
 export const errorKey = (e: unknown): MessageKey => {
   const key = `error_${e instanceof PlatformError ? e.code : 'server'}`;

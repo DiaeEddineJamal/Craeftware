@@ -23,8 +23,10 @@ const home = createHome(path.join(state, 'home'));
 home.update((d) => void (d.projectsDir = path.join(state, 'clients')));
 const uiDir = fileURLToPath(new URL('../apps/platform/dist/ui', import.meta.url));
 // fake Claude Code and Codex CLIs (D69): the AI flow runs without a real one or a subscription
-createPlatform({ home, token, uiDir, libraryDir: path.join(state, 'library'), aiEnv: fakeAiEnv().env }).listen(
-  port,
-  '127.0.0.1',
-  () => console.log(`e2e platform on http://localhost:${port}`),
-);
+createPlatform({
+  home,
+  token,
+  uiDir,
+  libraryDir: path.join(state, 'library'), // the fake CLIs for the tests; E2E_REAL_AI=1 uses this machine's Claude Code and Codex (D108)
+  aiEnv: process.env.E2E_REAL_AI ? undefined : fakeAiEnv().env,
+}).listen(port, '127.0.0.1', () => console.log(`e2e platform on http://localhost:${port}`));

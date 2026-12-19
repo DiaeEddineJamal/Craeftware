@@ -804,3 +804,37 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Decision (Luzi, 2026-12-19):** the bare 44 px orb in a project's header did not line up with the rest of the row (it was taller than the buttons and sat off their baseline). It is now an outline button like Export: the same 32 px height, radius and type, labelled "Write with AI", with Rare UI's matrix orb as its icon (20 px, 5 × 5 dots drawn closer so they read at icon size). The orb wakes when the button is pointed at or focused, and the tooltip still says what the AI can write. This replaces D104's 44 px orb in the header; the large orbs on the Write with AI page stay.
 - **Alternatives:** a smaller bare orb (it lines up, but an unlabelled dot cluster says little); an icon-only button (the same, with a frame).
 - **Decided by:** Luzi (it must line up); the button is Claude's, open to review.
+
+## D108. The wizard's logo upload and fixes, exports in three folders, projects from a .zip, real AI sign-in, project activity
+
+- **Decision (Luzi, 2026-12-19):**
+  - **Wizard fixes:**
+    - The site font dial no longer plays by itself (Rare UI's orbit list has `autoPlay` on by default, and each turn changed the font). It moves only when turned.
+    - The default language list is as wide as its trigger. The wizard's card no longer clips it, so Arabic shows; the card's footer is rounded instead.
+    - While a project generates, a panel says so: a spinner, "Generating <name>", what it is doing now (the job's last line) and the time taken. The button shows a spinner.
+  - **Logo upload:** beUI's attachment upload, drop or browse: PNG, SVG, JPEG or WebP, up to 1 MB, one file. An address still works instead. The file goes to `custom/assets/logo.<ext>` in the new project (written by `create` before git starts), and the site's `brand.logo` is `/assets/logo.<ext>`.
+    - The core servers now serve `custom/assets/` at `/assets` through `@frescokit/api`'s new `assets` option: files only, no listing, no dotfiles, and a `sandbox` content security policy, so an SVG opened on its own runs nothing. This is a core change for every client: `@frescokit/cli` 0.7.0, `@frescokit/api` 0.7.0, with upgrades.
+    - beUI's upload comes from its registry: Phosphor instead of Lucide, logical classes, its texts in French and Arabic in the library catalogue.
+  - **Export in three folders** (Luzi: each part's files in its folder, and in no other place, connected as needed). The .zip holds `<name>/`:
+    - `backend/`: the server (core/, custom/, package.json…).
+    - `backoffice/`: the back office's built package, `frescokit-admin-*.tgz`, and a README.
+    - `frontend/`: the project's `front/` files if it has any, else a README on what the front end reads from the API.
+
+    The backend points at `file:../backoffice/…` in package.json, package-lock.json and core/manifest.json, so `npm ci`, `npm start` and `npm run check` work in `backend/` (checked: "core intact"). Its README says how to build the Docker image, whose Dockerfile reads core/vendor. Projects on disk keep their single-folder layout.
+
+  - **Add an existing project from a .zip:** the dialog also takes a .zip (beUI's upload, up to 300 MB). It is unpacked into the projects folder under its name, then installed, as a job, and opened.
+    - A FrescoKit export is joined back into one project (the back office back in core/vendor, its links undone); a plain zip of a project works too, with or without a folder around it.
+    - The reader refuses encrypted entries, absolute paths, `..` and zip bombs (512 MB inflated).
+    - A folder can still be given by its path.
+  - **The real AIs:**
+    - The AI button shows once Claude Code or the Codex CLI is installed, signed in or not.
+    - With none signed in, the page shows each one: "Sign in" runs the CLI's own browser login (`claude auth login --claudeai`, `codex login`, never an API key, `POST /api/ai/:cli/login` as a job), or its install command when it is missing.
+    - A CLI that is installed but signed out gets a "Sign in" link under the composer.
+    - The review server uses this machine's CLIs with `E2E_REAL_AI=1`; the tests keep the fakes.
+  - **The conversation list folds away:** a button in the AI page's header (like the main sidebar's), remembered between visits.
+  - **Activity:** a project's new Activity tab shows Rare UI's GitHub activity, drawn from the project's own git history (`git log`, the last year; nothing is fetched from GitHub). The panel lists who made the most commits, and the latest ten commits follow. Months and days are in the interface language.
+- **Alternatives:**
+  - Projects laid out in three folders on disk (a core change for every client; not needed for the export).
+  - The logo inline in the site definition (a data: image).
+  - GitHub's API for the activity (needs an account, sends requests out).
+- **Decided by:** Luzi (all of the above, the export's strict separation, the assets folder, unpacking into the projects folder, the activity on the project page); the details are Claude's, open to review.

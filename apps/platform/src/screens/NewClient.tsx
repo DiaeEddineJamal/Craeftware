@@ -7,15 +7,17 @@ import { ArrowLeft, ArrowRight, Check, FileArrowUp } from '@phosphor-icons/react
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BorderBeam } from 'border-beam';
 import { useReducedMotion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
+import { Spinner } from '@frescokit/ui/loader';
 import { Label } from '@frescokit/ui/label';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { HookRail } from '@frescokit/ui/rare/hook-rail';
 import { OrbitList } from '@frescokit/ui/rare/orbit-list';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
+import { AttachmentUpload, type AttachmentUploadItem } from '@frescokit/ui/motion/attachment-upload';
 import { RadioGroup, RadioGroupItem } from '@frescokit/ui/motion/radio';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 import { toast } from '@frescokit/ui/toast';
@@ -108,6 +110,9 @@ export function NewClient() {
   const [primary, setPrimary] = useState('#2563eb');
   const [font, setFont] = useState('');
   const [logo, setLogo] = useState('');
+  // a logo dropped or browsed (D108): sent with the request, saved in the project's custom/assets
+  const [logoItems, setLogoItems] = useState<AttachmentUploadItem[]>([]);
+  const [logoFile, setLogoFile] = useState<{ type: string; data: string } | null>(null);
   const [locales, setLocales] = useState<Locale[]>(['fr', 'en', 'ar']);
   const [defaultLocale, setDefaultLocale] = useState<Locale>(locale);
   const [address, setAddress] = useState('');
@@ -119,7 +124,7 @@ export function NewClient() {
     1: !!name.trim(),
     2: true,
     3: true,
-    4: HEX.test(primary) && (!logo || /^(https?:\/\/|\/)\S+$/.test(logo)),
+    4: HEX.test(primary) && (!!logoFile || !logo || /^(https?:\/\/|\/)\S+$/.test(logo)),
     5: locales.length > 0 && locales.includes(defaultLocale),
     6: !!address.trim() && EMAIL.test(email),
   };
@@ -141,12 +146,13 @@ export function NewClient() {
             locales,
             defaultLocale,
             modules,
-            brand: { primary, font: font.trim() || undefined, logo: logo.trim() || undefined },
+            brand: { primary, font: font.trim() || undefined, logo: logoFile ? undefined : logo.trim() || undefined },
             privacy: { address: address.trim(), email: email.trim() },
           },
           frontend,
           backend,
           install,
+          logoFile: logoFile ?? undefined,
         },
       }),
     onSuccess: ({ job }) => follow(job),
@@ -226,7 +232,8 @@ export function NewClient() {
           />
         </div>
 
-        <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="wizard-step-title">
+        {/* not clipped: a list opened inside the card (the default language) must show whole */}
+        <section className="rounded-xl border bg-card" aria-labelledby="wizard-step-title">
           <header className="border-b px-5 py-4">
             <p className="font-mono text-[11px] text-foreground-subtle">
               {t('step_of', { n: step, total: STEPS.length })}
@@ -324,6 +331,8 @@ export function NewClient() {
                   <div className="rounded-lg border bg-background-subtle">
                     <OrbitList
                       aria-label={t('font')}
+                      // it moves only when turned: playing by itself would change the chosen font
+                      autoPlay={false}
                       className="h-56 text-base"
                       items={FONTS.map(([name, arabic]) => ({
                         id: name,
@@ -343,14 +352,51 @@ export function NewClient() {
                   <p className="text-xs text-muted-foreground">{t('font_lead')}</p>
                 </div>
                 <div className="grid gap-1.5">
-                  <Label htmlFor="logo">{t('logo_url')}</Label>
-                  <Input
-                    id="logo"
-                    dir="ltr"
-                    value={logo}
-                    onChange={(e) => setLogo(e.target.value)}
-                    placeholder="https://…"
+                  <span className="text-sm font-medium">{t('logo')}</span>
+                  {/* beUI's attachment upload (D108): drop the logo or browse for it */}
+                  <AttachmentUpload
+                    accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                    multiple={false}
+                    maxFiles={1}
+                    maxFileSize={1024 * 1024}
+                    title={t('logo_drop')}
+                    description={t('logo_drop_lead')}
+                    labels={{
+                      limitTitle: t('logo_added'),
+                      limitDescription: t('logo_replace'),
+                      attachments: t('logo_file'),
+                    }}
+                    value={logoItems}
+                    onValueChange={(items) => {
+                      setLogoItems(items);
+                      if (!items.length) setLogoFile(null);
+                    }}
+                    onFilesAdded={(_items, files) => {
+                      const file = files[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () =>
+                        setLogoFile({ type: file.type, data: String(reader.result).split(',')[1] ?? '' });
+                      reader.readAsDataURL(file);
+                    }}
+                    onFilesRejected={(_files, reason) =>
+                      toast.error(t(reason === 'too-large' ? 'logo_too_large' : 'logo_one'))
+                    }
                   />
+                  {logoFile ? null : (
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="logo" className="text-xs font-normal text-muted-foreground">
+                        {t('logo_or_url')}
+                      </Label>
+                      <Input
+                        id="logo"
+                        dir="ltr"
+                        value={logo}
+                        onChange={(e) => setLogo(e.target.value)}
+                        placeholder="https://…"
+                      />
+                    </div>
+                  )}
                 </div>
                 <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-primary-ink hover:underline">
                   <FileArrowUp className="size-4" />
@@ -378,6 +424,7 @@ export function NewClient() {
                   <Label htmlFor="default-locale">{t('default_language')}</Label>
                   <Select
                     id="default-locale"
+                    className="w-48"
                     value={defaultLocale}
                     onValueChange={(v) => setDefaultLocale(v as Locale)}
                   >
@@ -414,6 +461,7 @@ export function NewClient() {
               </div>
             ) : (
               <div className="grid gap-4">
+                {running ? <Generating name={name.trim()} lines={lines} /> : null}
                 <BorderBeam size="md" colorVariant="mono" theme={dark ? 'dark' : 'light'} active={running && !reduce}>
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border bg-card p-4 text-sm">
                     <dt className="text-muted-foreground">{t('client_name')}</dt>
@@ -435,7 +483,7 @@ export function NewClient() {
               </div>
             )}
           </div>
-          <footer className="flex items-center justify-between gap-2 border-t bg-background-subtle/40 px-5 py-3">
+          <footer className="flex items-center justify-between gap-2 rounded-b-xl border-t bg-background-subtle/40 px-5 py-3">
             {step > 1 ? (
               <Button variant="ghost" size="sm" disabled={running} onClick={() => setStep(step - 1)}>
                 <ArrowLeft className="rtl:-scale-x-100" />
@@ -451,12 +499,51 @@ export function NewClient() {
               </Button>
             ) : (
               <Button size="sm" disabled={!ready || running || generate.isPending} onClick={() => generate.mutate()}>
-                {running ? t('generating') : t('generate')}
+                {running ? (
+                  <>
+                    <Spinner size={14} className="text-current" />
+                    {t('generating')}
+                  </>
+                ) : (
+                  t('generate')
+                )}
               </Button>
             )}
           </footer>
         </section>
       </main>
     </>
+  );
+}
+
+/** While the project generates (D108): what is happening, said plainly, with the time it has taken. */
+function Generating({ name, lines }: { name: string; lines: string[] }) {
+  const { t, locale } = useI18n();
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const now = [...lines].reverse().find((l) => l.trim()) ?? t('generating_start');
+  const unit = (n: number, u: 'second' | 'minute') =>
+    new Intl.NumberFormat(locale, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n);
+  const time =
+    seconds < 60
+      ? unit(seconds, 'second')
+      : `${unit(Math.floor(seconds / 60), 'minute')} ${unit(seconds % 60, 'second')}`;
+  return (
+    <div role="status" aria-live="polite" className="flex items-start gap-3 rounded-lg border bg-background-subtle p-4">
+      <Spinner size={20} className="mt-0.5 text-primary" />
+      <div className="grid min-w-0 flex-1 gap-1">
+        <p className="flex items-baseline justify-between gap-3 font-medium">
+          <span className="truncate">{t('generating_title', { name })}</span>
+          <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{time}</span>
+        </p>
+        <p className="text-sm text-muted-foreground">{t('generating_lead')}</p>
+        <p className="truncate font-mono text-xs text-foreground-subtle" dir="ltr">
+          {now}
+        </p>
+      </div>
+    </div>
   );
 }

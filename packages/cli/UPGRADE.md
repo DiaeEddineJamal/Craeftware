@@ -2,6 +2,11 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
+## 0.7.0
+
+- The core servers serve the project's own files, `custom/assets/`, at `/assets` (D108): the logo the wizard saves there, and anything the client adds. Files only, never a listing or a dotfile, with a policy that keeps an SVG from running anything. `create` takes `assets` (file name → bytes) to put files there; the vendored engine moves to `@frescokit/api` 0.7.0.
+- To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`.
+
 ## 0.6.1
 
 - The generated CI workflow (`.github/workflows/frescokit.yml`) uses the current GitHub Actions: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/setup-java@v6`. The older ones ran on Node 20, which GitHub is retiring.
