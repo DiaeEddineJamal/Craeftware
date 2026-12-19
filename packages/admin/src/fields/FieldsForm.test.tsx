@@ -114,6 +114,8 @@ describe('field editors', () => {
     mount([f.date('when', 'Quand'), f.date('day', 'Jour')], { when: 'Printemps 2026', day: '2026-05-11' });
     expect(screen.getByLabelText('Quand').getAttribute('type')).toBe('text');
     expect((screen.getByLabelText('Quand') as HTMLInputElement).value).toBe('Printemps 2026');
-    expect(screen.getByLabelText('Jour').getAttribute('type')).toBe('date');
+    // an ISO date opens the date picker, written in the interface's language (D102)
+    expect(screen.getByLabelText('Jour').tagName).toBe('BUTTON');
+    expect(screen.getByLabelText('Jour').textContent).toContain('2026');
   });
 });

@@ -53,7 +53,7 @@ export function Dashboard() {
   const shown = counts.filter((c) => c.show);
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
       <div>
         <p className="mt-1 text-muted-foreground first-letter:uppercase">{today}</p>
       </div>
@@ -99,7 +99,10 @@ export function Dashboard() {
                   </li>
                 ))
               ) : (
-                <li className="px-4 py-8 text-center text-muted-foreground">{t('none_yet')}</li>
+                <li className="px-4 py-8 text-center">
+                  <p className="text-sm font-medium">{t('none_yet')}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{t('dash_subs_empty')}</p>
+                </li>
               )}
             </ul>
           </section>
@@ -126,7 +129,10 @@ export function Dashboard() {
                   </li>
                 ))
               ) : (
-                <li className="px-4 py-8 text-center text-muted-foreground">{t('none_yet')}</li>
+                <li className="px-4 py-8 text-center">
+                  <p className="text-sm font-medium">{t('none_yet')}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{t('dash_pages_empty')}</p>
+                </li>
               )}
             </ul>
           </section>

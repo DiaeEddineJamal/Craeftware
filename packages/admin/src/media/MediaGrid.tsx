@@ -2,7 +2,8 @@
  * The media grid, shared by the library and the pickers: kind filter, name search, upload with the
  * button or by dropping files anywhere on it.
  */
-import { File as FileIcon, FilmStrip, MagnifyingGlass, UploadSimple } from '@phosphor-icons/react';
+import { File as FileIcon, FilmStrip, ImagesSquare, MagnifyingGlass, UploadSimple } from '@phosphor-icons/react';
+import { EmptyState } from '@frescokit/ui/empty-state';
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from '@frescokit/ui/toast';
 import { ApiError } from '@/api/client';
@@ -116,9 +117,7 @@ export function MediaGrid({
       {media.isPending ? (
         <Loader className="flex-1" />
       ) : list.length === 0 ? (
-        <p className="rounded-xl border border-dashed px-4 py-12 text-center text-muted-foreground">
-          {t('media_empty')}
-        </p>
+        <EmptyState icon={<ImagesSquare />} title={t('media_empty')} description={t('media_empty_lead')} />
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
           {list.map((m) => (

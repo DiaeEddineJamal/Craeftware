@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.7.0
+
+- A new sign-in page (DECISIONS.md D102): the form beside a panel in the client's colour, equal e-mail and password fields with the strength bar, a language switch, and the code's six slots across the form. Dates are picked in the interface's language. Empty screens say what to do next.
+- Nothing to do: same screens, same addresses, same API.
+
 ## 0.6.0
 
 - Notifications are Rare UI's toast (DECISIONS.md D101): same messages, a new look, at the end corner in the reading direction.

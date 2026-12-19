@@ -8,6 +8,7 @@ import type { Field, ImageValue, LinkValue, VideoValue } from '@frescokit/schema
 import { useI18n } from '@/i18n/i18n';
 import { FocusPoint, MediaPicker } from '@/media/MediaPicker';
 import { Button } from '@frescokit/ui/button';
+import { DatePicker } from '@frescokit/ui/date-picker';
 import { Input } from '@frescokit/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 import { Switch } from '@frescokit/ui/switch';
@@ -54,10 +55,12 @@ export function FieldEditor(p: EditorProps) {
       );
     case 'date':
       // a value that is not an ISO date (older free text) stays editable as text, never wiped
-      return (
+      return !p.value || ISO_DATE.test(text(p.value)) ? (
+        <DateEditor id={p.id} value={text(p.value)} onChange={p.onChange} />
+      ) : (
         <Input
           id={p.id}
-          type={!p.value || ISO_DATE.test(text(p.value)) ? 'date' : 'text'}
+          type="text"
           dir="ltr"
           className="w-48"
           value={text(p.value)}
@@ -366,5 +369,19 @@ function GroupEditor({ field, value, hint, onChange }: EditorProps<Record<string
       <legend className="px-1 text-sm font-medium">{label(field.label)}</legend>
       <FieldsForm fields={field.fields} value={value ?? {}} hint={hint} onChange={onChange} />
     </fieldset>
+  );
+}
+
+/** A date in the interface's language (D102), not the browser's. */
+function DateEditor({ id, value, onChange }: { id?: string; value: string; onChange: (v: unknown) => void }) {
+  const { t, locale } = useI18n();
+  return (
+    <DatePicker
+      id={id}
+      value={value}
+      onChange={onChange}
+      locale={locale}
+      labels={{ previous: t('date_previous'), next: t('date_next'), placeholder: t('date_placeholder') }}
+    />
   );
 }

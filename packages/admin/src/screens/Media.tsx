@@ -30,7 +30,7 @@ export function MediaLibrary() {
   const [open, setOpen] = useState<Media | null>(null);
   useCrumbs([{ label: t('nav_media') }]);
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 p-6">
       <div>
         <p className="text-sm text-muted-foreground">{t('media_lead')}</p>
       </div>

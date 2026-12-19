@@ -94,6 +94,8 @@ export type OtpInputProps = Omit<ComponentProps<'div'>, 'onChange' | 'value' | '
   disabled?: boolean;
   autoFocus?: boolean;
   slotClassName?: string;
+  /** Spread the slots across the full width, edge to edge with the fields around it. */
+  stretch?: boolean;
   /** The field's name, carried by the first slot. */
   label: string;
   /** The other slots' names, e.g. (2, 6) → "Digit 2 of 6". */
@@ -114,6 +116,7 @@ export function OtpInput({
   autoFocus,
   className,
   slotClassName,
+  stretch = false,
   label,
   digitLabel,
   ...props
@@ -234,7 +237,7 @@ export function OtpInput({
       data-slot="otp-input"
       data-status={status}
       dir="ltr"
-      className={cn('relative inline-flex', className)}
+      className={cn('relative', stretch ? 'flex w-full' : 'inline-flex', className)}
       {...props}
     >
       <motion.div
@@ -254,7 +257,7 @@ export function OtpInput({
         }}
         transition={{ duration: 0.32, ease: 'easeOut' }}
         data-slot="otp-input-row"
-        className={cn('relative flex items-center', scale.gap)}
+        className={cn('relative flex items-center', scale.gap, stretch && 'w-full justify-between')}
       >
         {slots.map((slot, index) => (
           <div

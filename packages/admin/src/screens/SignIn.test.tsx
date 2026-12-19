@@ -35,7 +35,8 @@ describe('sign-in', () => {
       </>,
     );
 
-    expect(await screen.findByText('Legacy')).toBeTruthy();
+    // the name is in the header and in the brand panel
+    expect((await screen.findAllByText('Legacy')).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'a@b.ma' } });
     fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'secret-pass' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continuer' }));

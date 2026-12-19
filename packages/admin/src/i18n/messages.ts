@@ -66,6 +66,13 @@ export const messages = {
     en: 'Your session has expired. Sign in again to continue.',
     ar: 'انتهت صلاحية جلستك. سجّل الدخول من جديد للمتابعة.',
   },
+  sign_in_panel: {
+    fr: 'Les pages, actualités, médias et messages du site, au même endroit.',
+    en: "The site's pages, news, media and messages, in one place.",
+    ar: 'صفحات الموقع وأخباره ووسائطه ورسائله في مكان واحد.',
+  },
+  code_missing: { fr: 'Pas reçu ?', en: "Didn't get it?", ar: 'لم يصلك الرمز؟' },
+  copyright: { fr: '© {year} {name}', en: '© {year} {name}', ar: '© {year} {name}' },
   sign_out: { fr: 'Se déconnecter', en: 'Sign out', ar: 'تسجيل الخروج' },
 
   // account
@@ -138,6 +145,24 @@ export const messages = {
   stat_unread: { fr: 'Demandes non lues', en: 'Unread submissions', ar: 'طلبات غير مقروءة' },
   recent_submissions: { fr: 'Dernières demandes', en: 'Latest submissions', ar: 'آخر الطلبات' },
   recent_pages: { fr: 'Pages modifiées récemment', en: 'Recently edited pages', ar: 'صفحات عُدّلت مؤخرا' },
+  dash_subs_empty: {
+    fr: 'Les messages envoyés depuis les formulaires du site arrivent ici.',
+    en: "Messages sent through the site's forms land here.",
+    ar: 'تصل هنا الرسائل المرسلة عبر نماذج الموقع.',
+  },
+  dash_pages_empty: {
+    fr: 'Les pages que l’équipe modifie s’affichent ici.',
+    en: 'Pages your team edits show up here.',
+    ar: 'تظهر هنا الصفحات التي يعدّلها فريقك.',
+  },
+  media_empty_lead: {
+    fr: 'Déposez des images, vidéos ou PDF ici, ou ajoutez-les depuis votre ordinateur.',
+    en: 'Drop images, videos or PDFs here, or add them from your computer.',
+    ar: 'أفلت الصور أو الفيديوهات أو ملفات PDF هنا، أو أضفها من حاسوبك.',
+  },
+  date_previous: { fr: 'Mois précédent', en: 'Previous month', ar: 'الشهر السابق' },
+  date_next: { fr: 'Mois suivant', en: 'Next month', ar: 'الشهر التالي' },
+  date_placeholder: { fr: 'Choisir une date', en: 'Pick a date', ar: 'اختر تاريخًا' },
   none_yet: { fr: 'Rien pour l’instant', en: 'Nothing yet', ar: 'لا شيء حتى الآن' },
   status_new: { fr: 'Nouveau', en: 'New', ar: 'جديد' },
   // field editors

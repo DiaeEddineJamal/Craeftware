@@ -135,6 +135,8 @@ export type PasswordInputProps = Omit<
   onVisibleChange?: (visible: boolean) => void;
   strength?: boolean;
   inputClassName?: string;
+  /** Classes for the field box (height, radius), to match the inputs around it. */
+  fieldClassName?: string;
   labels: PasswordInputLabels;
 };
 
@@ -150,6 +152,7 @@ export function PasswordInput({
   autoComplete = 'current-password',
   className,
   inputClassName,
+  fieldClassName,
   onFocus,
   onBlur,
   labels,
@@ -209,11 +212,14 @@ export function PasswordInput({
       // a password reads left to right in every language; the caret below is placed from the left
       dir="ltr"
       data-visible={visible}
-      className={cn('relative flex w-full max-w-xs flex-col', disabled && 'pointer-events-none opacity-50', className)}
+      className={cn('relative flex w-full flex-col', disabled && 'pointer-events-none opacity-50', className)}
     >
       <div
         data-slot="password-input-field"
-        className="relative flex h-9 items-center rounded-lg bg-background text-foreground shadow-[inset_0_0_0_1px_var(--input)] focus-within:shadow-[inset_0_0_0_1px_var(--ring),0_0_0_3px_color-mix(in_oklab,var(--ring)_30%,transparent)]"
+        className={cn(
+          'relative flex h-8 items-center rounded-md bg-background text-foreground shadow-[inset_0_0_0_1px_var(--input)] focus-within:shadow-[inset_0_0_0_1px_var(--ring),0_0_0_3px_color-mix(in_oklab,var(--ring)_30%,transparent)]',
+          fieldClassName,
+        )}
       >
         <div className="relative h-full min-w-0 flex-1">
           <input
@@ -302,7 +308,7 @@ export function PasswordInput({
           disabled={disabled}
           onPointerDown={(event) => event.preventDefault()}
           onClick={toggle}
-          className="me-0.5 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="me-0.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Eye open={visible} reduceMotion={reduceMotion} />
         </button>
