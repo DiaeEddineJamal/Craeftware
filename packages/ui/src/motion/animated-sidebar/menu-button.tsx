@@ -95,11 +95,11 @@ export function AnimatedSidebarMenuButton({
         <motion.span
           layoutId={context.layoutId}
           transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
-          className="absolute inset-0 rounded-[inherit] bg-muted"
+          className="absolute inset-0 rounded-[inherit] bg-muted shadow-[inset_0_0_0_1px_var(--border)]"
         />
       ) : null}
       {icon ? (
-        <span aria-hidden="true" className="relative z-10 grid size-5 shrink-0 place-items-center">
+        <span aria-hidden="true" className="relative z-10 grid size-4 shrink-0 place-items-center [&_svg]:size-4">
           {icon}
         </span>
       ) : null}
@@ -118,7 +118,9 @@ export function AnimatedSidebarMenuButton({
         {children}
       </motion.span>
       {badge && !panel.collapsed ? (
-        <span className="relative z-10 shrink-0 text-xs text-muted-foreground">{badge}</span>
+        <span className="relative z-10 shrink-0 font-mono text-[11px] tabular-nums text-foreground-subtle">
+          {badge}
+        </span>
       ) : null}
       {ariaExpanded !== undefined ? (
         <motion.span
@@ -139,8 +141,9 @@ export function AnimatedSidebarMenuButton({
   );
 
   const interactiveClassName = cn(
-    'relative flex min-h-9 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md px-3 text-start text-sm font-medium outline-none',
-    'text-muted-foreground transition-colors hover:text-foreground',
+    // 32 px rows, quiet until hovered (D96: Supabase's h-8, Linear's dimmer sidebar)
+    'relative flex h-8 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-start text-[13px] outline-none',
+    'text-muted-foreground transition-colors duration-100 hover:bg-accent/60 hover:text-foreground',
     'focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring',
     isActive && 'text-foreground',
     disabled && 'cursor-not-allowed opacity-40',

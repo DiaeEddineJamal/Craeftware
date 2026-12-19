@@ -3,10 +3,11 @@
  * its core and its health. Only what is real (DECISIONS.md D47): "last deploy" waits for the DevOps
  * hand-off (phase 9).
  */
-import { ArrowCircleUp, DotsThree, FolderPlus, Globe, Plus } from '@phosphor-icons/react';
+import { ArrowCircleUp, DotsThree, FolderPlus, Globe, Plus, SquaresFour } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { DistortionWave } from 'distortion-waves';
+import { Link, useNavigate } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import {
   AlertDialog,
@@ -27,61 +28,232 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
-import { Loader } from '@frescokit/ui/loader';
+import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
+import { PageHeader } from '@frescokit/ui/page-header';
+import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, useProjects, type ProjectSummary } from '@/api';
 import { CoreSeal, StatusDot } from '@/CoreSeal';
+import { Monogram } from '@/Monogram';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
+
+type View = 'cards' | 'list';
+
+/**
+ * Entering a project (BRIEF §4.5, D96): a pointer click on a project runs libraries.dev's distortion
+ * wave from it, in terracotta, into the workspace's outline, then opens the project. From the keyboard
+ * it opens at once (BRIEF §4.3); under reduced motion the wave is a crossfade.
+ */
+const EnterCtx = createContext<(id: string, from: HTMLElement) => void>(() => {});
+
+function ProjectLink({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
+  const enter = useContext(EnterCtx);
+  return (
+    <Link
+      to={`/projects/${id}`}
+      className={className}
+      onClick={(e) => {
+        const plain = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+        // detail 0: activated from the keyboard, which is never animated
+        if (!plain || e.detail === 0) return;
+        e.preventDefault();
+        enter(id, (e.currentTarget.closest('article, li') as HTMLElement | null) ?? e.currentTarget);
+      }}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** What the wave reveals: the workspace's outline, while its data loads. */
+function WorkspaceOutline() {
+  return (
+    <div className="flex h-full min-h-[28rem] flex-col gap-4 bg-background p-1" aria-hidden>
+      <div className="flex gap-3">
+        <Skeleton className="h-6 w-16" />
+        <Skeleton className="h-6 w-16" />
+        <Skeleton className="h-6 w-12" />
+        <Skeleton className="h-6 w-20" />
+      </div>
+      <div className="grid flex-1 grid-cols-5 gap-3">
+        {Array.from({ length: 10 }, (_, i) => (
+          <Skeleton key={i} className="h-16 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function Dashboard() {
   const { t } = useI18n();
   const projects = useProjects();
   const [adding, setAdding] = useState(false);
+  const [view, setViewState] = useState<View>(() => (localStorage.getItem('fk-platform-view') as View) || 'cards');
+  const setView = (v: View) => {
+    localStorage.setItem('fk-platform-view', v);
+    setViewState(v);
+  };
+  const count = projects.data?.length ?? 0;
+  const navigate = useNavigate();
+  const [entering, setEntering] = useState<{ id: string; from: HTMLElement } | null>(null);
+  const enter = useCallback((id: string, from: HTMLElement) => setEntering({ id, from }), []);
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-medium">{t('clients_title')}</h1>
-          <p className="text-sm text-muted-foreground">{t('clients_lead')}</p>
+    <>
+      <PageHeader
+        title={t('clients_title')}
+        meta={count ? t('clients_count', { n: count }) : null}
+        actions={
+          <>
+            {count ? (
+              <Segmented
+                label={t('view')}
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'cards', label: t('view_cards') },
+                  { value: 'list', label: t('view_list') },
+                ]}
+              />
+            ) : null}
+            <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+              <FolderPlus />
+              {t('add_project')}
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/new">
+                <Plus />
+                {t('nav_new_client')}
+              </Link>
+            </Button>
+          </>
+        }
+      />
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6">
+        {projects.isPending ? (
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex h-44 flex-col gap-3 rounded-xl border bg-card p-4">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="size-8 rounded-lg" />
+                  <div className="flex flex-1 flex-col gap-1.5">
+                    <Skeleton className="h-3.5 w-28" />
+                    <Skeleton className="h-3 w-40" />
+                  </div>
+                </div>
+                <Skeleton className="mt-2 h-3 w-36" />
+                <Skeleton className="h-3 w-48" />
+                <Skeleton className="mt-auto h-3 w-24" />
+              </li>
+            ))}
+          </ul>
+        ) : projects.error ? (
+          <p className="text-destructive">{t(errorKey(projects.error))}</p>
+        ) : !projects.data.length ? (
+          <EmptyState
+            icon={<SquaresFour />}
+            title={t('clients_empty_title')}
+            description={t('clients_empty')}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button asChild size="sm">
+                  <Link to="/new">
+                    <Plus />
+                    {t('nav_new_client')}
+                  </Link>
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+                  <FolderPlus />
+                  {t('add_project')}
+                </Button>
+              </div>
+            }
+          />
+        ) : (
+          <EnterCtx.Provider value={enter}>
+            <DistortionWave
+              revealed={!!entering}
+              source={entering?.from}
+              type="center"
+              palette="#b4532a"
+              revealedContent={<WorkspaceOutline />}
+              onFinish={(shown) => shown && entering && navigate(`/projects/${entering.id}`)}
+              className="rounded-xl"
+            >
+              {view === 'list' ? (
+                <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                  {projects.data.map((p) => (
+                    <li key={p.id}>
+                      <ProjectRow project={p} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {projects.data.map((p) => (
+                    <li key={p.id}>
+                      <ProjectCard project={p} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </DistortionWave>
+          </EnterCtx.Provider>
+        )}
+        <AddProject open={adding} onClose={() => setAdding(false)} />
+      </main>
+    </>
+  );
+}
+
+/** The list view (Vercel's, for many projects): one row a project, its state at a glance. */
+function ProjectRow({ project: p }: { project: ProjectSummary }) {
+  const { t, locale } = useI18n();
+  const health = !p.health ? 'none' : p.health.ok ? 'up' : 'down';
+  return (
+    <div className="flex h-14 items-center gap-3 px-4 transition-colors duration-100 hover:bg-accent/50">
+      <Monogram name={p.name} size="md" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          {p.found ? (
+            <ProjectLink id={p.id} className="truncate text-sm font-medium hover:underline">
+              {p.name}
+            </ProjectLink>
+          ) : (
+            <span className="truncate text-sm font-medium">{p.name}</span>
+          )}
+          {p.found ? <CoreSeal intact={p.core.intact} problems={p.core.problems.length} /> : null}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setAdding(true)}>
-            <FolderPlus />
-            {t('add_project')}
-          </Button>
-          <Button asChild>
-            <Link to="/new">
-              <Plus />
-              {t('nav_new_client')}
-            </Link>
-          </Button>
-        </div>
-      </header>
-      {projects.isPending ? (
-        <Loader className="py-16" />
-      ) : projects.error ? (
-        <p className="text-destructive">{t(errorKey(projects.error))}</p>
-      ) : !projects.data.length ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-16 text-center">
-          <p className="text-muted-foreground">{t('clients_empty')}</p>
-          <Button onClick={() => setAdding(true)}>
-            <FolderPlus />
-            {t('add_project')}
-          </Button>
-        </div>
+        <p className="truncate font-mono text-[11px] text-foreground-subtle" dir="ltr">
+          {p.path}
+        </p>
+      </div>
+      {p.found ? (
+        <>
+          <span className="hidden w-40 items-center gap-2 text-xs text-muted-foreground md:flex">
+            <StatusDot state={health} />
+            <span className="truncate">
+              {!p.health ? t('health_none') : p.health.ok ? t('health_up') : t('health_down')}
+            </span>
+          </span>
+          <span className="hidden w-36 truncate text-xs text-muted-foreground lg:block">
+            {p.git?.lastCommit ? relativeTime(p.git.lastCommit.date, locale) : t('no_commit')}
+          </span>
+          <span className="w-32 text-end text-xs">
+            {p.upgrade.available ? (
+              <Link to={`/projects/${p.id}?tab=upgrades`} className="font-medium text-primary-ink hover:underline">
+                {t('upgrade_available')}
+              </Link>
+            ) : (
+              <span className="text-foreground-subtle">{t('up_to_date')}</span>
+            )}
+          </span>
+        </>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {projects.data.map((p) => (
-            <li key={p.id}>
-              <ProjectCard project={p} />
-            </li>
-          ))}
-        </ul>
+        <span className="text-xs text-destructive">{t('project_missing_short')}</span>
       )}
-      <AddProject open={adding} onClose={() => setAdding(false)} />
-    </main>
+    </div>
   );
 }
 
@@ -102,15 +274,19 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
   const health = !p.health ? 'none' : p.health.ok ? 'up' : 'down';
 
   return (
-    <article className="flex h-full flex-col rounded-xl border bg-card">
+    <article className="relative flex h-full flex-col rounded-xl border bg-card transition-colors duration-100 hover:border-border-strong">
       <header className="flex items-start gap-3 px-4 pt-4">
+        <Monogram name={p.name} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="truncate text-[0.9375rem] font-medium">
               {p.found ? (
-                <Link to={`/projects/${p.id}`} className="hover:underline">
+                <ProjectLink
+                  id={p.id}
+                  className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                >
                   {p.name}
-                </Link>
+                </ProjectLink>
               ) : (
                 p.name
               )}
@@ -126,7 +302,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             <button
               type="button"
               aria-label={t('project_actions', { name: p.name })}
-              className={buttonClass('ghost', 'icon-sm', '-me-1.5 -mt-1')}
+              className={buttonClass('ghost', 'icon-sm', 'relative z-10 -me-1.5 -mt-1')}
             >
               <DotsThree className="size-4" weight="bold" />
             </button>
@@ -186,7 +362,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             {p.upgrade.available ? (
               <Link
                 to={`/projects/${p.id}?tab=upgrades`}
-                className="inline-flex items-center gap-1.5 font-medium text-primary-ink hover:underline"
+                className="relative z-10 inline-flex items-center gap-1.5 font-medium text-primary-ink hover:underline"
               >
                 <ArrowCircleUp aria-hidden className="size-4" />
                 {t('upgrade_available')}

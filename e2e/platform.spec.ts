@@ -40,7 +40,7 @@ test('says to open the address the terminal printed, without it', async () => {
 test('shows no clients yet, accessibly', async () => {
   await page.goto(`/?token=${token()}`);
   await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
-  await expect(page.getByText('Aucun client pour l’instant.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Aucun client pour l’instant', { exact: true })).toBeVisible();
   await accessible(page);
 });
 

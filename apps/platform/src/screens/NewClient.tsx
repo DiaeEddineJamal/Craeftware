@@ -3,26 +3,19 @@
  * personal data, generate. Only what exists can be chosen (DECISIONS.md D46, D47). Generating
  * follows the server's job: its output, the border beam while it runs.
  */
-import { Check, FileArrowUp } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, Check, FileArrowUp } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BorderBeam } from 'border-beam';
 import { useReducedMotion } from 'motion/react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
+import { cn } from '@frescokit/ui/lib/utils';
+import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { RadioGroup, RadioGroupItem } from '@frescokit/ui/motion/radio';
-import {
-  Stepper,
-  StepperIndicator,
-  StepperItem,
-  StepperNav,
-  StepperSeparator,
-  StepperTitle,
-  StepperTrigger,
-} from '@frescokit/ui/reui/stepper';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
@@ -148,224 +141,301 @@ export function NewClient() {
     }
   };
 
+  const backendLabel = { express: 'Express', nest: 'Nest', spring: 'Spring Boot' }[backend];
+  const frontendLabel = { 'by-hand': t('fe_by_hand'), nextjs: 'Next.js', react: 'React', html: 'HTML' }[frontend];
+  // what each step holds, shown under its name once it is filled in: the list doubles as the summary
+  const answers: Record<number, React.ReactNode> = {
+    1: name.trim() || null,
+    2: `${backendLabel} · ${frontendLabel}`,
+    3: modules.map((m) => t(`mod_${m}`)).join(', ') || '—',
+    4: HEX.test(primary) ? (
+      <span className="inline-flex items-center gap-1.5" dir="ltr">
+        <span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: primary }} />
+        {primary}
+      </span>
+    ) : null,
+    5: locales.map((l) => UI_LOCALES.find((x) => x.code === l)!.label).join(', '),
+    6: email.trim() || null,
+  };
+  const reachable = (n: number) => !running && STEPS.slice(0, n - 1).every((_, j) => valid[j + 1] !== false);
+
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
-      <header>
-        <h1 className="text-xl font-medium">{t('wizard_title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('wizard_lead')}</p>
-      </header>
-      <Stepper
-        value={step}
-        onValueChange={setStep}
-        indicators={{ completed: <Check className="size-3.5" weight="bold" /> }}
-      >
-        <StepperNav className="flex-wrap gap-y-2">
-          {STEPS.map((key, i) => (
-            <StepperItem
-              key={key}
-              step={i + 1}
-              completed={i + 1 < step && valid[i + 1] !== false}
-              disabled={running || STEPS.slice(0, i).some((_, j) => valid[j + 1] === false)}
-              className="relative flex-1 items-start"
-            >
-              <StepperTrigger className="flex flex-col items-start gap-2">
-                <StepperIndicator className="size-6 text-xs">{i + 1}</StepperIndicator>
-                <StepperTitle className="text-xs">{t(key)}</StepperTitle>
-              </StepperTrigger>
-              {i < STEPS.length - 1 ? <StepperSeparator className="absolute top-3 start-8 end-1 h-px" /> : null}
-            </StepperItem>
-          ))}
-        </StepperNav>
-      </Stepper>
+    <>
+      <PageHeader
+        title={
+          <>
+            <Crumb>
+              <Link to="/">{t('clients_title')}</Link>
+            </Crumb>
+            <span className="truncate">{t('wizard_title')}</span>
+          </>
+        }
+      />
+      <main className="mx-auto grid w-full max-w-5xl items-start gap-6 px-4 py-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 md:px-6 md:py-10">
+        <nav aria-label={t('wizard_title')} className="md:sticky md:top-20">
+          <p className="mb-3 px-2 text-xs text-muted-foreground">{t('wizard_lead')}</p>
+          <ol className="flex flex-col gap-0.5">
+            {STEPS.map((key, i) => {
+              const n = i + 1;
+              const current = n === step;
+              const done = n < step && valid[n] !== false;
+              return (
+                <li key={key}>
+                  <button
+                    type="button"
+                    aria-current={current ? 'step' : undefined}
+                    disabled={!reachable(n)}
+                    onClick={() => setStep(n)}
+                    className={cn(
+                      'flex w-full items-start gap-3 rounded-lg px-2 py-2 text-start outline-none transition-colors duration-100',
+                      'focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed',
+                      current
+                        ? 'bg-muted shadow-[inset_0_0_0_1px_var(--border)]'
+                        : 'hover:bg-accent/60 disabled:hover:bg-transparent',
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'mt-px grid size-5 shrink-0 place-items-center rounded-full font-mono text-[10px]',
+                        done
+                          ? 'bg-foreground text-background'
+                          : current
+                            ? 'bg-primary text-primary-foreground'
+                            : 'border border-border-strong text-foreground-subtle',
+                      )}
+                    >
+                      {done ? <Check className="size-3" weight="bold" /> : n}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={cn('block text-sm', current || done ? 'text-foreground' : 'text-muted-foreground')}
+                      >
+                        {t(key)}
+                      </span>
+                      {done && answers[n] ? (
+                        <span className="mt-0.5 block truncate text-xs text-foreground-subtle">{answers[n]}</span>
+                      ) : null}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
 
-      <section
-        className="flex flex-col gap-4 rounded-lg border p-5"
-        role="tabpanel"
-        id={`stepper-panel-${step}`}
-        aria-labelledby={`stepper-tab-${step}`}
-      >
-        {step === 1 ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="client-name">{t('client_name')}</Label>
-            <Input id="client-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Motors" />
-            {name.trim() ? (
-              <p className="text-xs text-muted-foreground" dir="ltr">
-                {t('client_folder', { folder })}
-              </p>
-            ) : null}
-          </div>
-        ) : step === 2 ? (
-          <div className="grid gap-6 sm:grid-cols-2">
-            <fieldset className="grid gap-2">
-              <legend className="mb-2 text-sm font-medium">{t('backend')}</legend>
-              <RadioGroup
-                value={backend}
-                onValueChange={(v) => setBackend(v as 'express' | 'nest' | 'spring')}
-                aria-label={t('backend')}
-              >
-                <RadioGroupItem value="express" label="Express" />
-                <RadioGroupItem value="nest" label="Nest" description={t('backend_nest_lead')} />
-                <RadioGroupItem value="spring" label="Spring Boot" description={t('backend_spring_lead')} />
-              </RadioGroup>
-            </fieldset>
-            <fieldset className="grid gap-2">
-              <legend className="mb-2 text-sm font-medium">{t('frontend')}</legend>
-              <RadioGroup value={frontend} onValueChange={(v) => setFrontend(v as Frontend)} aria-label={t('frontend')}>
-                <RadioGroupItem value="by-hand" label={t('fe_by_hand')} />
-                <RadioGroupItem value="nextjs" label="Next.js" />
-                <RadioGroupItem value="react" label="React" />
-                <RadioGroupItem value="html" label="HTML" />
-              </RadioGroup>
-              <p className="text-xs text-muted-foreground">{t('frontend_lead')}</p>
-            </fieldset>
-          </div>
-        ) : step === 3 ? (
-          <div className="grid gap-4">
-            <p className="text-sm text-muted-foreground">{t('modules_lead')}</p>
-            {(['news', 'contact', 'newsletter'] as const).map((m) => (
-              <Checkbox
-                key={m}
-                checked={modules.includes(m)}
-                onCheckedChange={(on) => setModules((x) => toggle(x, m, on))}
-                label={t(`mod_${m}`)}
-                description={t(`mod_${m}_lead`)}
-              />
-            ))}
-            <div className="rounded-md bg-muted px-3 py-2 text-sm">
-              <p className="font-medium">{t('always_on')}</p>
-              <p className="text-muted-foreground">{t('always_on_list')}</p>
-            </div>
-          </div>
-        ) : step === 4 ? (
-          <div className="grid gap-4">
-            <div className="grid gap-1.5">
-              <Label htmlFor="primary">{t('primary_colour')}</Label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  aria-label={t('primary_colour')}
-                  value={HEX.test(primary) ? primary : '#2563eb'}
-                  onChange={(e) => setPrimary(e.target.value)}
-                  className="size-8 shrink-0 cursor-pointer rounded-md border bg-transparent"
-                />
+        <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="wizard-step-title">
+          <header className="border-b px-5 py-4">
+            <p className="font-mono text-[11px] text-foreground-subtle">
+              {t('step_of', { n: step, total: STEPS.length })}
+            </p>
+            <h2 id="wizard-step-title" className="mt-0.5 text-base font-medium">
+              {t(STEPS[step - 1]!)}
+            </h2>
+          </header>
+          <div className="flex flex-col gap-4 px-5 py-5">
+            {step === 1 ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="client-name">{t('client_name')}</Label>
                 <Input
-                  id="primary"
-                  dir="ltr"
-                  className="w-32"
-                  value={primary}
-                  onChange={(e) => setPrimary(e.target.value)}
+                  id="client-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Acme Motors"
                 />
+                {name.trim() ? (
+                  <p className="text-xs text-muted-foreground" dir="ltr">
+                    {t('client_folder', { folder })}
+                  </p>
+                ) : null}
               </div>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="font">{t('font')}</Label>
-              <Input id="font" value={font} onChange={(e) => setFont(e.target.value)} placeholder="Inter" />
-              <p className="text-xs text-muted-foreground">{t('font_lead')}</p>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="logo">{t('logo_url')}</Label>
-              <Input
-                id="logo"
-                dir="ltr"
-                value={logo}
-                onChange={(e) => setLogo(e.target.value)}
-                placeholder="https://…"
-              />
-            </div>
-            <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-primary-ink hover:underline">
-              <FileArrowUp className="size-4" />
-              {t('import_tokens')}
-              <input
-                type="file"
-                accept=".json,application/json"
-                className="sr-only"
-                onChange={(e) => void onTokens(e.target.files?.[0])}
-              />
-            </label>
+            ) : step === 2 ? (
+              <div className="grid gap-6 sm:grid-cols-2">
+                <fieldset className="grid gap-2">
+                  <legend className="mb-2 text-sm font-medium">{t('backend')}</legend>
+                  <RadioGroup
+                    value={backend}
+                    onValueChange={(v) => setBackend(v as 'express' | 'nest' | 'spring')}
+                    aria-label={t('backend')}
+                  >
+                    <RadioGroupItem value="express" label="Express" />
+                    <RadioGroupItem value="nest" label="Nest" description={t('backend_nest_lead')} />
+                    <RadioGroupItem value="spring" label="Spring Boot" description={t('backend_spring_lead')} />
+                  </RadioGroup>
+                </fieldset>
+                <fieldset className="grid gap-2">
+                  <legend className="mb-2 text-sm font-medium">{t('frontend')}</legend>
+                  <RadioGroup
+                    value={frontend}
+                    onValueChange={(v) => setFrontend(v as Frontend)}
+                    aria-label={t('frontend')}
+                  >
+                    <RadioGroupItem value="by-hand" label={t('fe_by_hand')} />
+                    <RadioGroupItem value="nextjs" label="Next.js" />
+                    <RadioGroupItem value="react" label="React" />
+                    <RadioGroupItem value="html" label="HTML" />
+                  </RadioGroup>
+                  <p className="text-xs text-muted-foreground">{t('frontend_lead')}</p>
+                </fieldset>
+              </div>
+            ) : step === 3 ? (
+              <div className="grid gap-4">
+                <p className="text-sm text-muted-foreground">{t('modules_lead')}</p>
+                {(['news', 'contact', 'newsletter'] as const).map((m) => (
+                  <Checkbox
+                    key={m}
+                    checked={modules.includes(m)}
+                    onCheckedChange={(on) => setModules((x) => toggle(x, m, on))}
+                    label={t(`mod_${m}`)}
+                    description={t(`mod_${m}_lead`)}
+                  />
+                ))}
+                <div className="rounded-md bg-muted px-3 py-2 text-sm">
+                  <p className="font-medium">{t('always_on')}</p>
+                  <p className="text-muted-foreground">{t('always_on_list')}</p>
+                </div>
+              </div>
+            ) : step === 4 ? (
+              <div className="grid gap-4">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="primary">{t('primary_colour')}</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label={t('primary_colour')}
+                      value={HEX.test(primary) ? primary : '#2563eb'}
+                      onChange={(e) => setPrimary(e.target.value)}
+                      className="size-8 shrink-0 cursor-pointer rounded-md border bg-transparent"
+                    />
+                    <Input
+                      id="primary"
+                      dir="ltr"
+                      className="w-32"
+                      value={primary}
+                      onChange={(e) => setPrimary(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="font">{t('font')}</Label>
+                  <Input id="font" value={font} onChange={(e) => setFont(e.target.value)} placeholder="Inter" />
+                  <p className="text-xs text-muted-foreground">{t('font_lead')}</p>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="logo">{t('logo_url')}</Label>
+                  <Input
+                    id="logo"
+                    dir="ltr"
+                    value={logo}
+                    onChange={(e) => setLogo(e.target.value)}
+                    placeholder="https://…"
+                  />
+                </div>
+                <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-primary-ink hover:underline">
+                  <FileArrowUp className="size-4" />
+                  {t('import_tokens')}
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="sr-only"
+                    onChange={(e) => void onTokens(e.target.files?.[0])}
+                  />
+                </label>
+              </div>
+            ) : step === 5 ? (
+              <div className="grid gap-4">
+                <p className="text-sm text-muted-foreground">{t('languages_lead')}</p>
+                {UI_LOCALES.map((l) => (
+                  <Checkbox
+                    key={l.code}
+                    checked={locales.includes(l.code)}
+                    onCheckedChange={(on) => setLocales((x) => toggle(x, l.code, on))}
+                    label={l.label}
+                  />
+                ))}
+                <div className="grid gap-1.5">
+                  <Label htmlFor="default-locale">{t('default_language')}</Label>
+                  <Select
+                    id="default-locale"
+                    value={defaultLocale}
+                    onValueChange={(v) => setDefaultLocale(v as Locale)}
+                  >
+                    <SelectTrigger className="w-48">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {UI_LOCALES.filter((l) => locales.includes(l.code)).map((l) => (
+                        <SelectItem key={l.code} value={l.code}>
+                          {l.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            ) : step === 6 ? (
+              <div className="grid gap-4">
+                <p className="text-sm text-muted-foreground">{t('privacy_lead')}</p>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="privacy-address">{t('privacy_address')}</Label>
+                  <Input id="privacy-address" value={address} onChange={(e) => setAddress(e.target.value)} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="privacy-email">{t('privacy_email')}</Label>
+                  <Input
+                    id="privacy-email"
+                    type="email"
+                    dir="ltr"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-4">
+                <BorderBeam size="md" colorVariant="mono" theme={dark ? 'dark' : 'light'} active={running && !reduce}>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border bg-card p-4 text-sm">
+                    <dt className="text-muted-foreground">{t('client_name')}</dt>
+                    <dd>{name}</dd>
+                    <dt className="text-muted-foreground">{t('step_modules')}</dt>
+                    <dd>{modules.map((m) => t(`mod_${m}`)).join(', ') || '—'}</dd>
+                    <dt className="text-muted-foreground">{t('step_languages')}</dt>
+                    <dd>{locales.map((l) => UI_LOCALES.find((x) => x.code === l)!.label).join(', ')}</dd>
+                    <dt className="text-muted-foreground">{t('primary_colour')}</dt>
+                    <dd className="flex items-center gap-2" dir="ltr">
+                      <span aria-hidden className="size-3 rounded-sm" style={{ background: primary }} />
+                      {primary}
+                    </dd>
+                  </dl>
+                </BorderBeam>
+                <Checkbox checked={install} onCheckedChange={setInstall} label={t('install_too')} disabled={running} />
+                {generate.error ? <p className="text-sm text-destructive">{t(errorKey(generate.error))}</p> : null}
+                <JobLog lines={lines} />
+              </div>
+            )}
           </div>
-        ) : step === 5 ? (
-          <div className="grid gap-4">
-            <p className="text-sm text-muted-foreground">{t('languages_lead')}</p>
-            {UI_LOCALES.map((l) => (
-              <Checkbox
-                key={l.code}
-                checked={locales.includes(l.code)}
-                onCheckedChange={(on) => setLocales((x) => toggle(x, l.code, on))}
-                label={l.label}
-              />
-            ))}
-            <div className="grid gap-1.5">
-              <Label htmlFor="default-locale">{t('default_language')}</Label>
-              <Select id="default-locale" value={defaultLocale} onValueChange={(v) => setDefaultLocale(v as Locale)}>
-                <SelectTrigger className="w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {UI_LOCALES.filter((l) => locales.includes(l.code)).map((l) => (
-                    <SelectItem key={l.code} value={l.code}>
-                      {l.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        ) : step === 6 ? (
-          <div className="grid gap-4">
-            <p className="text-sm text-muted-foreground">{t('privacy_lead')}</p>
-            <div className="grid gap-1.5">
-              <Label htmlFor="privacy-address">{t('privacy_address')}</Label>
-              <Input id="privacy-address" value={address} onChange={(e) => setAddress(e.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="privacy-email">{t('privacy_email')}</Label>
-              <Input
-                id="privacy-email"
-                type="email"
-                dir="ltr"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="grid gap-4">
-            <BorderBeam size="md" colorVariant="mono" theme={dark ? 'dark' : 'light'} active={running && !reduce}>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border bg-card p-4 text-sm">
-                <dt className="text-muted-foreground">{t('client_name')}</dt>
-                <dd>{name}</dd>
-                <dt className="text-muted-foreground">{t('step_modules')}</dt>
-                <dd>{modules.map((m) => t(`mod_${m}`)).join(', ') || '—'}</dd>
-                <dt className="text-muted-foreground">{t('step_languages')}</dt>
-                <dd>{locales.map((l) => UI_LOCALES.find((x) => x.code === l)!.label).join(', ')}</dd>
-                <dt className="text-muted-foreground">{t('primary_colour')}</dt>
-                <dd className="flex items-center gap-2" dir="ltr">
-                  <span aria-hidden className="size-3 rounded-sm" style={{ background: primary }} />
-                  {primary}
-                </dd>
-              </dl>
-            </BorderBeam>
-            <Checkbox checked={install} onCheckedChange={setInstall} label={t('install_too')} disabled={running} />
-            {generate.error ? <p className="text-sm text-destructive">{t(errorKey(generate.error))}</p> : null}
-            <JobLog lines={lines} />
-          </div>
-        )}
-      </section>
-
-      <footer className="flex justify-between gap-2">
-        <Button variant="outline" disabled={step === 1 || running} onClick={() => setStep(step - 1)}>
-          {t('back')}
-        </Button>
-        {step < STEPS.length ? (
-          <Button disabled={!valid[step]} onClick={() => setStep(step + 1)}>
-            {t('next')}
-          </Button>
-        ) : (
-          <Button disabled={!ready || running || generate.isPending} onClick={() => generate.mutate()}>
-            {running ? t('generating') : t('generate')}
-          </Button>
-        )}
-      </footer>
-    </main>
+          <footer className="flex items-center justify-between gap-2 border-t bg-background-subtle/40 px-5 py-3">
+            {step > 1 ? (
+              <Button variant="ghost" size="sm" disabled={running} onClick={() => setStep(step - 1)}>
+                <ArrowLeft className="rtl:-scale-x-100" />
+                {t('back')}
+              </Button>
+            ) : (
+              <span />
+            )}
+            {step < STEPS.length ? (
+              <Button size="sm" disabled={!valid[step]} onClick={() => setStep(step + 1)}>
+                {t('next')}
+                <ArrowRight className="rtl:-scale-x-100" />
+              </Button>
+            ) : (
+              <Button size="sm" disabled={!ready || running || generate.isPending} onClick={() => generate.mutate()}>
+                {running ? t('generating') : t('generate')}
+              </Button>
+            )}
+          </footer>
+        </section>
+      </main>
+    </>
   );
 }

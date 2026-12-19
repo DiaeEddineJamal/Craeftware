@@ -128,7 +128,11 @@ export function AnimatedSidebarProvider({
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
+      // FrescoKit (D96): "[" toggles it too, as in Linear, unless the user is typing
+      const target = event.target as HTMLElement | null;
+      const typing = !!target?.closest('input, textarea, select, [contenteditable="true"], .monaco-editor');
+      const bracket = event.key === '[' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing;
+      if (bracket || (event.key.toLowerCase() === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey))) {
         event.preventDefault();
         setKeyboard(true);
         toggle();
@@ -160,8 +164,9 @@ export function AnimatedSidebarProvider({
         data-slot="sidebar-wrapper"
         data-state={desktopOpen ? 'expanded' : 'collapsed'}
         style={{
-          '--sidebar-width': '16rem',
-          '--sidebar-width-icon': '4.25rem',
+          // Linear / Supabase proportions (D96): 240 px open, a 52 px icon rail
+          '--sidebar-width': '15rem',
+          '--sidebar-width-icon': '3.25rem',
           '--sidebar-width-mobile': '18rem',
           ...style,
         }}
@@ -244,7 +249,7 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(fun
         }}
         transition={context.reduce ? REDUCED_TRANSITION : PANEL_TRANSITION}
         className={cn(
-          'sticky top-0 flex h-svh w-full flex-col overflow-hidden bg-background',
+          'sticky top-0 flex h-svh w-full flex-col overflow-hidden bg-sidebar',
           collapsible === 'offcanvas' && 'w-[var(--sidebar-width)]',
           variant === 'sidebar' && (side === 'start' ? 'border-border border-e' : 'border-border border-s'),
           variant === 'floating' && 'm-2 h-[calc(100svh-1rem)] rounded-2xl border border-border shadow-sm',
@@ -381,7 +386,7 @@ export const AnimatedSidebarHeader = forwardRef<HTMLDivElement, HTMLAttributes<H
         {...props}
         ref={forwardedRef}
         data-slot="sidebar-header"
-        className={cn('flex shrink-0 flex-col gap-2 p-3', className)}
+        className={cn('flex shrink-0 flex-col gap-1 p-2', className)}
       />
     );
   },
@@ -395,7 +400,7 @@ export const AnimatedSidebarContent = forwardRef<HTMLDivElement, HTMLAttributes<
         ref={forwardedRef}
         data-slot="sidebar-content"
         className={cn(
-          'flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-2',
+          'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-1',
           className,
         )}
       />
@@ -410,10 +415,7 @@ export const AnimatedSidebarFooter = forwardRef<HTMLDivElement, HTMLAttributes<H
         {...props}
         ref={forwardedRef}
         data-slot="sidebar-footer"
-        className={cn(
-          'flex shrink-0 flex-col gap-2 border-border border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
-          className,
-        )}
+        className={cn('flex shrink-0 flex-col gap-1 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]', className)}
       />
     );
   },
@@ -426,7 +428,7 @@ export const AnimatedSidebarGroup = forwardRef<HTMLDivElement, HTMLAttributes<HT
         {...props}
         ref={forwardedRef}
         data-slot="sidebar-group"
-        className={cn('flex w-full min-w-0 flex-col px-1 py-1.5', className)}
+        className={cn('flex w-full min-w-0 flex-col', className)}
       />
     );
   },
@@ -443,7 +445,7 @@ export const AnimatedSidebarGroupLabel = forwardRef<HTMLDivElement, HTMLAttribut
         aria-hidden={collapsed}
         data-slot="sidebar-group-label"
         className={cn(
-          'mb-1 h-7 overflow-hidden px-2 text-xs font-medium text-foreground-subtle transition-opacity',
+          'flex h-7 items-center overflow-hidden px-2 text-xs font-medium text-foreground-subtle transition-opacity',
           collapsed ? 'opacity-0' : 'opacity-100',
           className,
         )}

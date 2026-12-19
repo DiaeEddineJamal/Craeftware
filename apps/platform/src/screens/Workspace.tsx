@@ -19,7 +19,7 @@ import '@xyflow/react/dist/style.css';
 import { Code, Cube, Database, FileText, Gear, Lightning, ListChecks, X, type Icon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
 import { Loader } from '@frescokit/ui/loader';
 import { Button } from '@frescokit/ui/button';
@@ -29,6 +29,8 @@ import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, type ProjectSummary } from '@/api';
 import { CoreSeal } from '@/CoreSeal';
+import { Monogram } from '@/Monogram';
+import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { shortName } from '@/format';
 import { AiHelper } from '@/workspace/AiHelper';
 import { useI18n } from '@/i18n/i18n';
@@ -161,27 +163,34 @@ export function Workspace() {
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-end gap-3 border-b px-6 py-4">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate text-xl font-medium">{p.name}</h1>
+    <Tabs variant="underline" value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title={
+          <>
+            <Crumb>
+              <Link to="/">{t('clients_title')}</Link>
+            </Crumb>
+            <Monogram name={p.name} />
+            <span className="truncate">{p.name}</span>
             <CoreSeal intact={p.core.intact} problems={p.core.problems.length} />
-          </div>
-          <p className="truncate font-mono text-xs text-foreground-subtle" dir="ltr" title={p.path}>
+          </>
+        }
+        meta={
+          <span className="font-mono" dir="ltr" title={p.path}>
             {p.path}
-          </p>
-        </div>
-        <div className="ms-auto flex gap-2">
-          <AiHelper projectId={p.id} />
-          <Button variant="outline" size="sm" onClick={openInCode}>
-            <Code />
-            {t('open_vscode')}
-          </Button>
-        </div>
-      </header>
-      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-        <TabsList className="mx-6 mt-3 w-fit">
+          </span>
+        }
+        actions={
+          <>
+            <AiHelper projectId={p.id} />
+            <Button variant="outline" size="sm" onClick={openInCode}>
+              <Code />
+              {t('open_vscode')}
+            </Button>
+          </>
+        }
+      >
+        <TabsList className="-mb-px border-b-0">
           <TabsTrigger value="canvas">{t('tab_canvas')}</TabsTrigger>
           <TabsTrigger value="modules">{t('tab_modules')}</TabsTrigger>
           <TabsTrigger value="code">{t('tab_code')}</TabsTrigger>
@@ -190,6 +199,8 @@ export function Workspace() {
             {p.upgrade.available ? <span aria-hidden className="ms-1.5 size-1.5 rounded-full bg-primary" /> : null}
           </TabsTrigger>
         </TabsList>
+      </PageHeader>
+      <main className="flex min-h-0 flex-1 flex-col">
         <TabsContent value="canvas" className="flex min-h-0 flex-1 flex-col">
           {!p.site?.ok ? (
             <p className="m-6 rounded-xl border px-4 py-10 text-center text-muted-foreground">
@@ -207,7 +218,7 @@ export function Workspace() {
             <Canvas key={JSON.stringify([p.site.site, p.hooks])} project={p} site={p.site.site} />
           )}
         </TabsContent>
-        <TabsContent value="modules" className="flex min-h-0 flex-1 flex-col border-t">
+        <TabsContent value="modules" className="flex min-h-0 flex-1 flex-col">
           {tab === 'modules' ? (
             <Suspense fallback={<Loader className="py-24" />}>
               <ModulesTab
@@ -220,22 +231,22 @@ export function Workspace() {
             </Suspense>
           ) : null}
         </TabsContent>
-        <TabsContent value="code" className="flex min-h-0 flex-1 flex-col border-t">
+        <TabsContent value="code" className="flex min-h-0 flex-1 flex-col">
           {tab === 'code' ? (
             <Suspense fallback={<Loader className="py-24" />}>
               <CodeTab projectId={p.id} />
             </Suspense>
           ) : null}
         </TabsContent>
-        <TabsContent value="upgrades" className="flex min-h-0 flex-1 flex-col border-t">
+        <TabsContent value="upgrades" className="flex min-h-0 flex-1 flex-col">
           {tab === 'upgrades' ? (
             <Suspense fallback={<Loader className="py-24" />}>
               <UpgradesTab projectId={p.id} name={p.name} />
             </Suspense>
           ) : null}
         </TabsContent>
-      </Tabs>
-    </main>
+      </main>
+    </Tabs>
   );
 }
 

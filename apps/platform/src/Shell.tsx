@@ -1,35 +1,31 @@
 /*
- * The frame around every screen: beUI's animated sidebar (an icon rail when folded, a sheet on
- * small screens), a header with search (Ctrl+K), and the theme and language menu.
+ * The frame around every screen (D96): beUI's animated sidebar with the logo and its collapse toggle
+ * at the top (Linear), search as its first row, the clients and their projects, and Settings at the
+ * bottom. Each screen draws its own PageHeader; there is no empty top bar.
  */
 import {
-  Cube,
   Desktop,
+  GearSix,
+  Info,
+  Keyboard,
   MagnifyingGlass,
   Moon,
   Plus,
   SidebarSimple,
+  SlidersHorizontal,
   SquaresFour,
   Sun,
   Translate,
 } from '@phosphor-icons/react';
-import { Outlet, useHref, useLocation, useNavigate } from 'react-router';
-import { useState, type ReactNode } from 'react';
-import { buttonClass, Button } from '@frescokit/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
+import { buttonClass } from '@frescokit/ui/button';
 import {
   AnimatedSidebar,
   AnimatedSidebarContent,
   AnimatedSidebarFooter,
   AnimatedSidebarGroup,
+  AnimatedSidebarGroupLabel,
   AnimatedSidebarHeader,
   AnimatedSidebarInset,
   AnimatedSidebarMenu,
@@ -38,14 +34,19 @@ import {
   AnimatedSidebarProvider,
   AnimatedSidebarRail,
   AnimatedSidebarTrigger,
+  useAnimatedSidebar,
 } from '@frescokit/ui/motion/animated-sidebar';
 import { CommandPalette, type CommandItem } from '@frescokit/ui/motion/command-palette';
-import { Kbd, Separator } from '@frescokit/ui/small';
+import { DARK, LIGHT, ThemeSelector } from '@frescokit/ui/rare/theme-selector';
+import { Segmented } from '@frescokit/ui/segmented';
+import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
+import { Kbd } from '@frescokit/ui/small';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { useProjects, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { Logo } from './Logo';
+import { Monogram } from './Monogram';
 
 /** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
 function NavButton({
@@ -54,6 +55,7 @@ function NavButton({
 }: {
   to: string;
   icon?: ReactNode;
+  badge?: ReactNode;
   isActive?: boolean;
   className?: string;
   children: ReactNode;
@@ -61,6 +63,32 @@ function NavButton({
   const href = useHref(to);
   const navigate = useNavigate();
   return <AnimatedSidebarMenuButton href={href} navigate={() => navigate(to)} {...rest} />;
+}
+
+/** The sidebar's top row: the product and the toggle; folded, only the toggle. */
+function SidebarTop() {
+  const { t } = useI18n();
+  const { state } = useAnimatedSidebar();
+  const folded = state === 'collapsed';
+  return (
+    <div className="flex h-9 items-center gap-1">
+      {folded ? null : (
+        <Link
+          to="/"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Logo className="size-4 shrink-0" />
+          <span className="truncate">{t('app_name')}</span>
+        </Link>
+      )}
+      <AnimatedSidebarTrigger
+        className={buttonClass('ghost', 'icon-sm', folded ? 'mx-auto text-muted-foreground' : 'text-muted-foreground')}
+        title={`${t('toggle_sidebar')} ([)`}
+      >
+        <SidebarSimple className="size-4 rtl:-scale-x-100" />
+      </AnimatedSidebarTrigger>
+    </div>
+  );
 }
 
 export function Shell() {
@@ -71,22 +99,25 @@ export function Shell() {
   const session = useSession();
   const projects = useProjects();
   const [palette, setPalette] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const openSettings = useCallback(() => setSettings(true), []);
+  useSettingsShortcut(openSettings);
+  const found = (projects.data ?? []).filter((p) => p.found);
 
   const go = t('palette_go');
   const actions = t('palette_actions');
   const items: CommandItem[] = [
     { id: 'go:clients', label: t('nav_clients'), group: go, icon: SquaresFour, onSelect: () => navigate('/') },
-    ...(projects.data ?? [])
-      .filter((p) => p.found)
-      .map((p) => ({
-        id: `project:${p.id}`,
-        label: p.name,
-        group: go,
-        keywords: [p.path],
-        icon: Cube,
-        onSelect: () => navigate(`/projects/${p.id}`),
-      })),
+    ...found.map((p) => ({
+      id: `project:${p.id}`,
+      label: p.name,
+      group: go,
+      keywords: [p.path],
+      icon: SquaresFour,
+      onSelect: () => navigate(`/projects/${p.id}`),
+    })),
     { id: 'new-client', label: t('nav_new_client'), group: actions, icon: Plus, onSelect: () => navigate('/new') },
+    { id: 'settings', label: t('settings'), group: actions, icon: GearSix, onSelect: openSettings },
     {
       id: 'theme:light',
       label: `${t('theme')}: ${t('theme_light')}`,
@@ -118,129 +149,80 @@ export function Shell() {
     })),
   ];
 
+  const shortcuts: [string, string][] = [
+    ['Ctrl K', t('shortcut_palette')],
+    ['[', t('toggle_sidebar')],
+    ['Ctrl ,', t('settings')],
+    ['Ctrl S', t('shortcut_save')],
+  ];
+
   return (
     <AnimatedSidebarProvider>
-      <AnimatedSidebar collapsible="icon">
+      <AnimatedSidebar collapsible="icon" ariaLabel={t('app_name')}>
         <AnimatedSidebarHeader>
+          <SidebarTop />
           <AnimatedSidebarMenu>
             <AnimatedSidebarMenuItem>
-              <NavButton to="/" className="font-medium text-foreground" icon={<Logo className="size-4" />}>
-                {t('app_name')}
-              </NavButton>
+              <AnimatedSidebarMenuButton
+                onSelect={() => setPalette(true)}
+                icon={<MagnifyingGlass />}
+                badge={<Kbd className="h-[18px] px-1 text-[10px]">Ctrl K</Kbd>}
+              >
+                {t('search')}
+              </AnimatedSidebarMenuButton>
             </AnimatedSidebarMenuItem>
           </AnimatedSidebarMenu>
         </AnimatedSidebarHeader>
         <AnimatedSidebarContent>
           <AnimatedSidebarGroup>
+            <div className="flex items-center">
+              <AnimatedSidebarGroupLabel className="flex-1">{t('nav_clients')}</AnimatedSidebarGroupLabel>
+            </div>
             <AnimatedSidebarMenu>
               <AnimatedSidebarMenuItem>
                 <NavButton
                   to="/"
                   isActive={pathname === '/'}
-                  icon={<SquaresFour className="size-4" weight={pathname === '/' ? 'fill' : 'regular'} />}
+                  icon={<SquaresFour weight={pathname === '/' ? 'fill' : 'regular'} />}
                 >
-                  {t('nav_clients')}
+                  {t('nav_all_clients')}
                 </NavButton>
               </AnimatedSidebarMenuItem>
+              {found.map((p) => {
+                const to = `/projects/${p.id}`;
+                return (
+                  <AnimatedSidebarMenuItem key={p.id}>
+                    <NavButton to={to} isActive={pathname.startsWith(to)} icon={<Monogram name={p.name} />}>
+                      {p.name}
+                    </NavButton>
+                  </AnimatedSidebarMenuItem>
+                );
+              })}
               <AnimatedSidebarMenuItem>
-                <NavButton
-                  to="/new"
-                  isActive={pathname === '/new'}
-                  icon={<Plus className="size-4" weight={pathname === '/new' ? 'bold' : 'regular'} />}
-                >
+                <NavButton to="/new" isActive={pathname === '/new'} icon={<Plus />}>
                   {t('nav_new_client')}
                 </NavButton>
               </AnimatedSidebarMenuItem>
             </AnimatedSidebarMenu>
           </AnimatedSidebarGroup>
-          {projects.data?.some((p) => p.found) ? (
-            <AnimatedSidebarGroup>
-              <AnimatedSidebarMenu>
-                {projects.data
-                  .filter((p) => p.found)
-                  .map((p) => {
-                    const to = `/projects/${p.id}`;
-                    const on = pathname.startsWith(to);
-                    return (
-                      <AnimatedSidebarMenuItem key={p.id}>
-                        <NavButton
-                          to={to}
-                          isActive={on}
-                          icon={<Cube className="size-4" weight={on ? 'fill' : 'regular'} />}
-                        >
-                          {p.name}
-                        </NavButton>
-                      </AnimatedSidebarMenuItem>
-                    );
-                  })}
-              </AnimatedSidebarMenu>
-            </AnimatedSidebarGroup>
-          ) : null}
         </AnimatedSidebarContent>
-        <AnimatedSidebarFooter className="p-2">
-          <p className="truncate px-1.5 text-xs text-muted-foreground" dir="ltr">
-            FrescoKit {session.data?.frescokit}
-          </p>
+        <AnimatedSidebarFooter>
+          <AnimatedSidebarMenu>
+            <AnimatedSidebarMenuItem>
+              <AnimatedSidebarMenuButton
+                onSelect={openSettings}
+                icon={<GearSix />}
+                badge={<span dir="ltr">{session.data?.frescokit}</span>}
+              >
+                {t('settings')}
+              </AnimatedSidebarMenuButton>
+            </AnimatedSidebarMenuItem>
+          </AnimatedSidebarMenu>
         </AnimatedSidebarFooter>
         <AnimatedSidebarRail />
       </AnimatedSidebar>
       <AnimatedSidebarInset>
-        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur">
-          <AnimatedSidebarTrigger className={buttonClass('ghost', 'icon-sm')}>
-            <SidebarSimple className="size-4" />
-          </AnimatedSidebarTrigger>
-          <Separator orientation="vertical" className="h-4" />
-          <div className="ms-auto flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-2 text-muted-foreground"
-              onClick={() => setPalette(true)}
-            >
-              <MagnifyingGlass />
-              <span className="hidden sm:inline">{t('search')}</span>
-              <Kbd className="hidden sm:inline-flex">Ctrl K</Kbd>
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger>
-                <button
-                  type="button"
-                  aria-label={`${t('theme')}, ${t('language')}`}
-                  className={buttonClass('ghost', 'icon-sm')}
-                >
-                  <Translate className="size-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-52">
-                <DropdownMenuLabel>{t('theme')}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-                  <DropdownMenuRadioItem value="light">
-                    <Sun />
-                    {t('theme_light')}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="dark">
-                    <Moon />
-                    {t('theme_dark')}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="system">
-                    <Desktop />
-                    {t('theme_system')}
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>{t('language')}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={locale} onValueChange={(v) => setLocale(v as typeof locale)}>
-                  {UI_LOCALES.map((l) => (
-                    <DropdownMenuRadioItem key={l.code} value={l.code} lang={l.code}>
-                      {l.label}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </header>
-        <div className="flex flex-1 flex-col">
+        <div className="flex min-h-svh flex-1 flex-col">
           <Outlet />
         </div>
       </AnimatedSidebarInset>
@@ -252,6 +234,110 @@ export function Shell() {
         emptyMessage={t('palette_none')}
         labels={{ dialog: t('palette_title') }}
       />
+      <SettingsDialog
+        open={settings}
+        onOpenChange={setSettings}
+        title={t('settings')}
+        sections={[
+          {
+            id: 'general',
+            label: t('settings_general'),
+            icon: <SlidersHorizontal />,
+            content: (
+              <>
+                <SettingsGroup>
+                  <SettingsRow label={t('theme')} description={t('theme_lead')} stacked>
+                    <ThemeSelector
+                      label={t('theme')}
+                      value={mode}
+                      onChange={(v) => setMode(v as typeof mode)}
+                      themes={[
+                        { value: 'light', label: t('theme_light'), colors: LIGHT },
+                        { value: 'dark', label: t('theme_dark'), colors: DARK },
+                        { value: 'system', label: t('theme_system'), colors: [LIGHT, DARK] },
+                      ]}
+                    />
+                  </SettingsRow>
+                  <SettingsRow label={t('language')} description={t('language_lead')}>
+                    <Segmented
+                      label={t('language')}
+                      value={locale}
+                      onChange={(v) => setLocale(v)}
+                      options={UI_LOCALES.map((l) => ({ value: l.code, label: l.label, lang: l.code }))}
+                    />
+                  </SettingsRow>
+                </SettingsGroup>
+              </>
+            ),
+          },
+          {
+            id: 'shortcuts',
+            label: t('settings_shortcuts'),
+            icon: <Keyboard />,
+            content: (
+              <SettingsGroup>
+                {shortcuts.map(([keys, what]) => (
+                  <SettingsRow key={keys} label={what}>
+                    <Kbd>{keys}</Kbd>
+                  </SettingsRow>
+                ))}
+              </SettingsGroup>
+            ),
+          },
+          {
+            id: 'about',
+            label: t('settings_about'),
+            icon: <Info />,
+            content: (
+              <>
+                <SettingsGroup>
+                  <SettingsRow label={t('about_version')}>
+                    <span className="font-mono text-xs text-muted-foreground" dir="ltr">
+                      FrescoKit {session.data?.frescokit}
+                    </span>
+                  </SettingsRow>
+                  <SettingsRow label={t('about_projects_folder')} stacked>
+                    <code className="block truncate font-mono text-xs text-muted-foreground" dir="ltr">
+                      {session.data?.projectsDir}
+                    </code>
+                  </SettingsRow>
+                </SettingsGroup>
+                <Credits />
+              </>
+            ),
+          },
+        ]}
+      />
     </AnimatedSidebarProvider>
+  );
+}
+
+/** The libraries the interface is built with; Rare UI's licence asks for this visible link (D99). */
+export function Credits() {
+  const { t } = useI18n();
+  const libs: [string, string][] = [
+    ['Rare UI', 'https://rareui.com'],
+    ['beUI', 'https://beui.dev'],
+    ['ReUI', 'https://reui.io'],
+    ['Beautiful UI', 'https://www.beautifului.dev'],
+    ['libraries.dev', 'https://libraries.dev'],
+    ['Phosphor Icons', 'https://phosphoricons.com'],
+  ];
+  return (
+    <SettingsGroup title={t('about_credits')}>
+      {libs.map(([name, url]) => (
+        <SettingsRow key={name} label={name}>
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="font-mono text-xs text-primary-ink hover:underline"
+            dir="ltr"
+          >
+            {url.replace(/^https:\/\/(www\.)?/, '')}
+          </a>
+        </SettingsRow>
+      ))}
+    </SettingsGroup>
   );
 }

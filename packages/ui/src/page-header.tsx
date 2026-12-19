@@ -1,0 +1,50 @@
+/*
+ * The one header every screen shares (D96): a 48 px row with the page's title (or its breadcrumb) at
+ * the start and the page's actions at the end, always in the same place, as in Linear. An optional
+ * second row holds the page's tabs. It replaces the empty top bar and the repeated page title.
+ */
+import type { ReactNode } from 'react';
+import { cn } from '@frescokit/ui/lib/utils';
+
+export function PageHeader({
+  title,
+  meta,
+  actions,
+  children,
+  className,
+}: {
+  /** The page's name, or a breadcrumb ending in it. Rendered inside the page's only h1. */
+  title: ReactNode;
+  /** Quiet text after the title: a count, a path, a state. */
+  meta?: ReactNode;
+  /** The page's actions, at the end of the row. */
+  actions?: ReactNode;
+  /** A second row under the title, for the page's tabs. */
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <header className={cn('sticky top-0 z-20 shrink-0 border-b bg-background', className)}>
+      <div className="flex h-12 items-center gap-3 px-4 md:px-6">
+        <h1 className="flex min-w-0 items-center gap-2 text-sm font-medium">{title}</h1>
+        {meta ? <div className="hidden min-w-0 truncate text-xs text-foreground-subtle sm:block">{meta}</div> : null}
+        {actions ? <div className="ms-auto flex shrink-0 items-center gap-2">{actions}</div> : null}
+      </div>
+      {children ? <div className="flex items-end gap-1 px-4 md:px-6">{children}</div> : null}
+    </header>
+  );
+}
+
+/** A breadcrumb step before the current page: a link the app renders, then a separator. */
+export function Crumb({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <span className="truncate text-muted-foreground [&_a]:transition-colors [&_a:hover]:text-foreground">
+        {children}
+      </span>
+      <span aria-hidden className="text-foreground-subtle">
+        /
+      </span>
+    </>
+  );
+}

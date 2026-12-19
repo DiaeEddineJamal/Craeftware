@@ -1,20 +1,30 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { DiffView } from './DiffView';
+import { DiffView, parseDiff } from './DiffView';
+
+const DIFF = ['--- a/core/server.ts', '+++ b/core/server.ts', '@@ -1,2 +1,2 @@', ' keep', '-old', '+new'].join('\n');
 
 describe('a unified diff', () => {
-  it('marks added and removed lines, and keeps headers and context plain', () => {
-    const { container } = render(
-      <DiffView
-        diff={['--- a/core/server.ts', '+++ b/core/server.ts', '@@ -1,2 +1,2 @@', ' keep', '-old', '+new'].join('\n')}
-      />,
-    );
-    const lines = [...container.querySelectorAll('code')];
-    const cls = (text: string) => lines.find((l) => l.textContent === text)!.className;
-    expect(cls('-old')).toContain('text-destructive');
-    expect(cls('+new')).toContain('text-success');
-    expect(cls('--- a/core/server.ts')).toContain('font-medium');
-    expect(cls(' keep')).toContain('text-foreground');
+  it('splits files and numbers their lines', () => {
+    const [file] = parseDiff(DIFF);
+    expect(file!.name).toBe('core/server.ts');
+    expect(file!.rows.map((r) => [r.kind, r.num])).toEqual([
+      ['hunk', null],
+      ['ctx', 1],
+      ['del', 2],
+      ['add', 2],
+    ]);
+  });
+
+  it('marks added and removed lines, counts them, and keeps context plain', () => {
+    const { container, getByText } = render(<DiffView diff={DIFF} />);
+    const code = (kind: string) => container.querySelector(`code[data-kind="${kind}"]`)!.className;
+    expect(code('del')).toContain('text-destructive');
+    expect(code('add')).toContain('text-success');
+    expect(code('ctx')).toContain('text-foreground');
+    expect(getByText('core/server.ts')).toBeTruthy();
+    expect(getByText('+1')).toBeTruthy();
+    expect(getByText('−1')).toBeTruthy();
   });
 });
 
