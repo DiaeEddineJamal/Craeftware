@@ -26,6 +26,8 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     sessionTtl: env.SESSION_TTL || undefined,
     corsOrigins: list(env.CORS_ORIGINS),
     siteUrl: env.SITE_URL || undefined,
+    // set by the FrescoKit platform when it runs the project on this machine (D110); local origins only
+    adminFrameAncestors: list(env.ADMIN_FRAME_ANCESTORS),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     storage: localDiskStorage({ dir: env.UPLOAD_DIR || 'uploads' }),
     mailer: smtpHost

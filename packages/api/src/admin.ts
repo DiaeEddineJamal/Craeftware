@@ -16,7 +16,7 @@ export type AdminOptions = {
  * elements, which some UI libraries inject at run time (a much smaller risk than inline scripts).
  * The client's site may be framed for the live preview.
  */
-function csp(siteUrl: string | undefined): string {
+function csp(siteUrl: string | undefined, frameAncestors: string[] = []): string {
   const site = siteUrl ? new URL(siteUrl).origin : '';
   return [
     "default-src 'self'",
@@ -28,22 +28,29 @@ function csp(siteUrl: string | undefined): string {
     "font-src 'self'",
     "connect-src 'self'",
     `frame-src ${site || "'none'"}`,
-    "frame-ancestors 'none'",
+    frameAncestors.length ? `frame-ancestors ${frameAncestors.join(' ')}` : "frame-ancestors 'none'",
     "base-uri 'none'",
     "form-action 'self'",
     "object-src 'none'",
   ].join('; ');
 }
 
-export function adminRoutes(o: AdminOptions, siteUrl: string | undefined): Router {
+/** Origins that may show the back office in a frame: only addresses on this machine (D110). */
+export const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
+
+export function adminRoutes(o: AdminOptions, siteUrl: string | undefined, frameAncestors: string[] = []): Router {
   const r = Router();
-  const policy = csp(siteUrl);
+  // the platform on this machine may show a project it runs (D110); anything else never frames it
+  const framers = frameAncestors.filter((x) => LOCAL_ORIGIN.test(x));
+  const policy = csp(siteUrl, framers);
   const dir = path.resolve(o.dir);
   const index = path.join(dir, 'index.html');
 
   r.use((_req, res, next) => {
     res.setHeader('Content-Security-Policy', policy);
-    res.setHeader('X-Frame-Options', 'DENY');
+    // X-Frame-Options cannot name an origin: it goes (helmet's too) when the policy allows a local framer
+    if (framers.length) res.removeHeader('X-Frame-Options');
+    else res.setHeader('X-Frame-Options', 'DENY');
     next();
   });
   // file names under assets/ carry a content hash: they never change

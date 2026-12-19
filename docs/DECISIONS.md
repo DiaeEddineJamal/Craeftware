@@ -860,3 +860,16 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - Using the project's own `.env` and a PostgreSQL the user installs (more set-up, and it could touch the client's settings).
   - Turning sign-in codes off locally (a different flow from production).
 - **Decided by:** Luzi ("as proposed"); the details are Claude's, open to review.
+
+## D110. The back office inside the platform: a Back office tab
+
+- **Decision (Luzi, 2026-12-19):** each project page has a **Back office** tab, beside Activity. It runs the project here (D109) and shows its back office in a frame, at full height, for a quick look. A bar above it shows the address, the local administrator, Reload and "Open in a new tab"; real work belongs in the new tab, where the back office has the whole window and the browser's address bar and shortcuts. The header's Back office button and its panel (D109) stay.
+- **Framing, for local runs only:**
+  - The back office refuses every frame (`frame-ancestors 'none'`, `X-Frame-Options: DENY`, D27), and production keeps that.
+  - `@frescokit/api` 0.8.0 adds `adminFrameAncestors` (env `ADMIN_FRAME_ANCESTORS`): local origins only (`localhost`, `127.0.0.1`, `[::1]`), anything else ignored.
+  - When it names one, the policy allows exactly that origin and `X-Frame-Options` goes, since it cannot name an origin.
+  - The platform sets it to its own address, as the browser reached it, when it runs a project. The project's `.env` is untouched.
+- **Older cores:** a project vendoring an engine before 0.8.0 ignores the setting. The runner checks the back office's policy once the project answers; when it does not allow the platform, the tab says so, points to the Upgrades tab, and offers the new tab.
+- **Checked:** a new project (Frame Garage) was generated, run from the tab, shown in the frame, and signed in to inside it, with the administrator and the caught code; the session cookie works there (same site, other port).
+- **Alternatives:** the new tab only (no quick look); a frame for every project without the API change (impossible: the back office refuses frames).
+- **Decided by:** Luzi (both: the tab for a look, a new tab for work); the details are Claude's, open to review.

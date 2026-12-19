@@ -26,6 +26,8 @@ export type RunStatus = {
   /** Mails the project sent (sign-in codes), newest first. */
   mails: CaughtMail[];
   error: string | null;
+  /** Whether its back office lets the platform show it in a frame (an older core does not, D110). */
+  embeddable: boolean;
 };
 
 type Saved = { db: string; jwtSecret: string; admin: { email: string; password: string } };
@@ -36,6 +38,7 @@ type Live = {
   log: string[];
   mails: CaughtMail[];
   error: string | null;
+  embeddable: boolean;
 };
 
 type Pg = { port: number; password: string; stop(): Promise<void> };
@@ -78,7 +81,11 @@ export function createRunner(homeDir: string) {
 
   const liveOf = (id: string): Live => {
     let l = live.get(id);
-    if (!l) live.set(id, (l = { state: 'stopped', port: null, child: null, log: [], mails: [], error: null }));
+    if (!l)
+      live.set(
+        id,
+        (l = { state: 'stopped', port: null, child: null, log: [], mails: [], error: null, embeddable: false }),
+      );
     return l;
   };
   const say = (l: Live, line: string) => {
@@ -182,6 +189,16 @@ export function createRunner(homeDir: string) {
     return sink;
   }
 
+  /** Whether the back office names the platform among those that may frame it. */
+  async function framable(port: number, framer: string) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/admin/`, { signal: AbortSignal.timeout(3000) });
+      return (r.headers.get('content-security-policy') ?? '').includes(`frame-ancestors ${framer}`);
+    } catch {
+      return false;
+    }
+  }
+
   async function health(port: number) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
@@ -203,11 +220,13 @@ export function createRunner(homeDir: string) {
         log: l.log.slice(-200),
         mails: l.mails,
         error: l.error,
+        embeddable: l.state === 'running' && l.embeddable,
       };
     },
 
     /** Start the project (install and build first when needed); returns once it answers, or fails. */
-    async start(id: string, root: string, name: string) {
+    /** `framer`: the platform's own origin, which may show the back office in a frame (D110). */
+    async start(id: string, root: string, name: string, framer?: string) {
       const l = liveOf(id);
       if (l.state === 'running' || l.state === 'starting') return;
       l.state = 'starting';
@@ -253,6 +272,7 @@ export function createRunner(homeDir: string) {
             SMTP_STARTTLS: 'false',
             MAIL_FROM: `backoffice@${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.test`,
             CORS_ORIGINS: '',
+            ADMIN_FRAME_ANCESTORS: framer ?? '',
             TRUST_PROXY: '',
           },
         });
@@ -279,6 +299,7 @@ export function createRunner(homeDir: string) {
         while (Date.now() < deadline) {
           if (l.child !== child) throw new Error(l.error ?? 'The server stopped.');
           if (await health(port)) {
+            l.embeddable = !!framer && (await framable(port, framer));
             l.state = 'running';
             log(`Ready: http://localhost:${port}/admin`);
             return;

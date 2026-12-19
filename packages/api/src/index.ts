@@ -181,7 +181,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
     });
     app.use('/api/custom', custom);
   }
-  if (options.admin) app.use('/admin', adminRoutes(options.admin, options.siteUrl));
+  if (options.admin) app.use('/admin', adminRoutes(options.admin, options.siteUrl, options.adminFrameAncestors));
   // the project's own files, like the logo the wizard saved (D108); never listed, an hour in caches
   if (options.assets)
     app.use(

@@ -366,6 +366,25 @@ export const messages = {
     en: 'No production address: add it from the project’s card.',
     ar: 'لا يوجد عنوان إنتاج: أضفه من بطاقة المشروع.',
   },
+  bo_tab_title: { fr: 'Le back-office, ici même', en: 'The back office, right here', ar: 'لوحة الإدارة هنا مباشرة' },
+  bo_tab_lead: {
+    fr: 'FrescoKit lance le projet sur cet ordinateur (base locale, premier administrateur) et affiche son back-office dans cet onglet, pour un coup d’œil. Pour travailler, ouvrez-le dans un nouvel onglet.',
+    en: 'FrescoKit runs the project on this computer (a local database, a first administrator) and shows its back office in this tab, for a quick look. To work in it, open it in a new tab.',
+    ar: 'يشغّل FrescoKit المشروع على هذا الحاسوب (قاعدة بيانات محلية ومسؤول أول) ويعرض لوحة إدارته في هذا التبويب لإلقاء نظرة سريعة. للعمل فيها، افتحها في تبويب جديد.',
+  },
+  bo_reload: { fr: 'Recharger', en: 'Reload', ar: 'إعادة التحميل' },
+  bo_new_tab: { fr: 'Ouvrir dans un nouvel onglet', en: 'Open in a new tab', ar: 'فتح في تبويب جديد' },
+  bo_frame_title: { fr: 'Back-office de {name}', en: '{name}’s back office', ar: 'لوحة إدارة {name}' },
+  bo_not_framable: {
+    fr: 'Ce projet ne peut pas s’afficher ici',
+    en: 'This project cannot show here',
+    ar: 'لا يمكن عرض هذا المشروع هنا',
+  },
+  bo_not_framable_lead: {
+    fr: 'Son cœur date d’avant FrescoKit 0.8 : mettez-le à niveau (onglet Mises à jour) pour le voir ici. En attendant, ouvrez-le dans un nouvel onglet.',
+    en: 'Its core predates FrescoKit 0.8: upgrade it (Upgrades tab) to see it here. Meanwhile, open it in a new tab.',
+    ar: 'نواته أقدم من FrescoKit 0.8: رقِّها (تبويب التحديثات) لتراها هنا. في الأثناء، افتحها في تبويب جديد.',
+  },
   copy_value: { fr: 'Copier : {label}', en: 'Copy: {label}', ar: 'نسخ: {label}' },
   tab_activity: { fr: 'Activité', en: 'Activity', ar: 'النشاط' },
   activity_heading: {

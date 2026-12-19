@@ -238,7 +238,8 @@ export function createPlatform({
     const root = projectRoot(req.params.id!);
     const name = path.basename(root);
     if (req.query.restart === '1') runner.stop(req.params.id!);
-    void runner.start(req.params.id!, root, name);
+    // the platform's own address, as the browser reaches it: the one origin allowed to frame /admin (D110)
+    void runner.start(req.params.id!, root, name, `http://${req.headers.host}`);
     res.json(runner.status(req.params.id!, name));
   });
   api.post('/projects/:id/run/stop', (req, res) => {

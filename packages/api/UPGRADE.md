@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.8.0
+
+- **The back office can be shown in a frame by the FrescoKit platform on the same machine** (D110): `adminFrameAncestors` (env `ADMIN_FRAME_ANCESTORS`, comma-separated) names local origins (`http://localhost:…`, `127.0.0.1`, `[::1]`) that may frame /admin; anything else is ignored, and without it the back office still refuses every frame (`frame-ancestors 'none'`, `X-Frame-Options: DENY`). Only the platform sets it, when it runs a project here.
+- Nothing to do.
+
 ## 0.7.0
 
 - **New option `assets: { dir }`** (D108): serves that folder at `/assets`, files only (no listing, no dotfiles, an hour in caches), each with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` so an SVG opened on its own runs nothing. FrescoKit 0.7.0's core servers pass `custom/assets`.

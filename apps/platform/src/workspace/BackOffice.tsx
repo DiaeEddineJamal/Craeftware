@@ -26,6 +26,7 @@ type RunStatus = {
   log: string[];
   mails: { at: string; to: string; subject: string; code: string | null }[];
   error: string | null;
+  embeddable: boolean;
 };
 
 function CopyValue({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
@@ -183,5 +184,96 @@ export function BackOfficeButton({ project }: { project: ProjectSummary }) {
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/**
+ * The Back office tab (D110): the running back office shown in the project's page, for a quick look,
+ * with its address, Reload and Open in a new tab for longer work. A project whose core is older
+ * than @frescokit/api 0.8.0 refuses to be framed: the tab says so and points to the upgrade.
+ */
+export function BackOfficeTab({ project }: { project: ProjectSummary }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const [reload, setReload] = useState(0);
+  const key = ['run', project.id];
+  const run = useQuery({
+    queryKey: key,
+    queryFn: () => api<RunStatus>(`/api/projects/${project.id}/run`),
+    refetchInterval: (q) => (q.state.data?.state === 'starting' ? 1500 : false),
+  });
+  const s = run.data;
+  const start = () =>
+    void api<RunStatus>(`/api/projects/${project.id}/run`, { body: {} })
+      .then((r) => qc.setQueryData(key, r))
+      .catch((e) => toast.error(t(errorKey(e))));
+  const adminUrl = s?.url ? `${s.url}/admin` : null;
+
+  if (!s || s.state === 'stopped' || s.state === 'failed')
+    return (
+      <div className="mx-auto grid w-full max-w-lg content-center gap-4 p-6 text-center">
+        <Desktop aria-hidden className="mx-auto size-8 text-foreground-subtle" />
+        <div className="grid gap-1.5">
+          <h2 className="font-medium">{t('bo_tab_title')}</h2>
+          <p className="text-pretty text-sm text-muted-foreground">{t('bo_tab_lead')}</p>
+        </div>
+        {s?.error ? <p className="text-sm text-destructive">{s.error}</p> : null}
+        <div>
+          <Button onClick={start}>{s?.state === 'failed' ? t('bo_retry') : t('bo_run')}</Button>
+        </div>
+      </div>
+    );
+
+  if (s.state === 'starting')
+    return (
+      <div
+        className="mx-auto grid w-full max-w-lg content-center gap-3 p-6 text-center"
+        role="status"
+        aria-live="polite"
+      >
+        <Spinner size={22} className="mx-auto text-primary" />
+        <p className="font-medium">{t('bo_starting')}</p>
+        <p className="truncate font-mono text-xs text-foreground-subtle" dir="ltr">
+          {s.log.at(-1) ?? ''}
+        </p>
+      </div>
+    );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 border-b px-4 py-2">
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />
+        <code dir="ltr" className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+          {adminUrl}
+        </code>
+        {s.admin ? (
+          <span className="hidden truncate text-xs text-foreground-subtle lg:inline" dir="ltr">
+            {s.admin.email}
+          </span>
+        ) : null}
+        <Button variant="ghost" size="sm" onClick={() => setReload((n) => n + 1)} disabled={!s.embeddable}>
+          {t('bo_reload')}
+        </Button>
+        <Button variant="outline" size="sm" asChild>
+          <a href={adminUrl!} target="_blank" rel="noreferrer">
+            <ArrowSquareOut />
+            {t('bo_new_tab')}
+          </a>
+        </Button>
+      </div>
+      {s.embeddable ? (
+        <iframe
+          key={reload}
+          src={adminUrl!}
+          title={t('bo_frame_title', { name: project.name })}
+          className="min-h-0 w-full flex-1 border-0 bg-background"
+        />
+      ) : (
+        <div className="mx-auto grid w-full max-w-lg content-center gap-2 p-6 text-center">
+          <p className="font-medium">{t('bo_not_framable')}</p>
+          <p className="text-pretty text-sm text-muted-foreground">{t('bo_not_framable_lead')}</p>
+        </div>
+      )}
+    </div>
   );
 }

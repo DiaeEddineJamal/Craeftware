@@ -39,6 +39,8 @@ export type ApiOptions = {
   logger?: Logger;
   /** Serve the back office (`@frescokit/admin`'s built files) at /admin (DECISIONS.md D27). */
   admin?: AdminOptions;
+  /** Local origins allowed to frame the back office (the platform running this project, D110). */
+  adminFrameAncestors?: string[];
   /** Serve the project's own files (custom/assets: its logo, D108) at /assets. */
   assets?: { dir: string };
   /** The client's public site, for previews and "view on the site" links in the back office. */

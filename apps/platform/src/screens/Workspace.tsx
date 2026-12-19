@@ -42,7 +42,7 @@ import { Monogram } from '@/Monogram';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { shortName } from '@/format';
 import { AiButton } from '@/workspace/AiHelper';
-import { BackOfficeButton } from '@/workspace/BackOffice';
+import { BackOfficeButton, BackOfficeTab } from '@/workspace/BackOffice';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import {
@@ -163,7 +163,7 @@ export function Workspace() {
   const project = useProject(id);
   const [params] = useSearchParams();
   const [tab, setTab] = useState(() =>
-    ['canvas', 'modules', 'code', 'upgrades', 'activity'].includes(params.get('tab') ?? '')
+    ['canvas', 'modules', 'code', 'upgrades', 'activity', 'backoffice'].includes(params.get('tab') ?? '')
       ? params.get('tab')!
       : 'canvas',
   );
@@ -215,6 +215,7 @@ export function Workspace() {
             {p.upgrade.available ? <span aria-hidden className="ms-1.5 size-1.5 rounded-full bg-primary" /> : null}
           </TabsTrigger>
           <TabsTrigger value="activity">{t('tab_activity')}</TabsTrigger>
+          <TabsTrigger value="backoffice">{t('bo_button')}</TabsTrigger>
         </TabsList>
       </PageHeader>
       <main className="flex min-h-0 flex-1 flex-col">
@@ -254,6 +255,9 @@ export function Workspace() {
               <CodeTab projectId={p.id} />
             </Suspense>
           ) : null}
+        </TabsContent>
+        <TabsContent value="backoffice" className="flex min-h-0 flex-1 flex-col">
+          {tab === 'backoffice' ? <BackOfficeTab project={p} /> : null}
         </TabsContent>
         <TabsContent value="activity" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {tab === 'activity' ? (
