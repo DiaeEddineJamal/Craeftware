@@ -574,3 +574,43 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Decision:** on Nest and Spring Boot, a module's service extends its generated code, so it can't outlive the module. When a module is removed, `frescokit generate` (which the platform runs) deletes its service if the client never changed it (it is what FrescoKit wrote), and otherwise renames it `<file>.removed` (`.removed-2`… when taken): out of the build, the client's code kept. The platform's removal reports it. Other files the client added for that module are not touched.
 - **Considered:** keeping the service as it is (the project stops building, the bug this fixes); refusing to remove a module with a changed service (the user would have to edit files by hand first); deleting it whatever it holds (loses the client's code).
 - **Decided by:** Claude, 2026-12-19, on Luzi's "Fix it now"; open to review.
+
+## D81. Phase 9: part A now, parts B and C later
+
+- **Decision:** build "ready to hand off" now (health check, hand-off file, images built in CI, the deployed version on the dashboard): it needs nothing outside this repository and is the brief's own minimum (BRIEF §2.5). The hand-off itself (part B) waits for D82; importing (part C) waits too.
+- **Considered:** nothing in phase 9 now (the brief's "later, not now").
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D82. The DevOps platform: open
+
+- **Decision:** none yet. What the DevOps engineer's platform is, how an app reaches it and whether it reports deploys back is for Luzi and the DevOps engineer; part B starts from that.
+- **Decided by:** open (2026-12-19).
+
+## D83. The hand-off file
+
+- **Decision:** every project carries `core/deploy.json` and `core/DEPLOY.md`, generated for its stack and fingerprinted: the Dockerfile, port, health path and start-up time, every environment variable (required or not, secret or not, what it is), the uploads volume and the database it needs. Any platform can read them; FrescoKit never holds secret values.
+- **Considered:** writing the hand-off in the DevOps platform's own format once it is known.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D84. Health with the version
+
+- **Decision:** `GET /api/health` answers `{ ok, db, version }` (the project's and FrescoKit's versions), plus `modules` on Spring Boot (whether the Java app answers); 503 when something is down. The dashboard shows the version it reads.
+- **Considered:** keeping `{ ok: true }`.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D85. What importing will mean
+
+- **Decision:** when part C starts: sites built on Legacy's engine first (a draft site definition and a data copy from a dump, never from production, D22), and re-adopting a FrescoKit project changed outside it. Not arbitrary apps. Nothing is built for it in part A.
+- **Considered:** importing any Express, Nest or Spring app.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D86. Images built in CI
+
+- **Decision:** CI builds the starter's image on Express, Nest and Spring Boot, runs each with Postgres and checks `/api/health`. Nothing is installed on the development machine.
+- **Considered:** Docker Desktop (licence limited to small companies) or Podman on the development machine.
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
+
+## D87. No registry yet
+
+- **Decision:** CI builds images to prove them and drops them; where images are pushed is the DevOps platform's side (D82).
+- **Decided by:** Luzi (delegated: take every recommended answer, 2026-12-19).
