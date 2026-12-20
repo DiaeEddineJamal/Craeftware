@@ -9,6 +9,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -70,13 +71,27 @@ fn show_failure(window: &WebviewWindow, text: &str) {
     let _ = window.eval(&format!("window.fkFailed && window.fkFailed({text})"));
 }
 
+/// Windows hands the app's folder as an extended-length path (\\?\C:\…), which Node 22 cannot
+/// start a script from (EISDIR on "C:"): give Node the plain path.
+fn plain_path(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy().into_owned();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        p
+    }
+}
+
 fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("no window")?;
-    let runtime = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?
-        .join("runtime");
+    let runtime = plain_path(
+        app.path()
+            .resource_dir()
+            .map_err(|e| e.to_string())?
+            .join("runtime"),
+    );
     let main = runtime
         .join("apps")
         .join("platform")
@@ -218,4 +233,24 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn node_gets_plain_windows_paths() {
+        let p = |s: &str| plain_path(PathBuf::from(s)).to_string_lossy().into_owned();
+        assert_eq!(
+            p(r"\\?\C:\Users\a\FrescoKit\runtime"),
+            r"C:\Users\a\FrescoKit\runtime"
+        );
+        assert_eq!(
+            p(r"\\?\UNC\server\share\runtime"),
+            r"\\server\share\runtime"
+        );
+        assert_eq!(p(r"C:\plain\runtime"), r"C:\plain\runtime");
+    }
 }
