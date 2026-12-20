@@ -5,6 +5,7 @@
  * the Codex CLI share one context; `contextFor` writes it into the next request, whichever CLI takes it.
  */
 import crypto from 'node:crypto';
+import { memoryLines } from './memory.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName } from './ai.js';
@@ -24,6 +25,14 @@ export type Turn = {
   /** The files changed on the working copy once this turn ended (cumulative, against the project). */
   files: { path: string; kind: Change['kind'] }[];
   outcome: TurnOutcome;
+  /** The model, effort and skill picked for it (D115), when not the CLI's defaults. */
+  model?: string;
+  effort?: string;
+  skill?: string;
+  /** What the turn used, as its CLI reported it (D115). */
+  usage?: { input: number; output: number; cost?: number; model?: string };
+  /** What the AI saved to memory in this turn (D115). */
+  memory?: string[];
   /** The files Apply wrote, once applied. */
   applied?: string[];
 };
@@ -200,7 +209,11 @@ export function createConversations(homeDir: string) {
     update,
 
     /** A new turn, saved as working before the CLI starts; the first one names the conversation. */
-    begin(projectId: string, id: string, turn: Pick<Turn, 'cli' | 'prompt' | 'web'>): Turn {
+    begin(
+      projectId: string,
+      id: string,
+      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill'>,
+    ): Turn {
       const t: Turn = {
         id: crypto.randomBytes(6).toString('hex'),
         at: now(),
@@ -218,15 +231,40 @@ export function createConversations(homeDir: string) {
     },
 
     /** Note a line of a working turn: what the AI said, or a tool line. */
-    split(lines: string[]): { said: string[]; actions: string[] } {
+    split(lines: string[]): {
+      said: string[];
+      actions: string[];
+      usage?: Turn['usage'];
+      memory?: string[];
+    } {
       const said: string[] = [];
       const actions: string[] = [];
-      for (const l of lines) {
-        if (l.startsWith('run ')) continue;
+      const memory: string[] = [];
+      let usage: Turn['usage'];
+      for (const raw of lines) {
+        if (raw.startsWith('run ')) continue;
+        if (raw.startsWith('usage {')) {
+          try {
+            usage = JSON.parse(raw.slice(6));
+          } catch {
+            /* not ours */
+          }
+          continue;
+        }
+        // memory lines are saved, not shown as part of the answer
+        const { notes, rest } = memoryLines(raw);
+        memory.push(...notes);
+        if (!rest) continue;
+        const l = rest;
         if (TOOL.test(l) || l.startsWith('$ ')) actions.push(l);
         else said.push(l);
       }
-      return { said, actions: actions.slice(-MAX_ACTIONS) };
+      return {
+        said,
+        actions: actions.slice(-MAX_ACTIONS),
+        ...(usage ? { usage } : {}),
+        ...(memory.length ? { memory } : {}),
+      };
     },
   };
 }

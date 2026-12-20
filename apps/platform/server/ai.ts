@@ -4,6 +4,8 @@
  * or sees a key). A run works in a throwaway copy of the project; its changes come back with their
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
+import { codexImagesDir } from './harness.js';
+import { MEMORY_RULE } from './memory.js';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,7 +46,8 @@ export const RULES = `You are changing a FrescoKit client project. Its rules (CL
 - The client's code goes in custom/: hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/ (core/HOOKS.md explains hooks and routes).
 - Every user-facing text has French, English and Arabic versions.
 - Only edit files; don't run commands.
-
+- Save any image you create under custom/assets/.
+${MEMORY_RULE}
 `;
 export const PREAMBLE = `${RULES}The request:
 `;
@@ -52,6 +55,41 @@ export const PREAMBLE = `${RULES}The request:
 /** What a CLI reads on stdin: the rules, the conversation so far (D105), then the request, last. */
 export const promptFor = (request: string, context = '') => `${RULES}${context}The request:
 ${request}`;
+
+/**
+ * A skill picked with / (D115): Claude Code runs a message that starts with /name as that skill;
+ * Codex is told to use it by name.
+ */
+export const withSkill = (cli: CliName, skill: string | undefined, prompt: string) =>
+  !skill
+    ? prompt
+    : cli === 'claude'
+      ? `/${skill}\n\n${prompt}`
+      : `Use the ${skill} skill for this request.\n\n${prompt}`;
+
+/** Images Codex generated during a run, saved in its own folder: copied into the copy's custom/assets. */
+function bringCodexImages(copy: string, since: number) {
+  const dir = codexImagesDir();
+  const found: string[] = [];
+  const walk = (d: string, left: number) => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory() && left > 0) walk(f, left - 1);
+      else if (e.isFile() && /\.(png|jpe?g|webp|gif)$/i.test(e.name) && fs.statSync(f).mtimeMs >= since) found.push(f);
+    }
+  };
+  walk(dir, 2);
+  if (!found.length) return;
+  const assets = path.join(copy, 'custom', 'assets');
+  fs.mkdirSync(assets, { recursive: true });
+  for (const f of found) fs.copyFileSync(f, path.join(assets, path.basename(f)));
+}
 
 type Exec = { file: string; shell: boolean };
 
@@ -194,6 +232,19 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           );
       }
     if (e.type === 'result' && e.is_error) throw new AiError(502, 'ai_failed');
+    // what the turn used (D115): Claude Code's result, then Codex's turn below
+    if (e.type === 'result' && e.usage)
+      out.push(
+        `usage ${JSON.stringify({
+          input:
+            (e.usage.input_tokens ?? 0) +
+            (e.usage.cache_read_input_tokens ?? 0) +
+            (e.usage.cache_creation_input_tokens ?? 0),
+          output: e.usage.output_tokens ?? 0,
+          ...(typeof e.total_cost_usd === 'number' ? { cost: e.total_cost_usd } : {}),
+          ...(e.modelUsage ? { model: Object.keys(e.modelUsage)[0] } : {}),
+        })}`,
+      );
     // Codex (exec --json)
     if (e.type === 'item.completed' && e.item) {
       if (e.item.type === 'agent_message' && e.item.text) out.push(short(String(e.item.text)));
@@ -209,6 +260,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
         else if (/^https?:/.test(e.item.query ?? '')) out.push(`WebFetch ${e.item.query}`);
       }
     }
+    if (e.type === 'turn.completed' && e.usage)
+      out.push(
+        `usage ${JSON.stringify({
+          input: (e.usage.input_tokens ?? 0) + (e.usage.cached_input_tokens ?? 0),
+          output: e.usage.output_tokens ?? 0,
+        })}`,
+      );
     if (e.type === 'turn.failed' || e.type === 'error') throw new AiError(502, 'ai_failed');
     return out;
   }
@@ -233,7 +291,12 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
   }
 
   /** The CLI's arguments. The web stays off unless the request asks for it, and then only search and fetch (D104). */
-  function argsFor(cli: CliName, copy: string, web = false): string[] {
+  function argsFor(
+    cli: CliName,
+    copy: string,
+    web = false,
+    choice: { model?: string; effort?: string } = {},
+  ): string[] {
     return cli === 'claude'
       ? [
           '-p',
@@ -246,12 +309,17 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           web ? 'Read,Edit,Write,Glob,Grep,WebSearch,WebFetch' : 'Read,Edit,Write,Glob,Grep',
           '--disallowedTools',
           web ? 'Bash' : 'Bash,WebFetch,WebSearch',
+          // the model and effort picked in the Atelier (D115), checked against Claude Code's own
+          ...(choice.model ? ['--model', choice.model] : []),
+          ...(choice.effort ? ['--effort', choice.effort] : []),
         ]
       : [
           // the web, only when the request allows it (D104): Codex's own live search
           ...(web ? ['--search'] : []),
           'exec',
           '--json',
+          ...(choice.model ? ['-m', choice.model] : []),
+          ...(choice.effort ? ['-c', `model_reasoning_effort=${choice.effort}`] : []),
           // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
           // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals
           '--ignore-user-config',
@@ -296,6 +364,11 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
         context?: string;
         /** An earlier run whose working copy this one carries on (a follow-up, D105). */
         continue?: string | null;
+        /** The model and effort picked (D115), checked by harness.ts. */
+        model?: string;
+        effort?: string;
+        /** A skill picked with / (D115), checked by harness.ts. */
+        skill?: string;
       } = {},
     ): Promise<{ run: string; changes: Change[] }> {
       const exec =
@@ -312,9 +385,14 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       run.changes = null;
       runs.set(run.id, run);
       log(`run ${run.id}`);
+      const startedAt = Date.now();
       try {
         await new Promise<void>((resolve, reject) => {
-          const child = start(exec, argsFor(cli, run.copy, opts.web === true), run.copy);
+          const child = start(
+            exec,
+            argsFor(cli, run.copy, opts.web === true, { model: opts.model, effort: opts.effort }),
+            run.copy,
+          );
           run.child = child;
           let rest = '';
           let failure: unknown = null;
@@ -342,6 +420,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           const failed = () => stderr.slice(-12).forEach((l) => log(l));
           const timer = setTimeout(() => {
             run.child = null;
+            if (cli === 'codex') bringCodexImages(run.copy, startedAt);
             kill(child);
           }, TIME_LIMIT);
           child.on('error', (e) => reject(e));
@@ -358,7 +437,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
             failed();
             reject(failure ?? new AiError(502, 'ai_failed'));
           });
-          child.stdin!.end(promptFor(prompt, opts.context));
+          child.stdin!.end(withSkill(cli, opts.skill, promptFor(prompt, opts.context)));
         });
         run.child = null;
         run.changes = changes(root, run.copy);

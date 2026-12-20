@@ -11,6 +11,7 @@ import {
   Info,
   Keyboard,
   MagnifyingGlass,
+  PaintBrushBroad,
   Moon,
   Plus,
   SidebarSimple,
@@ -19,7 +20,7 @@ import {
   Sun,
   Translate,
 } from '@phosphor-icons/react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode, type CSSProperties } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import {
@@ -39,6 +40,7 @@ import {
   useAnimatedSidebar,
 } from '@frescokit/ui/motion/animated-sidebar';
 import { CommandPalette, type CommandItem } from '@frescokit/ui/motion/command-palette';
+import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { DARK, LIGHT, ThemeSelector } from '@frescokit/ui/rare/theme-selector';
 import { Segmented } from '@frescokit/ui/segmented';
 import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
@@ -95,6 +97,26 @@ function SidebarTop() {
   );
 }
 
+/** The sidebar's edge: drag to resize, click to fold (D115); folded, the plain rail unfolds it. */
+function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
+  const { t } = useI18n();
+  const { state, toggleSidebar } = useAnimatedSidebar();
+  if (state === 'collapsed') return <AnimatedSidebarRail />;
+  return (
+    <ResizeHandle
+      width={width.width}
+      min={width.min}
+      max={width.max}
+      onResize={width.setWidth}
+      onReset={width.reset}
+      onClick={toggleSidebar}
+      label={t('sidebar_resize')}
+      title={t('sidebar_resize_hint')}
+      className="start-full hidden -translate-x-1/2 md:block rtl:translate-x-1/2"
+    />
+  );
+}
+
 export function Shell() {
   const { t, locale, setLocale } = useI18n();
   const { mode, setMode } = useTheme();
@@ -103,6 +125,7 @@ export function Shell() {
   const session = useSession();
   const projects = useProjects();
   const [palette, setPalette] = useState(false);
+  const sidebar = useStoredWidth('fk-platform-sidebar-width', 240, 200, 360);
   const [settings, setSettings] = useState(false);
   const [section, setSection] = useState('general');
   const openSettings = useCallback(() => setSettings(true), []);
@@ -183,7 +206,8 @@ export function Shell() {
   ];
 
   return (
-    <AnimatedSidebarProvider>
+    // the sidebar is dragged wider or narrower (D115); its width is kept for next time
+    <AnimatedSidebarProvider style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}>
       <AnimatedSidebar collapsible="icon" ariaLabel={t('app_name')}>
         <AnimatedSidebarHeader>
           <SidebarTop />
@@ -200,6 +224,20 @@ export function Shell() {
           </AnimatedSidebarMenu>
         </AnimatedSidebarHeader>
         <AnimatedSidebarContent>
+          {/* the AI harness has its own place (D115) */}
+          <AnimatedSidebarGroup>
+            <AnimatedSidebarMenu>
+              <AnimatedSidebarMenuItem>
+                <NavButton
+                  to="/atelier"
+                  isActive={pathname.startsWith('/atelier')}
+                  icon={<PaintBrushBroad weight={pathname.startsWith('/atelier') ? 'fill' : 'regular'} />}
+                >
+                  {t('ai_page_title')}
+                </NavButton>
+              </AnimatedSidebarMenuItem>
+            </AnimatedSidebarMenu>
+          </AnimatedSidebarGroup>
           <AnimatedSidebarGroup>
             <div className="flex items-center">
               <AnimatedSidebarGroupLabel className="flex-1">{t('nav_clients')}</AnimatedSidebarGroupLabel>
@@ -245,7 +283,7 @@ export function Shell() {
             </AnimatedSidebarMenuItem>
           </AnimatedSidebarMenu>
         </AnimatedSidebarFooter>
-        <AnimatedSidebarRail />
+        <SidebarEdge width={sidebar} />
       </AnimatedSidebar>
       <AnimatedSidebarInset>
         <div className="flex min-h-svh flex-1 flex-col">

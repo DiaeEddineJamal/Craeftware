@@ -137,9 +137,10 @@ test('builds a module, and finds it on the canvas', async () => {
 
 test('helps write code with a (fake) AI CLI, applying only what the rules allow', async () => {
   test.setTimeout(2 * 60_000);
-  // the header's button opens its own page (D103, D107)
-  await page.getByRole('link', { name: 'Écrire avec l’IA' }).click();
-  await expect(page.getByRole('heading', { name: 'Écrire avec l’IA', level: 1 })).toBeVisible();
+  // the header's button opens the Atelier on this project (D103, D107, D115); the sidebar has its own way in
+  await page.getByRole('main').getByRole('link', { name: 'Atelier', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Atelier', level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/atelier\//);
   const sheet = page.getByRole('main').last();
   // Rare UI's AI kit (D104): the model picker and the prompt box
   await expect(sheet.getByRole('button', { name: 'IA : Claude Code' })).toBeVisible();

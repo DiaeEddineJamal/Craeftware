@@ -955,3 +955,38 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Settings → Updates** says in plain words when updates are not published yet (with the Releases page), or that there is no connection, instead of the updater's raw error.
 - **Alternatives:** blocking until every tool is installed (it would stop someone who only needs part of it); a guided install with links only (slower, error-prone); keeping the person's Codex config (it is theirs, made for their own work, not for a non-interactive edit in a copy).
 - **Decided by:** Luzi (the onboarding and its choices, the Rail TOC, no card, browsing for the folder, the orbs, the image animation); the details are Claude's, open to review.
+
+## D115. The Atelier: the AI harness, with its own place, choices, skills, shared instructions and memory, and usage
+
+- **Decision (Luzi, 2026-12-20; the details delegated to Claude overnight):** Write with AI becomes the Atelier, a complete harness for Claude Code and Codex, with one context per project. The plan is `docs/PLAN-harness.md`.
+- **Name:** "Atelier", the fresco painter's workshop (the same word in French; "المرسم" in Arabic). It replaces "Write with AI" on the button, the page, the breadcrumb and the sidebar.
+- **Its place:**
+  - An entry in the main sidebar opens the last project worked on, or a choice of projects.
+  - A switcher in the breadcrumb changes project.
+  - A project's page keeps one button into the Atelier on that project.
+  - The old `/projects/:id/ai/...` addresses lead to the same conversation in the Atelier.
+  - The project's Back office tab and button stay, and share one runner with the Atelier (Luzi: "go with the suggested").
+- **Resizable sidebars:** the main sidebar (200–360 px) and the conversation list (220–440 px).
+  - Drag the edge, or use the arrow keys on it; a double-click resets.
+  - The width is kept between visits. A click on the main sidebar's edge still folds it.
+  - Mirrored for Arabic.
+- **Model and effort, per CLI:**
+  - **Claude Code:** Fable, Opus, Sonnet or Haiku (its aliases for the latest models), with effort from low to max.
+  - **Codex:** the models it lists in its own cache, with each model's reasoning levels.
+  - One menu, as Claude's desktop app shows it ("Opus · High"), kept per CLI.
+  - The server checks every model and effort against these lists before it reaches a command line.
+- **Skills from /:**
+  - Typing `/` lists the selected CLI's installed skills (Claude Code: the person's, its plugins' and the project's; Codex: its skills folder), with their descriptions. Arrows and Enter pick one, which shows as a chip.
+  - Claude Code runs a message starting with `/name` as that skill; Codex is told to use `$name`.
+  - Only installed skills are accepted.
+- **Shared instructions and memory per project,** in the platform's data (`atelier/<project>/`), given to every request of both CLIs before the conversation:
+  - The person writes the instructions.
+  - **The AI saves memory by itself, as Claude's desktop app does (Luzi):** a `MEMORY:` line at the end of a reply. It is saved, taken out of the visible answer, and noted under the turn ("Remembered: …").
+  - The Instructions & memory panel lists every note, with who saved it and when, to edit, delete or add. A duplicate is kept once.
+- **Usage:** tokens (and cost when Claude Code reports it) per turn, from each CLI's last event. The conversation's total sits under the composer, with tokens per model on hover.
+- **Codex images:** Codex saves generated images in its own folder; those made during a run are copied into the copy's `custom/assets`, so they show and can be applied. Both CLIs are told to save images there.
+- **Alternatives:**
+  - The Atelier inside a project's tabs (too crowded for its panels).
+  - Memory proposed for approval (Luzi chose Claude's way).
+  - Separate model and effort pickers (they overflowed the composer).
+- **Decided by:** Luzi (the harness, its features, memory as Claude does it, the place left to Claude); the rest is Claude's, open to review.

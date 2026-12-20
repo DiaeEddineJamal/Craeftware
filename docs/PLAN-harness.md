@@ -8,6 +8,13 @@ Luzi's ask (2026-12-20): Write with AI becomes a complete harness, at the level 
 - The button on a project reads **Atelier**, with the matrix orb. The page title and breadcrumb read "Atelier".
 - Other names considered: Studio (common), Workbench (cold), Copilot (taken).
 
+## Its place in the platform (decided by Claude, Luzi delegated)
+
+- **The Atelier gets its own place:** an entry in the main sidebar, under Clients. Opening it asks which project to work on (the last one is remembered); a project picker in its header switches project.
+- **A project's page keeps one button, "Open in the Atelier",** which lands in the Atelier on that project.
+- The harness has panels (conversations, chat, browser, terminal) that do not fit inside a project's tabs. It also suits work that moves across projects.
+- **The sidebars resize:** the platform's main sidebar and the Atelier's conversation list are dragged wider or narrower within limits. The width is kept for next time; a double-click resets it.
+
 ## The back office and the harness (Luzi: "go with the suggested")
 
 - The project page keeps its Back office tab and button, for anyone, AI or not.

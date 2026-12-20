@@ -84,7 +84,16 @@ describe('the AI CLIs', () => {
 describe('a run', () => {
   let p: Awaited<ReturnType<typeof platform>>;
   beforeAll(async () => {
-    p = await platform(fakeAiEnv().env);
+    // the person's own Claude and Codex folders, made up: a skill installed, no models cached (D115)
+    const claudeDir = path.join(dir, 'claude-home');
+    fs.mkdirSync(path.join(claudeDir, 'skills', 'frescokit-test-skill'), { recursive: true });
+    fs.writeFileSync(
+      path.join(claudeDir, 'skills', 'frescokit-test-skill', 'SKILL.md'),
+      '---\nname: frescokit-test-skill\ndescription: A skill for the tests.\n---\nDo the thing.\n',
+    );
+    const codexDir = path.join(dir, 'codex-home');
+    fs.mkdirSync(codexDir, { recursive: true });
+    p = await platform({ ...fakeAiEnv().env, CLAUDE_CONFIG_DIR: claudeDir, CODEX_HOME: codexDir });
   });
 
   it('works in a copy, shows what it does, and returns its changes with what the rules refuse', async () => {
@@ -193,6 +202,29 @@ describe('a run', () => {
     await p.api(`/api/projects/${p.id}/ai/${events.at(-1).result.run}`, { method: 'DELETE' });
   });
 
+  it("lists each CLI's models and the skills installed (D115)", async () => {
+    const models = (await p.api('/api/ai/models')).body;
+    expect(models.claude.map((m: any) => m.id)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
+    expect(models.codex.map((m: any) => m.id)).toEqual(['default']);
+    const skills = (await p.api(`/api/projects/${p.id}/ai/skills`)).body;
+    expect(skills.claude).toEqual([{ name: 'frescokit-test-skill', description: 'A skill for the tests.' }]);
+  });
+
+  it('passes the model, effort and skill picked, and only those the CLI offers (D115)', async () => {
+    const r = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'show choices', model: 'opus', effort: 'high', skill: 'frescokit-test-skill' },
+    });
+    const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('--model opus | --effort high | /frescokit-test-skill');
+    const bad = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'show choices', model: 'opus; rm -rf', effort: 'huge', skill: 'not-installed' },
+    });
+    const plain = (await p.follow(bad.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(plain).toContain('no skill');
+  });
+
   it('fails cleanly, and can be stopped', async () => {
     const failed = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',
@@ -246,6 +278,63 @@ async function eventsSoFar(job: string) {
     .filter(Boolean)
     .map((l) => JSON.parse(l.replace(/^data: /, '')));
 }
+
+describe("the Atelier's instructions and memory (D115)", () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  beforeAll(async () => {
+    p = await platform(fakeAiEnv().env);
+  });
+
+  it('saves what the AI chose to remember, and gives it and the instructions to every later request', async () => {
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const first = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'remember this' },
+    });
+    await p.follow(first.body.job);
+    const saved = (await p.api(`/api/projects/${p.id}/atelier/context`)).body;
+    expect(saved.memory.map((n: any) => [n.text, n.by])).toEqual([['The client prefers dark mode.', 'ai']]);
+    const turn = (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns[0];
+    // the memory line is saved, not shown; the usage is kept
+    expect(turn.said.join('\n')).not.toContain('MEMORY:');
+    expect(turn.memory).toEqual(['The client prefers dark mode.']);
+    expect(turn.usage).toMatchObject({ input: 120, output: 30, cost: 0.002 });
+
+    await p.api(`/api/projects/${p.id}/atelier/instructions`, {
+      method: 'PUT',
+      body: { instructions: 'Keep texts short.' },
+    });
+    const second = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'and now' },
+    });
+    const lines = (await p.follow(second.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('I remember: - The client prefers dark mode.');
+    expect(lines).toContain('I have your instructions.');
+  });
+
+  it('lets the person add, edit and delete notes', async () => {
+    const note = (
+      await p.api(`/api/projects/${p.id}/atelier/memory`, { method: 'POST', body: { text: 'Uses Moroccan dirham.' } })
+    ).body;
+    expect(note.by).toBe('you');
+    expect(
+      (await p.api(`/api/projects/${p.id}/atelier/memory`, { method: 'POST', body: { text: 'uses moroccan dirham.' } }))
+        .body,
+    ).toEqual({ duplicate: true });
+    await p.api(`/api/projects/${p.id}/atelier/memory/${note.id}`, { method: 'PUT', body: { text: 'Prices in MAD.' } });
+    expect((await p.api(`/api/projects/${p.id}/atelier/context`)).body.memory.map((n: any) => n.text)).toContain(
+      'Prices in MAD.',
+    );
+    await p.api(`/api/projects/${p.id}/atelier/memory/${note.id}`, { method: 'DELETE' });
+    expect((await p.api(`/api/projects/${p.id}/atelier/context`)).body.memory.map((n: any) => n.text)).not.toContain(
+      'Prices in MAD.',
+    );
+    expect((await p.api(`/api/projects/${p.id}/atelier/memory`, { method: 'POST', body: { text: '  ' } })).status).toBe(
+      400,
+    );
+  });
+});
 
 describe('conversations (D105)', () => {
   let p: Awaited<ReturnType<typeof platform>>;

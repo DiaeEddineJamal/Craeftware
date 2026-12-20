@@ -1,0 +1,158 @@
+/*
+ * The Atelier's choices (DECISIONS.md D115): the models each CLI offers with their effort levels, and
+ * the skills installed for each. Everything the person picks is checked against these lists before it
+ * reaches a command line: a model or effort is never free text.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export type ModelChoice = { id: string; label: string; efforts: string[]; defaultEffort: string | null };
+export type Skill = { name: string; description: string };
+
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** Claude Code's aliases always mean its latest models (`claude --help`). */
+const CLAUDE_MODELS: ModelChoice[] = [
+  { id: 'fable', label: 'Fable', efforts: CLAUDE_EFFORTS, defaultEffort: null },
+  { id: 'opus', label: 'Opus', efforts: CLAUDE_EFFORTS, defaultEffort: null },
+  { id: 'sonnet', label: 'Sonnet', efforts: CLAUDE_EFFORTS, defaultEffort: null },
+  { id: 'haiku', label: 'Haiku', efforts: [], defaultEffort: null },
+];
+const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+
+const codexHome = (env: NodeJS.ProcessEnv) => env.CODEX_HOME || path.join(os.homedir(), '.codex');
+const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+
+/** Codex's own model list, as it cached it (the models it shows, with their reasoning levels). */
+function codexModels(env: NodeJS.ProcessEnv): ModelChoice[] {
+  try {
+    const cache = JSON.parse(fs.readFileSync(path.join(codexHome(env), 'models_cache.json'), 'utf8'));
+    const list = (cache.models ?? []) as {
+      slug?: string;
+      display_name?: string;
+      visibility?: string;
+      supported_reasoning_levels?: { effort: string }[];
+      default_reasoning_level?: string;
+    }[];
+    return list
+      .filter((m) => m.slug && m.visibility !== 'hide' && SAFE.test(m.slug))
+      .map((m) => ({
+        id: m.slug!,
+        label: m.display_name || m.slug!,
+        efforts: (m.supported_reasoning_levels ?? []).map((l) => l.effort).filter((e) => SAFE.test(e)),
+        defaultEffort: m.default_reasoning_level ?? null,
+      }));
+  } catch {
+    // no cache yet (Codex never opened): Codex's own default only
+    return [];
+  }
+}
+
+/** What may go on a command line as a model or an effort. */
+const SAFE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+
+export function aiModels(env: NodeJS.ProcessEnv = process.env) {
+  const codex = codexModels(env);
+  return {
+    claude: CLAUDE_MODELS,
+    codex: codex.length
+      ? codex
+      : [{ id: 'default', label: 'Default', efforts: CODEX_EFFORTS, defaultEffort: null } as ModelChoice],
+  };
+}
+
+/** The model and effort to pass, if they are among the CLI's choices; otherwise the CLI's defaults. */
+export function checkedChoice(
+  cli: 'claude' | 'codex',
+  model: unknown,
+  effort: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+): { model?: string; effort?: string } {
+  const list = aiModels(env)[cli];
+  const m = typeof model === 'string' ? list.find((x) => x.id === model && x.id !== 'default') : undefined;
+  const efforts = m?.efforts ?? (cli === 'claude' ? CLAUDE_EFFORTS : CODEX_EFFORTS);
+  const e = typeof effort === 'string' && efforts.includes(effort) && SAFE.test(effort) ? effort : undefined;
+  return { ...(m ? { model: m.id } : {}), ...(e ? { effort: e } : {}) };
+}
+
+/** A SKILL.md's name and description, from its front matter. */
+function readSkill(file: string): Skill | null {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+    // a value on its line, or a folded/literal block (description: > / |) on the indented lines below
+    const field = (k: string) => {
+      const lines = front.split(/\r?\n/);
+      const i = lines.findIndex((l) => l.startsWith(`${k}:`));
+      if (i < 0) return undefined;
+      const value = lines[i]!.slice(k.length + 1).trim();
+      if (!/^[>|][+-]?$/.test(value)) return value.replace(/^["']|["']$/g, '');
+      const block: string[] = [];
+      for (const l of lines.slice(i + 1)) {
+        if (!/^\s+\S/.test(l)) break;
+        block.push(l.trim());
+      }
+      return block.join(' ');
+    };
+    const name = field('name') || path.basename(path.dirname(file));
+    if (!SAFE.test(name.replace(/:/g, '-'))) return null;
+    return { name, description: (field('description') ?? '').slice(0, 240) };
+  } catch {
+    return null;
+  }
+}
+
+/** SKILL.md files under a folder, a few levels down at most. */
+function skillsUnder(dir: string, depth = 3): Skill[] {
+  const out: Skill[] = [];
+  const walk = (d: string, left: number) => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.isFile() && e.name === 'SKILL.md') {
+        const s = readSkill(path.join(d, e.name));
+        if (s) out.push(s);
+      } else if (e.isDirectory() && left > 0 && e.name !== 'node_modules' && !e.name.startsWith('.')) {
+        walk(path.join(d, e.name), left - 1);
+      }
+    }
+  };
+  walk(dir, depth);
+  return out;
+}
+
+const unique = (skills: Skill[]) =>
+  [...new Map(skills.map((s) => [s.name, s])).values()].sort((a, b) => a.name.localeCompare(b.name));
+
+/** The skills each CLI can use for this project: the person's, its plugins', and the project's own. */
+export function aiSkills(root: string, env: NodeJS.ProcessEnv = process.env) {
+  return {
+    claude: unique([
+      ...skillsUnder(path.join(claudeHome(env), 'skills'), 2),
+      ...skillsUnder(path.join(claudeHome(env), 'plugins'), 6),
+      ...skillsUnder(path.join(root, '.claude', 'skills'), 2),
+    ]),
+    codex: unique([
+      ...skillsUnder(path.join(codexHome(env), 'skills'), 3),
+      ...skillsUnder(path.join(root, '.agents', 'skills'), 2),
+    ]),
+  };
+}
+
+/** A skill the person picked, if it is one of the CLI's. */
+export function checkedSkill(
+  root: string,
+  cli: 'claude' | 'codex',
+  skill: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  if (typeof skill !== 'string' || !skill) return undefined;
+  return aiSkills(root, env)[cli].find((s) => s.name === skill)?.name;
+}
+
+/** Where Codex saves the images it generates (outside the project: they are brought into the copy). */
+export const codexImagesDir = (env: NodeJS.ProcessEnv = process.env) => path.join(codexHome(env), 'generated_images');

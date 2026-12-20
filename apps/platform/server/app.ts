@@ -34,6 +34,8 @@ import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
+import { aiModels, aiSkills, checkedChoice, checkedSkill } from './harness.js';
+import { createMemory, MemoryError } from './memory.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home } from './home.js';
@@ -87,6 +89,8 @@ export function createPlatform({
   const app = express();
   const jobs = createJobs();
   const ai = createAi(aiEnv);
+  // the Atelier's instructions and memory per project, shared by both CLIs (D115)
+  const memory = createMemory(home.dir);
   const conversations = createConversations(home.dir);
   const runner = track(createRunner(home.dir));
   app.disable('x-powered-by');
@@ -388,6 +392,36 @@ export function createPlatform({
     res.json(listModules(projectRoot(req.params.id!)));
   });
   /* ---------- optional AI (BRIEF §6, D65–D69) */
+  /** The Atelier's instructions and memory for a project (D115). */
+  api.get('/projects/:id/atelier/context', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json({ instructions: memory.instructions(req.params.id!), memory: memory.notes(req.params.id!) });
+  });
+  api.put('/projects/:id/atelier/instructions', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json({ instructions: memory.setInstructions(req.params.id!, req.body?.instructions) });
+  });
+  api.post('/projects/:id/atelier/memory', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(memory.add(req.params.id!, req.body?.text, 'you') ?? { duplicate: true });
+  });
+  api.put('/projects/:id/atelier/memory/:note', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(memory.update(req.params.id!, req.params.note!, req.body?.text));
+  });
+  api.delete('/projects/:id/atelier/memory/:note', (req, res) => {
+    projectRoot(req.params.id!);
+    memory.remove(req.params.id!, req.params.note!);
+    res.json({ ok: true });
+  });
+  /** Each CLI's models with their effort levels (D115). */
+  api.get('/ai/models', (_req, res) => {
+    res.json(aiModels(aiEnv));
+  });
+  /** The skills each CLI can use for this project, offered from / (D115). */
+  api.get('/projects/:id/ai/skills', (req, res) => {
+    res.json(aiSkills(projectRoot(req.params.id!), aiEnv));
+  });
   api.get('/ai', async (req, res) => {
     res.json(await ai.detect(req.query.refresh === '1'));
   });
@@ -431,9 +465,14 @@ export function createPlatform({
     const cli = String(req.body?.cli ?? '');
     const prompt = String(req.body?.prompt ?? '');
     await ai.check(root, cli, prompt);
-    // searching the web is a choice per request, and only Claude Code is given it (D104)
+    // searching the web is a choice per request (D104); the model, effort and skill are checked (D115)
     const web = req.body?.web === true;
-    const job = jobs.start('ai', (log) => ai.run(root, cli as CliName, prompt, log, { web }));
+    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv);
+    const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
+    const context = memory.contextFor(req.params.id!);
+    const job = jobs.start('ai', (log) =>
+      ai.run(root, cli as CliName, prompt, log, { web, ...choice, skill, context }),
+    );
     res.json({ job: job.id });
   });
   api.post('/projects/:id/ai/:run/cancel', (req, res) => {
@@ -502,13 +541,21 @@ export function createPlatform({
     const root = projectRoot(pid);
     const cli = String(req.body?.cli ?? '');
     const prompt = String(req.body?.prompt ?? '');
-    // searching the web is a choice per request, and only Claude Code is given it (D104)
-    const web = req.body?.web === true && cli === 'claude';
+    // searching the web is a choice per request, for both CLIs (D104, D114); the model, effort and skill are checked (D115)
+    const web = req.body?.web === true;
+    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv);
+    const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const before = conversations.get(pid, cid);
     await ai.check(root, cli, prompt);
     // the context is the same whichever CLI takes the turn: the conversation is ours, not a CLI's
-    const context = contextFor(before.turns);
-    const turn = conversations.begin(pid, cid, { cli: cli as CliName, prompt, web });
+    const context = memory.contextFor(pid) + contextFor(before.turns);
+    const turn = conversations.begin(pid, cid, {
+      cli: cli as CliName,
+      prompt,
+      web,
+      ...choice,
+      ...(skill ? { skill } : {}),
+    });
     const lines: string[] = [];
     const record = (change: (c: Conversation) => void) => {
       try {
@@ -523,7 +570,13 @@ export function createPlatform({
         log(l);
       };
       try {
-        const r = await ai.run(root, cli as CliName, prompt, tee, { web, context, continue: before.run });
+        const r = await ai.run(root, cli as CliName, prompt, tee, {
+          web,
+          context,
+          continue: before.run,
+          ...choice,
+          skill,
+        });
         record((c) => {
           const t = c.turns.find((x) => x.id === turn.id);
           if (t)
@@ -531,6 +584,8 @@ export function createPlatform({
               files: r.changes.map(({ path: p, kind }) => ({ path: p, kind })),
               outcome: 'pending',
             });
+          // what it chose to remember, kept for every later request (D115)
+          for (const note of t?.memory ?? []) memory.add(pid, note, 'ai');
           c.run = r.run;
         });
         return { ...r, turn: turn.id };
@@ -664,7 +719,12 @@ export function createPlatform({
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code, ...err.details });
-    if (err instanceof FileError || err instanceof AiError || err instanceof ConversationError)
+    if (
+      err instanceof FileError ||
+      err instanceof AiError ||
+      err instanceof ConversationError ||
+      err instanceof MemoryError
+    )
       return res.status(err.status).json({ error: err.code });
     if (err instanceof ModuleProblem)
       return res

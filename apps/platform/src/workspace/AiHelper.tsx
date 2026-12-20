@@ -1,12 +1,13 @@
 /*
  * "Help me write this" (BRIEF §6, DECISIONS.md D65–D69, D103–D105): shown only when Claude Code or
- * the Codex CLI is installed and signed in here. It has its own page (`/projects/:id/ai/:conversation`):
+ * the Codex CLI is installed and signed in here. It is the Atelier (`/atelier/:id/:conversation`, D115):
  * the project's conversations on one side, the open one on the other, drawn with Rare UI's AI kit.
  * A conversation is the platform's, not a CLI's, so Claude Code and Codex share it: either can take the
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
  */
 import {
+  Brain,
   ChatCircle,
   Globe,
   MagnifyingGlass,
@@ -17,6 +18,10 @@ import {
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ProjectSwitcher, rememberAtelierProject } from './Atelier';
+import { ContextPanel } from './Context';
+import { ChoiceMenu, SkillChip, SkillMenu, useAtelierChoice, useModels, useSkillMenu, useSkills } from './Choices';
+import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
@@ -43,7 +48,6 @@ import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
-import { Monogram } from '@/Monogram';
 import { DiffView } from '@/workspace/DiffView';
 
 type CliName = 'claude' | 'codex';
@@ -61,6 +65,11 @@ type Turn = {
   files: { path: string; kind: Change['kind'] }[];
   outcome: Outcome;
   applied?: string[];
+  model?: string;
+  effort?: string;
+  skill?: string;
+  usage?: { input: number; output: number; cost?: number; model?: string };
+  memory?: string[];
 };
 type Conversation = {
   id: string;
@@ -105,7 +114,7 @@ export function readActivity(lines: string[]): Activity {
   let state: Activity['state'] = 'thinking';
   let detail: string | undefined;
   for (const line of lines) {
-    if (line.startsWith('run ')) continue;
+    if (line.startsWith('run ') || line.startsWith('usage {')) continue;
     if (line.startsWith('$ ')) {
       state = 'analyzing';
       detail = line.slice(2);
@@ -113,7 +122,13 @@ export function readActivity(lines: string[]): Activity {
     }
     const tool = TOOL.exec(line);
     if (!tool) {
-      said.push(line);
+      // memory lines are saved, not shown (D115)
+      const text = line
+        .split(/\r?\n/)
+        .filter((l) => !/^\s*MEMORY:/.test(l))
+        .join('\n')
+        .trim();
+      if (text) said.push(text);
       continue;
     }
     const [, name, arg] = tool as unknown as [string, string, string | undefined];
@@ -172,7 +187,7 @@ export function AiButton({ projectId }: { projectId: string }) {
       <TooltipTrigger asChild>
         <Button variant="outline" size="sm" asChild>
           <Link
-            to={`/projects/${projectId}/ai`}
+            to={`/atelier/${projectId}`}
             onPointerEnter={() => setWake(true)}
             onPointerLeave={() => setWake(false)}
             onFocus={() => setWake(true)}
@@ -200,11 +215,16 @@ export function AiPage() {
   const clis = useClis();
   // the conversation list folds away for a wider thread (D108); the choice is kept for next time
   const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
+  const [contextOpen, setContextOpen] = useState(false);
   const toggleList = () =>
     setListOpen((o) => {
       localStorage.setItem(LIST_KEY, o ? 'closed' : 'open');
       return !o;
     });
+
+  useEffect(() => {
+    if (project.data) rememberAtelierProject(project.data.id);
+  }, [project.data]);
 
   if (project.isPending || clis.isPending) return <Loader className="py-24" />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
@@ -215,19 +235,21 @@ export function AiPage() {
       <PageHeader
         crumbs={
           <>
+            {/* the project worked on, and the others a click away (D115) */}
             <Crumb>
-              <Link to="/">{t('clients_title')}</Link>
-            </Crumb>
-            <Crumb>
-              <Link to={`/projects/${p.id}`} className="inline-flex items-center gap-1.5">
-                <Monogram name={p.name} />
-                {p.name}
-              </Link>
+              <ProjectSwitcher id={p.id} name={p.name} />
             </Crumb>
           </>
         }
         title={t('ai_page_title')}
+        actions={
+          <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
+            <Brain />
+            {t('atelier_context')}
+          </Button>
+        }
       />
+      <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
       {clis.ready.length ? (
         <div className="flex min-h-0 flex-1">
           {/* the list's own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
@@ -281,7 +303,7 @@ function ListRail({ projectId, onExpand }: { projectId: string; onExpand(): void
       <IconAction label={t('ai_conv_show')} onClick={onExpand}>
         <SidebarSimple className="rtl:-scale-x-100" />
       </IconAction>
-      <IconAction label={t('ai_conv_new')} onClick={() => navigate(`/projects/${projectId}/ai`)}>
+      <IconAction label={t('ai_conv_new')} onClick={() => navigate(`/atelier/${projectId}`)}>
         <Plus />
       </IconAction>
     </nav>
@@ -297,6 +319,7 @@ function ConversationList({
   current?: string;
   onCollapse(): void;
 }) {
+  const width = useStoredWidth('fk-atelier-list-width', 288, 220, 440);
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -328,19 +351,31 @@ function ConversationList({
     void api(`/api/projects/${projectId}/conversations/${c.id}`, { method: 'DELETE' })
       .then(() => {
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
-        if (c.id === current) navigate(`/projects/${projectId}/ai`, { replace: true });
+        if (c.id === current) navigate(`/atelier/${projectId}`, { replace: true });
       })
       .catch((e) => toast.error(t(errorKey(e))));
 
   return (
     <nav
       aria-label={t('ai_conversations')}
-      className="hidden w-72 shrink-0 flex-col border-e bg-background-subtle md:flex"
+      className="relative hidden shrink-0 flex-col border-e bg-background-subtle md:flex"
+      style={{ width: width.width }}
     >
+      {/* dragged wider or narrower, the width kept for next time (D115) */}
+      <ResizeHandle
+        width={width.width}
+        min={width.min}
+        max={width.max}
+        onResize={width.setWidth}
+        onReset={width.reset}
+        label={t('ai_list_resize')}
+        title={t('ai_list_resize_hint')}
+        className="end-0 translate-x-1/2 rtl:-translate-x-1/2"
+      />
       <div className="grid gap-2 p-3">
         <div className="flex items-center gap-1.5">
           <Button variant="outline" className="flex-1 justify-start" asChild>
-            <Link to={`/projects/${projectId}/ai`}>
+            <Link to={`/atelier/${projectId}`}>
               <Plus />
               {t('ai_conv_new')}
             </Link>
@@ -392,7 +427,7 @@ function ConversationList({
                     ) : (
                       <>
                         <Link
-                          to={`/projects/${projectId}/ai/${c.id}`}
+                          to={`/atelier/${projectId}/${c.id}`}
                           aria-current={c.id === current ? 'page' : undefined}
                           className={cn(
                             'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg py-2 ps-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
@@ -503,6 +538,16 @@ function Orb({ state }: { state: OrbState }) {
   return <ThinkingOrb state={state} size={20} color={FRESCOKIT_ACCENT} theme={dark ? 'dark' : 'light'} aria-hidden />;
 }
 
+/** Tokens (and cost when the CLI says it), short: "1.2k tokens · $0.03". */
+function usageText(u: { input: number; output: number; cost?: number }, locale: string) {
+  const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
+  const cost =
+    typeof u.cost === 'number'
+      ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(u.cost)
+      : '';
+  return [`${n.format(u.input + u.output)} tokens`, cost].filter(Boolean).join(' · ');
+}
+
 /** Images an AI may add (D114). */
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 /** A request for an image, in French, English or Arabic: the generation animation shows while it runs. */
@@ -555,7 +600,7 @@ function TurnImages({ turn, projectId, run }: { turn: Turn; projectId: string; r
 
 /** A finished turn, as saved: the request, who answered and how it ended, the pages, the words. */
 function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; run: string | null }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const labels = useKitLabels();
   const activity = readActivity(turn.actions);
   const text = turn.said.join('\n\n');
@@ -578,6 +623,18 @@ function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; ru
       <p className="flex flex-wrap items-center gap-2 text-xs text-foreground-subtle">
         <TerminalWindow aria-hidden className="size-3.5" />
         <span>{CLI_LABEL[turn.cli]}</span>
+        {turn.model ? <span className="font-mono">{turn.model}</span> : null}
+        {turn.usage ? (
+          <>
+            <span aria-hidden>·</span>
+            <span
+              className="font-mono"
+              title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
+            >
+              {usageText(turn.usage, locale)}
+            </span>
+          </>
+        ) : null}
         {end ? (
           <>
             <span aria-hidden>·</span>
@@ -601,12 +658,20 @@ function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; ru
       ) : null}
       {text ? <StreamingResponse text={text} status="done" labels={labels.stream} /> : null}
       <TurnImages turn={turn} projectId={projectId} run={run} />
+      {turn.memory?.length ? (
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            {t('ai_memory_saved')} {turn.memory.join(' · ')}
+          </span>
+        </p>
+      ) : null}
     </article>
   );
 }
 
 function Session({ projectId, cid, clis }: { projectId: string; cid?: string; clis: Cli[] }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -620,6 +685,16 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
   );
   const [web, setWeb] = useState(false);
   const [prompt, setPrompt] = useState('');
+  // the model and effort per CLI, and a skill picked with / (D115)
+  const models = useModels();
+  const skills = useSkills(projectId);
+  const choices = useAtelierChoice();
+  const [skill, setSkill] = useState<string | undefined>();
+  const skillMenu = useSkillMenu(skills.data?.[cli] ?? [], prompt, (name) => {
+    setSkill(name);
+    setPrompt('');
+  });
+  const choice = choices.all[cli] ?? {};
   type Live = { prompt: string; web: boolean; cli: CliName };
   // a conversation just made for the first request: its job comes along in the navigation
   const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
@@ -683,15 +758,16 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
-        body: { cli, prompt: text, web: useWeb },
+        body: { cli, prompt: text, web: useWeb, model: choice.model, effort: choice.effort, skill },
       });
+      setSkill(undefined);
       if (cid) {
         setLive(next);
         job.follow(r.job);
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
       } else {
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
-        navigate(`/projects/${projectId}/ai/${id}`, { state: { job: r.job, live: next } });
+        navigate(`/atelier/${projectId}/${id}`, { state: { job: r.job, live: next } });
       }
     } catch (e) {
       setPrompt(text);
@@ -796,6 +872,27 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
     return <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>;
 
   const saved = (c?.turns ?? []).filter((x) => !(live && x.outcome === 'working'));
+  // what the conversation used, and by which model (D115)
+  const used = (c?.turns ?? []).filter((x) => x.usage);
+  const total = used.length
+    ? used.reduce(
+        (a, x) => ({
+          input: a.input + x.usage!.input,
+          output: a.output + x.usage!.output,
+          cost: (a.cost ?? 0) + (x.usage!.cost ?? 0) || undefined,
+        }),
+        { input: 0, output: 0, cost: undefined as number | undefined },
+      )
+    : null;
+  const byModel = Object.entries(
+    used.reduce<Record<string, number>>((a, x) => {
+      const k = x.model ?? x.usage!.model ?? CLI_LABEL[x.cli];
+      a[k] = (a[k] ?? 0) + x.usage!.input + x.usage!.output;
+      return a;
+    }, {}),
+  )
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\n');
   const lines = failed ? job.lines.slice(0, -1) : job.lines;
   const activity = readActivity(lines);
   const status: AiStatusState = job.running ? activity.state : failed ? 'error' : 'done';
@@ -891,7 +988,13 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
       </div>
 
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
-      <div className="mx-auto w-full max-w-2xl px-6 pb-6">
+      <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
+        <SkillMenu menu={skillMenu} />
+        {skill ? (
+          <div className="mb-2 flex">
+            <SkillChip name={skill} onRemove={() => setSkill(undefined)} />
+          </div>
+        ) : null}
         <PromptBox
           value={prompt}
           onValueChange={setPrompt}
@@ -901,7 +1004,12 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
           placeholder={empty ? t('ai_placeholder') : t('ai_placeholder_followup')}
           efforts={[{ id: 'send', label: t('ai_start'), color: FRESCOKIT_ACCENT }]}
           labels={{ send: t('ai_start'), sendHold: t('ai_start'), stop: t('ai_stop') }}
-          inputProps={{ 'aria-label': t('ai_prompt'), autoFocus: true, maxLength: 4000 }}
+          inputProps={{
+            'aria-label': t('ai_prompt'),
+            autoFocus: true,
+            maxLength: 4000,
+            onKeyDown: skillMenu.onKeyDown,
+          }}
           actions={
             <>
               <ModelPicker
@@ -929,6 +1037,14 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
                   intelligence: t('ai_intelligence'),
                   meter: (value, total) => t('ai_meter', { value, total }),
                 }}
+              />
+              <ChoiceMenu
+                models={models.data?.[cli] ?? []}
+                fallbackEfforts={
+                  cli === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high', 'xhigh']
+                }
+                value={choice}
+                onChange={(next) => choices.set(cli, next)}
               />
               {canWeb ? (
                 <Tooltip>
@@ -959,6 +1075,14 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
           <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-foreground-subtle">
             <ChatCircle aria-hidden className="size-3.5" />
             {t('ai_shared_context')}
+            {total ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="font-mono" title={byModel}>
+                  {usageText(total, locale)}
+                </span>
+              </>
+            ) : null}
           </p>
         ) : null}
       </div>

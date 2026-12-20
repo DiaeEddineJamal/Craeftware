@@ -6,7 +6,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Direction } from 'radix-ui';
 import type { ReactNode } from 'react';
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router';
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  useLocation,
+  useParams,
+  type RouteObject,
+} from 'react-router';
 import { KitLocale } from '@frescokit/ui/kit';
 import { SoundProvider } from '@frescokit/ui/lib/sound';
 import { Loader } from '@frescokit/ui/loader';
@@ -21,6 +29,7 @@ import { NewClient } from '@/screens/NewClient';
 import { Onboarding } from '@/screens/Onboarding';
 import { Workspace } from '@/screens/Workspace';
 import { AiPage } from '@/workspace/AiHelper';
+import { AtelierHome } from '@/workspace/Atelier';
 import { Shell } from './Shell';
 
 export const newQueryClient = () =>
@@ -84,6 +93,12 @@ export function SetupGate() {
   return <Outlet />;
 }
 
+/** An old Write with AI address, in the Atelier. */
+function ToAtelier() {
+  const { id, cid } = useParams();
+  return <Navigate to={`/atelier/${id}${cid ? `/${cid}` : ''}`} replace />;
+}
+
 export const routes: RouteObject[] = [
   {
     element: (
@@ -100,10 +115,12 @@ export const routes: RouteObject[] = [
           { index: true, element: <Dashboard /> },
           { path: 'new', element: <NewClient /> },
           { path: 'projects/:id', element: <Workspace /> },
-          // writing with AI has its own page (D103), not a side panel
-          { path: 'projects/:id/ai', element: <AiPage /> },
-          // a conversation of its own (D105)
-          { path: 'projects/:id/ai/:cid', element: <AiPage /> },
+          // the Atelier, the AI harness, has its own place (D115); a conversation has its own address (D105)
+          { path: 'atelier', element: <AtelierHome /> },
+          { path: 'atelier/:id', element: <AiPage /> },
+          { path: 'atelier/:id/:cid', element: <AiPage /> },
+          // where Write with AI was (D103): the same conversation in the Atelier
+          { path: 'projects/:id/ai/:cid?', element: <ToAtelier /> },
         ],
       },
     ],

@@ -16,6 +16,17 @@ if (args[0] === '--version') {
     const request = prompt.split('The request:\n')[1] ?? '';
     say({ type: 'system', subtype: 'init' });
     if (!prompt.includes('Never edit core/')) process.exit(3);
+    // what it was given (D115): the model and effort flags, and a skill as the message's first line
+    if (request.includes('show choices')) {
+      const flag = (f) => (args.includes(f) ? `${f} ${args[args.indexOf(f) + 1]}` : '');
+      const skill = prompt.startsWith('/') ? prompt.split('\n')[0] : 'no skill';
+      say({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'text', text: [flag('--model'), flag('--effort'), skill].filter(Boolean).join(' | ') }],
+        },
+      });
+    }
     if (request.includes('slow')) await new Promise((r) => setTimeout(r, 60_000));
     if (request.includes('fail')) {
       say({ type: 'result', subtype: 'error', is_error: true });
@@ -50,7 +61,27 @@ if (args[0] === '--version') {
     // two it must not get: a core file, and a new file outside custom/
     fs.appendFileSync(path.join(cwd, 'core', 'server.ts'), '\n// a quick fix in core\n');
     fs.writeFileSync(path.join(cwd, 'AI.md'), 'outside custom\n');
-    say({ type: 'result', subtype: 'success', is_error: false, result: 'Done.' });
+    // memory (D115): it saves a note when asked to remember, and says what it was given to remember
+    if (request.includes('remember'))
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'Noted.\nMEMORY: The client prefers dark mode.' }] },
+      });
+    if (prompt.includes('What you remember about this project')) {
+      const remembered =
+        prompt.split('What you remember about this project and the person:\n')[1]?.split('\n')[0] ?? '';
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: `I remember: ${remembered}` }] } });
+    }
+    if (prompt.includes("The person's instructions for this project:"))
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: 'I have your instructions.' }] } });
+    say({
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      result: 'Done.',
+      usage: { input_tokens: 120, output_tokens: 30 },
+      total_cost_usd: 0.002,
+    });
   });
 } else {
   process.exit(2);
