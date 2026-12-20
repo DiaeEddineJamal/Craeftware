@@ -40,7 +40,7 @@ import {
 } from './modules.js';
 import { createJobs, run } from './jobs.js';
 import { spawn } from 'node:child_process';
-import { describeSite, hookNames } from './describe.js';
+import { describeSite, hookNames, siteBrand } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
 import { aiModels, aiSkills, checkedChoice, checkedSkill, HANDOFF_RULE } from './harness.js';
@@ -368,6 +368,10 @@ export function createPlatform({
     const root = projectRoot(req.params.id!);
     runner.stop(req.params.id!);
     res.json(runner.status(req.params.id!, path.basename(root)));
+  });
+  /** The project's own colour from its site definition, for the back office credentials card (D125). */
+  api.get('/projects/:id/brand', (req, res) => {
+    res.json(siteBrand(projectRoot(req.params.id!)));
   });
   /** The project's commits over the last year, from its git history (D108). */
   api.get('/projects/:id/activity', (req, res) => {

@@ -28,6 +28,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Generated images** can be downloaded or saved into the project.
 - **Image viewer:** generated images keep their own proportions; click one to see it full screen (close with the X or Escape), select an area or draw on it, and describe the change: the marked image goes back to the AI with your request.
 - **Annotate the browser's page:** pick elements, draw with a pen, rectangles, ellipses and arrows, write notes, choose the colour and width, undo and redo, then Add to chat: a picture of the page with your drawing goes to the AI with the elements you picked.
+- **Back office credentials on a scratch card:** in the back office panel, Reveal credentials opens a card in the project's own colour; scratch it, or use Show without scratching, to see the e-mail, password and sign-in code, each with a copy button.
 - **Projects as folders** in the Atelier, each with its own conversations.
 - **A database choice** for new projects: the built-in PostgreSQL, Supabase or Neon, with a connection test.
 

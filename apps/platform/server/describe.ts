@@ -122,6 +122,25 @@ export function describeSite(root: string): Description {
   return result;
 }
 
+const HEX = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i;
+
+/**
+ * The project's own colour (D125): brand.colors.primary in its site definition (custom/site), the
+ * colour chosen in the wizard. Read through describeSite when the project is installed; before that,
+ * from custom/site/index.ts as written, without running it. Only a hex colour is returned, so the
+ * value can go into a style as it is; anything else (a variable, oklch()) gives null.
+ */
+export function siteBrand(root: string): { primary: string | null } {
+  const d = describeSite(root);
+  let primary: unknown = d.ok ? d.site.brand?.colors?.primary : undefined;
+  if (!d.ok) {
+    const file = path.join(root, 'custom', 'site', 'index.ts');
+    const code = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    primary = /colors\s*:\s*\{[^}]*?\bprimary\s*:\s*['"](#[0-9a-f]{3,6})['"]/i.exec(code)?.[1];
+  }
+  return { primary: typeof primary === 'string' && HEX.test(primary) ? primary.toLowerCase() : null };
+}
+
 /** The hooks the client wrote, by name, read from custom/hooks.ts without running it. */
 export function hookNames(root: string): string[] {
   const file = path.join(root, 'custom', 'hooks.ts');

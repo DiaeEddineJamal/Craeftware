@@ -178,6 +178,8 @@ describe('reading a project’s site definition', () => {
     expect(site.forms.map((x: any) => x.type)).toContain('contact');
     expect(site.builder.blocks).toBeGreaterThan(0);
     expect(p.hooks).toEqual(['submission.afterSave']);
+    // the project's own colour, for the back office credentials card (D125), from the same reading
+    expect((await json(await api(`/api/projects/${projectId(acme)}/brand`))).body).toEqual({ primary: '#2563eb' });
   }, 400_000);
 
   it('takes a project off the list without touching its folder', async () => {
@@ -216,6 +218,8 @@ describe('a new client from the wizard', () => {
     const [p] = (await json(await api('/api/projects'))).body.filter((x: any) => x.name === 'atlas-cafe');
     expect(p.stacks).toEqual({ backend: 'express', frontend: 'nextjs' });
     expect(p.core.intact).toBe(true);
+    // its colour from the wizard, read from custom/site before it is installed (D125)
+    expect((await json(await api(`/api/projects/${p.id}/brand`))).body).toEqual({ primary: '#0f766e' });
   }, 120_000);
 
   it('refuses a folder that exists, and choices that are wrong', async () => {

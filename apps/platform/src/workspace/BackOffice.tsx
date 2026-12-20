@@ -3,13 +3,16 @@
  * own PostgreSQL, a free port, its first administrator made for local runs) and opens /admin; the
  * panel shows the state, the administrator to sign in with, the sign-in codes the project sent (they
  * go to the platform's mail catcher, not to a real inbox), the server's log, and the production
- * back office when the project has an address.
+ * back office when the project has an address. The sign-in values are not shown in the panel: Reveal
+ * credentials opens them on a scratch card in the project's own colour (D125).
  */
-import { ArrowSquareOut, Check, Copy, Desktop, Globe } from '@phosphor-icons/react';
+import { ArrowSquareOut, Check, Copy, Desktop, Globe, Key, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@frescokit/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
 import { Spinner } from '@frescokit/ui/loader';
+import { ScratchCard } from '@frescokit/ui/motion/scratch-card';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
@@ -17,6 +20,7 @@ import { api, errorKey, type ProjectSummary } from '@/api';
 import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import { JobLog } from '@/jobs';
+import { Logo } from '@/Logo';
 
 type RunStatus = {
   state: 'stopped' | 'starting' | 'running' | 'failed';
@@ -54,16 +58,145 @@ function CopyValue({ label, value, mono = true }: { label: string; value: string
   );
 }
 
-export function BackOfficeButton({ project }: { project: ProjectSummary }) {
+/** The platform's accent (D95), for a project whose colour cannot be read. */
+const ACCENT = '#b4532a';
+
+/** White or near-black, whichever reads better on a hex colour (WCAG relative luminance). */
+export function inkOn(hex: string): '#ffffff' | '#171717' {
+  const h = hex.replace('#', '');
+  const full = h.length === 3 ? [...h].map((c) => c + c).join('') : h;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(full.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const l = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  // contrast with white (1.05 / (l + 0.05)) against contrast with #171717 (l ≈ 0.0089)
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0589 ? '#ffffff' : '#171717';
+}
+
+/**
+ * The credentials card (D125): centred over a blurred page, in the project's own colour with
+ * FrescoKit's mark at its top-start corner. Scratching shows the e-mail, password and sign-in code,
+ * each copyable; a button shows them without scratching, and under reduced motion they are simply
+ * there. Escape closes it.
+ */
+export function CredentialsCard({
+  open,
+  onOpenChange,
+  name,
+  primary,
+  admin,
+  code,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  name: string;
+  primary: string | null;
+  admin: { email: string; password: string };
+  code: { at: string; code: string } | null;
+}) {
   const { t, locale } = useI18n();
+  const [revealed, setRevealed] = useState(false);
+  // covered again each time it opens (not on closing, so the cover does not come back as it folds away)
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setRevealed(false);
+  }
+  const askedFocus = useRef(false);
+  const values = useRef<HTMLDivElement>(null);
+  const colour = primary ?? ACCENT;
+  const ink = inkOn(colour);
+  const tint = ink === '#ffffff' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)';
+
+  // revealed from the button: the button goes, so focus moves to the first value's copy button
+  useEffect(() => {
+    if (revealed && askedFocus.current) {
+      askedFocus.current = false;
+      values.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    }
+  }, [revealed]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false} className="max-w-[24rem] gap-0 border-0 p-0">
+        <div data-slot="credentials-card" style={{ backgroundColor: colour, color: ink }} className="grid gap-4 p-5">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden
+              className="grid size-8 shrink-0 place-items-center rounded-lg"
+              style={{ backgroundColor: tint }}
+            >
+              <Logo mono className="size-4" />
+            </span>
+            <DialogTitle className="min-w-0 flex-1 truncate text-sm">{t('bo_card_title', { name })}</DialogTitle>
+            <button
+              type="button"
+              aria-label={t('bo_card_close')}
+              onClick={() => onOpenChange(false)}
+              className="grid size-8 shrink-0 place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-current"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <ScratchCard
+            cover={colour}
+            label={t('bo_scratch_hint')}
+            revealed={revealed}
+            onReveal={() => setRevealed(true)}
+            className="rounded-xl"
+          >
+            <div ref={values} className="grid gap-1.5 rounded-xl bg-background p-4 text-foreground">
+              <CopyValue label={t('bo_email')} value={admin.email} />
+              <CopyValue label={t('bo_password')} value={admin.password} />
+              {code ? (
+                <>
+                  <CopyValue label={t('bo_code')} value={code.code} />
+                  <p className="text-[11px] text-muted-foreground">
+                    {t('bo_code_lead', { when: relativeTime(code.at, locale) })}
+                  </p>
+                </>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">{t('bo_code_none')}</p>
+              )}
+            </div>
+          </ScratchCard>
+          {revealed ? null : (
+            <button
+              type="button"
+              onClick={() => {
+                askedFocus.current = true;
+                setRevealed(true);
+              }}
+              className="justify-self-center rounded-md px-2 py-1 text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-current"
+            >
+              {t('bo_reveal_now')}
+            </button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function BackOfficeButton({ project }: { project: ProjectSummary }) {
+  const { t } = useI18n();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [card, setCard] = useState(false);
   const key = ['run', project.id];
   const run = useQuery({
     queryKey: key,
     queryFn: () => api<RunStatus>(`/api/projects/${project.id}/run`),
-    // followed closely while it starts or the panel is open
-    refetchInterval: (q) => (q.state.data?.state === 'starting' || open ? 1500 : false),
+    // followed closely while it starts or the panel or the card is open (a new code may arrive)
+    refetchInterval: (q) => (q.state.data?.state === 'starting' || open || card ? 1500 : false),
+  });
+  // the project's own colour, from its site definition (D125), read once the panel opens
+  const brand = useQuery({
+    queryKey: ['brand', project.id],
+    queryFn: () => api<{ primary: string | null }>(`/api/projects/${project.id}/brand`),
+    enabled: open || card,
+    staleTime: 60_000,
   });
   const s = run.data;
   const act = (path: string) =>
@@ -76,114 +209,125 @@ export function BackOfficeButton({ project }: { project: ProjectSummary }) {
   const state = s?.state ?? 'stopped';
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm">
-          {state === 'starting' ? (
-            <Spinner size={14} className="text-current" />
-          ) : (
-            <span
-              aria-hidden
-              className={cn(
-                'size-2 rounded-full',
-                state === 'running' ? 'bg-success' : state === 'failed' ? 'bg-destructive' : 'bg-foreground-subtle',
-              )}
-            />
-          )}
-          {t('bo_button')}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-[26rem] p-0">
-        <div className="grid gap-3 border-b p-4">
-          <div className="flex items-start gap-3">
-            <Desktop aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <div className="grid min-w-0 flex-1 gap-0.5">
-              <p className="text-sm font-medium">{t('bo_local')}</p>
-              <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
-                {state === 'running'
-                  ? t('bo_running', { port: s?.port ?? '' })
-                  : state === 'starting'
-                    ? t('bo_starting')
-                    : state === 'failed'
-                      ? t('bo_failed')
-                      : t('bo_stopped')}
-              </p>
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" size="sm">
+            {state === 'starting' ? (
+              <Spinner size={14} className="text-current" />
+            ) : (
+              <span
+                aria-hidden
+                className={cn(
+                  'size-2 rounded-full',
+                  state === 'running' ? 'bg-success' : state === 'failed' ? 'bg-destructive' : 'bg-foreground-subtle',
+                )}
+              />
+            )}
+            {t('bo_button')}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-[26rem] p-0">
+          <div className="grid gap-3 border-b p-4">
+            <div className="flex items-start gap-3">
+              <Desktop aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <div className="grid min-w-0 flex-1 gap-0.5">
+                <p className="text-sm font-medium">{t('bo_local')}</p>
+                <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+                  {state === 'running'
+                    ? t('bo_running', { port: s?.port ?? '' })
+                    : state === 'starting'
+                      ? t('bo_starting')
+                      : state === 'failed'
+                        ? t('bo_failed')
+                        : t('bo_stopped')}
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {state === 'running' && adminUrl ? (
-              <>
-                <Button size="sm" asChild>
-                  <a href={adminUrl} target="_blank" rel="noreferrer">
-                    <ArrowSquareOut />
-                    {t('bo_open')}
-                  </a>
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => void act('run?restart=1')}>
-                  {t('bo_restart')}
-                </Button>
+            <div className="flex flex-wrap gap-2">
+              {state === 'running' && adminUrl ? (
+                <>
+                  <Button size="sm" asChild>
+                    <a href={adminUrl} target="_blank" rel="noreferrer">
+                      <ArrowSquareOut />
+                      {t('bo_open')}
+                    </a>
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => void act('run?restart=1')}>
+                    {t('bo_restart')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => void act('run/stop')}>
+                    {t('bo_stop')}
+                  </Button>
+                </>
+              ) : state === 'starting' ? (
                 <Button size="sm" variant="ghost" onClick={() => void act('run/stop')}>
                   {t('bo_stop')}
                 </Button>
-              </>
-            ) : state === 'starting' ? (
-              <Button size="sm" variant="ghost" onClick={() => void act('run/stop')}>
-                {t('bo_stop')}
-              </Button>
-            ) : (
-              <Button size="sm" onClick={() => void act('run')}>
-                {state === 'failed' ? t('bo_retry') : t('bo_run')}
-              </Button>
-            )}
+              ) : (
+                <Button size="sm" onClick={() => void act('run')}>
+                  {state === 'failed' ? t('bo_retry') : t('bo_run')}
+                </Button>
+              )}
+            </div>
+            {state === 'stopped' && !s?.admin ? (
+              <p className="text-xs text-muted-foreground">{t('bo_first_lead')}</p>
+            ) : null}
+            {s?.error ? <p className="text-xs text-destructive">{s.error}</p> : null}
           </div>
-          {state === 'stopped' && !s?.admin ? (
-            <p className="text-xs text-muted-foreground">{t('bo_first_lead')}</p>
+
+          {s?.admin ? (
+            <div className="grid justify-items-start gap-2 border-b p-4">
+              <p className="text-xs font-medium">{t('bo_sign_in_with')}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setOpen(false);
+                  setCard(true);
+                }}
+              >
+                <Key />
+                {t('bo_reveal')}
+              </Button>
+            </div>
           ) : null}
-          {s?.error ? <p className="text-xs text-destructive">{s.error}</p> : null}
-        </div>
 
-        {s?.admin ? (
-          <div className="grid gap-1.5 border-b p-4">
-            <p className="text-xs font-medium">{t('bo_sign_in_with')}</p>
-            <CopyValue label={t('bo_email')} value={s.admin.email} />
-            <CopyValue label={t('bo_password')} value={s.admin.password} />
-            {code?.code ? (
-              <div className="mt-1 rounded-lg bg-muted px-3 py-2">
-                <CopyValue label={t('bo_code')} value={code.code} />
-                <p className="mt-0.5 text-[11px] text-foreground-subtle">
-                  {t('bo_code_lead', { when: relativeTime(code.at, locale) })}
-                </p>
-              </div>
+          {s?.log.length ? (
+            <div className="border-b p-3 [&_pre]:max-h-40">
+              <JobLog lines={s.log} />
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-2 p-4 text-xs">
+            <Globe aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            {production ? (
+              <a
+                href={production}
+                target="_blank"
+                rel="noreferrer"
+                className="truncate text-primary-ink underline-offset-4 hover:underline"
+                dir="ltr"
+              >
+                {production}
+              </a>
             ) : (
-              <p className="text-[11px] text-foreground-subtle">{t('bo_code_none')}</p>
+              <span className="text-muted-foreground">{t('bo_no_production')}</span>
             )}
           </div>
-        ) : null}
-
-        {s?.log.length ? (
-          <div className="border-b p-3 [&_pre]:max-h-40">
-            <JobLog lines={s.log} />
-          </div>
-        ) : null}
-
-        <div className="flex items-center gap-2 p-4 text-xs">
-          <Globe aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          {production ? (
-            <a
-              href={production}
-              target="_blank"
-              rel="noreferrer"
-              className="truncate text-primary-ink underline-offset-4 hover:underline"
-              dir="ltr"
-            >
-              {production}
-            </a>
-          ) : (
-            <span className="text-muted-foreground">{t('bo_no_production')}</span>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
+        </PopoverContent>
+      </Popover>
+      {s?.admin ? (
+        <CredentialsCard
+          open={card}
+          onOpenChange={setCard}
+          name={project.name}
+          primary={brand.data?.primary ?? null}
+          admin={s.admin}
+          code={code?.code ? { at: code.at, code: code.code } : null}
+        />
+      ) : null}
+    </>
   );
 }
 
