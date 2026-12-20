@@ -889,60 +889,71 @@ function SavedTurn({
   return (
     <article className="grid min-w-0 gap-4" aria-label={turn.prompt}>
       {turn.attached?.length ? <SentFiles files={turn.attached} projectId={projectId} /> : null}
-      <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
+      {/* data-slot and data-from as on beUI's Message rows: the scroller's rail lists and previews them (D122) */}
+      <p
+        data-slot="message"
+        data-from="user"
+        className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap"
+      >
         {withMentions(turn.prompt)}
       </p>
       {(turn.steered ?? []).map((x, i) => (
         <SteerBubble key={i} text={x} />
       ))}
-      <p className="flex flex-wrap items-center gap-2 text-xs text-foreground-subtle">
-        <TerminalWindow aria-hidden className="size-3.5" />
-        <span>{CLI_LABEL[turn.cli]}</span>
-        {turn.model ? <span className="font-mono">{turn.model}</span> : null}
-        {turn.usage ? (
-          <>
-            <span aria-hidden>·</span>
-            <span
-              className="font-mono"
-              title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
-            >
-              {usageText(turn.usage, locale)}
-            </span>
-          </>
-        ) : null}
-        {end ? (
-          <>
-            <span aria-hidden>·</span>
-            <span className={end.tone}>{end.label}</span>
-          </>
-        ) : (
-          <>
-            <span aria-hidden>·</span>
-            <span>{t('ai_st_thinking')}</span>
-          </>
-        )}
-      </p>
-      {turn.todos?.length ? <Todos items={turn.todos} open={false} /> : null}
-      {turn.tools?.length ? <Commands items={turn.tools} /> : null}
-      {activity.query || activity.pages.length ? (
-        <WebSearch
-          sources={sourcesOf(activity.pages)}
-          query={activity.query}
-          status="done"
-          defaultOpen={false}
-          labels={labels.web}
-        />
-      ) : null}
-      {text ? <StreamingResponse text={text} status="done" labels={labels.stream} /> : null}
-      <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
-      {turn.memory?.length ? (
-        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-          <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            {t('ai_memory_saved')} {turn.memory.join(' · ')}
-          </span>
+      <div data-slot="message" data-from="assistant" className="grid min-w-0 gap-4">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-foreground-subtle">
+          <TerminalWindow aria-hidden className="size-3.5" />
+          <span>{CLI_LABEL[turn.cli]}</span>
+          {turn.model ? <span className="font-mono">{turn.model}</span> : null}
+          {turn.usage ? (
+            <>
+              <span aria-hidden>·</span>
+              <span
+                className="font-mono"
+                title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
+              >
+                {usageText(turn.usage, locale)}
+              </span>
+            </>
+          ) : null}
+          {end ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className={end.tone}>{end.label}</span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden>·</span>
+              <span>{t('ai_st_thinking')}</span>
+            </>
+          )}
         </p>
-      ) : null}
+        {turn.todos?.length ? <Todos items={turn.todos} open={false} /> : null}
+        {turn.tools?.length ? <Commands items={turn.tools} /> : null}
+        {activity.query || activity.pages.length ? (
+          <WebSearch
+            sources={sourcesOf(activity.pages)}
+            query={activity.query}
+            status="done"
+            defaultOpen={false}
+            labels={labels.web}
+          />
+        ) : null}
+        {text ? (
+          <div data-slot="message-content" className="min-w-0">
+            <StreamingResponse text={text} status="done" labels={labels.stream} />
+          </div>
+        ) : null}
+        <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
+        {turn.memory?.length ? (
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {t('ai_memory_saved')} {turn.memory.join(' · ')}
+            </span>
+          </p>
+        ) : null}
+      </div>
     </article>
   );
 }
@@ -1290,7 +1301,18 @@ function Session({
         contentClassName="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-8 px-6 py-10 [&>*]:min-w-0"
         label={t('ai_thread')}
         busy={job.running}
-        labels={{ label: t('ai_thread'), jumpToLatest: t('ai_jump_latest') }}
+        // beUI's rail on the inline end: a tick per message, its preview on hover or focus, a click jumps to it
+        navigation="rail"
+        navigationLabel={t('ai_rail_label')}
+        labels={{
+          label: t('ai_thread'),
+          jumpToLatest: t('ai_jump_latest'),
+          navigationLabel: t('ai_rail_label'),
+          preview: t('ai_rail_preview'),
+          goToUser: t('ai_rail_user'),
+          goToAssistant: t('ai_rail_assistant'),
+          goToMessage: t('ai_rail_message'),
+        }}
       >
         {empty ? (
           // before the first request: the orb, and how it works
@@ -1315,52 +1337,60 @@ function Session({
         {live ? (
           <article className="grid min-w-0 gap-4" aria-label={live.prompt}>
             {live.attached?.length ? <SentFiles files={live.attached} projectId={projectId} /> : null}
-            <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
+            <p
+              data-slot="message"
+              data-from="user"
+              className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap"
+            >
               {withMentions(live.prompt)}
             </p>
             {steered.map((x, i) => (
               <SteerBubble key={i} text={x} />
             ))}
-            {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
-            {activity.tools.length ? <Commands items={activity.tools} /> : null}
-            <AiStatus
-              state={status}
-              detail={job.running ? activity.detail : undefined}
-              formatTime={elapsed}
-              // libraries.dev's thinking orbs, in the accent, while the AI works (D114): its own sign
-              states={{
-                thinking: { label: t('ai_st_thinking'), icon: <Orb state="working" /> },
-                researching: { label: t('ai_st_researching'), icon: <Orb state="searching" /> },
-                analyzing: { label: t('ai_st_analyzing'), icon: <Orb state="solving" /> },
-                writing: { label: t('ai_st_writing'), icon: <Orb state="composing" /> },
-                done: { label: (time) => (time ? t('ai_st_done', { time }) : t('ai_st_done_short')) },
-                error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
-              }}
-            />
-            {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
-            {job.running && IMAGE_ASK.test(live.prompt) ? (
-              // where the finished image appears (TurnImages), in the same grid
-              <div className="grid max-w-md">
-                <GridReveal src={null} aspect={4 / 3} caption={t('ai_img_generating')} />
-                <ImageSteps />
-              </div>
-            ) : null}
-            {live.web && (activity.query || activity.pages.length) ? (
-              <WebSearch
-                sources={sourcesOf(activity.pages)}
-                query={activity.query}
-                status={job.running && activity.state === 'researching' ? 'searching' : 'done'}
-                labels={labels.web}
+            <div data-slot="message" data-from="assistant" className="grid min-w-0 gap-4">
+              {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
+              {activity.tools.length ? <Commands items={activity.tools} /> : null}
+              <AiStatus
+                state={status}
+                detail={job.running ? activity.detail : undefined}
+                formatTime={elapsed}
+                // libraries.dev's thinking orbs, in the accent, while the AI works (D114): its own sign
+                states={{
+                  thinking: { label: t('ai_st_thinking'), icon: <Orb state="working" /> },
+                  researching: { label: t('ai_st_researching'), icon: <Orb state="searching" /> },
+                  analyzing: { label: t('ai_st_analyzing'), icon: <Orb state="solving" /> },
+                  writing: { label: t('ai_st_writing'), icon: <Orb state="composing" /> },
+                  done: { label: (time) => (time ? t('ai_st_done', { time }) : t('ai_st_done_short')) },
+                  error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
+                }}
               />
-            ) : null}
-            {activity.text || job.running ? (
-              <StreamingResponse
-                text={activity.text}
-                status={job.running ? 'streaming' : failed ? 'stopped' : 'done'}
-                actions={false}
-                labels={labels.stream}
-              />
-            ) : null}
+              {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
+              {job.running && IMAGE_ASK.test(live.prompt) ? (
+                // where the finished image appears (TurnImages), in the same grid
+                <div className="grid max-w-md">
+                  <GridReveal src={null} aspect={4 / 3} caption={t('ai_img_generating')} />
+                  <ImageSteps />
+                </div>
+              ) : null}
+              {live.web && (activity.query || activity.pages.length) ? (
+                <WebSearch
+                  sources={sourcesOf(activity.pages)}
+                  query={activity.query}
+                  status={job.running && activity.state === 'researching' ? 'searching' : 'done'}
+                  labels={labels.web}
+                />
+              ) : null}
+              {activity.text || job.running ? (
+                <div data-slot="message-content" className="min-w-0">
+                  <StreamingResponse
+                    text={activity.text}
+                    status={job.running ? 'streaming' : failed ? 'stopped' : 'done'}
+                    actions={false}
+                    labels={labels.stream}
+                  />
+                </div>
+              ) : null}
+            </div>
           </article>
         ) : null}
         {/* the AI waits on the person: its question or its permission request (D116) */}

@@ -62,7 +62,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - The new-client wizard links straight to where Supabase and Neon show the connection string.
 - The desktop app grants its permissions to the platform's own page only.
 - The model picker offers Claude's real versions (Opus 5.5, Fable 5.2, Sonnet 5.5, Haiku 4.5…) after the aliases, names every reasoning level in words, and shows the session and week limits on tidy lines with room between them.
-- Forge's conversation list is narrower and runs the full height of the window. The conversation scrolls with a button back to the latest message, code in replies shows with colours, line numbers and its state (Writing, then Ready), and the review shows each file's changes with both line numbers, colours and a fold.
+- Forge's conversation list is narrower and runs the full height of the window. The conversation scrolls with a button back to the latest message and a rail of small marks at its side, one per message: hover or focus a mark to preview the message, click it or press Enter to jump there (on the left in Arabic). Code in replies shows with colours, line numbers and its state (Writing, then Ready), and the review shows each file's changes with both line numbers, colours and a fold.
 
 ### Fixed
 

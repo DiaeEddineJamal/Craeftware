@@ -62,6 +62,23 @@ export const messages = {
   diff_applied: { fr: 'Modifications appliquées', en: 'Changes applied', ar: 'تم تطبيق التغييرات' },
   diff_untitled: { fr: 'Fichier sans nom', en: 'Unnamed file', ar: 'ملف بلا اسم' },
   ai_jump_latest: { fr: 'Aller au dernier message', en: 'Jump to latest', ar: 'الانتقال إلى آخر رسالة' },
+  ai_rail_label: { fr: 'Navigation dans les messages', en: 'Message navigation', ar: 'التنقل بين الرسائل' },
+  ai_rail_preview: { fr: 'Message', en: 'Message', ar: 'رسالة' },
+  ai_rail_user: {
+    fr: 'Aller à votre message, {index} sur {total}',
+    en: 'Go to your message, {index} of {total}',
+    ar: 'الانتقال إلى رسالتك، {index} من {total}',
+  },
+  ai_rail_assistant: {
+    fr: 'Aller à la réponse de l’IA, {index} sur {total}',
+    en: 'Go to the AI’s reply, {index} of {total}',
+    ar: 'الانتقال إلى رد الذكاء الاصطناعي، {index} من {total}',
+  },
+  ai_rail_message: {
+    fr: 'Aller au message {index} sur {total}',
+    en: 'Go to message {index} of {total}',
+    ar: 'الانتقال إلى الرسالة {index} من {total}',
+  },
   job_output: { fr: 'Sortie', en: 'Output', ar: 'المخرجات' },
   history_when: { fr: 'Quand', en: 'When', ar: 'متى' },
   history_commit: { fr: 'Commit', en: 'Commit', ar: 'التثبيت' },
