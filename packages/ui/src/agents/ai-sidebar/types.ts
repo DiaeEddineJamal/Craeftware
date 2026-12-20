@@ -77,6 +77,8 @@ export interface AISidebarProps {
   defaultExpandedIds?: string[];
   /** Renders a row's icon in place of the built-in kind icon. */
   renderIcon?: (item: SidebarResource) => ReactNode;
+  /** FrescoKit (D116): small buttons on a row, shown on hover and focus, such as a project's +. */
+  renderActions?: (item: SidebarResource) => ReactNode;
   /** Renders a row's actions menu, with controls to close, rename and move. */
   renderMenu?: (item: SidebarResource, controls: SidebarResourceMenuControls) => ReactNode;
   /** Accessible name for the tree. Default: "Resources" */

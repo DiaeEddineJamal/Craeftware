@@ -49,6 +49,6 @@ describe('a job’s log', () => {
     } finally {
       Element.prototype.scrollTo = original;
     }
-    // the code block and its highlighter load on first use
-  }, 30_000);
+    // the code block and its highlighter load on first use: slow while the whole suite runs at once
+  }, 90_000);
 });

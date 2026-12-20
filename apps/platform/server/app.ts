@@ -44,6 +44,8 @@ import { describeSite, hookNames } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
 import { aiModels, aiSkills, checkedChoice, checkedSkill, HANDOFF_RULE } from './harness.js';
+import { createUsage } from './usage.js';
+import { createFoundConnectors } from './connectors-found.js';
 import { createMemory, createUploads, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
 import { createTerminals, TerminalError } from './terminals.js';
@@ -120,6 +122,11 @@ export function createPlatform({
   const ai = createAi(aiEnv, home.dir);
   // the Atelier's instructions and memory per project, shared by both CLIs (D115)
   const memory = createMemory(home.dir);
+  // what Claude Code and Codex used on this computer, from their session logs (D116)
+  const usage = createUsage(home.dir, aiEnv ?? process.env);
+  const found = createFoundConnectors(aiEnv ?? process.env, async () =>
+    (await ai.detect()).some((c) => c.name === 'claude'),
+  );
   const uploads = createUploads(home.dir);
   // MCP servers for every project, switched on per conversation (D115)
   const connectors = createConnectors(home.dir);
@@ -549,6 +556,10 @@ export function createPlatform({
   api.get('/connectors', (_req, res) => {
     res.json(connectors.list().map(forPage));
   });
+  /** The connectors already set up in Claude Code (its claude.ai account and settings) and Codex (D116). */
+  api.get('/connectors/found', async (req, res) => {
+    res.json(await found.list(req.query.refresh === '1'));
+  });
   api.post('/connectors', (req, res) => {
     res.json(forPage(connectors.put(req.body)));
   });
@@ -562,6 +573,17 @@ export function createPlatform({
   /** Each CLI's usage limits, as they last reported them (D116). */
   api.get('/ai/limits', (_req, res) => {
     res.json(ai.limits());
+  });
+  /** Asks Claude Code for its limits now (D116): one tiny request. */
+  api.post('/ai/limits/claude', async (_req, res) => {
+    await ai.refreshClaudeLimits();
+    res.json(ai.limits());
+  });
+  /** The Usage window (D116): ?days=1|7|30|90 and ?provider=claude|codex. */
+  api.get('/usage', async (req, res) => {
+    const days = [1, 7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+    const provider = req.query.provider === 'claude' || req.query.provider === 'codex' ? req.query.provider : undefined;
+    res.json(await usage.report(days, provider));
   });
   /** Compact a conversation (D116): the AI summarizes it; later requests carry the summary instead of every turn. */
   api.post('/projects/:id/conversations/:cid/compact', async (req, res) => {
@@ -723,6 +745,18 @@ export function createPlatform({
     });
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const conns = connectors.pick(req.body?.connectors);
+    // claude.ai connectors switched on (D116): only ones Claude Code reports as connected
+    const accountAsked = (Array.isArray(req.body?.connectors) ? req.body.connectors : [])
+      .map(String)
+      .filter((n: string) => n.startsWith('claude.ai:'))
+      .map((n: string) => n.slice('claude.ai:'.length));
+    const accountAll = accountAsked.length
+      ? (await found.list()).filter((f) => f.source === 'claude-account').map((f) => f)
+      : [];
+    const account = {
+      use: accountAll.filter((f) => f.state === 'connected' && accountAsked.includes(f.name)).map((f) => f.name),
+      others: accountAll.filter((f) => !accountAsked.includes(f.name)).map((f) => f.name),
+    };
     const before = conversations.get(pid, cid);
     // @Claude and @Codex in the message (D116): the first mentioned answers, the others follow, each
     // building on the turn before; an AI can hand work over with a HANDOFF line
@@ -817,6 +851,7 @@ export function createPlatform({
             ...choiceOf(step.cli),
             skill: n === 0 ? skill : undefined,
             connectors: conns,
+            account,
             commands: req.body?.commands === true,
             browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid },
             files: n === 0 ? uploads.pick(pid, req.body?.files) : [],

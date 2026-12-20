@@ -12,7 +12,16 @@ import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { openSettingsAt } from '@/settings-link';
 import { PERMISSION_ICONS, type Permission, type useAtelierPermission } from './Choices';
-import type { useActiveConnectors } from './Connectors';
+import { catalogOf, catalogOfFound, ServiceMark } from './ConnectorCatalog';
+import type { Connector, useActiveConnectors } from './Connectors';
+
+/** A connector's name in the menu, without the claude.ai prefix of the account's ones. */
+const shown = (c: Connector) => c.name.replace(/^claude\.ai:/, '');
+/** The catalogue entry of a connector in the menu: one of FrescoKit's, or one of the claude.ai account. */
+const markOf = (c: Connector) =>
+  c.name.startsWith('claude.ai:')
+    ? catalogOfFound({ name: shown(c), source: 'claude-account', target: c.url ?? '', state: 'connected' })
+    : catalogOf(c.name);
 
 /** Folders that are never worth sending: dependencies, builds, version control. */
 const SKIP = /(^|\/)(node_modules|\.git|dist|build|\.next|target|\.turbo)(\/|$)/;
@@ -197,8 +206,13 @@ export function ComposerMenu({
                     connectors.all.map((c) => (
                       <div key={c.name} className="flex h-9 items-center justify-between gap-2 rounded-md px-2.5">
                         <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                          <Plug aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate">{c.name}</span>
+                          <ServiceMark item={markOf(c)} name={shown(c)} className="size-5 rounded-md" />
+                          <span className="truncate">{shown(c)}</span>
+                          {c.name.startsWith('claude.ai:') ? (
+                            <span className="shrink-0 text-[11px] text-foreground-subtle">
+                              {t('ai_conn_claude_only')}
+                            </span>
+                          ) : null}
                         </span>
                         <Switch
                           checked={connectors.names.includes(c.name)}

@@ -48,6 +48,11 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - Settings shows a missing tool with Copy and Install buttons.
 - A new Connectors page: a catalogue of useful connectors grouped by type, with each service's own icon.
 - Long names and paths wrap inside their boxes everywhere.
+- A Usage window in the sidebar: cost, tokens and limits of Claude Code and Codex on this computer.
+- The AI workspace is now called Forge, and clients are now projects.
+- Connectors already set up in Claude Code and Codex show as connected; others sign in with your account or a key, with a link to the page that creates it.
+- A + beside each project in Forge starts a conversation there.
+- Fast and the permission mode chosen in the picker now really apply.
 - Windows and menus use a neutral grey, without the warm cast.
 - The new-client wizard links straight to where Supabase and Neon show the connection string.
 - The desktop app grants its permissions to the platform's own page only.

@@ -45,7 +45,14 @@ if (args[0] === '--version') {
       say({
         type: 'assistant',
         message: {
-          content: [{ type: 'text', text: [flag('--model'), flag('--effort'), skill].filter(Boolean).join(' | ') }],
+          content: [
+            {
+              type: 'text',
+              text: [flag('--model'), flag('--effort'), flag('--permission-mode'), flag('--settings'), skill]
+                .filter(Boolean)
+                .join(' | '),
+            },
+          ],
         },
       });
     }

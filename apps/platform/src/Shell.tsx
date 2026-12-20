@@ -7,6 +7,7 @@ import {
   ArrowsClockwise,
   Code,
   Desktop,
+  ChartLine,
   GearSix,
   Info,
   Keyboard,
@@ -64,6 +65,7 @@ import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsEx
 import { ConnectorsSettings } from './workspace/Connectors';
 import { Monogram } from './Monogram';
 import { OPEN_SETTINGS } from './settings-link';
+import { UsageWindow } from './UsageWindow';
 
 /** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
 /** A project's sections, in the sidebar under the open project (D116). */
@@ -168,6 +170,7 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   const sidebar = useStoredWidth('fk-platform-sidebar-width', 240, 200, 360);
   const [settings, setSettings] = useState(false);
+  const [usage, setUsage] = useState(false);
   const [section, setSection] = useState('general');
   const openSettings = useCallback(() => setSettings(true), []);
   // the launch update check opens Settings on Updates (D111)
@@ -202,6 +205,7 @@ export function Shell() {
     })),
     { id: 'new-client', label: t('nav_new_client'), group: actions, icon: Plus, onSelect: () => navigate('/new') },
     { id: 'settings', label: t('settings'), group: actions, icon: GearSix, onSelect: openSettings },
+    { id: 'usage', label: t('usage_title'), group: actions, icon: ChartLine, onSelect: () => setUsage(true) },
     // inside a project: its folder in VS Code (the header exports it instead, D101)
     ...(current
       ? [
@@ -274,8 +278,9 @@ export function Shell() {
           </AnimatedSidebarMenu>
         </AnimatedSidebarHeader>
         <AnimatedSidebarContent>
-          {/* the AI harness has its own place (D115) */}
+          {/* the AI harness has its own place (D115), under its own heading like Projects (D116) */}
           <AnimatedSidebarGroup>
+            <AnimatedSidebarGroupLabel>{t('nav_create')}</AnimatedSidebarGroupLabel>
             <AnimatedSidebarMenu>
               <AnimatedSidebarMenuItem>
                 <NavButton
@@ -339,6 +344,12 @@ export function Shell() {
         </AnimatedSidebarContent>
         <AnimatedSidebarFooter>
           <AnimatedSidebarMenu>
+            {/* cost, tokens and limits of Claude Code and Codex on this computer (D116) */}
+            <AnimatedSidebarMenuItem>
+              <AnimatedSidebarMenuButton onSelect={() => setUsage(true)} icon={<ChartLine />}>
+                {t('usage_title')}
+              </AnimatedSidebarMenuButton>
+            </AnimatedSidebarMenuItem>
             <AnimatedSidebarMenuItem>
               <AnimatedSidebarMenuButton
                 onSelect={openSettings}
@@ -351,6 +362,7 @@ export function Shell() {
           </AnimatedSidebarMenu>
         </AnimatedSidebarFooter>
         <SidebarEdge width={sidebar} />
+        <UsageWindow open={usage} onOpenChange={setUsage} />
         <FoldInAtelier />
       </AnimatedSidebar>
       <AnimatedSidebarInset>

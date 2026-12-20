@@ -39,7 +39,7 @@ test('says to open the address the terminal printed, without it', async () => {
 
 test('shows no clients yet, accessibly', async () => {
   await page.goto(`/?token=${token()}`);
-  await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projets', level: 1 })).toBeVisible();
   await expect(page.getByText('Aucun client pour l’instant', { exact: true })).toBeVisible();
   await accessible(page);
 });
@@ -63,7 +63,7 @@ test('walks through the first-launch setup, accessibly', async () => {
   await expect(page.getByRole('heading', { name: 'Tout est prêt' })).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: /Aller au tableau de bord/ }).click();
-  await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projets', level: 1 })).toBeVisible();
 });
 
 test('creates a client with the wizard, generated and installed', async () => {
@@ -150,8 +150,8 @@ test('builds a module, and finds it on the canvas', async () => {
 test('helps write code with a (fake) AI CLI, applying only what the rules allow', async () => {
   test.setTimeout(2 * 60_000);
   // the header's button opens the Atelier on this project (D103, D107, D115); the sidebar has its own way in
-  await page.getByRole('main').getByRole('link', { name: 'Atelier', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Atelier', level: 1 })).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Forge', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Forge', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/atelier\//);
   // entering the Atelier folds the sidebar (D116): its labels fade out before anything is measured
   await page.locator('aside[data-slot="sidebar"][data-state="collapsed"]').waitFor();
@@ -233,7 +233,7 @@ test('reads well in dark mode and in Arabic', async () => {
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveClass(/dark/);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(25, 25, 25)');
-  await expect(page.getByRole('heading', { name: 'العملاء', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'المشاريع', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'atlas-cafe' })).toBeVisible();
   await accessible(page);
   await page.getByRole('link', { name: 'atlas-cafe' }).first().click();

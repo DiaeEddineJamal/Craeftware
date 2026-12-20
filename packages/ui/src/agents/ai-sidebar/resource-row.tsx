@@ -70,6 +70,7 @@ interface ResourceRowProps {
   onToggle: () => void;
   renderIcon?: (item: SidebarResource) => ReactNode;
   renderMenu?: AISidebarProps['renderMenu'];
+  renderActions?: AISidebarProps['renderActions'];
   setRef: (node: HTMLDivElement | null) => void;
   t: Translate;
 }
@@ -98,6 +99,7 @@ export function ResourceRow({
   onToggle,
   renderIcon,
   renderMenu,
+  renderActions,
   setRef,
   t,
 }: ResourceRowProps) {
@@ -263,6 +265,19 @@ export function ResourceRow({
         <MarqueeLabel active={hovered || menuOpen}>{row.item.label}</MarqueeLabel>
       )}
 
+      {!renaming && !row.item.disabled && renderActions ? (
+        // FrescoKit (D116): the row's own buttons, beside its menu; a click stays theirs
+        <span
+          className={cn(
+            'flex shrink-0 items-center transition-opacity group-focus-within/resource:opacity-100 group-hover/resource:opacity-100',
+            canTouch ? 'opacity-100' : 'opacity-0',
+          )}
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {renderActions(row.item)}
+        </span>
+      ) : null}
       {!renaming && !row.item.disabled ? (
         <MorphPopover open={menuOpen} onOpenChange={onMenuOpenChange}>
           <Tooltip content={menuOpen ? null : t('actions', { item: row.item.label })} side="top">

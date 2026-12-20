@@ -3,7 +3,7 @@
  * goes back to the last project worked on, or asks which one; a switcher in its breadcrumb changes
  * project. A project's page has one way in, its Atelier button.
  */
-import { CaretUpDown, FolderPlus, PaintBrushBroad, PencilSimple, Trash } from '@phosphor-icons/react';
+import { CaretUpDown, FolderPlus, PaintBrushBroad, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { AISidebar, type SidebarResource } from '@frescokit/ui/agents/ai-sidebar';
 import { ResourceMenuAction } from '@frescokit/ui/agents/ai-sidebar/resource-menu-action';
@@ -173,6 +173,25 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
           if (kind !== 'c') return;
           await api(`/api/projects/${pid}/conversations/${conv}`, { method: 'PATCH', body: { title: label } });
           void qc.invalidateQueries({ queryKey: ['conversations', pid] });
+        }}
+        // a + on each project starts a conversation there, without switching first (D116)
+        renderActions={(item) => {
+          const [kind, pid] = item.id.split(':');
+          if (kind !== 'p') return null;
+          return (
+            <button
+              type="button"
+              aria-label={t('atelier_new_in', { name: item.label })}
+              title={t('atelier_new_in', { name: item.label })}
+              onClick={() => {
+                rememberAtelierProject(pid!);
+                navigate(`/atelier/${pid}`);
+              }}
+              className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          );
         }}
         renderMenu={(item, controls) => {
           const [kind, pid, conv] = item.id.split(':');

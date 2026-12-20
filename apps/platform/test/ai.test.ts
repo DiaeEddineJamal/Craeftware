@@ -212,19 +212,32 @@ describe('a run', () => {
     expect(skills.claude).toEqual([{ name: 'frescokit-test-skill', description: 'A skill for the tests.' }]);
   });
 
+  it('passes Fast and the permission picked to the command line (D116)', async () => {
+    const r = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'show choices', model: 'opus', speed: 'fast', permission: 'read' },
+    });
+    const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(
+      lines.some((l: string) =>
+        /^--model opus \| --permission-mode plan \| --settings .*frescokit-fast-mode\.json \| no skill$/.test(l),
+      ),
+    ).toBe(true);
+  });
+
   it('passes the model, effort and skill picked, and only those the CLI offers (D115)', async () => {
     const r = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',
       body: { cli: 'claude', prompt: 'show choices', model: 'opus', effort: 'high', skill: 'frescokit-test-skill' },
     });
     const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
-    expect(lines).toContain('--model opus | --effort high | /frescokit-test-skill');
+    expect(lines).toContain('--model opus | --effort high | --permission-mode acceptEdits | /frescokit-test-skill');
     const bad = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',
       body: { cli: 'claude', prompt: 'show choices', model: 'opus; rm -rf', effort: 'huge', skill: 'not-installed' },
     });
     const plain = (await p.follow(bad.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
-    expect(plain).toContain('no skill');
+    expect(plain).toContain('--permission-mode acceptEdits | no skill');
   });
 
   it('gives both CLIs the connectors switched on, and only saved ones (D115)', async () => {

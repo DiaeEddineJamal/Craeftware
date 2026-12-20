@@ -3,7 +3,7 @@
  * a catalogue grouped by type (ConnectorCatalog) and one's own; and in the Atelier's composer, the ones switched on for this project's
  * conversations (kept per project). Secrets are typed here and never shown again.
  */
-import { Check, MagnifyingGlass, Plug, Plus, Trash } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowUpRight, Check, MagnifyingGlass, Plug, Plus, Trash } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
@@ -19,7 +19,18 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { CATALOG, CATEGORIES, catalogOf, ServiceMark, type CatalogItem, type Category } from './ConnectorCatalog';
+import {
+  CATALOG,
+  CATEGORIES,
+  catalogOf,
+  catalogOfFound,
+  CLAUDE_CONNECTORS_PAGE,
+  ServiceMark,
+  type CatalogItem,
+  type Category,
+  type Found,
+} from './ConnectorCatalog';
+import { Spinner } from '@frescokit/ui/loader';
 
 export type Connector = {
   name: string;
@@ -31,6 +42,17 @@ export type Connector = {
   env?: Record<string, string>;
   enabled: boolean;
 };
+
+/** The connectors already set up in Claude Code and Codex (D116); asking Claude Code takes a moment. */
+export const useFoundConnectors = () =>
+  useQuery({
+    queryKey: ['connectors-found'],
+    queryFn: () => api<Found[]>('/api/connectors/found'),
+    staleTime: 120_000,
+  });
+
+const linkButton =
+  'inline-flex h-8 w-fit items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium transition-colors hover:bg-accent';
 
 export const useConnectors = () =>
   useQuery({ queryKey: ['connectors'], queryFn: () => api<Connector[]>('/api/connectors') });
@@ -205,12 +227,38 @@ function ConnectDialog({ item, onClose }: { item: CatalogItem | null; onClose():
                 </div>
               </div>
             </DialogHeader>
-            {item.guide ? (
+            {item.account ? (
+              <div className="grid gap-2 rounded-lg border p-3">
+                <p className="text-sm font-medium">{t('cat_sign_in_title')}</p>
+                <p className="text-xs text-pretty text-muted-foreground">
+                  {t('cat_sign_in_lead', { name: item.label })}
+                </p>
+                <a href={CLAUDE_CONNECTORS_PAGE} target="_blank" rel="noreferrer noopener" className={linkButton}>
+                  {t('cat_sign_in', { name: item.label })}
+                  <ArrowUpRight aria-hidden className="size-3.5 rtl:-scale-x-100" />
+                </a>
+              </div>
+            ) : null}
+            {!item.keyUrl && item.guide ? (
               <p className="rounded-lg bg-muted px-3 py-2 text-xs text-pretty text-muted-foreground">{t(item.guide)}</p>
             ) : null}
             {item.value.secret ? (
               <div className="grid gap-1.5">
-                <Label htmlFor="cat-secret">{t('cat_key', { name: item.value.secret })}</Label>
+                {item.account ? <p className="text-xs font-medium text-muted-foreground">{t('cat_or_key')}</p> : null}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="cat-secret">{t('cat_key', { name: item.value.secret })}</Label>
+                  {item.keyUrl ? (
+                    <a
+                      href={item.keyUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-ink hover:underline"
+                    >
+                      {t('cat_get_key', { name: item.label })}
+                      <ArrowUpRight aria-hidden className="size-3 rtl:-scale-x-100" />
+                    </a>
+                  ) : null}
+                </div>
                 <Input
                   id="cat-secret"
                   dir="ltr"
@@ -253,6 +301,7 @@ export function ConnectorsSettings() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const list = useConnectors();
+  const found = useFoundConnectors();
   const [custom, setCustom] = useState(false);
   const [connecting, setConnecting] = useState<CatalogItem | null>(null);
   const [query, setQuery] = useState('');
@@ -336,6 +385,69 @@ export function ConnectorsSettings() {
         </section>
       ) : null}
 
+      <section className="grid gap-2" aria-labelledby="conn-found">
+        <div className="flex items-center justify-between gap-2">
+          <h3 id="conn-found" className="text-xs font-medium text-muted-foreground">
+            {t('cat_found')}
+          </h3>
+          <button
+            type="button"
+            onClick={() =>
+              void qc.fetchQuery({
+                queryKey: ['connectors-found'],
+                queryFn: () => api<Found[]>('/api/connectors/found?refresh=1'),
+              })
+            }
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ArrowsClockwise aria-hidden className={cn('size-3.5', found.isFetching && 'motion-safe:animate-spin')} />
+            {t('cat_found_refresh')}
+          </button>
+        </div>
+        {found.isPending ? (
+          <p className="flex items-center gap-2 rounded-xl border px-3 py-3 text-xs text-muted-foreground">
+            <Spinner size={12} />
+            {t('cat_found_reading')}
+          </p>
+        ) : (found.data ?? []).length ? (
+          <div className="divide-y rounded-xl border">
+            {(found.data ?? [])
+              .filter((f) => matches(f.name, catalogOfFound(f)?.label ?? ''))
+              .map((f) => {
+                const item = catalogOfFound(f);
+                return (
+                  <div key={`${f.source}:${f.name}`} className="flex items-center gap-3 px-3 py-2.5">
+                    <ServiceMark item={item} name={f.name} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{f.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {t(`cat_source_${f.source.replace(/-/g, '_')}` as MessageKey)}
+                      </p>
+                    </div>
+                    {f.state === 'connected' ? (
+                      <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span aria-hidden className="size-1.5 rounded-full bg-success" />
+                        {t('cat_state_connected')}
+                      </span>
+                    ) : f.state === 'needs-sign-in' && f.source === 'claude-account' ? (
+                      <a href={CLAUDE_CONNECTORS_PAGE} target="_blank" rel="noreferrer noopener" className={linkButton}>
+                        {t('cat_sign_in_short')}
+                        <ArrowUpRight aria-hidden className="size-3.5 rtl:-scale-x-100" />
+                      </a>
+                    ) : (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {t(`cat_state_${f.state.replace(/-/g, '_')}` as MessageKey)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        ) : (
+          <p className="rounded-xl border px-3 py-3 text-xs text-muted-foreground">{t('cat_found_none')}</p>
+        )}
+      </section>
+
       <section className="grid gap-3" aria-labelledby="conn-browse">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="conn-browse" className="text-xs font-medium text-muted-foreground">
@@ -372,6 +484,7 @@ export function ConnectorsSettings() {
               <div className="grid gap-2 sm:grid-cols-2">
                 {items.map((item) => {
                   const on = added.has(item.value.name);
+                  const already = (found.data ?? []).find((f) => catalogOfFound(f)?.id === item.id);
                   return (
                     <div
                       key={item.id}
@@ -382,10 +495,12 @@ export function ConnectorsSettings() {
                         <p className="truncate text-sm font-medium">{item.label}</p>
                         <p className="line-clamp-2 text-xs text-pretty text-muted-foreground">{t(item.lead)}</p>
                       </div>
-                      {on ? (
+                      {on || already?.state === 'connected' ? (
                         <span className="flex h-7 shrink-0 items-center gap-1 text-xs text-muted-foreground">
                           <Check aria-hidden weight="bold" className="size-3.5 text-primary" />
-                          {t('cat_added')}
+                          {on
+                            ? t('cat_added')
+                            : t('cat_connected_in', { where: already!.source === 'codex' ? 'Codex' : 'Claude' })}
                         </span>
                       ) : (
                         <Button
@@ -432,7 +547,12 @@ export function useActiveConnectors(projectId: string) {
       return null;
     }
   });
-  const all = list.data ?? [];
+  const found = useFoundConnectors();
+  // the person's connected claude.ai connectors join the list for Claude Code, off until switched on (D116)
+  const account: Connector[] = (found.data ?? [])
+    .filter((f) => f.source === 'claude-account' && f.state === 'connected')
+    .map((f) => ({ name: `claude.ai:${f.name}`, kind: 'http', url: f.target, enabled: false }));
+  const all = [...(list.data ?? []), ...account];
   const active = picked ?? all.filter((c) => c.enabled).map((c) => c.name);
   const names = active.filter((n) => all.some((c) => c.name === n));
   const toggle = (name: string) => {

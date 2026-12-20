@@ -55,6 +55,7 @@ export function AISidebar({
   defaultExpandedIds = [],
   renderIcon,
   renderMenu,
+  renderActions,
   ariaLabel,
   className,
   labels,
@@ -411,6 +412,7 @@ export function AISidebar({
               }}
               renderIcon={renderIcon}
               renderMenu={renderMenu}
+              renderActions={renderActions}
               t={t}
               setRef={(node) => {
                 if (node) rowRefs.current.set(row.item.id, node);

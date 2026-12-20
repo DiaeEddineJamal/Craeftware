@@ -507,6 +507,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     });
   }
 
+  /** Claude Code's settings for fast mode, in a file of its own (written once). */
+  function fastSettings() {
+    const file = path.join(os.tmpdir(), 'frescokit-fast-mode.json');
+    if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ fastMode: true }));
+    return file;
+  }
+
   /** The CLI's arguments. The web stays off unless the request asks for it, and then only search and fetch (D104). */
   function argsFor(
     cli: CliName,
@@ -517,7 +524,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     commands = false,
     images: string[] = [],
     skill = false,
+    account: { use: string[]; others: string[] } = { use: [], others: [] },
   ): string[] {
+    // the person's claude.ai connectors (D116): loaded only when one is switched on, through tool search
+    // (all of them at once would fill the context), the chosen ones allowed and the others kept off
+    const prefix = (name: string) => `mcp__claude_ai_${name.replace(/[^A-Za-z0-9]+/g, '_')}`;
+    const useAccount = account.use.length > 0;
+    const mcpArgs = (mcp.claude?.args ?? []).filter((a) => !(useAccount && a === '--strict-mcp-config'));
     return cli === 'claude'
       ? [
           '-p',
@@ -533,7 +546,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
             choice.permission ?? 'edit'
           ],
           // fast mode, for a model that has it (D116); the result says whether the account allowed it
-          ...(choice.speed === 'fast' ? ['--settings', JSON.stringify({ fastMode: true })] : []),
+          // (a file, since JSON's quotes do not survive the Windows shell)
+          ...(choice.speed === 'fast' ? ['--settings', fastSettings()] : []),
           // a small context (D116): only the tools it may use are defined, and the person's own
           // plugins, hooks and skills load only when a skill is picked
           '--tools',
@@ -548,9 +562,10 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
             ...(web ? ['WebSearch', 'WebFetch'] : []),
             ...(commands ? ['Bash'] : []),
             ...(skill ? ['Skill'] : []),
+            ...(useAccount ? ['ToolSearch'] : []),
           ].join(','),
           '--setting-sources',
-          skill ? 'user,project,local' : 'project,local',
+          skill || useAccount ? 'user,project,local' : 'project,local',
           '--allowedTools',
           [
             web
@@ -558,14 +573,19 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
               : 'Read,Edit,Write,Glob,Grep,TodoWrite,Task',
             ...(commands ? ['Bash'] : []),
             ...(mcp.claude?.allowed ?? []),
+            ...account.use.map(prefix),
           ].join(','),
           '--disallowedTools',
-          [...(commands ? [] : ['Bash']), ...(web ? [] : ['WebFetch', 'WebSearch'])].join(',') || 'NotebookEdit',
+          [
+            ...(commands ? [] : ['Bash']),
+            ...(web ? [] : ['WebFetch', 'WebSearch']),
+            ...account.others.map(prefix),
+          ].join(',') || 'NotebookEdit',
           // the model and effort picked in the Atelier (D115), checked against Claude Code's own
           ...(choice.model ? ['--model', choice.model] : []),
           ...(choice.effort ? ['--effort', choice.effort] : []),
           // the connectors switched on for this conversation (D115)
-          ...(mcp.claude?.args ?? []),
+          ...mcpArgs,
           // what it may not do by itself, it asks the person in the Atelier (D116)
           ...(mcp.claude?.allowed.includes('mcp__atelier-browser')
             ? ['--permission-prompt-tool', 'mcp__atelier-browser__approve']
@@ -606,6 +626,60 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
 
   return {
     detect,
+
+    /**
+     * Claude Code's limits now (D116): it keeps them nowhere on disk and reports them only during a
+     * request, so this sends it the smallest one (Haiku, one tool, no connectors) and keeps what it reports.
+     */
+    async refreshClaudeLimits() {
+      const exec = which('claude');
+      if (!exec) throw new AiError(400, 'ai_unavailable');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-limits-'));
+      try {
+        await new Promise<void>((resolve) => {
+          const child = start(
+            exec,
+            [
+              '-p',
+              'ok',
+              '--output-format',
+              'stream-json',
+              '--verbose',
+              '--model',
+              'haiku',
+              '--tools',
+              'Read',
+              '--setting-sources',
+              'project',
+              '--strict-mcp-config',
+            ],
+            dir,
+          );
+          let rest = '';
+          child.stdout?.on('data', (d: Buffer) => {
+            const lines = (rest + d.toString('utf8')).split(/\r?\n/);
+            rest = lines.pop() ?? '';
+            for (const l of lines) {
+              try {
+                activity(l, dir);
+              } catch {
+                // only the limits matter here
+              }
+            }
+          });
+          child.stdin?.end();
+          const timer = setTimeout(() => child.kill(), 60_000);
+          child.on('error', () => resolve());
+          child.on('close', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      return limits.claude ?? null;
+    },
 
     /** Each CLI's usage limits, as they last reported them (D116). */
     limits: () => ({ claude: limits.claude, codex: codexLimits(env) }),
@@ -698,6 +772,11 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
         /** The model and effort picked (D115), checked by harness.ts. */
         model?: string;
         effort?: string;
+        /** Fast and the permission picked (D116), checked by harness.ts. */
+        speed?: Choice['speed'];
+        permission?: Choice['permission'];
+        /** The person's claude.ai connectors switched on for this conversation, and the others to keep off (D116). */
+        account?: { use: string[]; others: string[] };
         /** A skill picked with / (D115), checked by harness.ts. */
         skill?: string;
         /** The connectors switched on (D115), checked by connectors.ts. */
@@ -736,11 +815,12 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
               cli,
               run.copy,
               opts.web === true,
-              { model: opts.model, effort: opts.effort },
+              { model: opts.model, effort: opts.effort, speed: opts.speed, permission: opts.permission },
               mcp,
               opts.commands === true,
               attached.images,
               !!opts.skill,
+              cli === 'claude' ? opts.account : undefined,
             ),
             run.copy,
             mcp.codex?.env,

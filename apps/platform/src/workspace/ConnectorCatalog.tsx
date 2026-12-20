@@ -35,6 +35,10 @@ export type CatalogItem = {
   lead: MessageKey;
   /** Where its key comes from, when it needs one. */
   guide?: MessageKey;
+  /** The page that creates its key (D116). */
+  keyUrl?: string;
+  /** Its address among the person's claude.ai connectors, when Claude offers it there: sign-in instead of a key. */
+  account?: string;
   /** The connector to save; secret is the name of the environment variable that holds its key. */
   value: Omit<Connector, 'enabled' | 'env'> & { secret?: string };
   icon: SimpleIcon | 'playwright' | 'context7';
@@ -43,6 +47,8 @@ export type CatalogItem = {
 export const CATALOG: CatalogItem[] = [
   {
     id: 'supabase',
+    keyUrl: 'https://supabase.com/dashboard/account/tokens',
+    account: 'mcp.supabase.com',
     label: 'Supabase',
     category: 'data',
     lead: 'cat_supabase',
@@ -58,6 +64,8 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'neon',
+    keyUrl: 'https://console.neon.tech/app/settings/api-keys',
+    account: 'mcp.neon.tech',
     label: 'Neon',
     category: 'data',
     lead: 'cat_neon',
@@ -73,6 +81,8 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'vercel',
+    keyUrl: 'https://vercel.com/account/settings/tokens',
+    account: 'mcp.vercel.com',
     label: 'Vercel',
     category: 'deploy',
     lead: 'cat_vercel',
@@ -96,6 +106,7 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'github',
+    keyUrl: 'https://github.com/settings/personal-access-tokens/new',
     label: 'GitHub',
     category: 'code',
     lead: 'cat_github',
@@ -111,6 +122,8 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'sentry',
+    keyUrl: 'https://sentry.io/settings/account/api/auth-tokens/',
+    account: 'mcp.sentry.dev',
     label: 'Sentry',
     category: 'code',
     lead: 'cat_sentry',
@@ -142,6 +155,7 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'figma',
+    account: 'mcp.figma.com',
     label: 'Figma',
     category: 'design',
     lead: 'cat_figma',
@@ -159,6 +173,8 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'notion',
+    keyUrl: 'https://www.notion.so/profile/integrations',
+    account: 'mcp.notion.com',
     label: 'Notion',
     category: 'docs',
     lead: 'cat_notion',
@@ -174,6 +190,8 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'linear',
+    keyUrl: 'https://linear.app/settings/account/security',
+    account: 'mcp.linear.app',
     label: 'Linear',
     category: 'work',
     lead: 'cat_linear',
@@ -189,6 +207,8 @@ export const CATALOG: CatalogItem[] = [
   },
   {
     id: 'stripe',
+    keyUrl: 'https://dashboard.stripe.com/apikeys',
+    account: 'mcp.stripe.com',
     label: 'Stripe',
     category: 'work',
     lead: 'cat_stripe',
@@ -203,6 +223,27 @@ export const CATALOG: CatalogItem[] = [
     },
   },
 ];
+
+/** Where claude.ai connectors are signed in to, as in Claude's desktop app. */
+export const CLAUDE_CONNECTORS_PAGE = 'https://claude.ai/settings/connectors';
+
+/** A connector already set up in Claude Code or Codex (server/connectors-found.ts). */
+export type Found = {
+  name: string;
+  source: 'claude-account' | 'claude' | 'codex';
+  target: string;
+  state: 'connected' | 'needs-sign-in' | 'failed' | 'unknown';
+};
+
+/** The catalogue entry a found connector is, by its address or its name. */
+export const catalogOfFound = (f: Found) =>
+  CATALOG.find(
+    (c) =>
+      (c.account && f.target.includes(c.account)) ||
+      (c.value.url && f.target.startsWith(c.value.url)) ||
+      c.label.toLowerCase() === f.name.toLowerCase() ||
+      c.value.name === f.name.toLowerCase(),
+  );
 
 /** The catalogue entry a saved connector came from, by its name. */
 export const catalogOf = (name: string) => CATALOG.find((c) => c.value.name === name);
