@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { aiModels, aiSkills, checkedChoice, claudeModelLabel } from './harness.js';
+import { aiModels, aiSkills, checkedChoice, claudeModelLabel, handoffsIn } from './harness.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-harness-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -161,5 +161,36 @@ describe('the Atelier’s choices', () => {
       '---\nname: tidy\ndescription: >\n  Tidies the code\n  and the docs.\n---\nBody.\n',
     );
     expect(aiSkills(dir, env).claude).toEqual([{ name: 'tidy', description: 'Tidies the code and the docs.' }]);
+  });
+});
+
+describe('hand-overs in a reply (D121)', () => {
+  it('takes the whole prompt, over several lines, up to the end of the reply', () => {
+    expect(handoffsIn('Done.\nHANDOFF @Codex: Cinematic image:\n- a lighthouse\n- 35 mm\n', 'claude')).toEqual([
+      { cli: 'codex', prompt: 'Cinematic image:\n- a lighthouse\n- 35 mm' },
+    ]);
+  });
+
+  it('tolerates markdown around the marker and a prompt starting on the next line', () => {
+    expect(handoffsIn('**HANDOFF @Codex:** add a route', 'claude')).toEqual([{ cli: 'codex', prompt: 'add a route' }]);
+    expect(handoffsIn('`HANDOFF @codex`: add a route', 'claude')).toEqual([{ cli: 'codex', prompt: 'add a route' }]);
+    expect(handoffsIn('> - HANDOFF @Claude:\n\nadd a hook\nthen test it', 'codex')).toEqual([
+      { cli: 'claude', prompt: 'add a hook\nthen test it' },
+    ]);
+    expect(handoffsIn('```\nHANDOFF @Codex: add a route\nand a test\n```', 'claude')).toEqual([
+      { cli: 'codex', prompt: 'add a route\nand a test' },
+    ]);
+    expect(handoffsIn('HANDOFF @Codex:\n```text\nA cinematic image\n```', 'claude')).toEqual([
+      { cli: 'codex', prompt: 'A cinematic image' },
+    ]);
+  });
+
+  it('ends a prompt at the next marker, and leaves out empty ones, ones to itself and mentions in prose', () => {
+    expect(handoffsIn('HANDOFF @Codex: one\nHANDOFF @Claude: me\nHANDOFF @Codex: two', 'claude')).toEqual([
+      { cli: 'codex', prompt: 'one' },
+      { cli: 'codex', prompt: 'two' },
+    ]);
+    expect(handoffsIn('HANDOFF @Codex:   \n', 'claude')).toEqual([]);
+    expect(handoffsIn('I could write HANDOFF @Codex: later.', 'claude')).toEqual([]);
   });
 });

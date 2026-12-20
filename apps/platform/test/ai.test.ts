@@ -508,7 +508,12 @@ describe('two AIs in one conversation (D116)', () => {
         '@Claude add a hook, and @Codex add a route\n\n(You are mentioned too: do your part, building on the turn just before.)',
       ],
     ]);
-  }, 90_000);
+    // only the other AI named, Claude picked: Claude writes the prompt first, Codex gets all of it
+    expect(await turnsOf('give @Codex a detailed hand-over for a cinematic image')).toEqual([
+      ['claude', 'give @Codex a detailed hand-over for a cinematic image'],
+      ['codex', 'Cinematic image:\n- a lighthouse at dusk\n- wide lens, 35 mm'],
+    ]);
+  }, 120_000);
 });
 
 describe('conversations (D105)', () => {

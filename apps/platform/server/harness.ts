@@ -278,4 +278,27 @@ export const codexImagesDir = (env: NodeJS.ProcessEnv = process.env) => path.joi
 
 /** How Claude Code and Codex work together in one conversation (D116). */
 export const HANDOFF_RULE =
-  'Claude Code and Codex share this conversation and its working copy; the person may address either with @Claude or @Codex. To hand part of the work to the other, end your reply with one line: "HANDOFF @Codex: <what to do>" (or @Claude). Hand over only what the other should do next.\n\n';
+  'Claude Code and Codex share this conversation and its working copy; the person may address either with @Claude or @Codex. To hand part of the work to the other, end your reply with "HANDOFF @Codex: <what to do>" (or @Claude), as plain text at the start of a line; everything after it in that message, over as many lines as needed, is what the other receives. Hand over only what the other should do next.\n\n';
+
+// a HANDOFF marker at the start of a line, tolerating markdown around it: "**HANDOFF @Codex:**", "`HANDOFF @Codex`:", "> - HANDOFF @codex:"
+const HANDOFF_MARK = /^[ \t>*_`~#-]*HANDOFF[*_`\s]*@(claude|codex)\b[*_`\s]*:[*_` \t]*/gim;
+const FENCE = /^\s*(`{3,}|~{3,})[\w-]*\s*$/;
+
+/**
+ * The hand-overs in one message of a reply (D116, D121), one text block as the CLI sent it: each
+ * marker's prompt runs from the marker to the next marker or the end of that message, so a prompt
+ * written over several lines arrives whole, and text the AI writes later, after a tool, stays out.
+ * Code fences left open or closed around the prompt are dropped. Hand-overs to `from` are left out.
+ */
+export function handoffsIn(text: string, from: 'claude' | 'codex'): { cli: 'claude' | 'codex'; prompt: string }[] {
+  const marks = [...text.matchAll(HANDOFF_MARK)];
+  return marks
+    .map((m, i) => {
+      const end = i + 1 < marks.length ? marks[i + 1]!.index : text.length;
+      const lines = text.slice(m.index + m[0].length, end).split('\n');
+      while (lines.length && (!lines[0]!.trim() || FENCE.test(lines[0]!))) lines.shift();
+      while (lines.length && (!lines.at(-1)!.trim() || FENCE.test(lines.at(-1)!))) lines.pop();
+      return { cli: m[1]!.toLowerCase() as 'claude' | 'codex', prompt: lines.join('\n').trim() };
+    })
+    .filter((h) => h.cli !== from && h.prompt);
+}

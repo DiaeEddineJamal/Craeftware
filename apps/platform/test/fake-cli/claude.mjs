@@ -39,6 +39,19 @@ if (args[0] === '--version') {
         type: 'assistant',
         message: { content: [{ type: 'text', text: 'My part is done.\nHANDOFF @Codex: add a route for the essais' }] },
       });
+    // a hand-over over several lines, its marker in bold (D121)
+    if (request.includes('detailed hand-over'))
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: 'Here is the prompt.\n\n**HANDOFF @Codex:** Cinematic image:\n- a lighthouse at dusk\n- wide lens, 35 mm',
+            },
+          ],
+        },
+      });
     if (request.includes('show choices')) {
       const flag = (f) => (args.includes(f) ? `${f} ${args[args.indexOf(f) + 1]}` : '');
       const skill = prompt.startsWith('/') ? prompt.split('\n')[0] : 'no skill';

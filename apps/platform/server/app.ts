@@ -43,7 +43,7 @@ import { spawn } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
-import { aiModels, aiSkills, checkedChoice, checkedSkill, HANDOFF_RULE } from './harness.js';
+import { aiModels, aiSkills, checkedChoice, checkedSkill, HANDOFF_RULE, handoffsIn } from './harness.js';
 import { createUsage } from './usage.js';
 import { createFoundConnectors } from './connectors-found.js';
 import { createMemory, createUploads, MemoryError } from './memory.js';
@@ -764,13 +764,15 @@ export function createPlatform({
       others: accountAll.filter((f) => !accountAsked.includes(f.name)).map((f) => f.name),
     };
     const before = conversations.get(pid, cid);
-    // @Claude and @Codex in the message (D116): the first mentioned answers; an AI can hand work over
-    // with a HANDOFF line. The others mentioned wait for its reply (D121): one it hands over to runs
-    // that prompt only, one it does not runs the person's message after it
+    // @Claude and @Codex in the message (D116, D121): the AI addressed answers first, the one the
+    // message opens with ("@Claude add …"), else the one picked ("give @Codex a prompt …"); an AI can
+    // hand work over with a HANDOFF line. The others mentioned wait for its reply: one it hands over
+    // to runs that prompt only, one it does not runs the person's message after it
     const mentioned = [
       ...new Set([...prompt.matchAll(/@(claude|codex)\b/gi)].map((m) => m[1]!.toLowerCase() as CliName)),
     ];
-    const first = (mentioned[0] ?? cli) as CliName;
+    const lead = /^\s*@(claude|codex)\b/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined;
+    const first = (lead ?? cli) as CliName;
     await ai.check(root, first, prompt);
     const picks = (req.body?.choices ?? {}) as Partial<
       Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown; ultracode?: unknown }>
@@ -784,7 +786,7 @@ export function createPlatform({
             ultracode: picks[name]?.ultracode,
           });
     const steps: { cli: CliName; prompt: string }[] = [{ cli: first, prompt }];
-    const waiting = mentioned.slice(1).filter((name) => name !== first);
+    const waiting = mentioned.filter((name) => name !== first);
     const record = (change: (c: Conversation) => void) => {
       try {
         conversations.update(pid, cid, change);
@@ -878,12 +880,9 @@ export function createPlatform({
           });
           // a hand-over to the other AI: it takes the next turn
           const handed = new Set<CliName>();
-          for (const m of split.said.join('\n').matchAll(/^\s*HANDOFF @(claude|codex):\s*(.+)$/gim)) {
-            const to = m[1]!.toLowerCase() as CliName;
-            if (to !== step.cli) {
-              steps.push({ cli: to, prompt: m[2]!.trim() });
-              handed.add(to);
-            }
+          for (const h of split.said.flatMap((said) => handoffsIn(said, step.cli))) {
+            steps.push(h);
+            handed.add(h.cli);
           }
           // after the first reply, an AI mentioned but not handed anything does its part (D121)
           if (n === 0)
