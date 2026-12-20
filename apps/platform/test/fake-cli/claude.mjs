@@ -63,6 +63,16 @@ if (args[0] === '--version') {
       const count = args.filter((a) => a === '--settings').length;
       say({ type: 'assistant', message: { content: [{ type: 'text', text: `settings x${count}: ${text}` }] } });
     }
+    // the tools defined and allowed (D120: ultracode needs Workflow in both)
+    if (request.includes('show tools')) {
+      const value = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : 'none');
+      say({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'text', text: `tools: ${value('--tools')} | allowed: ${value('--allowedTools')}` }],
+        },
+      });
+    }
     if (request.includes('slow')) await new Promise((r) => setTimeout(r, 60_000));
     if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
     if (request.includes('fail')) {

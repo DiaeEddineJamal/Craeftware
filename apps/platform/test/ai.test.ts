@@ -243,6 +243,13 @@ describe('a run', () => {
     );
     // only a real boolean turns it on (the others are in harness.test.ts)
     expect(await claude({ ultracode: 'true' })).toContain('settings x0: none');
+    // ultracode orchestrates through the Workflow tool: defined and allowed only when it is on
+    const tools = async (extra: Record<string, unknown>) =>
+      (await run({ cli: 'claude', prompt: 'show tools', ...extra })).find((l: string) => l.startsWith('tools: '))!;
+    const [toolsList, allowedList] = (await tools({ ultracode: true })).slice(7).split(' | allowed: ');
+    expect(toolsList.split(',')).toContain('Workflow');
+    expect(allowedList.split(',')).toContain('Workflow');
+    expect(await tools({})).not.toContain('Workflow');
     const codex = (extra: Record<string, unknown>) => run({ cli: 'codex', prompt: 'show features', ...extra });
     expect(await codex({ ultracode: true })).toContain('features: features.multi_agent_v2=true');
     expect(await codex({ ultracode: 'yes' })).toContain('features: none');

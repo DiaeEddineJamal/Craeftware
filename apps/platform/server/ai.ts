@@ -575,6 +575,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
             ...(commands ? ['Bash'] : []),
             ...(skill ? ['Skill'] : []),
             ...(useAccount ? ['ToolSearch'] : []),
+            // ultracode orchestrates its agents through the Workflow tool (D120): defined only when it is on
+            ...(choice.ultracode ? ['Workflow'] : []),
           ].join(','),
           '--setting-sources',
           skill || useAccount ? 'user,project,local' : 'project,local',
@@ -584,6 +586,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
               ? 'Read,Edit,Write,Glob,Grep,TodoWrite,Task,WebSearch,WebFetch'
               : 'Read,Edit,Write,Glob,Grep,TodoWrite,Task',
             ...(commands ? ['Bash'] : []),
+            ...(choice.ultracode ? ['Workflow'] : []),
             ...(mcp.claude?.allowed ?? []),
             ...account.use.map(prefix),
           ].join(','),
