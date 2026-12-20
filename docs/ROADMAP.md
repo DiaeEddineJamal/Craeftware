@@ -24,6 +24,22 @@ Both apps follow the lime plaster and terracotta design language (D95): Geist, a
 
 Both apps on one frame after Linear and Supabase: the sidebar with its fold toggle and search, one header row per screen, Settings in a dialog, the step-list wizard, cards or list on the platform's home, filtered tables in the back office, skeletons, and components from Rare UI, Beautiful UI, libraries.dev and beUI. Done on 2026-12-19 (`docs/PLAN-design-maturity.md`). Open: Rare UI's redistribution clause for `@frescokit/admin` copied into client projects (D99).
 
+## Desktop app (D111, D113)
+
+The platform also comes as a Windows app in `desktop/`: Tauri 2 and Rust (never Electron), showing the platform's own screens, with updates from GitHub releases and Settings → Updates and This computer. Versions 0.7.0 to 0.7.3 are tagged (`v0.7.0`…`v0.7.3`); `desktop/CHANGELOG.md` also has a 0.8.0 section, which has no tag. Since D113 each installer is tested as installed before a release is published. Version 0.9.0 has its changelog section ready in `desktop/CHANGELOG.md` and is released only when Luzi says so.
+
+Open: a code-signing certificate (SmartScreen warns on first run), a public place for releases so the updater can read them while the repository is private, and macOS and Linux builds. All are Luzi's calls.
+
+## Forge, the AI harness (D114–D125)
+
+"Help me write this" (phase 8, D103–D105) grew into Forge (formerly the Atelier; routes still `/atelier`): its own place under Create in the sidebar, with a tree of projects and their conversations, one context shared by Claude Code and Codex, instructions and memory per project, the model picker (models, reasoning, Ultracode, Standard or Fast, permissions), the + menu and attachments, the integrated browser that the AIs drive through the `atelier-browser` MCP server, a terminal, connectors (a catalogue and the ones already set up in Claude Code and Codex), context, Compact and limits, a Usage window, and two AIs working together with @mentions and hand-overs. The first-launch onboarding (D114) and the wizard's database choice (D117) came with it.
+
+Done on 2026-12-20, from HANDOVER §6.3 to §6.8 (committed locally, not pushed): the browser and terminal share the right panel's height by a drag (D118), Claude's real model versions and readable reasoning names (D119), Ultracode (D120), a second AI mentioned waits for the first one's hand-over (D121), the full-height conversation list with beUI's Message Scroller, Code Block and File Diff (D122), the image viewer with marks and a grid reveal (D123), annotating a page in the browser (D124), back office credentials on a scratch card (D125).
+
+Waiting for Luzi: HANDOVER §6.1 and §6.2 have plans with questions and a recommended answer for each, not started until Luzi answers: `docs/PLAN-projects-from-scratch.md` (a project from any folder, without the template) and `docs/PLAN-import-ai-history.md` (bringing a folder's Claude Code and Codex sessions, instruction files and skills into Forge).
+
+Not verified yet: several Claude Code paths were tested only with the fake CLIs, because Claude Code was not signed in on the machine where they were built (D119, D120, D123, D124); the Usage window's "Check Claude's limits" was not tried against a real account. Rare UI's Grid Reveal and Scratch Card could not be fetched (rareui.com answered with a bot challenge), so FrescoKit's own versions stand in, marked `TODO(frescokit)` (D123, D125).
+
 ## Deliberately left for later
 
 These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(frescokit)"` to list them.
@@ -54,6 +70,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 
 ## Phase 8 notes for what comes next
 
+- Phase 8's "Help me write this" has since become Forge (see above); these notes are kept as they were written.
 - "Help me write this" works on a project's files, in a copy, approved file by file. AI in the wizard or the module builder's fields is not built, nor an `AGENTS.md` in generated projects (the preamble gives Codex the rules).
 - Tests use fake CLIs; nothing has been tried against a real run in CI. Try one by hand before relying on it: a real CLI's output format can change (the activity log would get poorer, the diff wouldn't).
 - D70 lists the calls made while building phase 8, open to review.
