@@ -77,17 +77,17 @@ describe('the home dashboard', () => {
           project(),
           project({
             id: 'b2',
-            name: 'legacy',
+            name: 'atlas-motors',
             core: { intact: false, problems: [{ file: 'core/server.ts', problem: 'changed' }] },
             upgrade: { available: true, packages: { '@frescokit/api': { from: '0.1.0', to: '0.2.0' } } },
-            health: { url: 'https://api.acme.ma', ok: false, status: null, version: null },
+            health: { url: 'https://api.atlas-motors.test', ok: false, status: null, version: null },
             installed: false,
           }),
         ],
       ],
     });
     expect(await screen.findByRole('heading', { name: 'acme' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'legacy' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'atlas-motors' })).toBeTruthy();
     expect(screen.getAllByText('Express · built by hand')).toHaveLength(2);
     expect(screen.getAllByText(/\bapi 0\.2\.0\b/).length).toBeGreaterThan(0);
     expect(screen.getByText('Core intact')).toBeTruthy();
