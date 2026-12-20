@@ -477,6 +477,31 @@ describe('two AIs in one conversation (D116)', () => {
       expect.arrayContaining(['custom/hooks.ts', 'custom/routes.ts']),
     );
   });
+
+  it('makes a second AI mentioned wait for the first one, and run only what it is handed (D121)', async () => {
+    const turnsOf = async (prompt: string) => {
+      const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+      const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+        method: 'POST',
+        body: { cli: 'claude', prompt },
+      });
+      expect((await p.follow(r.body.job)).at(-1).type).toBe('done');
+      return (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns.map((t: any) => [t.cli, t.prompt]);
+    };
+    // Claude hands over: Codex runs Claude's prompt only, once, not the person's message
+    expect(await turnsOf('@Claude add a hook, then hand over to @Codex')).toEqual([
+      ['claude', '@Claude add a hook, then hand over to @Codex'],
+      ['codex', 'add a route for the essais'],
+    ]);
+    // Claude does not hand over: Codex runs the person's message, after Claude
+    expect(await turnsOf('@Claude add a hook, and @Codex add a route')).toEqual([
+      ['claude', '@Claude add a hook, and @Codex add a route'],
+      [
+        'codex',
+        '@Claude add a hook, and @Codex add a route\n\n(You are mentioned too: do your part, building on the turn just before.)',
+      ],
+    ]);
+  }, 90_000);
 });
 
 describe('conversations (D105)', () => {

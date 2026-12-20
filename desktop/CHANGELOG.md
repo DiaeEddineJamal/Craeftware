@@ -60,6 +60,10 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - The desktop app grants its permissions to the platform's own page only.
 - The model picker offers Claude's real versions (Opus 5.5, Fable 5.2, Sonnet 5.5, Haiku 4.5…) after the aliases, names every reasoning level in words, and shows the session and week limits on tidy lines with room between them.
 
+### Fixed
+
+- When a message mentions both Claude and Codex, the second now waits for the first: it runs the prompt the first hands it, or your message if nothing is handed over, and no longer starts at once with your message.
+
 ## 0.8.0
 
 ### Added

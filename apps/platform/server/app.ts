@@ -760,8 +760,9 @@ export function createPlatform({
       others: accountAll.filter((f) => !accountAsked.includes(f.name)).map((f) => f.name),
     };
     const before = conversations.get(pid, cid);
-    // @Claude and @Codex in the message (D116): the first mentioned answers, the others follow, each
-    // building on the turn before; an AI can hand work over with a HANDOFF line
+    // @Claude and @Codex in the message (D116): the first mentioned answers; an AI can hand work over
+    // with a HANDOFF line. The others mentioned wait for its reply (D121): one it hands over to runs
+    // that prompt only, one it does not runs the person's message after it
     const mentioned = [
       ...new Set([...prompt.matchAll(/@(claude|codex)\b/gi)].map((m) => m[1]!.toLowerCase() as CliName)),
     ];
@@ -778,13 +779,8 @@ export function createPlatform({
             permission: req.body?.permission,
             ultracode: picks[name]?.ultracode,
           });
-    const steps: { cli: CliName; prompt: string }[] = [
-      { cli: first, prompt },
-      ...mentioned.slice(1).map((name) => ({
-        cli: name,
-        prompt: `${prompt}\n\n(You are mentioned too: do your part, building on the turn just before.)`,
-      })),
-    ];
+    const steps: { cli: CliName; prompt: string }[] = [{ cli: first, prompt }];
+    const waiting = mentioned.slice(1).filter((name) => name !== first);
     const record = (change: (c: Conversation) => void) => {
       try {
         conversations.update(pid, cid, change);
@@ -877,10 +873,21 @@ export function createPlatform({
             c.run = r.run;
           });
           // a hand-over to the other AI: it takes the next turn
+          const handed = new Set<CliName>();
           for (const m of split.said.join('\n').matchAll(/^\s*HANDOFF @(claude|codex):\s*(.+)$/gim)) {
             const to = m[1]!.toLowerCase() as CliName;
-            if (to !== step.cli) steps.push({ cli: to, prompt: m[2]!.trim() });
+            if (to !== step.cli) {
+              steps.push({ cli: to, prompt: m[2]!.trim() });
+              handed.add(to);
+            }
           }
+          // after the first reply, an AI mentioned but not handed anything does its part (D121)
+          if (n === 0)
+            for (const name of waiting.filter((w) => !handed.has(w)))
+              steps.push({
+                cli: name,
+                prompt: `${prompt}\n\n(You are mentioned too: do your part, building on the turn just before.)`,
+              });
         } catch (e) {
           record((c) => {
             const t = c.turns.find((x) => x.id === turn.id);

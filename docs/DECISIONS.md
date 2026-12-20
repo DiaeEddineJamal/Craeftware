@@ -1124,3 +1124,11 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Not verified:** Claude's side was not tried with a real run (Claude Code is not signed in on this machine); it is tested through the fake CLI only.
 - **Alternatives:** an "Ultracode" level in the effort list (it would replace the effort rather than go with it, which is not what Luzi asked); a second `--settings` for ultracode (Claude Code takes one); passing the JSON inline (its quotes do not survive the Windows shell, D116); limiting it to Claude (Luzi named both, and Codex has a verified equivalent).
 - **Decided by:** Luzi (request of 2026-12-20); details by Claude, open to review.
+
+## D121. A second AI mentioned waits for the first one's hand-over
+
+- **What:** when a message mentions both AIs ("@Claude give @Codex a detailed prompt for …"), the first mentioned runs alone. The other waits for its reply: if the reply has `HANDOFF @<other>: <prompt>`, the other runs that prompt only; if the first ends without handing it anything, the other then runs the person's message with the existing "You are mentioned too" note. The at-most-5-steps rule and `HANDOFF_RULE` (harness.ts) are unchanged; hand-overs in later steps work as before.
+- **Why:** the turn route (`apps/platform/server/app.ts`) queued every mentioned AI with the person's message from the start, so Codex began with Luzi's message instead of Claude's prompt, and when Claude did hand over, Codex ran twice (once with each). HANDOVER §6.5.
+- **How:** the other mentioned AIs are kept aside as `waiting`; after the first step, each one not named in a HANDOFF line of that reply gets a step with the person's message. A test with the fake CLIs (`apps/platform/test/ai.test.ts`) covers both cases: Claude hands over, and Codex receives exactly Claude's prompt in one turn; Claude does not, and Codex runs the person's message after Claude.
+- **Alternatives:** running every mentioned AI at once in parallel (they share one working copy and would build on nothing); asking the person which AI goes second (an extra step for what the message already says); dropping the waiting AI when no hand-over comes (the person named it, so it should still do its part).
+- **Decided by:** Luzi (request of 2026-12-20); details by Claude, open to review.
