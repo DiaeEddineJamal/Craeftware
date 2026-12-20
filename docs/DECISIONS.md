@@ -985,6 +985,30 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - The Instructions & memory panel lists every note, with who saved it and when, to edit, delete or add. A duplicate is kept once.
 - **Usage:** tokens (and cost when Claude Code reports it) per turn, from each CLI's last event. The conversation's total sits under the composer, with tokens per model on hover.
 - **Codex images:** Codex saves generated images in its own folder; those made during a run are copied into the copy's `custom/assets`, so they show and can be applied. Both CLIs are told to save images there.
+- **Connectors, for every project (Luzi):** MCP servers in Settings → Connectors, switched on per conversation from the composer.
+  - Presets with a short guide to the key: Playwright (a browser the AI drives to check its own work), Supabase, Neon, GitHub.
+  - Claude Code gets a temporary MCP config with only those servers (`--mcp-config`, `--strict-mcp-config`) and their tools allowed.
+  - Codex gets `-c mcp_servers.*` overrides in TOML single-quoted strings, which pass the Windows shell untouched, with each server's tools approved (`default_tools_approval_mode=approve`; without it, approvals off refuses every call).
+  - Both were checked against real CLIs with a small local test server (`apps/platform/test/fake-mcp`).
+  - Every field is checked so nothing can break out of a command line. Secrets stay in the platform's data and are masked toward the page.
+  - Connector tool calls show as actions.
+- **The terminal, as Claude's desktop app does it:**
+  - Persistent shells (PowerShell on Windows) fed line by line, with tabs, live output, history and Stop. No native module, so the installer carries nothing more.
+  - It opens in the conversation's working copy (where the AI works, like a Claude session's worktree), or in the project without one.
+  - The shells stop with the platform.
+- **Commands for the AI,** a switch in the composer, off by default. On, the AI may run commands in its copy (tests, builds, never deploys): Claude Code gets Bash; both get the matching rule.
+- **The integrated browser:**
+  - A local address shown through a small proxy of the platform's, on its own port. It forwards everything (WebSockets too, for live reload), drops what forbids framing, and adds an overlay script to pages.
+  - The overlay picks an element or marks a region, and tells the Atelier by `postMessage`. What was pointed at becomes a chip, sent with the message as context (selector, text, markup; a region with the person's note).
+  - Back, forward, reload, the address bar, desktop/tablet/phone widths.
+  - The project's run (the runner the project page uses) started, stopped and opened from Servers.
+  - Expand, pop out to a window of the app (a new tab in a browser), minimize, resize from its edge. The conversation keeps a readable width, and the list folds to its rail while the browser is open.
+  - Applying the AI's changes reloads it when it is open (opening it by itself would fold the conversation list away).
+- **The desktop app's permissions** (updates, folder picker, links, restart, windows) now go to the platform's own address only: its usual port (4472) in the capability file, and another port, when 4472 is taken, granted at run time. Before, any page on `localhost:*` had them, which would have included the pages previewed in the browser.
+- **Not in this version:**
+  - Pixel screenshots of a marked region: the browser's page is on another origin, so the region is described by its elements and the note.
+  - Previewing the AI's working copy before Apply: the browser shows the project as it runs.
+  - Usage limits per subscription window: the CLIs do not report them to a non-interactive run.
 - **Alternatives:**
   - The Atelier inside a project's tabs (too crowded for its panels).
   - Memory proposed for approval (Luzi chose Claude's way).

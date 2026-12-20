@@ -91,7 +91,7 @@ export function ChoiceMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger>
-        <button type="button" className={pill} aria-label={t('ai_choose_model', { name: label })}>
+        <button type="button" className={pill} title={t('ai_choose_model', { name: label })}>
           {value.effort === 'low' ? <Lightning className="size-4" /> : <Sparkle className="size-4" />}
           <span className="max-w-40 truncate">{label}</span>
         </button>

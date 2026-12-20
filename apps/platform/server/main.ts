@@ -14,13 +14,19 @@ const token = crypto.randomBytes(24).toString('base64url');
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 // the desktop app (D111) starts this server with FRESCOKIT_DESKTOP=1 and stops it through /api/quit
 const desktop = process.env.FRESCOKIT_DESKTOP === '1';
+// the projects run here, their database and the Atelier's terminals stop with the platform (D109, D115)
+const stopAll = () => {
+  app.terminals.closeAll();
+  app.previews.closeAll();
+  return closeAllRuns();
+};
 const app = createPlatform({
   home: createHome(defaultHome()),
   token,
   uiDir,
   // the app's install folder is replaced on every update: its module library lives with your data
   ...(desktop ? { libraryDir: path.join(defaultHome(), 'modules') } : {}),
-  ...(desktop ? { quit: () => void closeAllRuns().finally(() => process.exit(0)) } : {}),
+  ...(desktop ? { quit: () => void stopAll().finally(() => process.exit(0)) } : {}),
 });
 
 app.listen(port, '127.0.0.1', () => {
@@ -30,4 +36,4 @@ app.listen(port, '127.0.0.1', () => {
 
 // projects run here and their database stop with the platform (D109)
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
-  process.on(signal, () => void closeAllRuns().finally(() => process.exit(0)));
+  process.on(signal, () => void stopAll().finally(() => process.exit(0)));

@@ -272,4 +272,4 @@ export type Conversations = ReturnType<typeof createConversations>;
 
 /** A tool line of the activity (ai.ts): Claude Code's "<Tool> <arg>", Codex's "<kind> <path>". */
 export const TOOL =
-  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|add|update|delete|edit)(?: .*)?$/;
+  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|MCP|add|update|delete|edit)(?: .*)?$/;

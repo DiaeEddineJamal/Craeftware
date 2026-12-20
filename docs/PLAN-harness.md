@@ -1,5 +1,7 @@
 # Plan: the Atelier, FrescoKit's AI harness (replaces "Write with AI")
 
+Status: built in 0.9.0, recorded in DECISIONS.md D115 (with what is not in this version).
+
 Luzi's ask (2026-12-20): Write with AI becomes a complete harness, at the level of Claude's desktop app, for Claude Code and Codex alike, with **one context per project** shared by both.
 
 ## Name

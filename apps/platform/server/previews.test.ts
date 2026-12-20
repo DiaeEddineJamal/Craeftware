@@ -1,0 +1,40 @@
+/* The Atelier's browser proxy (D115): pages framed with the overlay, other files untouched. */
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, describe, expect, it } from 'vitest';
+import { createPreviews } from './previews.js';
+
+const site = http.createServer((req, res) => {
+  if (req.url === '/app.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end('console.log(1)');
+  }
+  res.writeHead(200, {
+    'content-type': 'text/html',
+    'x-frame-options': 'DENY',
+    'content-security-policy': "frame-ancestors 'none'",
+  });
+  res.end('<html><head><title>Site</title></head><body>Hello</body></html>');
+});
+const previews = createPreviews();
+afterAll(() => {
+  previews.closeAll();
+  site.close();
+});
+
+describe('a preview', () => {
+  it('frames the page with the overlay, and passes other files as they are', async () => {
+    await new Promise<void>((r) => site.listen(0, '127.0.0.1', () => r()));
+    const target = (site.address() as AddressInfo).port;
+    const port = await previews.open(target);
+    expect(await previews.open(target)).toBe(port);
+    const page = await fetch(`http://localhost:${port}/`);
+    expect(page.headers.get('x-frame-options')).toBeNull();
+    expect(page.headers.get('content-security-policy')).toBeNull();
+    expect(await page.text()).toContain('<script src="/__frescokit/overlay.js"></script></head>');
+    expect(await (await fetch(`http://localhost:${port}/app.js`)).text()).toBe('console.log(1)');
+    expect(await (await fetch(`http://localhost:${port}/__frescokit/overlay.js`)).text()).toContain(
+      'frescokit-overlay',
+    );
+  });
+});

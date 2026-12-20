@@ -6,6 +6,7 @@
  */
 import { codexImagesDir } from './harness.js';
 import { MEMORY_RULE } from './memory.js';
+import { claudeMcp, codexMcp, type Connector } from './connectors.js';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,7 +54,20 @@ export const PREAMBLE = `${RULES}The request:
 `;
 
 /** What a CLI reads on stdin: the rules, the conversation so far (D105), then the request, last. */
-export const promptFor = (request: string, context = '') => `${RULES}${context}The request:
+/** With commands allowed (D115), the rule against running them gives way to one that keeps them in the copy. */
+export const rulesFor = (commands = false) =>
+  commands
+    ? RULES.replace(
+        "- Only edit files; don't run commands.\n",
+        "- You may run commands (tests, builds, the project's scripts) in this folder only; never outside it, never anything that deploys or publishes.\n",
+      )
+    : RULES;
+
+export const promptFor = (
+  request: string,
+  context = '',
+  commands = false,
+) => `${rulesFor(commands)}${context}The request:
 ${request}`;
 
 /**
@@ -109,10 +123,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
   }
 
   /** Run a CLI with fixed arguments (never user text: that goes on stdin). */
-  function start(exec: Exec, args: string[], cwd?: string): ChildProcess {
+  function start(exec: Exec, args: string[], cwd?: string, extra: Record<string, string> = {}): ChildProcess {
+    const e = { ...env, ...extra };
+    // through a shell, an argument with spaces (a folder under a name with a space) is quoted
+    const quoted = args.map((a) => (/\s/.test(a) && !/"/.test(a) ? `"${a}"` : a));
     return exec.shell
-      ? spawn(`"${exec.file}"`, args, { cwd, env, shell: true, windowsHide: true })
-      : spawn(exec.file, args, { cwd, env, windowsHide: true });
+      ? spawn(`"${exec.file}"`, quoted, { cwd, env: e, shell: true, windowsHide: true })
+      : spawn(exec.file, args, { cwd, env: e, windowsHide: true });
   }
 
   function quick(exec: Exec, args: string[]): Promise<{ code: number | null; out: string }> {
@@ -225,7 +242,10 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     if (e.type === 'assistant' && Array.isArray(e.message?.content))
       for (const c of e.message.content) {
         if (c.type === 'text' && c.text?.trim()) out.push(short(c.text.trim()));
-        if (c.type === 'tool_use')
+        if (c.type === 'tool_use' && String(c.name).startsWith('mcp__')) {
+          const [, server, tool] = String(c.name).split('__');
+          out.push(`MCP ${server} ${tool ?? ''}`.trim());
+        } else if (c.type === 'tool_use')
           // a web search keeps its query and a fetch its address, so the page can show what was looked up (D104)
           out.push(
             `${c.name} ${rel(c.input?.file_path) || c.input?.pattern || c.input?.query || c.input?.url || ''}`.trim(),
@@ -250,6 +270,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       if (e.item.type === 'agent_message' && e.item.text) out.push(short(String(e.item.text)));
       if (e.item.type === 'file_change' && Array.isArray(e.item.changes))
         for (const c of e.item.changes) out.push(`${c.kind ?? 'edit'} ${rel(c.path)}`);
+      if (e.item.type === 'mcp_tool_call') out.push(`MCP ${e.item.server} ${e.item.tool}`);
       if (e.item.type === 'command_execution' && e.item.command) out.push(`$ ${short(String(e.item.command))}`);
       // its web search (--search, D114): a query searched or a page opened, read like Claude Code's
       if (e.item.type === 'web_search') {
@@ -296,6 +317,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     copy: string,
     web = false,
     choice: { model?: string; effort?: string } = {},
+    mcp: { claude?: ReturnType<typeof claudeMcp>; codex?: ReturnType<typeof codexMcp> } = {},
+    commands = false,
   ): string[] {
     return cli === 'claude'
       ? [
@@ -306,12 +329,18 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           '--permission-mode',
           'acceptEdits',
           '--allowedTools',
-          web ? 'Read,Edit,Write,Glob,Grep,WebSearch,WebFetch' : 'Read,Edit,Write,Glob,Grep',
+          [
+            web ? 'Read,Edit,Write,Glob,Grep,WebSearch,WebFetch' : 'Read,Edit,Write,Glob,Grep',
+            ...(commands ? ['Bash'] : []),
+            ...(mcp.claude?.allowed ?? []),
+          ].join(','),
           '--disallowedTools',
-          web ? 'Bash' : 'Bash,WebFetch,WebSearch',
+          [...(commands ? [] : ['Bash']), ...(web ? [] : ['WebFetch', 'WebSearch'])].join(',') || 'NotebookEdit',
           // the model and effort picked in the Atelier (D115), checked against Claude Code's own
           ...(choice.model ? ['--model', choice.model] : []),
           ...(choice.effort ? ['--effort', choice.effort] : []),
+          // the connectors switched on for this conversation (D115)
+          ...(mcp.claude?.args ?? []),
         ]
       : [
           // the web, only when the request allows it (D104): Codex's own live search
@@ -320,6 +349,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           '--json',
           ...(choice.model ? ['-m', choice.model] : []),
           ...(choice.effort ? ['-c', `model_reasoning_effort=${choice.effort}`] : []),
+          ...(mcp.codex?.args ?? []),
           // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
           // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals
           '--ignore-user-config',
@@ -369,6 +399,10 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
         effort?: string;
         /** A skill picked with / (D115), checked by harness.ts. */
         skill?: string;
+        /** The connectors switched on (D115), checked by connectors.ts. */
+        connectors?: Connector[];
+        /** Whether the AI may run commands in its copy (D115). */
+        commands?: boolean;
       } = {},
     ): Promise<{ run: string; changes: Change[] }> {
       const exec =
@@ -386,12 +420,22 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       runs.set(run.id, run);
       log(`run ${run.id}`);
       const startedAt = Date.now();
+      const conns = opts.connectors ?? [];
+      const mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
       try {
         await new Promise<void>((resolve, reject) => {
           const child = start(
             exec,
-            argsFor(cli, run.copy, opts.web === true, { model: opts.model, effort: opts.effort }),
+            argsFor(
+              cli,
+              run.copy,
+              opts.web === true,
+              { model: opts.model, effort: opts.effort },
+              mcp,
+              opts.commands === true,
+            ),
             run.copy,
+            mcp.codex?.env,
           );
           run.child = child;
           let rest = '';
@@ -420,7 +464,6 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           const failed = () => stderr.slice(-12).forEach((l) => log(l));
           const timer = setTimeout(() => {
             run.child = null;
-            if (cli === 'codex') bringCodexImages(run.copy, startedAt);
             kill(child);
           }, TIME_LIMIT);
           child.on('error', (e) => reject(e));
@@ -437,9 +480,11 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
             failed();
             reject(failure ?? new AiError(502, 'ai_failed'));
           });
-          child.stdin!.end(withSkill(cli, opts.skill, promptFor(prompt, opts.context)));
+          child.stdin!.end(withSkill(cli, opts.skill, promptFor(prompt, opts.context, opts.commands === true)));
         });
         run.child = null;
+        // Codex saves its images in its own folder: those made during the run join the copy (D115)
+        if (cli === 'codex') bringCodexImages(run.copy, startedAt);
         run.changes = changes(root, run.copy);
         return { run: run.id, changes: run.changes };
       } catch (e) {
@@ -450,6 +495,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
         } else discard(run.id);
         throw e;
       } finally {
+        mcp.claude?.cleanup();
         busy.delete(root);
       }
     },

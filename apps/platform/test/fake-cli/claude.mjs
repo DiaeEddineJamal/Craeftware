@@ -17,6 +17,23 @@ if (args[0] === '--version') {
     say({ type: 'system', subtype: 'init' });
     if (!prompt.includes('Never edit core/')) process.exit(3);
     // what it was given (D115): the model and effort flags, and a skill as the message's first line
+    // the connectors it was given (D115): the servers in its --mcp-config, and their tools allowed
+    if (request.includes('show connectors')) {
+      const file = args.includes('--mcp-config') ? args[args.indexOf('--mcp-config') + 1] : null;
+      const servers = file ? Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers) : [];
+      const allowed = (args[args.indexOf('--allowedTools') + 1] ?? '').split(',').filter((x) => x.startsWith('mcp__'));
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: `connectors: ${servers.join(',') || 'none'} allowed: ${allowed.join(',') || 'none'}`,
+            },
+          ],
+        },
+      });
+    }
     if (request.includes('show choices')) {
       const flag = (f) => (args.includes(f) ? `${f} ${args[args.indexOf(f) + 1]}` : '');
       const skill = prompt.startsWith('/') ? prompt.split('\n')[0] : 'no skill';

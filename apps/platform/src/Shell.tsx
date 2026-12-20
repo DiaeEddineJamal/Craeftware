@@ -12,6 +12,7 @@ import {
   Keyboard,
   MagnifyingGlass,
   PaintBrushBroad,
+  Plug,
   Moon,
   Plus,
   SidebarSimple,
@@ -52,6 +53,7 @@ import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
+import { ConnectorsSettings } from './workspace/Connectors';
 import { Monogram } from './Monogram';
 
 /** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
@@ -369,6 +371,13 @@ export function Shell() {
             label: t('settings_updates'),
             icon: <ArrowsClockwise />,
             content: <UpdatesSettings />,
+          },
+          // MCP servers for every project, used by the Atelier (D115)
+          {
+            id: 'connectors',
+            label: t('conn_title'),
+            icon: <Plug />,
+            content: <ConnectorsSettings />,
           },
           {
             id: 'computer',

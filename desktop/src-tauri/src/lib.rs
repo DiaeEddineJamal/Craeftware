@@ -84,6 +84,24 @@ fn plain_path(p: PathBuf) -> PathBuf {
     }
 }
 
+/// What the platform's own pages may ask of the app (updates, the folder picker, opening links,
+/// restarting, a window for a preview), granted to its address only once its port is known (D115):
+/// pages previewed in the Atelier's browser run on other local ports and get none of it.
+fn grant_platform(app: &tauri::AppHandle, port: u16) {
+    let capability = tauri::ipc::CapabilityBuilder::new("platform")
+        .window("main")
+        .remote(format!("http://localhost:{port}/*"))
+        .remote(format!("http://127.0.0.1:{port}/*"))
+        .permission("core:default")
+        .permission("updater:default")
+        .permission("dialog:allow-open")
+        .permission("process:allow-restart")
+        .permission("opener:allow-open-url")
+        .permission("core:webview:allow-create-webview-window")
+        .permission("core:window:allow-create");
+    let _ = app.add_capability(capability);
+}
+
 fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("no window")?;
     let runtime = plain_path(
@@ -136,6 +154,7 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
                                     .lock()
                                     .unwrap()
                                     .replace((port, token));
+                                grant_platform(&handle, port);
                                 if let (Some(w), Ok(u)) =
                                     (handle.get_webview_window("main"), Url::parse(&url))
                                 {

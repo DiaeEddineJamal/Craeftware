@@ -225,6 +225,33 @@ describe('a run', () => {
     expect(plain).toContain('no skill');
   });
 
+  it('gives both CLIs the connectors switched on, and only saved ones (D115)', async () => {
+    const saved = await p.api('/api/connectors', {
+      method: 'POST',
+      body: { name: 'pinger', kind: 'stdio', command: 'node', args: ['server.mjs'], env: { PING_TOKEN: 'secret' } },
+    });
+    expect(saved.body.env).toEqual({ PING_TOKEN: '••••••' });
+    const lines = async (cli: string) =>
+      (
+        await p.follow(
+          (
+            await p.api(`/api/projects/${p.id}/ai`, {
+              method: 'POST',
+              body: { cli, prompt: 'show connectors', connectors: ['pinger', 'unknown'] },
+            })
+          ).body.job,
+        )
+      )
+        .filter((e: any) => e.type === 'line')
+        .map((e: any) => e.text);
+    expect(await lines('claude')).toContain('connectors: pinger allowed: mcp__pinger');
+    expect(await lines('codex')).toContain('connectors: pinger approved: 1');
+    expect(
+      (await p.api('/api/connectors', { method: 'POST', body: { name: 'bad', command: 'node && calc' } })).status,
+    ).toBe(400);
+    await p.api('/api/connectors/pinger', { method: 'DELETE' });
+  });
+
   it('fails cleanly, and can be stopped', async () => {
     const failed = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',

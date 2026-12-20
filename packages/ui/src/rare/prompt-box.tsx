@@ -481,7 +481,7 @@ function PromptBox({
       </div>
 
       <div className="flex items-center gap-2 px-3 pt-3 pb-3">
-        <div data-slot="prompt-box-actions" className="flex min-w-0 flex-1 items-center gap-1">
+        <div data-slot="prompt-box-actions" className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {actions}
         </div>
 

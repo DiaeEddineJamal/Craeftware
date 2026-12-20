@@ -43,6 +43,15 @@ if (args[0] === '--version') {
         },
       });
     }
+    // the connectors it was given (D115): its -c mcp_servers overrides
+    if (prompt.includes('show connectors')) {
+      const servers = [...new Set(args.filter((a) => a.startsWith('mcp_servers.')).map((a) => a.split('.')[1]))];
+      const approved = args.filter((a) => a.endsWith('default_tools_approval_mode=approve')).length;
+      say({
+        type: 'item.completed',
+        item: { type: 'agent_message', text: `connectors: ${servers.join(',') || 'none'} approved: ${approved}` },
+      });
+    }
     // an image asked for: it takes a moment (the generation animation shows), then adds one (D114)
     if (/image/.test(prompt.split('The request:')[1] ?? prompt)) {
       await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_AI_IMAGE_MS ?? 0)));

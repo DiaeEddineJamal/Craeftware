@@ -1,0 +1,178 @@
+/*
+ * The Atelier's browser (DECISIONS.md D115): a local address (a project's back office, a dev server)
+ * shown through a small proxy of the platform's, so the Atelier can frame it and point at its parts.
+ * The proxy, on its own port, forwards everything to the address (WebSockets too, for live reload),
+ * drops what forbids framing, and adds one script to its pages: the overlay, which picks an element
+ * or marks a region and tells the Atelier by postMessage. Only this computer's own addresses.
+ */
+import http from 'node:http';
+import net from 'node:net';
+
+type Preview = { target: number; port: number; server: http.Server };
+
+const OVERLAY_PATH = '/__frescokit/overlay.js';
+
+/** The overlay, run inside the previewed page: hover outlines, a click picks, a drag marks a region. */
+const OVERLAY = String.raw`(() => {
+  if (window.__frescokit) return;
+  window.__frescokit = true;
+  let mode = 'off';
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #b4532a;background:rgba(180,83,42,.08);border-radius:3px;display:none;transition:all 60ms ease-out';
+  const area = document.createElement('div');
+  area.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px dashed #b4532a;background:rgba(180,83,42,.10);display:none';
+  document.documentElement.append(box, area);
+  const post = (m) => parent.postMessage({ source: 'frescokit-overlay', ...m }, '*');
+  const selector = (el) => {
+    if (el.id) return '#' + CSS.escape(el.id);
+    const parts = [];
+    for (let e = el; e && e.nodeType === 1 && parts.length < 5; e = e.parentElement) {
+      let p = e.tagName.toLowerCase();
+      const cls = [...e.classList].filter((c) => !/^(hover|focus|active)/.test(c)).slice(0, 2);
+      if (cls.length) p += '.' + cls.map((c) => CSS.escape(c)).join('.');
+      const sib = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : [];
+      if (sib.length > 1) p += ':nth-of-type(' + (sib.indexOf(e) + 1) + ')';
+      parts.unshift(p);
+      if (e.id) break;
+    }
+    return parts.join(' > ');
+  };
+  const describe = (el) => ({
+    selector: selector(el),
+    tag: el.tagName.toLowerCase(),
+    text: (el.innerText || '').trim().slice(0, 200),
+    html: el.outerHTML.slice(0, 1200),
+  });
+  const show = (el) => {
+    const r = el.getBoundingClientRect();
+    Object.assign(box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  };
+  let start = null;
+  addEventListener('mousemove', (e) => {
+    if (mode === 'select' && e.target !== box) show(e.target);
+    if (mode === 'annotate' && start) {
+      const x = Math.min(start.x, e.clientX), y = Math.min(start.y, e.clientY);
+      Object.assign(area.style, { display: 'block', left: x + 'px', top: y + 'px', width: Math.abs(e.clientX - start.x) + 'px', height: Math.abs(e.clientY - start.y) + 'px' });
+    }
+  }, true);
+  addEventListener('mousedown', (e) => {
+    if (mode === 'annotate') { start = { x: e.clientX, y: e.clientY }; e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  addEventListener('mouseup', (e) => {
+    if (mode !== 'annotate' || !start) return;
+    const rect = { x: Math.min(start.x, e.clientX), y: Math.min(start.y, e.clientY), width: Math.abs(e.clientX - start.x), height: Math.abs(e.clientY - start.y) };
+    start = null;
+    const inside = [...document.querySelectorAll('body *')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width && r.height && r.left >= rect.x - 2 && r.top >= rect.y - 2 && r.right <= rect.x + rect.width + 2 && r.bottom <= rect.y + rect.height + 2;
+    });
+    const top = inside.filter((el) => !inside.includes(el.parentElement)).slice(0, 6);
+    post({ type: 'region', page: location.pathname + location.search, rect, elements: top.map(describe) });
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+  addEventListener('click', (e) => {
+    if (mode === 'select') {
+      e.preventDefault(); e.stopPropagation();
+      post({ type: 'element', page: location.pathname + location.search, element: describe(e.target) });
+    } else if (mode === 'annotate') { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  addEventListener('message', (e) => {
+    const m = e.data || {};
+    if (m.source !== 'frescokit-atelier') return;
+    if (m.type === 'mode') { mode = m.mode; box.style.display = 'none'; area.style.display = 'none'; document.documentElement.style.cursor = mode === 'off' ? '' : 'crosshair'; }
+    if (m.type === 'back') history.back();
+    if (m.type === 'forward') history.forward();
+  });
+  const where = () => post({ type: 'location', page: location.pathname + location.search + location.hash, title: document.title });
+  addEventListener('popstate', where);
+  const push = history.pushState;
+  history.pushState = function (...a) { const r = push.apply(this, a); where(); return r; };
+  where();
+})();`;
+
+const loopback = (port: number) => Number.isInteger(port) && port > 0 && port < 65536;
+
+export function createPreviews() {
+  const previews = new Map<number, Preview>();
+
+  /** A proxy for a local port; the same one again while it runs. */
+  async function open(target: number): Promise<number> {
+    if (!loopback(target)) throw new Error('preview_port');
+    const known = previews.get(target);
+    if (known) return known.port;
+    const server = http.createServer((req, res) => {
+      if (req.url === OVERLAY_PATH) {
+        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(OVERLAY);
+      }
+      const upstream = http.request(
+        {
+          host: '127.0.0.1',
+          port: target,
+          method: req.method,
+          path: req.url,
+          // pages come back uncompressed, so the overlay can be added
+          headers: { ...req.headers, host: `localhost:${target}`, 'accept-encoding': 'identity' },
+        },
+        (up) => {
+          const headers = { ...up.headers };
+          // framed by the Atelier: nothing may forbid it
+          delete headers['x-frame-options'];
+          delete headers['content-security-policy'];
+          delete headers['content-security-policy-report-only'];
+          const html = String(headers['content-type'] ?? '').includes('text/html');
+          if (!html) {
+            res.writeHead(up.statusCode ?? 502, headers);
+            return up.pipe(res);
+          }
+          const chunks: Buffer[] = [];
+          up.on('data', (c: Buffer) => chunks.push(c));
+          up.on('end', () => {
+            const tag = `<script src="${OVERLAY_PATH}"></script>`;
+            let body = Buffer.concat(chunks).toString('utf8');
+            body = /<\/head>/i.test(body) ? body.replace(/<\/head>/i, `${tag}</head>`) : body + tag;
+            delete headers['content-length'];
+            res.writeHead(up.statusCode ?? 200, headers);
+            res.end(body);
+          });
+        },
+      );
+      upstream.on('error', () => {
+        res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end(`Nothing answers at localhost:${target} yet.`);
+      });
+      req.pipe(upstream);
+    });
+    // live reload: WebSockets go straight through
+    server.on('upgrade', (req, socket, head) => {
+      const up = net.connect(target, '127.0.0.1', () => {
+        up.write(
+          `${req.method} ${req.url} HTTP/1.1\r\n` +
+            Object.entries({ ...req.headers, host: `localhost:${target}` })
+              .map(([k, v]) => `${k}: ${v}`)
+              .join('\r\n') +
+            '\r\n\r\n',
+        );
+        if (head.length) up.write(head);
+        socket.pipe(up).pipe(socket);
+      });
+      up.on('error', () => socket.destroy());
+      socket.on('error', () => up.destroy());
+    });
+    const port = await new Promise<number>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => resolve((server.address() as net.AddressInfo).port));
+    });
+    previews.set(target, { target, port, server });
+    return port;
+  }
+
+  return {
+    open,
+    closeAll() {
+      for (const p of previews.values()) p.server.close();
+      previews.clear();
+    },
+  };
+}
+export type Previews = ReturnType<typeof createPreviews>;

@@ -36,6 +36,9 @@ import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
 import { aiModels, aiSkills, checkedChoice, checkedSkill } from './harness.js';
 import { createMemory, MemoryError } from './memory.js';
+import { ConnectorError, createConnectors, forPage } from './connectors.js';
+import { createTerminals, TerminalError } from './terminals.js';
+import { createPreviews } from './previews.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home } from './home.js';
@@ -91,6 +94,12 @@ export function createPlatform({
   const ai = createAi(aiEnv);
   // the Atelier's instructions and memory per project, shared by both CLIs (D115)
   const memory = createMemory(home.dir);
+  // MCP servers for every project, switched on per conversation (D115)
+  const connectors = createConnectors(home.dir);
+  // the Atelier's terminals (D115)
+  const terminals = createTerminals();
+  // the Atelier's browser: local addresses through a proxy it can frame and point into (D115)
+  const previews = createPreviews();
   const conversations = createConversations(home.dir);
   const runner = track(createRunner(home.dir));
   app.disable('x-powered-by');
@@ -414,6 +423,52 @@ export function createPlatform({
     memory.remove(req.params.id!, req.params.note!);
     res.json({ ok: true });
   });
+  /**
+   * A terminal (D115): in a conversation's working copy while it has one (where the AI works, like a
+   * Claude session's worktree), otherwise in the project.
+   */
+  api.post('/projects/:id/terminals', (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    const cid = req.body?.conversation ? String(req.body.conversation) : null;
+    const run = cid ? conversations.get(pid, cid).run : null;
+    const copy = run ? ai.copyOf(run) : null;
+    res.json(terminals.open(copy ?? root, copy ? 'copy' : 'project'));
+  });
+  /** The browser's address for a local port (a project's run, a dev server): the proxy's (D115). */
+  api.post('/previews', async (req, res) => {
+    const port = Number(req.body?.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new PlatformError(400, 'preview_port');
+    res.json({ url: `http://localhost:${await previews.open(port)}` });
+  });
+  api.get('/terminals', (_req, res) => {
+    res.json(terminals.list());
+  });
+  api.get('/terminals/:tid/events', (req, res) => {
+    terminals.stream(req.params.tid!, req, res);
+  });
+  api.post('/terminals/:tid/input', (req, res) => {
+    terminals.write(req.params.tid!, String(req.body?.line ?? ''));
+    res.json({ ok: true });
+  });
+  api.delete('/terminals/:tid', (req, res) => {
+    terminals.stop(req.params.tid!);
+    res.json({ ok: true });
+  });
+  /** Connectors (D115): the list (secrets masked), saved, changed, removed. */
+  api.get('/connectors', (_req, res) => {
+    res.json(connectors.list().map(forPage));
+  });
+  api.post('/connectors', (req, res) => {
+    res.json(forPage(connectors.put(req.body)));
+  });
+  api.put('/connectors/:name', (req, res) => {
+    res.json(forPage(connectors.put(req.body, req.params.name!)));
+  });
+  api.delete('/connectors/:name', (req, res) => {
+    connectors.remove(req.params.name!);
+    res.json({ ok: true });
+  });
   /** Each CLI's models with their effort levels (D115). */
   api.get('/ai/models', (_req, res) => {
     res.json(aiModels(aiEnv));
@@ -471,7 +526,14 @@ export function createPlatform({
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const context = memory.contextFor(req.params.id!);
     const job = jobs.start('ai', (log) =>
-      ai.run(root, cli as CliName, prompt, log, { web, ...choice, skill, context }),
+      ai.run(root, cli as CliName, prompt, log, {
+        web,
+        ...choice,
+        skill,
+        context,
+        connectors: connectors.pick(req.body?.connectors),
+        commands: req.body?.commands === true,
+      }),
     );
     res.json({ job: job.id });
   });
@@ -545,6 +607,7 @@ export function createPlatform({
     const web = req.body?.web === true;
     const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv);
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
+    const conns = connectors.pick(req.body?.connectors);
     const before = conversations.get(pid, cid);
     await ai.check(root, cli, prompt);
     // the context is the same whichever CLI takes the turn: the conversation is ours, not a CLI's
@@ -576,6 +639,8 @@ export function createPlatform({
           continue: before.run,
           ...choice,
           skill,
+          connectors: conns,
+          commands: req.body?.commands === true,
         });
         record((c) => {
           const t = c.turns.find((x) => x.id === turn.id);
@@ -723,7 +788,9 @@ export function createPlatform({
       err instanceof FileError ||
       err instanceof AiError ||
       err instanceof ConversationError ||
-      err instanceof MemoryError
+      err instanceof MemoryError ||
+      err instanceof ConnectorError ||
+      err instanceof TerminalError
     )
       return res.status(err.status).json({ error: err.code });
     if (err instanceof ModuleProblem)
@@ -733,5 +800,5 @@ export function createPlatform({
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });
-  return Object.assign(app, { jobs });
+  return Object.assign(app, { jobs, terminals, previews });
 }

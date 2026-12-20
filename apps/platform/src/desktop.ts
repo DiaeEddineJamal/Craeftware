@@ -63,3 +63,16 @@ export async function browseFolder(title: string, start?: string): Promise<strin
   const { api } = await import('@/api');
   return (await api<{ path: string | null }>('/api/system/pick-folder', { body: { title, start } })).path;
 }
+
+/**
+ * Open a local page in its own window (D115): a window of the app in the desktop app, a new tab in
+ * a browser.
+ */
+export async function openWindow(url: string, title: string) {
+  if (!inDesktop()) {
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
+  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  new WebviewWindow(`preview-${Date.now()}`, { url, title, width: 1280, height: 820 });
+}

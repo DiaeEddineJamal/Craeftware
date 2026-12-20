@@ -40,6 +40,7 @@ export function ResizeHandle({
   label,
   title,
   className,
+  edge = 'end',
 }: {
   width: number;
   min: number;
@@ -51,6 +52,8 @@ export function ResizeHandle({
   label: string;
   title?: string;
   className?: string;
+  /** The panel's edge it sits on: on the start edge, dragging towards the start widens it. */
+  edge?: 'start' | 'end';
 }) {
   const start = useRef<{ x: number; width: number; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -64,7 +67,7 @@ export function ResizeHandle({
   const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     const s = start.current;
     if (!s) return;
-    const delta = (e.clientX - s.x) * (rtl() ? -1 : 1);
+    const delta = (e.clientX - s.x) * (rtl() ? -1 : 1) * (edge === 'start' ? -1 : 1);
     if (!s.moved && Math.abs(delta) < 3) return;
     if (!s.moved) {
       s.moved = true;
@@ -103,8 +106,9 @@ export function ResizeHandle({
       onDoubleClick={onReset}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 48 : 16;
-        const towardsEnd = rtl() ? 'ArrowLeft' : 'ArrowRight';
-        const towardsStart = rtl() ? 'ArrowRight' : 'ArrowLeft';
+        const flip = rtl() !== (edge === 'start');
+        const towardsEnd = flip ? 'ArrowLeft' : 'ArrowRight';
+        const towardsStart = flip ? 'ArrowRight' : 'ArrowLeft';
         if (e.key === towardsEnd) onResize(clamp(width + step, min, max));
         else if (e.key === towardsStart) onResize(clamp(width - step, min, max));
         else if (e.key === 'Home') onResize(min);

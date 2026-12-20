@@ -8,6 +8,7 @@
  */
 import {
   Brain,
+  Browsers,
   ChatCircle,
   Globe,
   MagnifyingGlass,
@@ -20,6 +21,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ProjectSwitcher, rememberAtelierProject } from './Atelier';
 import { ContextPanel } from './Context';
+import { AttachmentChips, AttachmentsProvider, attachmentsText, useAttachments } from './Attachments';
+import { BrowserPanel } from './Browser';
+import { TerminalDock } from './Terminal';
+import { ConnectorsMenu, useActiveConnectors } from './Connectors';
 import { ChoiceMenu, SkillChip, SkillMenu, useAtelierChoice, useModels, useSkillMenu, useSkills } from './Choices';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -92,7 +97,7 @@ export const runOf = (lines: string[]) => lines.find((l) => l.startsWith('run ')
 // a tool line from the server's activity: Claude Code's "<Tool> <path|pattern|query|url>", Codex's
 // "<kind> <path>" and "$ <command>"; everything else is the AI talking
 const TOOL =
-  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|add|update|delete|edit)(?: (.*))?$/;
+  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|MCP|add|update|delete|edit)(?: (.*))?$/;
 
 export type Activity = {
   /** What the AI said, in order: the streamed answer. */
@@ -216,6 +221,16 @@ export function AiPage() {
   // the conversation list folds away for a wider thread (D108); the choice is kept for next time
   const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
   const [contextOpen, setContextOpen] = useState(false);
+  // the terminal and the browser (D115): their state is kept for next time
+  const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
+  const [browserOpen, setBrowserOpen] = useState(() => localStorage.getItem('fk-atelier-browser') === 'open');
+  const [browserWide, setBrowserWide] = useState(false);
+  const [applied, setApplied] = useState(0);
+  const flip = (key: string, set: (f: (o: boolean) => boolean) => void) =>
+    set((o) => {
+      localStorage.setItem(key, o ? 'closed' : 'open');
+      return !o;
+    });
   const toggleList = () =>
     setListOpen((o) => {
       localStorage.setItem(LIST_KEY, o ? 'closed' : 'open');
@@ -231,7 +246,7 @@ export function AiPage() {
   const p = project.data;
   return (
     // exactly one window tall: the thread scrolls, the composer stays in view
-    <div className="flex h-svh min-h-0 flex-col">
+    <div className="flex h-svh min-h-0 min-w-0 flex-col overflow-hidden">
       <PageHeader
         crumbs={
           <>
@@ -243,24 +258,80 @@ export function AiPage() {
         }
         title={t('ai_page_title')}
         actions={
-          <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
-            <Brain />
-            {t('atelier_context')}
-          </Button>
+          <span className="flex items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={terminalOpen}
+              onClick={() => flip('fk-atelier-terminal', setTerminalOpen)}
+              className={cn(terminalOpen && 'bg-accent')}
+            >
+              <TerminalWindow />
+              {t('term_title')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={browserOpen}
+              onClick={() => flip('fk-atelier-browser', setBrowserOpen)}
+              className={cn(browserOpen && 'bg-accent')}
+            >
+              <Browsers />
+              {t('br_title')}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
+              <Brain />
+              {t('atelier_context')}
+            </Button>
+          </span>
         }
       />
       <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
       {clis.ready.length ? (
-        <div className="flex min-h-0 flex-1">
-          {/* the list's own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
-          {listOpen ? (
-            <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
-          ) : (
-            <ListRail projectId={p.id} onExpand={toggleList} />
-          )}
-          {/* a new key for each conversation: its thread, its job and its composer start afresh */}
-          <Session key={cid ?? 'new'} projectId={p.id} cid={cid} clis={clis.ready} />
-        </div>
+        <AttachmentsProvider>
+          <div className="flex min-h-0 flex-1">
+            {/* the list's own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
+            {browserOpen && browserWide ? null : listOpen && !browserOpen ? (
+              <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
+            ) : (
+              <ListRail projectId={p.id} onExpand={toggleList} />
+            )}
+            {browserOpen && browserWide ? null : (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {/* a new key for each conversation: its thread, its job and its composer start afresh */}
+                <Session
+                  key={cid ?? 'new'}
+                  projectId={p.id}
+                  cid={cid}
+                  clis={clis.ready}
+                  onApplied={() => {
+                    // changes reached the project: an open browser shows them (D115)
+                    setApplied((n) => n + 1);
+                  }}
+                />
+                {terminalOpen ? (
+                  <TerminalDock
+                    projectId={p.id}
+                    conversation={cid}
+                    onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                  />
+                ) : null}
+              </div>
+            )}
+            {browserOpen ? (
+              <BrowserPanel
+                projectId={p.id}
+                expanded={browserWide}
+                onExpand={() => setBrowserWide((w) => !w)}
+                onClose={() => {
+                  setBrowserWide(false);
+                  flip('fk-atelier-browser', setBrowserOpen);
+                }}
+                reloadKey={applied}
+              />
+            ) : null}
+          </div>
+        </AttachmentsProvider>
       ) : (
         <main className="flex-1 overflow-y-auto">
           <Setup clis={clis.data ?? []} />
@@ -670,7 +741,17 @@ function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; ru
   );
 }
 
-function Session({ projectId, cid, clis }: { projectId: string; cid?: string; clis: Cli[] }) {
+function Session({
+  projectId,
+  cid,
+  clis,
+  onApplied,
+}: {
+  projectId: string;
+  cid?: string;
+  clis: Cli[];
+  onApplied?(): void;
+}) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -689,6 +770,10 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
   const models = useModels();
   const skills = useSkills(projectId);
   const choices = useAtelierChoice();
+  const activeConnectors = useActiveConnectors(projectId);
+  const attachments = useAttachments();
+  // the AI may run commands in its copy when switched on (D115), as Claude's desktop app does
+  const [commands, setCommands] = useState(() => localStorage.getItem('fk-atelier-commands') === 'on');
   const [skill, setSkill] = useState<string | undefined>();
   const skillMenu = useSkillMenu(skills.data?.[cli] ?? [], prompt, (name) => {
     setSkill(name);
@@ -757,10 +842,21 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
     try {
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
+      const pointed = attachmentsText(attachments?.items ?? []);
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
-        body: { cli, prompt: text, web: useWeb, model: choice.model, effort: choice.effort, skill },
+        body: {
+          cli,
+          prompt: pointed + text,
+          web: useWeb,
+          model: choice.model,
+          effort: choice.effort,
+          skill,
+          connectors: activeConnectors.names,
+          commands,
+        },
       });
       setSkill(undefined);
+      attachments?.clear();
       if (cid) {
         setLive(next);
         job.follow(r.job);
@@ -794,6 +890,7 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
     })
       .then((r) => {
         toast.success(t('ai_applied', { n: r.applied.length }));
+        onApplied?.();
         for (const key of ['files', 'file', 'project', 'modules'])
           void qc.invalidateQueries({ queryKey: [key, projectId] });
         setReviewing(false);
@@ -900,7 +997,12 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
 
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex-1 overflow-y-auto">
+      {/* the thread scrolls; reachable with the keyboard (axe: scrollable-region-focusable) */}
+      <div
+        className="flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
+        tabIndex={0}
+        aria-label={t('ai_thread')}
+      >
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 py-10">
           {empty ? (
             // before the first request: the orb, and how it works
@@ -990,6 +1092,7 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
         <SkillMenu menu={skillMenu} />
+        <AttachmentChips />
         {skill ? (
           <div className="mb-2 flex">
             <SkillChip name={skill} onRemove={() => setSkill(undefined)} />
@@ -1046,6 +1149,31 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
                 value={choice}
                 onChange={(next) => choices.set(cli, next)}
               />
+              <ConnectorsMenu active={activeConnectors} />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-pressed={commands}
+                    aria-label={t('ai_commands')}
+                    onClick={() =>
+                      setCommands((c) => {
+                        localStorage.setItem('fk-atelier-commands', c ? 'off' : 'on');
+                        return !c;
+                      })
+                    }
+                    className={cn(
+                      'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                      commands
+                        ? 'bg-primary/12 text-primary'
+                        : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                    )}
+                  >
+                    <TerminalWindow className="size-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{t(commands ? 'ai_commands_on' : 'ai_commands_off')}</TooltipContent>
+              </Tooltip>
               {canWeb ? (
                 <Tooltip>
                   <TooltipTrigger asChild>

@@ -30,7 +30,7 @@ export function ProjectSwitcher({ id, name }: { id: string; name: string }) {
       <DropdownMenuTrigger>
         <button
           type="button"
-          aria-label={t('atelier_switch', { name })}
+          title={t('atelier_switch', { name })}
           className="-mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
         >
           <Monogram name={name} />

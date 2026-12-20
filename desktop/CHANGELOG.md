@@ -2,6 +2,26 @@
 
 What changes in the FrescoKit desktop app, version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
+## 0.9.0
+
+### Added
+
+- **The Atelier,** the new home of Write with AI: its own place in the sidebar, a project switcher, and one context per project shared by Claude Code and Codex.
+- **Model and effort** for each AI, in one menu.
+- **Skills:** type / in the message box to use any skill installed for Claude Code or Codex.
+- **Instructions and memory per project:** write instructions both AIs follow. They remember what matters by themselves; review, edit or delete every note.
+- **Usage:** tokens per message and per conversation, by model.
+- **Connectors:** MCP servers for every project (presets for Playwright, Supabase, Neon and GitHub), switched on per conversation.
+- **A terminal** in the Atelier, opened where the AI works.
+- **Commands:** let the AI run tests and builds in its working copy, when you switch it on.
+- **An integrated browser:** see the project's back office or any local server beside the conversation. Pick an element or mark a region to show the AI what you mean, try phone and tablet widths, start and stop the project, expand, pop out or minimize it.
+- **Resizable sidebars:** drag the main sidebar and the conversation list wider or narrower.
+
+### Changed
+
+- Write with AI is now called the Atelier everywhere.
+- The desktop app grants its permissions to the platform's own page only.
+
 ## 0.8.0
 
 ### Added

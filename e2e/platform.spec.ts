@@ -178,6 +178,33 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await expect(list.getByText('Pas encore de conversation')).toBeVisible();
 });
 
+// the Atelier's panels (D115): instructions and memory, a real terminal, the browser
+test("opens the Atelier's memory, terminal and browser, accessibly", async () => {
+  test.setTimeout(2 * 60_000);
+  await page.getByRole('button', { name: 'Instructions et mémoire' }).click();
+  const panel = page.getByRole('dialog', { name: 'Instructions et mémoire' });
+  await panel.getByRole('tab', { name: /Mémoire/ }).click();
+  await panel.getByRole('textbox', { name: 'Ajouter une note' }).fill('Les prix sont en dirhams.');
+  await panel.getByRole('button', { name: 'Ajouter une note' }).click();
+  await expect(panel.getByText('Les prix sont en dirhams.')).toBeVisible();
+  await accessible(page);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const terminal = page.getByRole('region', { name: 'Terminal' });
+  await terminal.getByLabel('Commande').fill('echo bonjour-atelier');
+  await terminal.getByLabel('Commande').press('Enter');
+  await expect(terminal.getByText(/^bonjour-atelier$/m).first()).toBeVisible({ timeout: 20_000 });
+  await accessible(page);
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Navigateur', exact: true }).click();
+  const browser = page.getByRole('region', { name: 'Navigateur' });
+  await expect(browser.getByLabel('Adresse locale')).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Navigateur', exact: true }).click();
+});
+
 test('reads well in dark mode and in Arabic', async () => {
   await page.evaluate(() => {
     localStorage.setItem('fk-platform-theme', 'dark');
