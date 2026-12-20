@@ -12,7 +12,7 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.resolve(desktop, '..');
@@ -93,6 +93,38 @@ fs.writeFileSync(
   ) + '\n',
 );
 run('npm install --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error', out);
+
+// npm links the workspaces into node_modules/@frescokit, but the installer keeps no links: each
+// becomes a small real package that re-exports the staged one, so the packages keep running from the
+// repository's layout (the platform finds templates, modules and the starter from @frescokit/cli's place)
+const scope = path.join(out, 'node_modules', '@frescokit');
+for (const ws of workspaces) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(out, ws, 'package.json'), 'utf8'));
+  const link = path.join(scope, pkg.name.split('/')[1]);
+  fs.rmSync(link, { recursive: true, force: true });
+  const entry = pkg.exports?.['.']?.default ?? pkg.exports?.['.'] ?? pkg.main;
+  if (typeof entry !== 'string') continue; // the platform itself: nothing imports it
+  const target = path.join(out, ws, entry);
+  const mod = await import(pathToFileURL(target).href);
+  const spec = path.relative(link, target).split(path.sep).join('/');
+  fs.mkdirSync(link, { recursive: true });
+  fs.writeFileSync(
+    path.join(link, 'package.json'),
+    JSON.stringify({ name: pkg.name, version: pkg.version, type: 'module', exports: { '.': './index.js' } }, null, 2) +
+      '\n',
+  );
+  fs.writeFileSync(
+    path.join(link, 'index.js'),
+    `// the staged ${ws} (desktop/scripts/stage.mjs)\nexport * from '${spec}';\n` +
+      ('default' in mod ? `export { default } from '${spec}';\n` : ''),
+  );
+}
+// nothing the installer would drop may remain
+const links = fs
+  .readdirSync(out, { withFileTypes: true, recursive: true })
+  .filter((e) => e.isSymbolicLink())
+  .map((e) => path.relative(out, path.join(e.parentPath ?? e.path, e.name)));
+if (links.length) throw new Error(`Links left in the runtime, which the installer drops: ${links.join(', ')}`);
 
 // the app's Node.js, named as Tauri wants its sidecars
 const triple = execSync('rustc -vV', { encoding: 'utf8' }).match(/host: (\S+)/)?.[1];

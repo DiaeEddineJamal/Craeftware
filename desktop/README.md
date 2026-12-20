@@ -27,7 +27,7 @@ You don't need the source code or a build: the app is a Windows installer.
 **Where things go**
 
 - Your projects: `%USERPROFILE%\FrescoKit\clients` by default (you choose another folder when you create or add one).
-- The app's own data (the project list, conversations, choices): `%USERPROFILE%\.frescokit`.
+- The app's own data (the project list, conversations, choices, the modules you promote to the library): `%USERPROFILE%\.frescokit`. Updates and uninstalling never touch it.
 - Each colleague has their own copy and their own projects; share a project through its git repository.
 
 **Updates**

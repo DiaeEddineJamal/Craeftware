@@ -1,6 +1,6 @@
 {
   "name": "@frescokit/desktop",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "type": "module",
   "description": "FrescoKit's platform as a desktop app: Tauri 2 (Rust) showing the platform's own screens, with its server on a bundled Node.js (DECISIONS.md D111).",
@@ -9,7 +9,8 @@
     "stage": "node scripts/stage.mjs",
     "dev": "node scripts/stage.mjs && tauri dev",
     "build": "node scripts/stage.mjs && tauri build",
-    "icons": "tauri icon icon.svg"
+    "icons": "tauri icon icon.svg",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

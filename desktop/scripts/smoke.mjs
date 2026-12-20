@@ -1,0 +1,230 @@
+/*
+ * The installed app, tested as people get it (DECISIONS.md D111, D113): the real installer, installed
+ * silently into a temporary folder, then
+ *   1. the files an install must hold (the shell, Node.js, the platform, the engine packages);
+ *   2. the app itself: frescokit.exe starts its server, which answers, and closing it stops the server;
+ *   3. the installed Node.js running the installed platform, through real work: the session, the
+ *      tools check, the screens, a new project (packed engine, npm install, build), running it on the
+ *      platform's own PostgreSQL until its back office answers, stopping it, and /api/quit;
+ *   4. the uninstaller.
+ * Everything happens in the temporary folder (its own home folder); nothing of yours is touched.
+ *
+ *   node desktop/scripts/smoke.mjs [installer.exe]   default: the newest in src-tauri/target/release/bundle/nsis
+ */
+import { execFileSync, execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+if (process.platform !== 'win32') {
+  console.log('The installer smoke test runs on Windows.');
+  process.exit(0);
+}
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const bundle = path.join(desktop, 'src-tauri', 'target', 'release', 'bundle', 'nsis');
+const installer =
+  process.argv[2] ??
+  fs
+    .readdirSync(bundle)
+    .filter((f) => f.endsWith('-setup.exe'))
+    .map((f) => path.join(bundle, f))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+if (!installer || !fs.existsSync(installer)) throw new Error('No installer: run npm run desktop:build first.');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-smoke-'));
+const dir = path.join(tmp, 'app');
+const home = path.join(tmp, 'home');
+fs.mkdirSync(home);
+const env = { ...process.env, USERPROFILE: home, HOME: home, FRESCOKIT_HOME: path.join(home, '.frescokit') };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let step = 0;
+const ok = (text) => console.log(`  ok ${++step}  ${text}`);
+const expect = (cond, text) => {
+  if (!cond) throw new Error(text);
+};
+async function until(what, fn, ms = 60_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch {
+      /* not yet */
+    }
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await sleep(500);
+  }
+}
+const freePort = () =>
+  new Promise((resolve) => {
+    const s = net.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+const listening = (port) =>
+  new Promise((resolve) => {
+    const c = net.connect(port, '127.0.0.1');
+    c.once('connect', () => (c.destroy(), resolve(true)));
+    c.once('error', () => resolve(false));
+  });
+
+console.log(`Installer: ${installer}\nInto:      ${dir}`);
+try {
+  // 1. install, silently, for this user
+  execFileSync(installer, ['/S', `/D=${dir}`], { stdio: 'inherit' });
+  await until('the installer to finish', () => fs.existsSync(path.join(dir, 'uninstall.exe')), 120_000);
+  for (const f of [
+    'frescokit.exe',
+    'node.exe',
+    'runtime/apps/platform/dist/server/main.js',
+    'runtime/apps/platform/dist/ui/index.html',
+    'runtime/packages/cli/dist/index.js',
+    'runtime/packages/admin/dist/index.html',
+    'runtime/node_modules/@frescokit/cli/index.js',
+    'runtime/node_modules/@frescokit/api/index.js',
+    'runtime/node_modules/@frescokit/schema/index.js',
+    'runtime/node_modules/@frescokit/admin/index.js',
+    'runtime/examples/starter/src/site.ts',
+  ])
+    expect(fs.existsSync(path.join(dir, f)), `missing after install: ${f}`);
+  ok('installed: the shell, Node.js, the platform and the engine packages are there');
+
+  // 2. the app as people open it
+  if (await listening(4472))
+    console.log('  (port 4472 is busy: the app takes another; step 2 checks its process only)');
+  const app = spawn(path.join(dir, 'frescokit.exe'), [], { env, detached: false, stdio: 'ignore' });
+  const appPort = await until('the app to start its server', async () => {
+    const out = execFileSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${app.pid} AND Name='node.exe'" | ForEach-Object { (Get-NetTCPConnection -OwningProcess $_.ProcessId -State Listen -ErrorAction SilentlyContinue).LocalPort }`,
+    ])
+      .toString()
+      .trim();
+    return Number(out.split(/\s+/)[0]) || null;
+  });
+  const page = await fetch(`http://localhost:${appPort}/`);
+  expect(page.ok && (await page.text()).includes('<div id="app">'), 'the app’s server does not serve the screens');
+  expect((await fetch(`http://localhost:${appPort}/api/session`)).status === 401, 'the session must need the token');
+  ok(`the app starts its server (port ${appPort}) and serves the platform`);
+  execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' }); // a normal close, as the window's ×
+  await until('the app to stop its server', async () => !(await listening(appPort)), 30_000);
+  ok('closing the app stops its server');
+
+  // 3. the installed platform, through real work
+  const port = await freePort();
+  const server = spawn(path.join(dir, 'node.exe'), [path.join(dir, 'runtime/apps/platform/dist/server/main.js')], {
+    cwd: path.join(dir, 'runtime'),
+    env: { ...env, PLATFORM_PORT: String(port), FRESCOKIT_DESKTOP: '1', FORCE_COLOR: '0' },
+  });
+  let output = '';
+  server.stdout.on('data', (d) => (output += d));
+  server.stderr.on('data', (d) => (output += d));
+  const exited = new Promise((r) => server.on('exit', r));
+  const token = await until('the platform’s address', () => output.match(/\?token=([\w-]+)/)?.[1], 30_000).catch(() => {
+    throw new Error(`the platform did not start:\n${output}`);
+  });
+  const base = `http://localhost:${port}/api`;
+  const api = async (p, init = {}) => {
+    const r = await fetch(base + p, {
+      ...init,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers },
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(`${init.method ?? 'GET'} ${p}: ${r.status} ${JSON.stringify(body)}`);
+    return body;
+  };
+  expect((await api('/session')).desktop === true, 'the server does not know it is the app’s');
+  const tools = await api('/system');
+  expect(tools.find((t) => t.name === 'node')?.ok, 'Node.js 22+ not found on this computer');
+  expect(Array.isArray(await api('/library')), 'the module library does not answer');
+  ok('the session, the tools check and the module library answer');
+
+  const created = await api('/projects/new', {
+    method: 'POST',
+    body: JSON.stringify({
+      site: {
+        name: 'Smoke Motors',
+        locales: ['fr', 'en', 'ar'],
+        defaultLocale: 'fr',
+        modules: ['news', 'contact'],
+        brand: { primary: '#b4532a' },
+        privacy: { address: '1 rue Test, Casablanca', email: 'privacy@smoke.test' },
+      },
+      backend: 'express',
+      frontend: 'by-hand',
+    }),
+  });
+  const events = await (
+    await fetch(`${base}/jobs/${created.job}/events`, { headers: { authorization: `Bearer ${token}` } })
+  ).text();
+  const end = events
+    .split('\n')
+    .filter((l) => l.startsWith('data: '))
+    .map((l) => JSON.parse(l.slice(6)))
+    .find((e) => e.type !== 'line');
+  expect(end?.type === 'done', `creating the project failed: ${JSON.stringify(end)}\n${events.slice(-2000)}`);
+  const project = end.result;
+  expect(
+    fs.existsSync(path.join(project.path, 'core')) && fs.existsSync(path.join(project.path, 'node_modules')),
+    'the project has no core or dependencies',
+  );
+  ok('a new project is created from the installed engine, with its dependencies');
+
+  execSync('npm run build', { cwd: project.path, env, stdio: 'pipe' });
+  ok('the new project builds');
+
+  await api(`/projects/${project.id}/run`, { method: 'POST' });
+  const running = await until(
+    'the project to run on the platform’s PostgreSQL',
+    async () => {
+      const s = await api(`/projects/${project.id}/run`);
+      if (s.state === 'failed')
+        throw Object.assign(new Error(`the run failed: ${s.error}\n${s.log.slice(-20).join('\n')}`), { fatal: true });
+      return s.state === 'running' && s.url ? s : null;
+    },
+    240_000,
+  ).catch(async (e) => {
+    const s = await api(`/projects/${project.id}/run`).catch(() => null);
+    throw new Error(`${e.message}\n${s ? s.log.slice(-30).join('\n') : ''}`);
+  });
+  const health = await fetch(`${running.url}/api/health`);
+  expect(health.ok, `the running project’s health answers ${health.status}`);
+  const admin = await fetch(`${running.url}/admin/`);
+  expect(admin.ok, `the running project’s back office answers ${admin.status}`);
+  ok(`the project runs (${running.url}): its API and back office answer`);
+  await api(`/projects/${project.id}/run/stop`, { method: 'POST' });
+  await until(
+    'the project to stop',
+    async () => (await api(`/projects/${project.id}/run`)).state === 'stopped',
+    60_000,
+  );
+  ok('the project stops');
+
+  await api('/quit', { method: 'POST' });
+  const code = await Promise.race([exited, sleep(30_000).then(() => 'still running')]);
+  expect(code === 0, `the platform did not quit (${code})`);
+  ok('the platform quits');
+
+  // 4. uninstall
+  execFileSync(path.join(dir, 'uninstall.exe'), ['/S'], { stdio: 'inherit' });
+  await until('the uninstaller to finish', () => !fs.existsSync(path.join(dir, 'frescokit.exe')), 120_000);
+  ok('the uninstaller removes the app');
+  console.log(`\nThe installed app works: ${step} checks passed.`);
+} finally {
+  // the run's PostgreSQL and the app, if a step failed half-way
+  try {
+    execFileSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${tmp}*' -or $_.CommandLine -like '*${tmp}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+    ]);
+  } catch {
+    /* nothing left */
+  }
+  await sleep(1000);
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}

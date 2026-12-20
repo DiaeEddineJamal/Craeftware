@@ -18,6 +18,8 @@ const app = createPlatform({
   home: createHome(defaultHome()),
   token,
   uiDir,
+  // the app's install folder is replaced on every update: its module library lives with your data
+  ...(desktop ? { libraryDir: path.join(defaultHome(), 'modules') } : {}),
   ...(desktop ? { quit: () => void closeAllRuns().finally(() => process.exit(0)) } : {}),
 });
 

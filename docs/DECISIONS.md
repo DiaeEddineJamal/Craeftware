@@ -915,3 +915,16 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - The repository's history still holds the deleted files until it is rewritten; that is a separate decision, needed before the repository is made public.
 - **Supersedes:** D16, D18 and D24 as far as they keep Legacy's code in this repository.
 - **Decided by:** Luzi.
+
+## D113. The installed app is tested as installed, before every release
+
+- **What went wrong:** 0.7.0 and 0.7.1 installed but did not start. Two causes:
+  - Node 22 cannot start a script from Windows' extended-length paths (`\\?\C:\…`), which Tauri gives for the install folder. Fixed in 0.7.1: the shell passes plain paths.
+  - npm links the workspaces into `node_modules/@frescokit`, and the installer keeps no links, so the installed platform could not find `@frescokit/cli`. Builds run from the repository never showed it.
+- **Decision:**
+  - `desktop/scripts/stage.mjs` turns each link into a small real package that re-exports the staged one (the packages keep the repository's layout, which the platform relies on), and fails if any link is left.
+  - `desktop/scripts/smoke.mjs` installs the real installer silently into a temporary folder (its own home folder), then checks the files, opens and closes the app, and drives the installed platform through real work: the session, the tools check, the module library, a new project (installed engine, npm install, build), running it on the platform's PostgreSQL until its API and back office answer, stopping it, quitting, and uninstalling.
+  - The release workflow publishes a draft, runs the smoke test on the runner, and only then makes the release public.
+  - In the app, promoted modules go to `~/.frescokit/modules`: the install folder is replaced by every update.
+- **Alternatives:** testing the unpacked build only (it keeps the links, so it would have passed); a hand check of each installer (slow, and missed both bugs).
+- **Decided by:** Claude, after Luzi asked for the tests that make the installed app run correctly; open to review.
