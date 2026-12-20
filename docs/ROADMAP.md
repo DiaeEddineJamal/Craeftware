@@ -38,7 +38,7 @@ Done on 2026-12-20, from HANDOVER §6.3 to §6.8 (committed locally, not pushed)
 
 Waiting for Luzi: HANDOVER §6.1 and §6.2 have plans with questions and a recommended answer for each, not started until Luzi answers: `docs/PLAN-projects-from-scratch.md` (a project from any folder, without the template) and `docs/PLAN-import-ai-history.md` (bringing a folder's Claude Code and Codex sessions, instruction files and skills into Forge).
 
-Not verified yet: several Claude Code paths were tested only with the fake CLIs, because Claude Code was not signed in on the machine where they were built (D119, D120, D123, D124); the Usage window's "Check Claude's limits" was not tried against a real account. Rare UI's Grid Reveal and Scratch Card could not be fetched (rareui.com answered with a bot challenge), so FrescoKit's own versions stand in, marked `TODO(frescokit)` (D123, D125).
+Not verified yet: several Claude Code paths were tested only with the fake CLIs, because Claude Code was not signed in on the machine where they were built (D120, D123, D124); D119's model ids were since checked against the real Claude Code (2026-12-20); the Usage window's "Check Claude's limits" was not tried against a real account. Rare UI's Grid Reveal and Scratch Card could not be fetched (rareui.com answered with a bot challenge), so FrescoKit's own versions stand in, marked `TODO(frescokit)` (D123, D125).
 
 ## Deliberately left for later
 
