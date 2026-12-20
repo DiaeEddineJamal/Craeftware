@@ -27,9 +27,91 @@ const CLAUDE_MODELS: ModelChoice[] = [
   { id: 'haiku', label: 'Haiku', efforts: [], defaultEffort: null },
 ];
 const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+const CLAUDE_FAMILIES = CLAUDE_MODELS.map((m) => m.id);
 
 const codexHome = (env: NodeJS.ProcessEnv) => env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+/** Claude Code's own state file: beside its folder when CLAUDE_CONFIG_DIR is set, else in the home folder. */
+const claudeJson = (env: NodeJS.ProcessEnv) =>
+  env.CLAUDE_CONFIG_DIR ? path.join(env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json');
+
+/**
+ * A Claude model id as people say it (D119): claude-opus-5-5 is "Opus 5.5", claude-fable-5 "Fable 5",
+ * the dated claude-haiku-4-5-20251001 "Haiku 4.5". Null for an id of another shape.
+ */
+export function claudeModelLabel(id: string): string | null {
+  const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-(\d{8}))?$/.exec(id);
+  if (!m) return null;
+  const family = m[1]!;
+  return `${family[0]!.toUpperCase()}${family.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`;
+}
+
+/** Whether Claude Code's access cache says the account cannot use this model (unknown means it can). */
+function deniedIn(access: unknown, id: string): boolean {
+  const no = (v: unknown) =>
+    v === false ||
+    (!!v &&
+      typeof v === 'object' &&
+      ['allowed', 'hasAccess', 'available', 'access'].some((k) => (v as any)[k] === false));
+  if (Array.isArray(access))
+    return access.some((e) => e && typeof e === 'object' && [e.model, e.id, e.modelId].includes(id) && no(e));
+  if (access && typeof access === 'object') return no((access as Record<string, unknown>)[id]);
+  return false;
+}
+
+/**
+ * Claude's versions as Claude Code caches them in ~/.claude.json (D119): the ids of its price table
+ * (additionalModelCostsCache) and of its extra model options, minus those its access cache denies.
+ * Grouped by family in the aliases' order, newest first; Fast where the price table has a fast tier.
+ */
+function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
+  let state: Record<string, unknown>;
+  try {
+    state = JSON.parse(fs.readFileSync(claudeJson(env), 'utf8'));
+  } catch {
+    return [];
+  }
+  const costs = (state.additionalModelCostsCache ?? {}) as Record<string, unknown>;
+  const options = Array.isArray(state.additionalModelOptionsCache) ? state.additionalModelOptionsCache : [];
+  const ids = new Set(Object.keys(costs && typeof costs === 'object' ? costs : {}));
+  for (const o of options) if (o && typeof o === 'object' && typeof o.value === 'string') ids.add(o.value);
+  const rank = (family: string) => {
+    const i = CLAUDE_FAMILIES.indexOf(family);
+    return i < 0 ? CLAUDE_FAMILIES.length : i;
+  };
+  const parsed = [...ids]
+    .filter((id) => SAFE.test(id) && !deniedIn(state.modelAccessCache, id))
+    .map((id) => {
+      const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-(\d{8}))?$/.exec(id);
+      return m ? { id, family: m[1]!, major: +m[2]!, minor: +(m[3] ?? 0), dated: !!m[4] } : null;
+    })
+    .filter((m) => !!m)
+    .sort(
+      (a, b) =>
+        rank(a.family) - rank(b.family) ||
+        a.family.localeCompare(b.family) ||
+        b.major - a.major ||
+        b.minor - a.minor ||
+        Number(a.dated) - Number(b.dated),
+    );
+  const seen = new Set<string>();
+  const out: ModelChoice[] = [];
+  for (const m of parsed) {
+    const label = claudeModelLabel(m.id)!;
+    // the same version under a dated and an undated id: offer it once, undated first
+    if (seen.has(label)) continue;
+    seen.add(label);
+    const cost = costs[m.id] as { fast?: unknown } | undefined;
+    out.push({
+      id: m.id,
+      label,
+      efforts: m.family === 'haiku' ? [] : CLAUDE_EFFORTS,
+      defaultEffort: null,
+      ...(cost && typeof cost === 'object' && cost.fast ? { fast: true } : {}),
+    });
+  }
+  return out;
+}
 
 /** Codex's own model list, as it cached it (the models it shows, with their reasoning levels). */
 function codexModels(env: NodeJS.ProcessEnv): ModelChoice[] {
@@ -66,7 +148,8 @@ const SAFE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 export function aiModels(env: NodeJS.ProcessEnv = process.env) {
   const codex = codexModels(env);
   return {
-    claude: CLAUDE_MODELS,
+    // the aliases (always the latest), then the versions Claude Code knows (D119)
+    claude: [...CLAUDE_MODELS, ...claudeVersions(env)],
     codex: codex.length
       ? codex
       : [{ id: 'default', label: 'Default', efforts: CODEX_EFFORTS, defaultEffort: null } as ModelChoice],

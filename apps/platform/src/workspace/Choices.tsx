@@ -32,7 +32,7 @@ import { cn } from '@frescokit/ui/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { api } from '@/api';
 import { useI18n } from '@/i18n/i18n';
-import type { MessageKey } from '@/i18n/messages';
+import { messages, type MessageKey } from '@/i18n/messages';
 import { ProviderIcon } from './ProviderIcons';
 
 export type CliName = 'claude' | 'codex';
@@ -48,6 +48,17 @@ export type Skill = { name: string; description: string };
 type Choice = { model?: string; effort?: string; speed?: 'fast' };
 
 const KEY = 'fk-atelier-choice';
+
+/**
+ * A reasoning level's name (D119): the catalogue's when it has one, else the CLI's own word made
+ * readable ("persistent" is "Persistent"), never a raw message key.
+ */
+export function effortName(t: (key: MessageKey) => string, effort: string) {
+  const key = `ai_effort_${effort}`;
+  if (key in messages) return t(key as MessageKey);
+  const words = effort.replace(/[_-]+/g, ' ').trim();
+  return words ? words[0]!.toUpperCase() + words.slice(1) : effort;
+}
 
 export const useModels = () =>
   useQuery({
@@ -103,7 +114,7 @@ export function ChoiceMenu({
   const { t } = useI18n();
   const current = models.find((m) => m.id === value.model);
   const efforts = current ? current.efforts : fallbackEfforts;
-  const effortLabel = (e: string) => t(`ai_effort_${e}` as MessageKey);
+  const effortLabel = (e: string) => effortName(t, e);
   const label = [
     current?.label ?? t('ai_model_default'),
     value.effort && efforts.includes(value.effort) ? effortLabel(value.effort) : null,
@@ -316,7 +327,7 @@ export function AgentMenu({
         ? ['low', 'medium', 'high', 'xhigh', 'max']
         : ['low', 'medium', 'high', 'xhigh'];
   };
-  const effortLabel = (e: string) => t(`ai_effort_${e}` as MessageKey);
+  const effortLabel = (e: string) => effortName(t, e);
   const choice = choices.all[cli] ?? {};
   const fastOn = (name: CliName) => choices.all[name]?.speed === 'fast' && !!modelOf(name)?.fast;
   const label = [
@@ -367,7 +378,7 @@ export function AgentMenu({
       <PopoverContent
         align="start"
         side="top"
-        className="w-[min(40rem,calc(100vw-2rem))] overflow-hidden p-0"
+        className="w-[min(42rem,calc(100vw-2rem))] overflow-hidden p-0"
         onKeyDown={(e) => {
           // Ctrl+1 to Ctrl+9 pick the models in the order shown
           const n = Number(e.key);
@@ -376,7 +387,7 @@ export function AgentMenu({
           pickModel(list[n - 1]!.id);
         }}
       >
-        <div className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,13rem)]">
+        <div className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,15rem)]">
           <div
             role="tablist"
             aria-label={t('ai_provider')}

@@ -57,6 +57,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - Windows and menus use a neutral grey, without the warm cast.
 - The new-client wizard links straight to where Supabase and Neon show the connection string.
 - The desktop app grants its permissions to the platform's own page only.
+- The model picker offers Claude's real versions (Opus 5.5, Fable 5.2, Sonnet 5.5, Haiku 4.5…) after the aliases, names every reasoning level in words, and shows the session and week limits on tidy lines with room between them.
 
 ## 0.8.0
 

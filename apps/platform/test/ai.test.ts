@@ -225,6 +225,28 @@ describe('a run', () => {
     ).toBe(true);
   });
 
+  it('passes a Claude version Claude Code caches, and refuses one it does not (D119)', async () => {
+    const state = path.join(dir, 'claude-home', '.claude.json');
+    fs.writeFileSync(state, JSON.stringify({ additionalModelCostsCache: { 'claude-opus-5-5': { inputTokens: 5 } } }));
+    try {
+      const models = (await p.api('/api/ai/models')).body;
+      expect(models.claude.map((m: any) => m.label)).toEqual(['Fable', 'Opus', 'Sonnet', 'Haiku', 'Opus 5.5']);
+      const run = async (model: string) => {
+        const r = await p.api(`/api/projects/${p.id}/ai`, {
+          method: 'POST',
+          body: { cli: 'claude', prompt: 'show choices', model, effort: 'high' },
+        });
+        return (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+      };
+      expect(await run('claude-opus-5-5')).toContain(
+        '--model claude-opus-5-5 | --effort high | --permission-mode acceptEdits | no skill',
+      );
+      expect(await run('claude-opus-9-9')).toContain('--effort high | --permission-mode acceptEdits | no skill');
+    } finally {
+      fs.rmSync(state, { force: true });
+    }
+  });
+
   it('passes the model, effort and skill picked, and only those the CLI offers (D115)', async () => {
     const r = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',

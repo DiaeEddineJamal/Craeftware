@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { aiModels, aiSkills, checkedChoice } from './harness.js';
+import { aiModels, aiSkills, checkedChoice, claudeModelLabel } from './harness.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-harness-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -67,6 +67,76 @@ describe('the Atelier’s choices', () => {
       model: 'haiku',
     });
     expect(checkedChoice('claude', undefined, undefined, env, { permission: 'root; rm' })).toEqual({});
+  });
+
+  it('names Claude’s model ids as people say them (D119)', () => {
+    expect(claudeModelLabel('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(claudeModelLabel('claude-fable-5-2')).toBe('Fable 5.2');
+    expect(claudeModelLabel('claude-fable-5')).toBe('Fable 5');
+    expect(claudeModelLabel('claude-haiku-4-5-20251001')).toBe('Haiku 4.5');
+    expect(claudeModelLabel('opus')).toBeNull();
+    expect(claudeModelLabel('claude-opus-5-5; rm')).toBeNull();
+  });
+
+  it('offers the aliases, then the versions Claude Code caches, and accepts only those (D119)', () => {
+    const cost = { inputTokens: 5, outputTokens: 25 };
+    fs.mkdirSync(env.CLAUDE_CONFIG_DIR, { recursive: true });
+    fs.writeFileSync(
+      path.join(env.CLAUDE_CONFIG_DIR, '.claude.json'),
+      JSON.stringify({
+        additionalModelCostsCache: {
+          'claude-sonnet-5-5': cost,
+          'claude-haiku-4-5-20251001': cost,
+          'claude-opus-4-5-20251101': cost,
+          'claude-opus-5-5': { ...cost, fast: cost },
+          'claude-fable-5-2': { ...cost, fast: cost },
+          'claude-fable-5': cost,
+          'claude-haiku-5-5': cost,
+          'claude-secret-9': cost,
+          'not-a-claude-id': cost,
+        },
+        additionalModelOptionsCache: [{ value: 'claude-sonnet-5-6', label: 'Sonnet 5.6' }],
+        modelAccessCache: [{ model: 'claude-secret-9', allowed: false }],
+        oauthAccount: { emailAddress: 'never read' },
+      }),
+    );
+    const claude = aiModels(env).claude;
+    expect(claude.map((m) => m.label)).toEqual([
+      'Fable',
+      'Opus',
+      'Sonnet',
+      'Haiku',
+      'Fable 5.2',
+      'Fable 5',
+      'Opus 5.5',
+      'Opus 4.5',
+      'Sonnet 5.6',
+      'Sonnet 5.5',
+      'Haiku 5.5',
+      'Haiku 4.5',
+    ]);
+    expect(claude.find((m) => m.id === 'claude-opus-5-5')).toEqual({
+      id: 'claude-opus-5-5',
+      label: 'Opus 5.5',
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      defaultEffort: null,
+      fast: true,
+    });
+    expect(claude.find((m) => m.id === 'claude-haiku-5-5')?.efforts).toEqual([]);
+    expect(checkedChoice('claude', 'claude-opus-5-5', 'max', env, { speed: 'fast' })).toEqual({
+      model: 'claude-opus-5-5',
+      effort: 'max',
+      speed: 'fast',
+    });
+    expect(checkedChoice('claude', 'claude-haiku-4-5-20251001', 'high', env)).toEqual({
+      model: 'claude-haiku-4-5-20251001',
+    });
+    // not offered (unknown, denied by the access cache, or not cached at all): never on a command line
+    expect(checkedChoice('claude', 'claude-secret-9', undefined, env)).toEqual({});
+    expect(checkedChoice('claude', 'claude-opus-9-9', undefined, env)).toEqual({});
+    expect(checkedChoice('claude', 'not-a-claude-id', undefined, env)).toEqual({});
+    fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, '.claude.json'));
+    expect(aiModels(env).claude.map((m) => m.id)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
   });
 
   it('reads skills, with folded descriptions', () => {

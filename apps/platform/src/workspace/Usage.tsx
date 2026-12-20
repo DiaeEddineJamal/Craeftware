@@ -52,11 +52,13 @@ export function LimitRows({ cli }: { cli: CliName }) {
       ? new Intl.DateTimeFormat(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms))
       : '';
   return (
-    <div className="grid gap-2.5">
+    // each limit on its own lines (D119): the label and the share, the bar, then when it resets, so
+    // nothing wraps in the picker's narrow column ("Wee / k", "Session (5 h)" on two lines)
+    <div className="grid gap-3.5">
       {l.windows.map((w) => (
-        <div key={w.name} className="grid gap-1">
-          <div className="flex items-baseline justify-between text-xs">
-            <span>
+        <div key={w.name} data-limit={w.name} className="grid gap-1.5">
+          <div className="flex items-baseline justify-between gap-3 text-xs">
+            <span className="shrink-0 whitespace-nowrap">
               {t(
                 w.name === 'five_hour'
                   ? 'ai_limit_session'
@@ -65,11 +67,16 @@ export function LimitRows({ cli }: { cli: CliName }) {
                     : 'ai_limit_other',
               )}
             </span>
-            <span className="font-mono text-muted-foreground">
-              {Math.round(w.used * 100)}%{w.resetsAt ? ` · ${t('ai_limit_resets', { when: when(w.resetsAt) })}` : ''}
+            <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-muted-foreground">
+              {Math.round(w.used * 100)}%
             </span>
           </div>
           <Bar value={w.used} />
+          {w.resetsAt ? (
+            <span className="truncate whitespace-nowrap text-[11px] text-foreground-subtle">
+              {t('ai_limit_resets', { when: when(w.resetsAt) })}
+            </span>
+          ) : null}
         </div>
       ))}
     </div>
