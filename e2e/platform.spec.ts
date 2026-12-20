@@ -22,6 +22,15 @@ test.afterAll(async () => page.context().close());
 
 /** No serious or critical accessibility problem on the screen shown (axe). */
 async function accessible(p: Page) {
+  // measure what is shown, not a fade in progress (CI's faster runner caught a sidebar item mid-fade)
+  // (looping ones, like the orbs and spinners, never end and are left out)
+  await p.waitForFunction(
+    () =>
+      document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity),
+    null,
+    { timeout: 5_000 },
+  );
+  await p.waitForTimeout(350);
   const r = await new AxeBuilder({ page: p })
     // the code editor is Monaco's own; toasts are measured while they fade
     .exclude('.monaco-editor')
