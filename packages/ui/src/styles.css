@@ -249,7 +249,23 @@
     background-position: -50% 0;
   }
 }
+/* the grid reveal's tiles while an image is made (D123): their shade rolls across the frame */
+.fk-grid-tile {
+  animation: fk-grid-tile 1.6s ease-in-out infinite;
+}
+@keyframes fk-grid-tile {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .fk-grid-tile {
+    animation: none;
+  }
   .fk-shimmer {
     animation: none;
     -webkit-text-fill-color: currentColor;

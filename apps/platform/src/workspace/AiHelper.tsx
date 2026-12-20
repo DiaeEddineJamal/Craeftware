@@ -35,7 +35,10 @@ import {
   attachmentsText,
   useAttachFiles,
   useAttachments,
+  uploadAttachments,
+  type NewAttachment,
 } from './Attachments';
+import { ImageViewer, type ViewedImage } from './ImageViewer';
 import { BrowserPanel, type BrowserCommand } from './Browser';
 import { ContextMeter, LimitRows } from './Usage';
 import { TerminalDock } from './Terminal';
@@ -65,7 +68,7 @@ import { AiStatus, type AiStatusState } from '@frescokit/ui/rare/ai-status';
 import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
 import { PromptBox } from '@frescokit/ui/rare/prompt-box';
 import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/rare/streaming-response';
-import { ImageGeneration, type ImageGenerationMessages } from '@frescokit/ui/motion/image-generation';
+import { GridReveal } from '@frescokit/ui/motion/grid-reveal';
 import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
 import { MessageScroller } from '@frescokit/ui/agents/message-scroller';
@@ -720,25 +723,53 @@ const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const IMAGE_ASK =
   /\b(image|images|picture|photo|illustration|icon|icône|logo|drawing|draw|dessin|dessine|visuel|banner|bannière|png|svg)\b|صورة|صور|رسم|شعار|أيقونة/i;
 
-function useImageLabels(): Partial<ImageGenerationMessages> {
+/** A picture the AI made, in its own proportions (D123): the grid steps away once it has loaded, a click opens it. */
+function MadeImage({ src, name, onOpen }: { src: string; name: string; onOpen(): void }) {
   const { t } = useI18n();
-  return {
-    queued: t('ai_img_queued'),
-    generating: t('ai_img_generating'),
-    refining: t('ai_img_refining'),
-    complete: t('ai_img_complete'),
-    error: t('ai_img_error'),
-    retry: t('ai_retry'),
-    labelWithPrompt: '{status}: {prompt}',
-    quotedPrompt: '“{prompt}”',
-  };
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <GridReveal
+      revealed={loaded}
+      // room kept until the picture has a size of its own; then the frame is the picture's
+      aspectRatio={loaded ? undefined : '4 / 3'}
+      label={t('ai_img_generating')}
+      className={cn(loaded ? 'w-fit max-w-full' : 'w-full')}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={t('ai_img_open_name', { name })}
+        className="block max-w-full cursor-zoom-in rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <img
+          alt={name}
+          src={src}
+          onLoad={() => setLoaded(true)}
+          onError={() => setLoaded(true)}
+          className="block h-auto max-h-[28rem] w-auto max-w-full min-w-16"
+        />
+      </button>
+    </GridReveal>
+  );
 }
 
-/** The images a turn made, shown where beUI's generation animation was (D114). */
-function TurnImages({ turn, projectId, run }: { turn: Turn; projectId: string; run: string | null }) {
+/** The images a turn made (D114), each opening full screen with its editing tools (D123). */
+function TurnImages({
+  turn,
+  projectId,
+  run,
+  onRequest,
+  busy,
+}: {
+  turn: Turn;
+  projectId: string;
+  run: string | null;
+  onRequest?(text: string, files: File[]): Promise<void>;
+  busy?: boolean;
+}) {
   const { t } = useI18n();
-  const labels = useImageLabels();
   const [saved, setSaved] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<ViewedImage | null>(null);
   const kept = (turn.images ?? []).map((id) => ({
     key: id,
     name: id.slice(9),
@@ -764,53 +795,57 @@ function TurnImages({ turn, projectId, run }: { turn: Turn; projectId: string; r
       })
       .catch((e) => toast.error(t(errorKey(e))));
   return (
-    <div className="grid max-w-md gap-4">
+    <div className="grid max-w-md justify-items-start gap-4">
       {images.map((img) => (
-        <div key={img.key} className="group relative">
-          <ImageGeneration
-            status="complete"
-            size="fluid"
-            // the whole image, never cropped to the frame
-            mediaClassName="[&>*]:object-contain [&_img]:object-contain"
-            aspectRatio="4 / 3"
-            resolution=""
-            prompt={img.name}
-            labels={labels}
-          >
-            <a href={img.src} target="_blank" rel="noreferrer" title={t('ai_img_open')}>
-              <img alt={img.name} className="size-full object-contain" src={img.src} />
-            </a>
-          </ImageGeneration>
-          <div className="absolute end-2 top-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-            <a
-              href={img.id ? `${img.src}?download=1` : img.src}
-              download={img.name}
-              className={buttonClass('outline', 'sm', 'bg-background/90 backdrop-blur')}
-            >
-              <DownloadSimple />
-              {t('ai_img_download')}
-            </a>
-            {img.id ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="bg-background/90 backdrop-blur"
-                disabled={!!saved[img.id]}
-                onClick={() => save(img.id!)}
+        <figure key={img.key} className="grid max-w-full gap-2">
+          {/* the buttons sit on the picture itself, whatever its width */}
+          <div className="group relative w-fit max-w-full">
+            <MadeImage src={img.src} name={img.name} onOpen={() => setOpen({ src: img.src, name: img.name })} />
+            <div className="absolute end-2 top-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+              <a
+                href={img.id ? `${img.src}?download=1` : img.src}
+                download={img.name}
+                className={buttonClass('outline', 'sm', 'bg-background/90 backdrop-blur')}
               >
-                <FloppyDisk />
-                {saved[img.id] ? t('ai_img_saved_short') : t('ai_img_save')}
-              </Button>
-            ) : null}
+                <DownloadSimple />
+                {t('ai_img_download')}
+              </a>
+              {img.id ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="bg-background/90 backdrop-blur"
+                  disabled={!!saved[img.id]}
+                  onClick={() => save(img.id!)}
+                >
+                  <FloppyDisk />
+                  {saved[img.id] ? t('ai_img_saved_short') : t('ai_img_save')}
+                </Button>
+              ) : null}
+            </div>
           </div>
-        </div>
+          <figcaption className="truncate text-xs text-muted-foreground">{img.name}</figcaption>
+        </figure>
       ))}
+      <ImageViewer image={open} onClose={() => setOpen(null)} onRequest={onRequest} busy={busy} />
     </div>
   );
 }
 
 /** A finished turn, as saved: the request, who answered and how it ended, the pages, the words. */
-function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; run: string | null }) {
+function SavedTurn({
+  turn,
+  projectId,
+  run,
+  onImageRequest,
+  busy,
+}: {
+  turn: Turn;
+  projectId: string;
+  run: string | null;
+  onImageRequest?(text: string, files: File[]): Promise<void>;
+  busy?: boolean;
+}) {
   const { t, locale } = useI18n();
   const labels = useKitLabels();
   const activity = readActivity(turn.actions);
@@ -874,7 +909,7 @@ function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; ru
         />
       ) : null}
       {text ? <StreamingResponse text={text} status="done" labels={labels.stream} /> : null}
-      <TurnImages turn={turn} projectId={projectId} run={run} />
+      <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
       {turn.memory?.length ? (
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -908,7 +943,6 @@ function Session({
   const location = useLocation();
   const elapsed = useElapsed();
   const labels = useKitLabels();
-  const imageLabels = useImageLabels();
   // the CLI that answered last carries on (a new conversation arrives with its first request's)
   const [arrivalCli] = useState(() => (location.state as { live?: { cli?: CliName } } | null)?.live?.cli);
   const [cli, setCli] = useState<CliName>(
@@ -1024,7 +1058,9 @@ function Session({
 
   // messages sent while it works (steering, D116): shown under the request, answered in the run
   const [steered, setSteered] = useState<string[]>([]);
-  const send = async (text: string) => {
+  /** The request, with the attachments waiting in the composer and any given here (an image's marks, D123). */
+  const send = async (text: string, extra: NewAttachment[] = []) => {
+    const items = [...(attachments?.items ?? []), ...extra];
     if (job.running && cid) {
       setPrompt('');
       try {
@@ -1042,14 +1078,14 @@ function Session({
     setSteered([]);
     // the web and commands are the AI's to use when it needs them, as in Claude and Codex (D115)
     const useWeb = true;
-    const sentFiles = sentAttachments(attachments?.items ?? []);
+    const sentFiles = sentAttachments(items);
     const next = { prompt: text, web: useWeb, cli, ...(sentFiles.length ? { attached: sentFiles } : {}) };
     setFailed(false);
     setReviewing(false);
     try {
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
-      const pointed = attachmentsText(attachments?.items ?? []);
+      const pointed = attachmentsText(items);
       const skill = skillIn(text);
       const asked = skill ? text.slice(skill.length + 1).trim() : text;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
@@ -1066,7 +1102,7 @@ function Session({
           connectors: activeConnectors.names,
           commands: true,
           choices: choices.all,
-          files: attachedFiles(attachments?.items ?? []),
+          files: attachedFiles(items),
           attachments: sentFiles.map(({ upload, name, size }) => ({ upload, name, size })),
         },
       });
@@ -1083,6 +1119,11 @@ function Session({
       setPrompt(text);
       toast.error(t(errorKey(e)));
     }
+  };
+  // a change asked from the image viewer: its marked copy and mask go up as attachments, then the request
+  const requestImageChange = async (text: string, files: File[]) => {
+    const added = await uploadAttachments(projectId, files);
+    await send(text, added);
   };
   const stop = () => {
     const run = runOf(job.lines);
@@ -1237,7 +1278,14 @@ function Session({
           </div>
         ) : null}
         {saved.map((x) => (
-          <SavedTurn key={x.id} turn={x} projectId={projectId} run={c?.review?.run ?? c?.run ?? null} />
+          <SavedTurn
+            key={x.id}
+            turn={x}
+            projectId={projectId}
+            run={c?.review?.run ?? c?.run ?? null}
+            onImageRequest={requestImageChange}
+            busy={job.running}
+          />
         ))}
         {live ? (
           <article className="grid min-w-0 gap-4" aria-label={live.prompt}>
@@ -1264,19 +1312,11 @@ function Session({
                 error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
               }}
             />
-            {/* an image asked for: beUI's generation animation until the turn ends (D114) */}
+            {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
             {job.running && IMAGE_ASK.test(live.prompt) ? (
-              // the same frame as the finished image (TurnImages): it appears where the animation was
+              // where the finished image appears (TurnImages), in the same grid
               <div className="grid max-w-md">
-                <ImageGeneration
-                  status={activity.state === 'writing' ? 'refining' : 'generating'}
-                  size="fluid"
-                  aspectRatio="4 / 3"
-                  prompt={live.prompt}
-                  resolution=""
-                  labels={imageLabels}
-                  showStatus={false}
-                />
+                <GridReveal revealed={false} aspectRatio="4 / 3" label={t('ai_img_generating')} className="w-full" />
                 <ImageSteps />
               </div>
             ) : null}

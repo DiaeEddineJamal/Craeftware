@@ -58,7 +58,7 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
 export const useAttachments = () => useContext(Ctx);
 
 /** What was pointed at in the browser, as text the AI reads before the request. */
-export function attachmentsText(items: Attachment[]): string {
+export function attachmentsText(items: NewAttachment[]): string {
   const block = (e: Element) =>
     `  ${e.selector} (<${e.tag}>${e.text ? `, text: "${e.text.slice(0, 120)}"` : ''})\n  ${e.html.slice(0, 600)}`;
   const parts = items.flatMap((a) =>
@@ -76,7 +76,7 @@ export function attachmentsText(items: Attachment[]): string {
 }
 
 /** The files attached, by their upload ids, for the request. */
-export const attachedFiles = (items: Attachment[]) => items.flatMap((a) => (a.kind === 'file' ? [a.upload] : []));
+export const attachedFiles = (items: NewAttachment[]) => items.flatMap((a) => (a.kind === 'file' ? [a.upload] : []));
 
 const size = (n: number, locale: string) =>
   new Intl.NumberFormat(locale, {
@@ -208,7 +208,7 @@ export function AttachmentCards() {
 export type SentFile = { upload: string; name: string; size: number; preview?: string };
 
 /** The files of the attachments, to keep with the request. */
-export const sentAttachments = (items: Attachment[]): SentFile[] =>
+export const sentAttachments = (items: NewAttachment[]): SentFile[] =>
   items.flatMap((a) =>
     a.kind === 'file'
       ? [{ upload: a.upload, name: a.name, size: a.size, ...(a.preview ? { preview: a.preview } : {}) }]
@@ -316,25 +316,32 @@ export function DropOverlay({ show }: { show: boolean }) {
   );
 }
 
-/** Upload files to the project's Atelier and attach them (D116); images get a preview. */
+/** Upload files to the project's Atelier (D116), as attachments to send; images get a preview. */
+export async function uploadAttachments(projectId: string, files: FileList | File[]): Promise<NewAttachment[]> {
+  const { upload } = await import('@/api');
+  const out: NewAttachment[] = [];
+  for (const file of Array.from(files)) {
+    const r = await upload<{ upload: string; name: string; size: number }>(
+      `/api/projects/${projectId}/atelier/uploads?name=${encodeURIComponent(file.name)}`,
+      file,
+    );
+    out.push({
+      kind: 'file',
+      // the name as the person knows it; the server keeps a safe one
+      name: file.name,
+      upload: r.upload,
+      size: r.size,
+      ...(file.type.startsWith('image/') ? { preview: URL.createObjectURL(file) } : {}),
+    });
+  }
+  return out;
+}
+
+/** Upload files and attach them to the next message (D116). */
 export function useAttachFiles(projectId: string) {
   const store = useAttachments();
   return async (files: FileList | File[]) => {
-    const { upload } = await import('@/api');
-    for (const file of Array.from(files)) {
-      const r = await upload<{ upload: string; name: string; size: number }>(
-        `/api/projects/${projectId}/atelier/uploads?name=${encodeURIComponent(file.name)}`,
-        file,
-      );
-      store?.add({
-        kind: 'file',
-        // the name as the person knows it; the server keeps a safe one
-        name: file.name,
-        upload: r.upload,
-        size: r.size,
-        ...(file.type.startsWith('image/') ? { preview: URL.createObjectURL(file) } : {}),
-      });
-    }
+    for (const a of await uploadAttachments(projectId, files)) store?.add(a);
   };
 }
 

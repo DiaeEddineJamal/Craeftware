@@ -26,6 +26,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Context, Compact and usage limits** under the message box, and one picker for the AI, its model and its effort.
 - **Attachments:** files and pasted images, and picks from the browser with your notes, as cards above the message box.
 - **Generated images** can be downloaded or saved into the project.
+- **Image viewer:** generated images keep their own proportions; click one to see it full screen (close with the X or Escape), select an area or draw on it, and describe the change: the marked image goes back to the AI with your request.
 - **Projects as folders** in the Atelier, each with its own conversations.
 - **A database choice** for new projects: the built-in PostgreSQL, Supabase or Neon, with a connection test.
 
