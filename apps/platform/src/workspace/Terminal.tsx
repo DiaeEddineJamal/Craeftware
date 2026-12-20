@@ -112,7 +112,7 @@ export function TerminalDock({
 }: {
   projectId: string;
   conversation?: string;
-  /** Alone in the right panel: it takes all of it; under the browser, a share. */
+  /** Alone in the right panel: it takes all of it; under the browser, the share PanelSplit gives it (D118). */
   fill?: boolean;
   onClose(): void;
 }) {
@@ -147,7 +147,7 @@ export function TerminalDock({
   return (
     <section
       aria-label={t('term_title')}
-      className={cn('flex min-h-0 flex-col bg-[#141413]', fill ? 'flex-1' : 'h-[42%] shrink-0 border-t border-border')}
+      className={cn('flex min-h-0 flex-1 flex-col bg-[#141413]', !fill && 'border-t border-border')}
     >
       <div className="flex items-center gap-1 border-b border-white/8 bg-[#1c1b19] px-2 py-1 text-[#e8e6e1]">
         <TerminalWindow aria-hidden className="ms-1 size-4 text-white/70" />

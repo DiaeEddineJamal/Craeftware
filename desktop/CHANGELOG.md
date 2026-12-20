@@ -16,6 +16,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Commands:** let the AI run tests and builds in its working copy, when you switch it on.
 - **An integrated browser:** see the project's back office or any local server beside the conversation. Pick an element or mark a region to show the AI what you mean, try phone and tablet widths, start and stop the project, expand, pop out or minimize it.
 - **Resizable sidebars:** drag the main sidebar and the conversation list wider or narrower.
+- **Browser over terminal:** drag the line between them, or use the arrow keys, to give either more height; the choice is kept.
 - **The AIs use the browser themselves:** Claude and Codex open the back office, read it, click and type to check their work, with a cursor in their colour showing who is acting.
 - **They ask when they need you:** questions with options, and permission requests you allow or deny.
 - **Steering:** write to Claude while it works and it takes your message into account without stopping.

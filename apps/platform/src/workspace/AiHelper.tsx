@@ -52,6 +52,7 @@ import {
   useSkills,
 } from './Choices';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
+import { PanelSplit } from './PanelSplit';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
@@ -451,28 +452,32 @@ export function AiPage() {
                     className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
                   />
                 )}
-                {browserOpen ? (
-                  <BrowserPanel
-                    projectId={p.id}
-                    expanded={browserWide}
-                    onExpand={() => setBrowserWide((w) => !w)}
-                    onClose={() => {
-                      setBrowserWide(false);
-                      flip('fk-atelier-browser', setBrowserOpen);
-                    }}
-                    reloadKey={applied}
-                    commands={commands}
-                    onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
-                  />
-                ) : null}
-                {terminalOpen ? (
-                  <TerminalDock
-                    projectId={p.id}
-                    conversation={cid}
-                    fill={!browserOpen}
-                    onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
-                  />
-                ) : null}
+                {(() => {
+                  const browser = browserOpen ? (
+                    <BrowserPanel
+                      projectId={p.id}
+                      expanded={browserWide}
+                      onExpand={() => setBrowserWide((w) => !w)}
+                      onClose={() => {
+                        setBrowserWide(false);
+                        flip('fk-atelier-browser', setBrowserOpen);
+                      }}
+                      reloadKey={applied}
+                      commands={commands}
+                      onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
+                    />
+                  ) : null;
+                  const terminal = terminalOpen ? (
+                    <TerminalDock
+                      projectId={p.id}
+                      conversation={cid}
+                      fill={!browserOpen}
+                      onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                    />
+                  ) : null;
+                  // both open: a handle between them shares the height (D118)
+                  return browser && terminal ? <PanelSplit top={browser} bottom={terminal} /> : (browser ?? terminal);
+                })()}
               </div>
             ) : null}
           </div>

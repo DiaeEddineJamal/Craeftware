@@ -932,6 +932,12 @@ export const messages = {
   term_new: { fr: 'Nouveau terminal', en: 'New terminal', ar: 'طرفية جديدة' },
   term_stop: { fr: 'Arrêter ce terminal', en: 'Stop this terminal', ar: 'إيقاف هذه الطرفية' },
   term_close: { fr: 'Fermer le terminal', en: 'Close the terminal', ar: 'إغلاق الطرفية' },
+  term_resize: { fr: 'Hauteur du terminal', en: 'Terminal height', ar: 'ارتفاع الطرفية' },
+  term_resize_hint: {
+    fr: 'Glisser vers le haut ou le bas pour partager la hauteur, double-cliquer pour revenir à la hauteur d’origine',
+    en: 'Drag up or down to share the height, double-click to reset',
+    ar: 'اسحب للأعلى أو للأسفل لتقاسم الارتفاع، انقر مرتين للعودة إلى الارتفاع الأصلي',
+  },
   term_none: { fr: 'Aucun terminal ouvert.', en: 'No terminal open.', ar: 'لا توجد طرفية مفتوحة.' },
   term_tab_copy: { fr: 'Copie de travail {n}', en: 'Working copy {n}', ar: 'نسخة العمل {n}' },
   term_tab_project: { fr: 'Projet {n}', en: 'Project {n}', ar: 'المشروع {n}' },
