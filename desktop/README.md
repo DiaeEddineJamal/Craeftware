@@ -2,6 +2,50 @@
 
 The platform as an app you install (DECISIONS.md D111): Tauri 2 (Rust) showing the platform's own screens, so it looks and works exactly like the browser version, with the platform's server running on a Node.js the app carries. Windows first.
 
+## Install it (for colleagues)
+
+You don't need the source code or a build: the app is a Windows installer.
+
+**Before you start**
+
+- Windows 10 or 11, 64-bit.
+- Access to the FrescoKit repository on GitHub. It is private: ask Luzi to add your GitHub account as a collaborator, then accept the invitation from GitHub's e-mail or your notifications.
+- The tools the projects use, installed on your computer (the app carries its own Node.js for itself, but projects are built with yours):
+  - **Node.js 22 or later** (with npm) and **git**: every project needs them. `winget install OpenJS.NodeJS.LTS` and `winget install Git.Git`.
+  - **Java 21 or later**: only for Spring Boot projects. `winget install EclipseAdoptium.Temurin.21.JDK`.
+  - **Claude Code** or **Codex CLI**: optional, for "Write with AI"; the app asks you to sign in to your subscription the first time.
+
+  Settings → This computer, in the app, shows what it finds and the command for anything missing.
+
+**Install**
+
+1. Signed in to GitHub, open the repository's **Releases** page and take the latest release.
+2. Download `FrescoKit_<version>_x64-setup.exe` from its assets.
+3. Run it. Windows may say "Windows protected your PC", because the installer is not signed with a certificate yet: click **More info**, then **Run anyway**.
+4. It installs for your Windows account only, no administrator needed, and adds FrescoKit to the Start menu.
+
+**Where things go**
+
+- Your projects: `%USERPROFILE%\FrescoKit\clients` by default (you choose another folder when you create or add one).
+- The app's own data (the project list, conversations, choices): `%USERPROFILE%\.frescokit`.
+- Each colleague has their own copy and their own projects; share a project through its git repository.
+
+**Updates**
+
+- Settings → Updates → **Check now**, then **Install and restart**. It also checks each time the app opens; nothing installs without you.
+- Until the repository is public and releases carry their update files, the check finds nothing: install a new version by downloading its installer from Releases and running it over the old one. Your projects and settings stay.
+
+**Uninstall**
+
+Windows Settings → Apps → Installed apps → FrescoKit → Uninstall. Your projects and `%USERPROFILE%\.frescokit` are kept; delete them yourself if you want them gone.
+
+**If something goes wrong**
+
+- The splash shows an error instead of opening: the app's own server did not start. Close the app and open it again; if it persists, send the message to Luzi.
+- Creating or running a project fails: open Settings → This computer and install what is marked missing or too old.
+- Another FrescoKit already open: the app keeps one window; it is brought to the front instead.
+- Closing the window stops the projects you ran from it and their local database.
+
 ## How it works
 
 - **The window** shows a splash (the mark, its terracotta passing from tile to tile), starts the server (`apps/platform/dist/server/main.js` on the bundled `node`, port 4472 when free so the platform's choices are kept), then opens the platform's address. Links to other sites open in the browser.
