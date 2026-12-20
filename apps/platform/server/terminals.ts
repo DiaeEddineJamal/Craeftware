@@ -54,7 +54,9 @@ export function createTerminals() {
             windowsHide: true,
             env: { ...process.env, FORCE_COLOR: '0' },
           })
-        : spawn(process.env.SHELL || '/bin/sh', ['-i'], { cwd, env: { ...process.env, FORCE_COLOR: '0', PS1: '$ ' } });
+        : // not interactive, like PowerShell above: with no real terminal, an interactive shell writes its
+          // prompt into the output ("$ bonjour" instead of "bonjour"); state still persists between commands
+          spawn(process.env.SHELL || '/bin/sh', ['-s'], { cwd, env: { ...process.env, FORCE_COLOR: '0' } });
       const s: Session = {
         id: crypto.randomBytes(6).toString('hex'),
         cwd,
