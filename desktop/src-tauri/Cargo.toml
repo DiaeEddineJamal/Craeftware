@@ -1,6 +1,6 @@
 [package]
 name = "frescokit"
-version = "0.7.0"
+version = "0.7.1"
 description = "FrescoKit: the platform as a desktop app (D111)"
 authors = ["FrescoKit"]
 edition = "2021"
