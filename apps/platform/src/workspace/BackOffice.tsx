@@ -6,13 +6,13 @@
  * back office when the project has an address. The sign-in values are not shown in the panel: Reveal
  * credentials opens them on a scratch card in the project's own colour (D125).
  */
-import { ArrowSquareOut, Check, Copy, Desktop, Globe, Key, X } from '@phosphor-icons/react';
+import { ArrowSquareOut, Desktop, Globe, Key, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
 import { Spinner } from '@frescokit/ui/loader';
-import { ScratchCard } from '@frescokit/ui/motion/scratch-card';
+import ScratchCard from '@frescokit/ui/rare/scratch-card';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
@@ -32,31 +32,6 @@ type RunStatus = {
   error: string | null;
   embeddable: boolean;
 };
-
-function CopyValue({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-24 shrink-0 text-xs text-muted-foreground">{label}</span>
-      <code dir="ltr" className={cn('min-w-0 flex-1 truncate text-xs', mono ? 'font-mono' : '')}>
-        {value}
-      </code>
-      <button
-        type="button"
-        aria-label={t('copy_value', { label })}
-        onClick={() => {
-          void navigator.clipboard?.writeText(value);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-        className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      </button>
-    </div>
-  );
-}
 
 /** The platform's accent (D95), for a project whose colour cannot be read. */
 const ACCENT = '#b4532a';
@@ -96,88 +71,88 @@ export function CredentialsCard({
   code: { at: string; code: string } | null;
 }) {
   const { t, locale } = useI18n();
-  const [revealed, setRevealed] = useState(false);
+  // under reduced motion the values are simply there, with nothing to scratch (D125)
+  const covered = () => ({ email: reducedMotion(), password: reducedMotion(), code: reducedMotion() });
+  const [revealed, setRevealed] = useState(covered);
   // covered again each time it opens (not on closing, so the cover does not come back as it folds away)
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setRevealed(false);
+    if (open) setRevealed(covered());
   }
-  const askedFocus = useRef(false);
-  const values = useRef<HTMLDivElement>(null);
   const colour = primary ?? ACCENT;
-  const ink = inkOn(colour);
-  const tint = ink === '#ffffff' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)';
-
-  // revealed from the button: the button goes, so focus moves to the first value's copy button
-  useEffect(() => {
-    if (revealed && askedFocus.current) {
-      askedFocus.current = false;
-      values.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    }
-  }, [revealed]);
+  const all = revealed.email && revealed.password && (!code || revealed.code);
+  const brand = (
+    // Rare UI's brand slot: FrescoKit's mark and the project's name, white on the metal
+    <span className="flex items-center gap-2 text-[15px] leading-5 font-semibold">
+      <Logo mono className="size-5 shrink-0" />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+  const card = (key: 'email' | 'password' | 'code', label: string, hint: string, value: string, size: string) => (
+    <ScratchCard
+      key={key}
+      brand={brand}
+      color={colour}
+      label={hint}
+      revealedLabel={label}
+      copyValue={value}
+      revealed={revealed[key]}
+      onReveal={() => setRevealed((r) => ({ ...r, [key]: true }))}
+      copyLabel={t('copy_value', { label })}
+      copiedLabel={t('copied')}
+      revealLabel={t('bo_scratch_strip', { label })}
+      className="w-80"
+    >
+      <span dir="ltr" className={cn('block max-w-60 truncate', size)}>
+        {value}
+      </span>
+    </ScratchCard>
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="max-w-[24rem] gap-0 border-0 p-0">
-        <div data-slot="credentials-card" style={{ backgroundColor: colour, color: ink }} className="grid gap-4 p-5">
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden
-              className="grid size-8 shrink-0 place-items-center rounded-lg"
-              style={{ backgroundColor: tint }}
-            >
-              <Logo mono className="size-4" />
-            </span>
+      <DialogContent
+        showCloseButton={false}
+        className="max-h-[92svh] w-auto max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto border-0 bg-transparent p-0 shadow-none"
+      >
+        <div data-slot="credentials-card" className="grid justify-items-center gap-3 p-1">
+          <div className="flex w-80 items-center gap-2 rounded-xl border bg-popover/95 py-1.5 ps-3 pe-1.5 text-popover-foreground">
             <DialogTitle className="min-w-0 flex-1 truncate text-sm">{t('bo_card_title', { name })}</DialogTitle>
             <button
               type="button"
               aria-label={t('bo_card_close')}
               onClick={() => onOpenChange(false)}
-              className="grid size-8 shrink-0 place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-current"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="size-4" />
             </button>
           </div>
-          <ScratchCard
-            cover={colour}
-            label={t('bo_scratch_hint')}
-            revealed={revealed}
-            onReveal={() => setRevealed(true)}
-            className="rounded-xl"
-          >
-            <div ref={values} className="grid gap-1.5 rounded-xl bg-background p-4 text-foreground">
-              <CopyValue label={t('bo_email')} value={admin.email} />
-              <CopyValue label={t('bo_password')} value={admin.password} />
-              {code ? (
-                <>
-                  <CopyValue label={t('bo_code')} value={code.code} />
-                  <p className="text-[11px] text-muted-foreground">
-                    {t('bo_code_lead', { when: relativeTime(code.at, locale) })}
-                  </p>
-                </>
-              ) : (
-                <p className="text-[11px] text-muted-foreground">{t('bo_code_none')}</p>
-              )}
-            </div>
-          </ScratchCard>
-          {revealed ? null : (
-            <button
-              type="button"
-              onClick={() => {
-                askedFocus.current = true;
-                setRevealed(true);
-              }}
-              className="justify-self-center rounded-md px-2 py-1 text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-current"
-            >
-              {t('bo_reveal_now')}
-            </button>
-          )}
+          {card('email', t('bo_email'), t('bo_scratch_email'), admin.email, 'text-[15px]')}
+          {card('password', t('bo_password'), t('bo_scratch_password'), admin.password, 'text-[18px]')}
+          {code ? card('code', t('bo_code'), t('bo_scratch_code'), code.code, 'text-[21px]') : null}
+          <div className="grid w-80 justify-items-center gap-1.5 rounded-xl border bg-popover/95 px-3 py-2 text-center text-popover-foreground">
+            <p className="text-[11px] text-muted-foreground">
+              {code ? t('bo_code_lead', { when: relativeTime(code.at, locale) }) : t('bo_code_none')}
+            </p>
+            {all ? null : (
+              <button
+                type="button"
+                onClick={() => setRevealed({ email: true, password: true, code: true })}
+                className="rounded-md px-2 py-1 text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t('bo_reveal_now')}
+              </button>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>
   );
 }
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function BackOfficeButton({ project }: { project: ProjectSummary }) {
   const { t } = useI18n();

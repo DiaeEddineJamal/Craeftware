@@ -68,7 +68,7 @@ import { AiStatus, type AiStatusState } from '@frescokit/ui/rare/ai-status';
 import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
 import { PromptBox } from '@frescokit/ui/rare/prompt-box';
 import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/rare/streaming-response';
-import { GridReveal } from '@frescokit/ui/motion/grid-reveal';
+import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
 import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
 import { MessageScroller } from '@frescokit/ui/agents/message-scroller';
@@ -723,33 +723,53 @@ const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const IMAGE_ASK =
   /\b(image|images|picture|photo|illustration|icon|icône|logo|drawing|draw|dessin|dessine|visuel|banner|bannière|png|svg)\b|صورة|صور|رسم|شعار|أيقونة/i;
 
-/** A picture the AI made, in its own proportions (D123): the grid steps away once it has loaded, a click opens it. */
-function MadeImage({ src, name, onOpen }: { src: string; name: string; onOpen(): void }) {
+/** Pictures whose reveal has played on this page: going back to a conversation does not play it again. */
+const REVEALED = new Set<string>();
+/** A picture finished this recently plays Rare UI's Grid Reveal; older ones are simply shown. */
+const FRESH_MS = 10 * 60_000;
+
+/**
+ * A picture the AI made, in its own proportions (D123). Freshly made, Rare UI's Grid Reveal resolves
+ * into it, at its own ratio; then, as for older pictures, the picture itself, which a click opens.
+ */
+function MadeImage({ src, name, madeAt, onOpen }: { src: string; name: string; madeAt: string; onOpen(): void }) {
   const { t } = useI18n();
-  const [loaded, setLoaded] = useState(false);
+  const [done, setDone] = useState(() => REVEALED.has(src) || !(Date.now() - Date.parse(madeAt) < FRESH_MS));
+  const [ratio, setRatio] = useState<number | null>(null);
+  // the picture's own ratio first, so the grid has its frame
+  useEffect(() => {
+    if (done) return;
+    const img = new Image();
+    img.onload = () => setRatio(img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1);
+    img.onerror = () => setDone(true);
+    img.src = src;
+  }, [src, done]);
+  if (!done)
+    return (
+      <GridReveal
+        src={ratio ? src : null}
+        aspect={ratio ?? 4 / 3}
+        alt={name}
+        caption={t('ai_img_generating')}
+        // as wide as the picture will be: at most the column, at most 28rem tall
+        style={{ width: `min(28rem, ${28 * (ratio ?? 4 / 3)}rem)` }}
+        className="max-w-full"
+        onRevealComplete={() => {
+          REVEALED.add(src);
+          setDone(true);
+        }}
+        onError={() => setDone(true)}
+      />
+    );
   return (
-    <GridReveal
-      revealed={loaded}
-      // room kept until the picture has a size of its own; then the frame is the picture's
-      aspectRatio={loaded ? undefined : '4 / 3'}
-      label={t('ai_img_generating')}
-      className={cn(loaded ? 'w-fit max-w-full' : 'w-full')}
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t('ai_img_open_name', { name })}
+      className="block max-w-full cursor-zoom-in overflow-hidden rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={t('ai_img_open_name', { name })}
-        className="block max-w-full cursor-zoom-in rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <img
-          alt={name}
-          src={src}
-          onLoad={() => setLoaded(true)}
-          onError={() => setLoaded(true)}
-          className="block h-auto max-h-[28rem] w-auto max-w-full min-w-16"
-        />
-      </button>
-    </GridReveal>
+      <img alt={name} src={src} className="block h-auto max-h-[28rem] w-auto max-w-full min-w-16" />
+    </button>
   );
 }
 
@@ -800,7 +820,12 @@ function TurnImages({
         <figure key={img.key} className="grid max-w-full gap-2">
           {/* the buttons sit on the picture itself, whatever its width */}
           <div className="group relative w-fit max-w-full">
-            <MadeImage src={img.src} name={img.name} onOpen={() => setOpen({ src: img.src, name: img.name })} />
+            <MadeImage
+              src={img.src}
+              name={img.name}
+              madeAt={turn.at}
+              onOpen={() => setOpen({ src: img.src, name: img.name })}
+            />
             <div className="absolute end-2 top-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
               <a
                 href={img.id ? `${img.src}?download=1` : img.src}
@@ -1316,7 +1341,7 @@ function Session({
             {job.running && IMAGE_ASK.test(live.prompt) ? (
               // where the finished image appears (TurnImages), in the same grid
               <div className="grid max-w-md">
-                <GridReveal revealed={false} aspectRatio="4 / 3" label={t('ai_img_generating')} className="w-full" />
+                <GridReveal src={null} aspect={4 / 3} caption={t('ai_img_generating')} />
                 <ImageSteps />
               </div>
             ) : null}
