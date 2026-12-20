@@ -60,7 +60,10 @@ export function packEngine(dest: string): Manifest['packages'] {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const packed = JSON.parse(out) as { name: string; version: string; filename: string }[];
+  type Packed = { name: string; version: string; filename: string };
+  // npm 11 and before print a list; npm 12 prints an object keyed by package name
+  const parsed = JSON.parse(out) as Packed[] | Record<string, Packed>;
+  const packed = Array.isArray(parsed) ? parsed : Object.values(parsed);
   return Object.fromEntries(packed.map((p) => [p.name, { version: p.version, file: path.basename(p.filename) }]));
 }
 
