@@ -50,8 +50,8 @@ async function until(what, fn, ms = 60_000) {
     try {
       const v = await fn();
       if (v) return v;
-    } catch {
-      /* not yet */
+    } catch (e) {
+      if (e?.fatal) throw e; // a failure, not a wait
     }
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
     await sleep(500);
@@ -72,6 +72,15 @@ const listening = (port) =>
   });
 
 console.log(`Installer: ${installer}\nInto:      ${dir}`);
+// PostgreSQL refuses to run with administrator rights: say when this test runs elevated
+let elevated = false;
+try {
+  execFileSync('net', ['session'], { stdio: 'ignore' });
+  elevated = true;
+} catch {
+  /* a normal user */
+}
+console.log(`Rights:    ${elevated ? 'administrator (elevated)' : 'normal user'}`);
 try {
   // 1. install, silently, for this user
   execFileSync(installer, ['/S', `/D=${dir}`], { stdio: 'inherit' });

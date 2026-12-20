@@ -137,6 +137,7 @@ export function createRunner(homeDir: string) {
       const port = await freePort();
       save(port);
       const { default: EmbeddedPostgres } = await import('embedded-postgres');
+      const said: string[] = [];
       const instance = new EmbeddedPostgres({
         databaseDir: dataDir,
         user: 'frescokit',
@@ -144,11 +145,19 @@ export function createRunner(homeDir: string) {
         port,
         persistent: true,
         initdbFlags: ['--encoding=UTF8', '--locale=C'],
-        onLog: () => {},
-        onError: () => {},
+        // kept, to say why when it does not start (it rejects without a message)
+        onLog: (m: unknown) => void said.push(String(m).trim()),
+        onError: (m: unknown) => void said.push(String(m).trim()),
       });
-      if (!fs.existsSync(path.join(dataDir, 'PG_VERSION'))) await instance.initialise();
-      await instance.start();
+      try {
+        if (!fs.existsSync(path.join(dataDir, 'PG_VERSION'))) await instance.initialise();
+        await instance.start();
+      } catch (e) {
+        const why = said.filter(Boolean).slice(-8).join('\n');
+        throw new Error(
+          `PostgreSQL did not start${e instanceof Error && e.message ? ` (${e.message})` : ''}${why ? `:\n${why}` : '.'}`,
+        );
+      }
       pg = { port, password, stop: () => instance.stop() };
       return pg;
     })();

@@ -40,8 +40,16 @@ jobs:
         shell: bash
         run: |
           node -e "const f='desktop/src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(f,JSON.stringify(c,null,2))"
+      # run by hand (workflow_dispatch): build and smoke-test the installer, publish nothing
+      - name: Build the installer (no release)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        working-directory: desktop
+        run: npx tauri build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: tauri-apps/tauri-action@v0
-        id: tauri
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # the updater's signing key (desktop/README.md): the app installs only updates signed with it
@@ -59,6 +67,7 @@ jobs:
       - name: Smoke-test the installed app
         run: node desktop/scripts/smoke.mjs
       - name: Publish the release
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
