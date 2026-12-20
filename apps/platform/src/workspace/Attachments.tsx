@@ -2,7 +2,8 @@
  * What the person attaches to a message in the Atelier (DECISIONS.md D115, D116): an element picked
  * or a region marked in the browser, each with an optional note, and images or files from this
  * computer. Shown as cards above the message box, as in Claude's desktop app; elements and regions
- * are sent as context the AI reads first, files are put beside the AI's working copy.
+ * are sent as context the AI reads first, files are put beside the AI's working copy. A page annotated in
+ * the browser (D124) is both: its picture goes as a file, the elements picked and notes written as context.
  */
 import {
   BoundingBox,
@@ -25,10 +26,24 @@ import { cn } from '@frescokit/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 
 type Element = { selector: string; tag: string; text: string; html: string };
+/** A page annotated in the browser (D124): its picture, uploaded, and what was picked and written on it. */
+type Annotation = {
+  kind: 'annotation';
+  page: string;
+  /** False when only the drawing could be captured, not the page under it. */
+  whole: boolean;
+  notes: string[];
+  elements: Element[];
+  name: string;
+  upload: string;
+  size: number;
+  preview?: string;
+};
 export type NewAttachment =
   | { kind: 'element'; page: string; note: string; element: Element }
   | { kind: 'region'; page: string; note: string; elements: Element[] }
-  | { kind: 'file'; name: string; upload: string; size: number; preview?: string };
+  | { kind: 'file'; name: string; upload: string; size: number; preview?: string }
+  | Annotation;
 export type Attachment = NewAttachment & { id: string };
 
 type Store = {
@@ -47,7 +62,7 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
     remove: (id) =>
       setItems((all) => {
         const gone = all.find((x) => x.id === id);
-        if (gone?.kind === 'file' && gone.preview) URL.revokeObjectURL(gone.preview);
+        if ((gone?.kind === 'file' || gone?.kind === 'annotation') && gone.preview) URL.revokeObjectURL(gone.preview);
         return all.filter((x) => x.id !== id);
       }),
     clear: () => setItems([]),
@@ -70,13 +85,26 @@ export function attachmentsText(items: NewAttachment[]): string {
         ? [
             `The person marked a region on the page ${a.page}${a.note ? `, noting: "${a.note}"` : ''}. It holds:\n${a.elements.map(block).join('\n')}`,
           ]
-        : [],
+        : a.kind === 'annotation'
+          ? [
+              `The person annotated the page ${a.page} in the browser: the attached picture ${a.name} shows ${
+                a.whole
+                  ? 'what they saw, with their drawing on it'
+                  : 'their drawing only (the page under it could not be captured)'
+              }.${a.notes.length ? ` Notes written on it: ${a.notes.map((n) => `"${n}"`).join(', ')}.` : ''}${
+                a.elements.length
+                  ? `\nThe elements they picked, numbered as on the picture:\n${a.elements.map((e, i) => `${i + 1}.${block(e).slice(1)}`).join('\n')}`
+                  : ''
+              }`,
+            ]
+          : [],
   );
   return parts.length ? `${parts.join('\n\n')}\n\n` : '';
 }
 
 /** The files attached, by their upload ids, for the request. */
-export const attachedFiles = (items: NewAttachment[]) => items.flatMap((a) => (a.kind === 'file' ? [a.upload] : []));
+export const attachedFiles = (items: NewAttachment[]) =>
+  items.flatMap((a) => (a.kind === 'file' || a.kind === 'annotation' ? [a.upload] : []));
 
 const size = (n: number, locale: string) =>
   new Intl.NumberFormat(locale, {
@@ -150,7 +178,7 @@ export function AttachmentCards() {
     <div className="flex gap-2 overflow-x-auto px-0.5 pb-1.5 pt-1.5 [scrollbar-width:thin]">
       {store.items.map((a, i) => {
         // an image: its thumbnail, as Claude shows one
-        if (a.kind === 'file' && a.preview) {
+        if ((a.kind === 'file' || a.kind === 'annotation') && a.preview) {
           return (
             <div key={a.id} className="group relative shrink-0" title={a.name}>
               <img src={a.preview} alt={a.name} className="size-16 rounded-xl object-cover" />
@@ -159,12 +187,16 @@ export function AttachmentCards() {
           );
         }
         const title =
-          a.kind === 'file'
+          a.kind === 'file' || a.kind === 'annotation'
             ? a.name
             : a.note || (a.kind === 'element' ? a.element.text || `<${a.element.tag}>` : t('br_region'));
         const subtitle =
-          a.kind === 'file' ? size(a.size, locale) : a.kind === 'element' ? t('br_card_element') : t('br_card_region');
-        const kind = a.kind === 'file' ? fileKind(a.name) : null;
+          a.kind === 'file' || a.kind === 'annotation'
+            ? size(a.size, locale)
+            : a.kind === 'element'
+              ? t('br_card_element')
+              : t('br_card_region');
+        const kind = a.kind === 'file' || a.kind === 'annotation' ? fileKind(a.name) : null;
         return (
           <div
             key={a.id}
@@ -210,7 +242,7 @@ export type SentFile = { upload: string; name: string; size: number; preview?: s
 /** The files of the attachments, to keep with the request. */
 export const sentAttachments = (items: NewAttachment[]): SentFile[] =>
   items.flatMap((a) =>
-    a.kind === 'file'
+    a.kind === 'file' || a.kind === 'annotation'
       ? [{ upload: a.upload, name: a.name, size: a.size, ...(a.preview ? { preview: a.preview } : {}) }]
       : [],
   );
@@ -335,6 +367,47 @@ export async function uploadAttachments(projectId: string, files: FileList | Fil
     });
   }
   return out;
+}
+
+/** What the overlay sends back for "Add to chat" (D124). */
+export type Capture = { image: string; whole: boolean; page: string; elements: Element[]; notes: string[] };
+
+/** A PNG data URL as a file; anything else is refused. */
+export function pngFile(dataUrl: string, name: string): globalThis.File {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!m) throw new Error('not a PNG');
+  const bin = atob(m[1]!);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  // `File` here is Phosphor's icon: the browser's own is on globalThis
+  return new globalThis.File([bytes], name, { type: 'image/png' });
+}
+
+/** The picture's name, from the page: "/admin/news" gives "annotated-admin-news.png". */
+export const annotationName = (page: string) =>
+  `annotated-${
+    page
+      .split(/[?#]/)[0]!
+      .split('/')
+      .filter(Boolean)
+      .join('-')
+      .replace(/[^\w.-]+/g, '-')
+      .slice(0, 60) || 'page'
+  }.png`;
+
+/** A page annotated in the browser (D124): its picture uploaded like any attached file, with its context. */
+export async function annotationAttachment(projectId: string, c: Capture): Promise<NewAttachment> {
+  const [up] = await uploadAttachments(projectId, [pngFile(c.image, annotationName(c.page))]);
+  if (up?.kind !== 'file') throw new Error('upload');
+  const { kind: _file, ...file } = up;
+  return {
+    kind: 'annotation',
+    page: c.page,
+    whole: c.whole !== false,
+    notes: (c.notes ?? []).map(String).slice(0, 20),
+    elements: (c.elements ?? []).slice(0, 12),
+    ...file,
+  };
 }
 
 /** Upload files and attach them to the next message (D116). */

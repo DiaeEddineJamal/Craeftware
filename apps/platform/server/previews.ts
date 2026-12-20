@@ -4,6 +4,8 @@
  * The proxy, on its own port, forwards everything to the address (WebSockets too, for live reload),
  * drops what forbids framing, and adds one script to its pages: the overlay, which picks an element
  * or marks a region and tells the Atelier by postMessage. Only this computer's own addresses.
+ * Annotating (D124): a layer over the page with marks drawn by the person (pen, shapes, text) and elements
+ * picked, then "Add to chat" sends the visible page with the drawing as a PNG, with what was picked.
  */
 import http from 'node:http';
 import net from 'node:net';
@@ -12,17 +14,29 @@ type Preview = { target: number; port: number; server: http.Server };
 
 const OVERLAY_PATH = '/__frescokit/overlay.js';
 
-/** The overlay, run inside the previewed page: hover outlines, a click picks, a drag marks a region. */
-const OVERLAY = String.raw`(() => {
+/** The overlay, run inside the previewed page: the annotation layer (D124) and the AI's hands (D116). */
+export const OVERLAY = String.raw`(() => {
   if (window.__frescokit) return;
   window.__frescokit = true;
   let mode = 'off';
-  const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #b4532a;background:rgba(180,83,42,.08);border-radius:3px;display:none;transition:all 60ms ease-out';
-  const area = document.createElement('div');
-  area.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px dashed #b4532a;background:rgba(180,83,42,.10);display:none';
-  document.documentElement.append(box, area);
-  const post = (m) => parent.postMessage({ source: 'frescokit-overlay', ...m }, '*');
+  // only the Atelier that frames the page is answered, once it has spoken (D124)
+  let parentOrigin = '*';
+  const NS = 'http://www.w3.org/2000/svg';
+  const ACCENT = '#b4532a';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ours = (n) => { n.setAttribute('data-frescokit', ''); return n; };
+  const box = ours(document.createElement('div'));
+  box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #b4532a;background:rgba(180,83,42,.08);border-radius:3px;display:none' + (still ? '' : ';transition:all 60ms ease-out');
+  // the annotation layer (D124): over the whole page while annotating, drawn in an SVG
+  const layer = ours(document.createElement('div'));
+  layer.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:none;cursor:default;touch-action:none';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;overflow:visible';
+  layer.append(svg);
+  const sheet = ours(document.createElement('style'));
+  sheet.textContent = '[data-frescokit-text]:empty::before{content:attr(data-placeholder);opacity:.55}';
+  document.documentElement.append(box, layer, sheet);
+  const post = (m, origin) => parent.postMessage({ source: 'frescokit-overlay', ...m }, origin || parentOrigin);
   const selector = (el) => {
     if (el.id) return '#' + CSS.escape(el.id);
     const parts = [];
@@ -40,47 +54,343 @@ const OVERLAY = String.raw`(() => {
   const describe = (el) => ({
     selector: selector(el),
     tag: el.tagName.toLowerCase(),
-    text: (el.innerText || '').trim().slice(0, 200),
+    text: (el.innerText || el.textContent || '').trim().slice(0, 200),
     html: el.outerHTML.slice(0, 1200),
   });
   const show = (el) => {
     const r = el.getBoundingClientRect();
     Object.assign(box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   };
-  let start = null;
-  addEventListener('mousemove', (e) => {
-    if (mode === 'select' && e.target !== box) show(e.target);
-    if (mode === 'annotate' && start) {
-      const x = Math.min(start.x, e.clientX), y = Math.min(start.y, e.clientY);
-      Object.assign(area.style, { display: 'block', left: x + 'px', top: y + 'px', width: Math.abs(e.clientX - start.x) + 'px', height: Math.abs(e.clientY - start.y) + 'px' });
+  // what was drawn and picked, in page coordinates (they stay on the page as it scrolls), and its history
+  const TOOLS = ['select', 'pen', 'rect', 'ellipse', 'arrow', 'text'];
+  let tool = 'select', color = '#e5383b', width = 4, labels = {};
+  let shapes = [], picks = [], past = [], future = [], selected = -1, draft = null, drag = null, editing = null;
+  const snap = () => ({ shapes: shapes.slice(), picks: picks.slice() });
+  const state = () => post({ type: 'annotation', canUndo: past.length > 0, canRedo: future.length > 0, count: shapes.length + picks.length, selected: selected >= 0 });
+  const changed = () => { render(); state(); };
+  const commit = (next) => {
+    past.push(snap());
+    if (past.length > 100) past.shift();
+    future = [];
+    shapes = next.shapes;
+    picks = next.picks;
+    changed();
+  };
+  const act = (cmd) => {
+    if (cmd === 'undo' && past.length) { future.push(snap()); const s = past.pop(); shapes = s.shapes; picks = s.picks; selected = -1; changed(); }
+    else if (cmd === 'redo' && future.length) { past.push(snap()); const s = future.pop(); shapes = s.shapes; picks = s.picks; selected = -1; changed(); }
+    else if (cmd === 'delete') {
+      if (selected >= 0) { const i = selected; selected = -1; commit({ shapes: shapes.filter((_, j) => j !== i), picks }); }
+      else if (shapes.length || picks.length) commit({ shapes: [], picks: [] });
     }
-  }, true);
-  addEventListener('mousedown', (e) => {
-    if (mode === 'annotate') { start = { x: e.clientX, y: e.clientY }; e.preventDefault(); e.stopPropagation(); }
-  }, true);
-  addEventListener('mouseup', (e) => {
-    if (mode !== 'annotate' || !start) return;
-    const rect = { x: Math.min(start.x, e.clientX), y: Math.min(start.y, e.clientY), width: Math.abs(e.clientX - start.x), height: Math.abs(e.clientY - start.y) };
-    start = null;
-    const inside = [...document.querySelectorAll('body *')].filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.width && r.height && r.left >= rect.x - 2 && r.top >= rect.y - 2 && r.right <= rect.x + rect.width + 2 && r.bottom <= rect.y + rect.height + 2;
+  };
+  const reset = () => {
+    if (editing) editing.input.remove();
+    shapes = []; picks = []; past = []; future = []; selected = -1; draft = null; drag = null; editing = null; writeAt = null;
+    render();
+  };
+  const shift = (s, dx, dy) =>
+    s.kind === 'pen' ? { ...s, pts: s.pts.map((p) => [p[0] + dx, p[1] + dy]) }
+    : s.kind === 'text' ? { ...s, x: s.x + dx, y: s.y + dy }
+    : { ...s, x1: s.x1 + dx, y1: s.y1 + dy, x2: s.x2 + dx, y2: s.y2 + dy };
+  const node = (tag, attrs, into) => {
+    const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, String(attrs[k]));
+    (into || svg).append(n);
+    return n;
+  };
+  // one shape: as drawn, as a halo when selected, or as a wide invisible stroke that takes the pointer
+  const draw = (s, g, i, as) => {
+    const halo = as === 'halo', hit = as === 'hit';
+    const stroke = hit ? 'rgba(0,0,0,0)' : halo ? ACCENT : s.color;
+    const sw = hit ? Math.max(14, s.width + 10) : halo ? s.width + 6 : s.width;
+    const base = { stroke, 'stroke-width': sw, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'data-i': i };
+    if (halo) base.opacity = 0.35;
+    if (hit) base['data-hit'] = '';
+    if (s.kind === 'pen') return node('polyline', { ...base, points: s.pts.map((p) => p.join(',')).join(' ') }, g);
+    if (s.kind === 'rect') return node('rect', { ...base, x: Math.min(s.x1, s.x2), y: Math.min(s.y1, s.y2), width: Math.abs(s.x2 - s.x1), height: Math.abs(s.y2 - s.y1), rx: 3 }, g);
+    if (s.kind === 'ellipse') return node('ellipse', { ...base, cx: (s.x1 + s.x2) / 2, cy: (s.y1 + s.y2) / 2, rx: Math.abs(s.x2 - s.x1) / 2, ry: Math.abs(s.y2 - s.y1) / 2 }, g);
+    if (s.kind === 'arrow') {
+      const a = Math.atan2(s.y2 - s.y1, s.x2 - s.x1), head = 10 + s.width * 2;
+      const d = 'M' + s.x1 + ' ' + s.y1 + 'L' + s.x2 + ' ' + s.y2 +
+        'M' + (s.x2 - head * Math.cos(a - 0.5)) + ' ' + (s.y2 - head * Math.sin(a - 0.5)) + 'L' + s.x2 + ' ' + s.y2 +
+        'L' + (s.x2 - head * Math.cos(a + 0.5)) + ' ' + (s.y2 - head * Math.sin(a + 0.5));
+      return node('path', { ...base, d }, g);
+    }
+    const t = node('text', { x: s.x, y: s.y, 'font-size': s.size, 'font-family': 'system-ui, sans-serif', 'font-weight': 600, 'dominant-baseline': 'hanging', 'data-i': i,
+      fill: hit ? 'rgba(0,0,0,0)' : halo ? 'none' : s.color, stroke: halo ? ACCENT : hit ? 'rgba(0,0,0,0)' : 'none', 'stroke-width': halo ? 6 : hit ? 10 : 0, opacity: halo ? 0.35 : 1 }, g);
+    if (hit) t.setAttribute('data-hit', '');
+    s.text.split('\n').forEach((line, k) => { const span = node('tspan', { x: s.x, dy: k ? '1.2em' : 0 }, t); span.textContent = line; });
+    return t;
+  };
+  const render = () => {
+    svg.replaceChildren();
+    if (mode === 'off') return;
+    const g = node('g', { transform: 'translate(' + -scrollX + ' ' + -scrollY + ')' });
+    shapes.forEach((s0, i) => {
+      const s = drag && drag.moved && drag.i === i ? shift(s0, drag.dx, drag.dy) : s0;
+      if (i === selected) draw(s, g, i, 'halo');
+      draw(s, g, i);
+      draw(s, g, i, 'hit');
     });
-    const top = inside.filter((el) => !inside.includes(el.parentElement)).slice(0, 6);
-    post({ type: 'region', page: location.pathname + location.search, rect, elements: top.map(describe) });
-    e.preventDefault(); e.stopPropagation();
+    if (draft) draw(draft, g, -1);
+    // the picked elements: outlined and numbered, as they are listed for the AI
+    picks.forEach((p, i) => {
+      if (!p.isConnected) return;
+      const r = p.getBoundingClientRect();
+      node('rect', { x: r.left, y: r.top, width: r.width, height: r.height, rx: 3, fill: 'rgba(180,83,42,.08)', stroke: ACCENT, 'stroke-width': 2, 'pointer-events': 'none', 'data-pick': i + 1 });
+      const cx = Math.max(10, r.left), cy = Math.max(10, r.top);
+      node('circle', { cx, cy, r: 9, fill: ACCENT, stroke: 'white', 'stroke-width': 1.5, 'pointer-events': 'none' });
+      const n = node('text', { x: cx, y: cy, fill: 'white', 'font-size': 11, 'font-weight': 600, 'font-family': 'system-ui, sans-serif', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'pointer-events': 'none' });
+      n.textContent = String(i + 1);
+    });
+  };
+  /** The page's own element under a point, past the layer. */
+  const under = (x, y) => {
+    for (const n of document.elementsFromPoint ? document.elementsFromPoint(x, y) : []) {
+      if (n.closest('[data-frescokit]') || n === document.documentElement || n === document.body) continue;
+      return n;
+    }
+    return null;
+  };
+  const startText = (x, y) => {
+    const input = ours(document.createElement('div'));
+    const size = 12 + width * 2, c = color;
+    input.contentEditable = 'true';
+    input.setAttribute('data-frescokit-text', '');
+    input.setAttribute('role', 'textbox');
+    input.setAttribute('aria-label', labels.text || '');
+    input.setAttribute('data-placeholder', labels.text || '');
+    input.style.cssText = 'position:fixed;z-index:2147483647;min-width:4ch;outline:1px dashed ' + ACCENT + ';outline-offset:2px;padding:0;margin:0;background:transparent;white-space:pre;cursor:text;font:600 ' + size + 'px/1.2 system-ui,sans-serif;color:' + c + ';left:' + (x - scrollX) + 'px;top:' + (y - scrollY) + 'px';
+    layer.append(input);
+    editing = { input, done: (keep) => done(keep) };
+    const done = (keep) => {
+      if (!editing || editing.input !== input) return;
+      editing = null;
+      const text = (input.innerText || input.textContent || '').replace(/\s+$/, '');
+      input.remove();
+      if (keep && text.trim()) { selected = -1; commit({ shapes: shapes.concat([{ kind: 'text', x, y, text, color: c, size, width }]), picks }); }
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(true); }
+    });
+    input.addEventListener('blur', () => done(true));
+    input.addEventListener('pointerdown', (e) => e.stopPropagation());
+    setTimeout(() => input.focus(), 0);
+  };
+  const at = (e) => [e.clientX + scrollX, e.clientY + scrollY];
+  // a click on the layer never takes the focus from the text being written
+  layer.addEventListener('mousedown', (e) => e.preventDefault());
+  let writeAt = null;
+  layer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    // a click elsewhere ends the text being written
+    if (editing) return editing.done(true);
+    e.preventDefault();
+    try { layer.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer */ }
+    const [x, y] = at(e);
+    if (tool === 'select') {
+      const hit = e.target && e.target.closest ? e.target.closest('[data-i]') : null;
+      const i = hit ? Number(hit.getAttribute('data-i')) : -1;
+      drag = { x, y, i, dx: 0, dy: 0, moved: false };
+      if (i >= 0 && i !== selected) { selected = i; changed(); }
+      return;
+    }
+    // the text box opens once the click is over, so the click cannot take its focus away
+    if (tool === 'text') { writeAt = [x, y]; return; }
+    draft = tool === 'pen' ? { kind: 'pen', pts: [[x, y]], color, width } : { kind: tool, x1: x, y1: y, x2: x, y2: y, color, width };
+    render();
+  });
+  layer.addEventListener('pointermove', (e) => {
+    const [x, y] = at(e);
+    if (draft) {
+      if (draft.kind === 'pen') draft.pts.push([x, y]);
+      else { draft.x2 = x; draft.y2 = y; }
+      return render();
+    }
+    if (drag) {
+      if (drag.i >= 0 && (drag.moved || Math.abs(x - drag.x) + Math.abs(y - drag.y) > 3)) {
+        drag.moved = true; drag.dx = x - drag.x; drag.dy = y - drag.y; render();
+      }
+      return;
+    }
+    if (tool === 'select') {
+      const t = under(e.clientX, e.clientY);
+      if (t) show(t); else box.style.display = 'none';
+    }
+  });
+  layer.addEventListener('pointerleave', () => { box.style.display = 'none'; });
+  layer.addEventListener('pointercancel', () => { draft = null; drag = null; writeAt = null; render(); });
+  layer.addEventListener('pointerup', (e) => {
+    if (writeAt) { const [x, y] = writeAt; writeAt = null; return startText(x, y); }
+    if (draft) {
+      const d = draft;
+      draft = null;
+      const big = d.kind === 'pen' ? d.pts.length > 1 : Math.abs(d.x2 - d.x1) + Math.abs(d.y2 - d.y1) > 4;
+      if (big) { selected = -1; commit({ shapes: shapes.concat([d]), picks }); } else render();
+      return;
+    }
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.i >= 0) {
+      if (d.moved) { const next = shapes.slice(); next[d.i] = shift(shapes[d.i], d.dx, d.dy); commit({ shapes: next, picks }); }
+      return;
+    }
+    // a click on the page itself: pick the element there, or let it go if it was picked
+    const t = under(e.clientX, e.clientY);
+    selected = -1;
+    if (!t) return changed();
+    commit({ shapes, picks: picks.includes(t) ? picks.filter((p) => p !== t) : picks.concat([t]) });
+  });
+  addEventListener('scroll', () => { if (mode !== 'off') render(); }, true);
+  addEventListener('resize', () => { if (mode !== 'off') render(); });
+  addEventListener('keydown', (e) => {
+    if (mode === 'off' || editing) return;
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (k === 'escape') post({ type: 'close' });
+    else if (mod && k === 'z' && !e.shiftKey) act('undo');
+    else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) act('redo');
+    else if (k === 'delete' || k === 'backspace') act('delete');
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
   }, true);
-  addEventListener('click', (e) => {
-    if (mode === 'select') {
-      e.preventDefault(); e.stopPropagation();
-      post({ type: 'element', page: location.pathname + location.search, element: describe(e.target) });
-    } else if (mode === 'annotate') { e.preventDefault(); e.stopPropagation(); }
-  }, true);
+  // "Add to chat": the visible page with the drawing on it, as a PNG, with what was picked and written (D124)
+  const asData = (blob) => new Promise((resolve) => { const f = new FileReader(); f.onload = () => resolve(f.result); f.onerror = () => resolve(null); f.readAsDataURL(blob); });
+  const fetched = async (url) => {
+    try {
+      const r = await fetch(url, { credentials: 'same-origin' });
+      if (!r.ok) return null;
+      const b = await r.blob();
+      return b.size > 4e6 ? null : await asData(b);
+    } catch (err) { return null; }
+  };
+  const loadImage = (src) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('image')); i.src = src; });
+  /** The page's styles, their images and fonts inlined: an SVG picture may load nothing from outside. */
+  const cssText = async () => {
+    let out = '';
+    for (const sh of [...document.styleSheets]) {
+      let rules;
+      try { rules = sh.cssRules; } catch (err) { continue; }
+      if (sh === sheet.sheet || (sh.ownerNode && sh.ownerNode.closest && sh.ownerNode.closest('[data-frescokit]'))) continue;
+      let text = [...rules].map((r) => r.cssText).join('\n');
+      const base = sh.href || location.href;
+      const urls = [...new Set([...text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((x) => x[1]).filter((u) => !/^(data|blob):/.test(u)))].slice(0, 40);
+      for (const u of urls) { const d = await fetched(new URL(u, base).href); if (d) text = text.split(u).join(d); }
+      out += text + '\n';
+    }
+    return out;
+  };
+  /** The page as it shows, drawn into the canvas through an SVG foreignObject. */
+  const drawPage = async (ctx, w, h) => {
+    const css = await cssText();
+    const clone = document.documentElement.cloneNode(true);
+    const pairs = (sel) => { const a = [...document.querySelectorAll(sel)].filter((n) => !n.closest('[data-frescokit]')); const b = [...clone.querySelectorAll(sel)].filter((n) => !n.closest('[data-frescokit]')); return a.map((n, i) => [n, b[i]]).filter((p) => p[1]); };
+    for (const [img, copy] of pairs('img')) {
+      const src = img.currentSrc || img.src;
+      const d = src ? (src.startsWith('data:') ? src : await fetched(src)) : null;
+      copy.removeAttribute('srcset');
+      copy.removeAttribute('loading');
+      if (d) copy.setAttribute('src', d); else copy.removeAttribute('src');
+    }
+    for (const [f, copy] of pairs('input,textarea,select')) {
+      if (f.type === 'checkbox' || f.type === 'radio') { if (f.checked) copy.setAttribute('checked', ''); else copy.removeAttribute('checked'); }
+      else if (f.tagName === 'TEXTAREA') copy.textContent = f.value;
+      else if (f.tagName === 'SELECT') [...copy.options].forEach((o, j) => { if (f.options[j] && f.options[j].selected) o.setAttribute('selected', ''); else o.removeAttribute('selected'); });
+      else if (f.type !== 'password' && f.type !== 'file') copy.setAttribute('value', f.value);
+    }
+    for (const [cv, copy] of pairs('canvas')) {
+      try { const im = document.createElement('img'); im.setAttribute('src', cv.toDataURL()); im.setAttribute('style', cv.getAttribute('style') || ''); im.setAttribute('class', cv.getAttribute('class') || ''); im.width = cv.clientWidth; im.height = cv.clientHeight; copy.replaceWith(im); } catch (err) { /* a canvas it may not read */ }
+    }
+    for (const n of clone.querySelectorAll('script,noscript,link[rel~="stylesheet"],style,[data-frescokit]')) n.remove();
+    for (const n of clone.querySelectorAll('iframe')) n.removeAttribute('src');
+    const head = clone.querySelector('head') || clone.insertBefore(document.createElement('head'), clone.firstChild);
+    const style = document.createElement('style');
+    style.textContent = css;
+    head.append(style);
+    clone.setAttribute('style', (clone.getAttribute('style') || '') + ';position:relative;top:' + -scrollY + 'px;left:' + -scrollX + 'px');
+    const xml = new XMLSerializer().serializeToString(clone);
+    const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="' + w + '" height="' + h + '">' + xml + '</foreignObject></svg>';
+    const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(picture));
+    ctx.drawImage(img, 0, 0, w, h);
+  };
+  const background = () => {
+    for (const n of [document.body, document.documentElement]) {
+      const c = n ? getComputedStyle(n).backgroundColor : '';
+      if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return '#ffffff';
+  };
+  const capture = async () => {
+    const w = innerWidth, h = innerHeight;
+    selected = -1;
+    box.style.display = 'none';
+    render();
+    const ink = svg.cloneNode(true);
+    ink.setAttribute('xmlns', NS);
+    ink.setAttribute('width', String(w));
+    ink.setAttribute('height', String(h));
+    ink.removeAttribute('style');
+    for (const n of ink.querySelectorAll('[data-hit]')) n.remove();
+    const drawing = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(ink)));
+    const make = async (withPage) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas');
+      ctx.fillStyle = background();
+      ctx.fillRect(0, 0, w, h);
+      if (withPage) await Promise.race([drawPage(ctx, w, h), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
+      ctx.drawImage(drawing, 0, 0, w, h);
+      return canvas.toDataURL('image/png');
+    };
+    let image, whole = true;
+    try { image = await make(true); } catch (err) { whole = false; image = await make(false); }
+    return {
+      image,
+      whole,
+      page: location.pathname + location.search,
+      title: document.title,
+      elements: picks.filter((p) => p.isConnected).map(describe),
+      notes: shapes.filter((s) => s.kind === 'text').map((s) => s.text),
+    };
+  };
   addEventListener('message', (e) => {
     const m = e.data || {};
-    if (m.source !== 'frescokit-atelier') return;
-    if (m.type === 'mode') { mode = m.mode; box.style.display = 'none'; area.style.display = 'none'; document.documentElement.style.cursor = mode === 'off' ? '' : 'crosshair'; }
-    if (m.type === 'command') run(m).then((data) => post({ type: 'result', id: m.id, ok: true, data }), (e) => post({ type: 'result', id: m.id, ok: false, error: String(e && e.message || e) }));
+    if (m.source !== 'frescokit-atelier' || e.source !== parent) return;
+    parentOrigin = e.origin;
+    if (m.type === 'mode') {
+      mode = m.mode === 'select' || m.mode === 'annotate' ? m.mode : 'off';
+      if (m.labels && typeof m.labels === 'object') labels = m.labels;
+      box.style.display = 'none';
+      layer.style.display = mode === 'off' ? 'none' : 'block';
+      if (mode === 'off') reset(); else changed();
+    }
+    if (m.type === 'tool' && TOOLS.includes(m.tool)) {
+      tool = m.tool;
+      box.style.display = 'none';
+      layer.style.cursor = tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair';
+      if (tool !== 'select' && selected >= 0) { selected = -1; changed(); }
+    }
+    if (m.type === 'style') {
+      const c = typeof m.color === 'string' && /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : null;
+      const w = [2, 4, 8].includes(m.width) ? m.width : null;
+      if (c) color = c;
+      if (w) width = w;
+      // the selected mark takes the colour or the width chosen
+      if (selected >= 0 && (c || w)) {
+        const next = shapes.slice();
+        next[selected] = { ...shapes[selected], ...(c ? { color: c } : {}), ...(w ? { width: w } : {}) };
+        commit({ shapes: next, picks });
+      }
+    }
+    if (m.type === 'edit') act(m.cmd);
+    if (m.type === 'capture') capture().then((r) => post({ type: 'capture', id: m.id, ok: true, ...r }, e.origin), (err) => post({ type: 'capture', id: m.id, ok: false, error: String((err && err.message) || err) }, e.origin));
+    if (m.type === 'command') run(m).then((data) => post({ type: 'result', id: m.id, ok: true, data }, e.origin), (err) => post({ type: 'result', id: m.id, ok: false, error: String((err && err.message) || err) }, e.origin));
     if (m.type === 'back') history.back();
     if (m.type === 'forward') history.forward();
   });
@@ -88,6 +398,7 @@ const OVERLAY = String.raw`(() => {
   const cursor = document.createElement('div');
   cursor.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;left:50%;top:40%;transition:left 380ms cubic-bezier(.2,.8,.2,1),top 380ms cubic-bezier(.2,.8,.2,1),opacity 200ms;opacity:0;display:flex;align-items:flex-start;gap:2px';
   cursor.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#b4532a" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg><span style="margin-top:12px;font:500 11px/1 system-ui,sans-serif;color:white;background:#b4532a;border-radius:999px;padding:3px 7px;box-shadow:0 1px 3px rgba(0,0,0,.3)"></span>';
+  cursor.setAttribute('data-frescokit', '');
   document.documentElement.append(cursor);
   let hide = 0;
   const point = (el, agent) => new Promise((resolve) => {

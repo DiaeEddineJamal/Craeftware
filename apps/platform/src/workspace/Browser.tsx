@@ -1,7 +1,8 @@
 /*
  * The Atelier's browser (DECISIONS.md D115), as in Claude's desktop app: a local address (the
  * project's back office, a dev server) beside the conversation. Back, forward, reload, the address,
- * desktop / tablet / phone widths; pick an element or mark a region to tell the AI what you mean;
+ * desktop / tablet / phone widths; annotate the page to tell the AI what you mean (D124: a layer on the
+ * page, with a toolbar under it as in Claude's browser: pick elements, draw, write, then add it to the chat);
  * the project's servers started and stopped from here (the runner the project page uses too);
  * expand, pop out to its own window, minimize.
  */
@@ -10,16 +11,26 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowSquareOut,
+  ArrowUpRight,
+  ArrowUUpLeft,
+  ArrowUUpRight,
+  ChatCircleText,
+  Circle,
   CornersIn,
   CornersOut,
+  Cursor,
   CursorClick,
   DesktopTower,
   DeviceMobile,
   DeviceTablet,
   Minus,
+  PencilSimple,
   Play,
-  BoundingBox,
+  Scribble,
+  Square,
   Stop,
+  TextT,
+  Trash,
   X,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -40,13 +51,39 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { openWindow } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
-import { useAttachments } from './Attachments';
+import type { MessageKey } from '@/i18n/messages';
+import { annotationAttachment, useAttachments, type Capture } from './Attachments';
 
 export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
 
 type RunStatus = { state: 'stopped' | 'starting' | 'running' | 'failed'; port: number | null; url: string | null };
-type Mode = 'off' | 'select' | 'annotate';
 const WIDTHS = { desktop: '100%', tablet: '768px', phone: '390px' } as const;
+
+/** The annotation toolbar's tools, colours and widths (D124); the overlay accepts exactly these. */
+export type AnnotationTool = 'select' | 'pen' | 'rect' | 'ellipse' | 'arrow' | 'text';
+const TOOLS: { tool: AnnotationTool; label: MessageKey; icon: typeof Cursor }[] = [
+  { tool: 'select', label: 'br_ann_select', icon: Cursor },
+  { tool: 'pen', label: 'br_ann_pen', icon: Scribble },
+  { tool: 'rect', label: 'br_ann_rect', icon: Square },
+  { tool: 'ellipse', label: 'br_ann_ellipse', icon: Circle },
+  { tool: 'arrow', label: 'br_ann_arrow', icon: ArrowUpRight },
+  { tool: 'text', label: 'br_ann_text', icon: TextT },
+];
+export const COLOURS = [
+  { name: 'red', value: '#e5383b' },
+  { name: 'orange', value: '#f08c00' },
+  { name: 'yellow', value: '#f5c400' },
+  { name: 'green', value: '#2f9e44' },
+  { name: 'blue', value: '#2f6fde' },
+  { name: 'black', value: '#1f1f1f' },
+] as const;
+export const STROKES = [
+  { name: 'thin', value: 2 },
+  { name: 'medium', value: 4 },
+  { name: 'thick', value: 8 },
+] as const;
+type Annotation = { canUndo: boolean; canRedo: boolean; count: number; selected: boolean };
+const BLANK: Annotation = { canUndo: false, canRedo: false, count: 0, selected: false };
 
 /** "localhost:5173/x", "5173" or a full local address: its port and path. */
 export function parseAddress(text: string): { port: number; path: string } | null {
@@ -61,11 +98,13 @@ function Tool({
   label,
   onClick,
   pressed,
+  disabled,
   children,
 }: {
   label: string;
   onClick(): void;
   pressed?: boolean;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -76,6 +115,7 @@ function Tool({
           variant="ghost"
           aria-label={label}
           aria-pressed={pressed}
+          disabled={disabled}
           onClick={onClick}
           className={cn('shrink-0 text-muted-foreground', pressed && 'bg-primary/12 text-primary')}
         >
@@ -121,14 +161,18 @@ export function BrowserPanel({
   const [path, setPath] = useState('/admin/');
   const [address, setAddress] = useState('');
   const [width, setWidth] = useState<keyof typeof WIDTHS>('desktop');
-  const [mode, setMode] = useState<Mode>('off');
   const [minimized, setMinimized] = useState(false);
-  // a pick or a region waiting for the person's note (D116): an element or the elements of a region
-  const [note, setNote] = useState<{ page: string; element?: any; elements?: any[] } | null>(null);
+  // annotating (D124): the layer on the page, the toolbar's choices, what the page says it holds
+  const [annotating, setAnnotating] = useState(false);
+  const [tool, setTool] = useState<AnnotationTool>('select');
+  const [colour, setColour] = useState<string>(COLOURS[0].value);
+  const [stroke, setStroke] = useState<number>(STROKES[1].value);
+  const [marks, setMarks] = useState<Annotation>(BLANK);
+  const [adding, setAdding] = useState(false);
+  const captures = useRef(new Map<string, (c: (Capture & { ok: boolean }) | null) => void>());
   // the page is on another origin: a reload starts its frame again
   const [nonce, setNonce] = useState(0);
   const reload = () => setNonce((n) => n + 1);
-  const [noteText, setNoteText] = useState('');
   const run = useQuery({
     queryKey: ['run', projectId],
     queryFn: () => api<RunStatus>(`/api/projects/${projectId}/run`),
@@ -158,30 +202,68 @@ export function BrowserPanel({
   const shownBase = base ?? (auto.data && runPort ? auto.data.url : null);
   const shownPort = port ?? (auto.data ? runPort : null);
 
-  // the overlay inside the page: where it is, what was picked or marked
+  // the page's own origin: messages go only there, and are taken only from there (D124)
+  const frameOrigin = shownBase ? new URL(shownBase).origin : null;
+
+  // the overlay inside the page: where it is, what the annotation holds, the AI's answers, a capture
   useEffect(() => {
     const on = (e: MessageEvent) => {
       const m = e.data;
       if (!m || m.source !== 'frescokit-overlay' || e.source !== frame.current?.contentWindow) return;
+      if (e.origin !== frameOrigin) return;
       if (m.type === 'location' && shownPort) setAddress(`localhost:${shownPort}${m.page}`);
-      if (m.type === 'element') {
-        setNote({ page: m.page, element: m.element });
-        setNoteText('');
-      }
       if (m.type === 'result') results.current.get(m.id)?.(m);
-      if (m.type === 'region') {
-        setNote({ page: m.page, elements: m.elements });
-        setNoteText('');
+      if (m.type === 'annotation')
+        setMarks({ canUndo: !!m.canUndo, canRedo: !!m.canRedo, count: Number(m.count) || 0, selected: !!m.selected });
+      if (m.type === 'capture') captures.current.get(m.id)?.(m);
+      if (m.type === 'close') {
+        setAnnotating(false);
+        setMarks(BLANK);
+        (e.source as Window).postMessage({ source: 'frescokit-atelier', type: 'mode', mode: 'off' }, e.origin);
       }
     };
     addEventListener('message', on);
     return () => removeEventListener('message', on);
-  }, [shownPort, attachments, t]);
+  }, [shownPort, frameOrigin]);
 
-  const tell = (msg: object) => frame.current?.contentWindow?.postMessage({ source: 'frescokit-atelier', ...msg }, '*');
-  const setOverlay = (next: Mode) => {
-    setMode(next);
-    tell({ type: 'mode', mode: next });
+  const tell = (msg: object) =>
+    frameOrigin && frame.current?.contentWindow?.postMessage({ source: 'frescokit-atelier', ...msg }, frameOrigin);
+  /** The layer on the page, on or off; on, with the tool, colour and width chosen (and its labels). */
+  const annotate = (on: boolean, withTool: AnnotationTool = tool) => {
+    setAnnotating(on);
+    if (on) setTool(withTool);
+    else setMarks(BLANK);
+    tell({ type: 'mode', mode: on ? 'annotate' : 'off', labels: { text: t('br_ann_text_placeholder') } });
+    if (on) {
+      tell({ type: 'tool', tool: withTool });
+      tell({ type: 'style', color: colour, width: stroke });
+    }
+  };
+  const pickTool = (next: AnnotationTool) => {
+    setTool(next);
+    tell({ type: 'tool', tool: next });
+  };
+  /** "Add to chat": the page's picture with the drawing, uploaded, and attached with what was picked. */
+  const addToChat = async () => {
+    setAdding(true);
+    try {
+      const id = Math.random().toString(36).slice(2);
+      const c = await new Promise<(Capture & { ok: boolean }) | null>((resolve) => {
+        captures.current.set(id, resolve);
+        setTimeout(() => resolve(null), 20_000);
+        tell({ type: 'capture', id });
+      });
+      captures.current.delete(id);
+      if (!c?.ok) throw new Error('capture');
+      attachments?.add(await annotationAttachment(projectId, c));
+      if (c.whole === false) toast.warning(t('br_ann_partial'));
+      else toast.success(t('br_ann_added'));
+      annotate(false);
+    } catch {
+      toast.error(t('br_ann_failed'));
+    } finally {
+      setAdding(false);
+    }
   };
 
   /** The next page load (after opening or navigating), or a few seconds at most. */
@@ -350,17 +432,17 @@ export function BrowserPanel({
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <Tool
           label={t('br_select')}
-          pressed={mode === 'select'}
-          onClick={() => setOverlay(mode === 'select' ? 'off' : 'select')}
+          pressed={annotating && tool === 'select'}
+          onClick={() => (annotating && tool === 'select' ? annotate(false) : annotate(true, 'select'))}
         >
           <CursorClick />
         </Tool>
         <Tool
           label={t('br_annotate')}
-          pressed={mode === 'annotate'}
-          onClick={() => setOverlay(mode === 'annotate' ? 'off' : 'annotate')}
+          pressed={annotating && tool !== 'select'}
+          onClick={() => (annotating && tool !== 'select' ? annotate(false) : annotate(true, 'pen'))}
         >
-          <BoundingBox />
+          <PencilSimple />
         </Tool>
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <DropdownMenu>
@@ -411,7 +493,8 @@ export function BrowserPanel({
               title={t('br_title')}
               src={src}
               onLoad={() => {
-                tell({ type: 'mode', mode });
+                // a new page starts with nothing drawn; the layer comes back on it if it was on
+                if (annotating) annotate(true);
                 loaded.current?.();
                 loaded.current = null;
               }}
@@ -431,48 +514,132 @@ export function BrowserPanel({
               </div>
             </div>
           )}
-          {note ? (
-            // a region marked: what the person wants to say about it
-            <form
-              className="absolute inset-x-4 bottom-4 flex items-center gap-2 rounded-xl border bg-popover p-2 shadow-lg"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (note.element)
-                  attachments?.add({ kind: 'element', page: note.page, note: noteText.trim(), element: note.element });
-                else
-                  attachments?.add({
-                    kind: 'region',
-                    page: note.page,
-                    note: noteText.trim(),
-                    elements: note.elements ?? [],
-                  });
-                setNote(null);
-                toast.success(t(note.element ? 'br_picked' : 'br_marked'));
+          {annotating && src ? (
+            <AnnotationBar
+              tool={tool}
+              onTool={pickTool}
+              colour={colour}
+              onColour={(c) => {
+                setColour(c);
+                tell({ type: 'style', color: c });
               }}
-            >
-              <Input
-                autoFocus
-                aria-label={t('br_note')}
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-                placeholder={t('br_note_placeholder')}
-              />
-              <Button size="sm" type="submit">
-                {t('br_attach')}
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                type="button"
-                aria-label={t('cancel')}
-                onClick={() => setNote(null)}
-              >
-                <X />
-              </Button>
-            </form>
+              stroke={stroke}
+              onStroke={(w) => {
+                setStroke(w);
+                tell({ type: 'style', width: w });
+              }}
+              marks={marks}
+              onEdit={(cmd) => tell({ type: 'edit', cmd })}
+              adding={adding}
+              onAdd={() => void addToChat()}
+              onClose={() => annotate(false)}
+            />
           ) : null}
         </div>
       )}
     </section>
+  );
+}
+
+/** The toolbar under the annotated page (D124), as in Claude's browser. */
+export function AnnotationBar({
+  tool,
+  onTool,
+  colour,
+  onColour,
+  stroke,
+  onStroke,
+  marks,
+  onEdit,
+  adding,
+  onAdd,
+  onClose,
+}: {
+  tool: AnnotationTool;
+  onTool(t: AnnotationTool): void;
+  colour: string;
+  onColour(c: string): void;
+  stroke: number;
+  onStroke(w: number): void;
+  marks: { canUndo: boolean; canRedo: boolean; count: number; selected: boolean };
+  onEdit(cmd: 'undo' | 'redo' | 'delete'): void;
+  adding: boolean;
+  onAdd(): void;
+  onClose(): void;
+}) {
+  const { t } = useI18n();
+  const colourName = COLOURS.find((c) => c.value === colour)?.name ?? 'red';
+  const strokeName = STROKES.find((s) => s.value === stroke)?.name ?? 'medium';
+  return (
+    <div
+      role="toolbar"
+      aria-label={t('br_ann_toolbar')}
+      className="absolute inset-x-0 bottom-4 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-0.5 rounded-xl border bg-popover p-1 shadow-lg"
+    >
+      {TOOLS.map(({ tool: name, label, icon: Icon }) => (
+        <Tool key={name} label={t(label)} pressed={tool === name} onClick={() => onTool(name)}>
+          <Icon />
+        </Tool>
+      ))}
+      <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+      <DropdownMenu>
+        <DropdownMenuTrigger>
+          <button
+            type="button"
+            aria-label={t('br_ann_colour', { name: t(`br_colour_${colourName}`) })}
+            title={t('br_ann_colour', { name: t(`br_colour_${colourName}`) })}
+            className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-accent"
+          >
+            <span className="size-4 rounded-full border border-foreground/15" style={{ background: colour }} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="center">
+          {COLOURS.map((c) => (
+            <DropdownMenuItem key={c.value} onSelect={() => onColour(c.value)}>
+              <span className="size-3.5 rounded-full border border-foreground/15" style={{ background: c.value }} />
+              <span className={c.value === colour ? 'font-medium' : undefined}>{t(`br_colour_${c.name}`)}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger>
+          <button
+            type="button"
+            aria-label={t('br_ann_stroke', { name: t(`br_stroke_${strokeName}`) })}
+            title={t('br_ann_stroke', { name: t(`br_stroke_${strokeName}`) })}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <span className="w-4 rounded-full bg-current" style={{ blockSize: Math.max(1.5, stroke / 2) }} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="center">
+          {STROKES.map((s) => (
+            <DropdownMenuItem key={s.value} onSelect={() => onStroke(s.value)}>
+              <span className="w-5 rounded-full bg-current" style={{ blockSize: Math.max(1.5, s.value / 2) }} />
+              <span className={s.value === stroke ? 'font-medium' : undefined}>{t(`br_stroke_${s.name}`)}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+      <Tool label={t('br_ann_undo')} onClick={() => onEdit('undo')} disabled={!marks.canUndo}>
+        <ArrowUUpLeft className="rtl:-scale-x-100" />
+      </Tool>
+      <Tool label={t('br_ann_redo')} onClick={() => onEdit('redo')} disabled={!marks.canRedo}>
+        <ArrowUUpRight className="rtl:-scale-x-100" />
+      </Tool>
+      <Tool label={t('br_ann_delete')} onClick={() => onEdit('delete')} disabled={!marks.count}>
+        <Trash />
+      </Tool>
+      <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+      <Button size="sm" className="h-7" onClick={onAdd} disabled={!marks.count || adding}>
+        {adding ? <Spinner size={14} className="text-current" /> : <ChatCircleText />}
+        {t('br_ann_add')}
+      </Button>
+      <Tool label={t('br_ann_close')} onClick={onClose}>
+        <X />
+      </Tool>
+    </div>
   );
 }

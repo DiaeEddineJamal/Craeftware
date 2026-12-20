@@ -14,7 +14,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Connectors:** MCP servers for every project (presets for Playwright, Supabase, Neon and GitHub), switched on per conversation.
 - **A terminal** in the Atelier, opened where the AI works.
 - **Commands:** let the AI run tests and builds in its working copy, when you switch it on.
-- **An integrated browser:** see the project's back office or any local server beside the conversation. Pick an element or mark a region to show the AI what you mean, try phone and tablet widths, start and stop the project, expand, pop out or minimize it.
+- **An integrated browser:** see the project's back office or any local server beside the conversation. Pick an element or annotate the page to show the AI what you mean, try phone and tablet widths, start and stop the project, expand, pop out or minimize it.
 - **Resizable sidebars:** drag the main sidebar and the conversation list wider or narrower.
 - **Browser over terminal:** drag the line between them, or use the arrow keys, to give either more height; the choice is kept.
 - **Ultracode:** a switch under the reasoning levels lets Claude work with several agents in parallel, and Codex with helper agents, at the effort you picked (for example Medium with Ultracode); it is kept per AI and shown in the picker's button.
@@ -27,6 +27,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Attachments:** files and pasted images, and picks from the browser with your notes, as cards above the message box.
 - **Generated images** can be downloaded or saved into the project.
 - **Image viewer:** generated images keep their own proportions; click one to see it full screen (close with the X or Escape), select an area or draw on it, and describe the change: the marked image goes back to the AI with your request.
+- **Annotate the browser's page:** pick elements, draw with a pen, rectangles, ellipses and arrows, write notes, choose the colour and width, undo and redo, then Add to chat: a picture of the page with your drawing goes to the AI with the elements you picked.
 - **Projects as folders** in the Atelier, each with its own conversations.
 - **A database choice** for new projects: the built-in PostgreSQL, Supabase or Neon, with a connection test.
 
