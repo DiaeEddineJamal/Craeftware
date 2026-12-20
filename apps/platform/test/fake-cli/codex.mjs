@@ -52,6 +52,14 @@ if (args[0] === '--version') {
         item: { type: 'agent_message', text: `connectors: ${servers.join(',') || 'none'} approved: ${approved}` },
       });
     }
+    // the features it was given (D120): its -c features.* overrides
+    if (prompt.includes('show features')) {
+      const features = args.filter((a) => a.startsWith('features.'));
+      say({
+        type: 'item.completed',
+        item: { type: 'agent_message', text: `features: ${features.join(',') || 'none'}` },
+      });
+    }
     // an image asked for: it takes a moment (the generation animation shows), then adds one (D114)
     if (/image/.test(prompt.split('The request:')[1] ?? prompt)) {
       await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_AI_IMAGE_MS ?? 0)));

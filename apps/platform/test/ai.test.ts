@@ -225,6 +225,37 @@ describe('a run', () => {
     ).toBe(true);
   });
 
+  it('passes ultracode at the effort picked, in the same settings as Fast, and Codex its helper agents (D120)', async () => {
+    const run = async (body: Record<string, unknown>) => {
+      const r = await p.api(`/api/projects/${p.id}/ai`, { method: 'POST', body });
+      return (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    };
+    const claude = (extra: Record<string, unknown>) =>
+      run({ cli: 'claude', prompt: 'show choices and show settings', model: 'opus', effort: 'medium', ...extra });
+    const alone = await claude({ ultracode: true });
+    expect(alone).toContain('settings x1: {"ultracode":true}');
+    expect(alone.some((l: string) => /^--model opus \| --effort medium \| .*frescokit-ultracode\.json/.test(l))).toBe(
+      true,
+    );
+    // one --settings carries both
+    expect(await claude({ ultracode: true, speed: 'fast' })).toContain(
+      'settings x1: {"fastMode":true,"ultracode":true}',
+    );
+    // only a real boolean turns it on (the others are in harness.test.ts)
+    expect(await claude({ ultracode: 'true' })).toContain('settings x0: none');
+    const codex = (extra: Record<string, unknown>) => run({ cli: 'codex', prompt: 'show features', ...extra });
+    expect(await codex({ ultracode: true })).toContain('features: features.multi_agent_v2=true');
+    expect(await codex({ ultracode: 'yes' })).toContain('features: none');
+    // an @mention runs the other AI with its own pick
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: '@Codex show features', choices: { codex: { ultracode: true } } },
+    });
+    const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('features: features.multi_agent_v2=true');
+  }, 90_000);
+
   it('passes a Claude version Claude Code caches, and refuses one it does not (D119)', async () => {
     const state = path.join(dir, 'claude-home', '.claude.json');
     fs.writeFileSync(state, JSON.stringify({ additionalModelCostsCache: { 'claude-opus-5-5': { inputTokens: 5 } } }));

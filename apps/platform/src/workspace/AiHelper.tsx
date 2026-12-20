@@ -1054,6 +1054,7 @@ function Session({
           model: choice.model,
           effort: choice.effort,
           speed: choice.speed,
+          ultracode: choice.ultracode === true,
           permission: permission.permission,
           skill,
           connectors: activeConnectors.names,

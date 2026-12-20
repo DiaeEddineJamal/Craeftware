@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   ShieldSlash,
   Sparkle,
+  UsersThree,
   X,
 } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
@@ -30,6 +31,7 @@ import {
 } from '@frescokit/ui/dropdown-menu';
 import { cn } from '@frescokit/ui/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
+import { Switch } from '@frescokit/ui/switch';
 import { api } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { messages, type MessageKey } from '@/i18n/messages';
@@ -45,7 +47,8 @@ export type ModelChoice = {
   fast?: boolean;
 };
 export type Skill = { name: string; description: string };
-type Choice = { model?: string; effort?: string; speed?: 'fast' };
+/** Ultracode (D120): agents in parallel at the effort picked, independent of it. */
+type Choice = { model?: string; effort?: string; speed?: 'fast'; ultracode?: boolean };
 
 const KEY = 'fk-atelier-choice';
 
@@ -346,9 +349,9 @@ export function AgentMenu({
     const next = (models[shownTab] ?? []).find((x) => x.id === id);
     const keep = tabChoice.effort;
     choices.set(shownTab, {
+      ...tabChoice,
       model: id || undefined,
       effort: next && keep && !next.efforts.includes(keep) ? undefined : keep,
-      speed: tabChoice.speed,
     });
     if (shownTab !== cli) onCli(shownTab);
   };
@@ -371,6 +374,9 @@ export function AgentMenu({
           <span className="max-w-48 truncate">{label}</span>
           {fastOn(cli) ? (
             <Lightning weight="fill" aria-label={t('ai_speed_fast')} className="size-3.5 text-primary" />
+          ) : null}
+          {choice.ultracode ? (
+            <UsersThree weight="fill" aria-label={t('ai_ultracode')} className="size-3.5 text-primary" />
           ) : null}
           <CaretDown aria-hidden className="size-3 text-muted-foreground" />
         </button>
@@ -506,6 +512,24 @@ export function AgentMenu({
                   </button>
                 );
               })}
+            </div>
+            {/* ultracode (D120): on top of the effort picked, never instead of it */}
+            <div className="mx-1.5 flex items-start justify-between gap-3 border-t px-2.5 py-2.5">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-sm">
+                  <UsersThree aria-hidden className="size-3.5 text-muted-foreground" />
+                  {t('ai_ultracode')}
+                </p>
+                <p className="mt-0.5 text-xs text-pretty text-muted-foreground">
+                  {t(shownTab === 'claude' ? 'ai_ultracode_desc_claude' : 'ai_ultracode_desc_codex')}
+                </p>
+              </div>
+              <Switch
+                checked={!!tabChoice.ultracode}
+                onCheckedChange={(on) => choices.set(shownTab, { ...tabChoice, ultracode: on || undefined })}
+                aria-label={t('ai_ultracode')}
+                className="mt-0.5 shrink-0"
+              />
             </div>
             {footer ? <div className="mt-auto border-t p-2.5">{footer(shownTab)}</div> : null}
           </div>

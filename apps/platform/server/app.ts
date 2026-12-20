@@ -656,6 +656,7 @@ export function createPlatform({
     const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv, {
       speed: req.body?.speed,
       permission: req.body?.permission,
+      ultracode: req.body?.ultracode,
     });
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const context = memory.contextFor(req.params.id!);
@@ -742,6 +743,7 @@ export function createPlatform({
     const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv, {
       speed: req.body?.speed,
       permission: req.body?.permission,
+      ultracode: req.body?.ultracode,
     });
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const conns = connectors.pick(req.body?.connectors);
@@ -766,7 +768,7 @@ export function createPlatform({
     const first = (mentioned[0] ?? cli) as CliName;
     await ai.check(root, first, prompt);
     const picks = (req.body?.choices ?? {}) as Partial<
-      Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown }>
+      Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown; ultracode?: unknown }>
     >;
     const choiceOf = (name: CliName) =>
       name === cli
@@ -774,6 +776,7 @@ export function createPlatform({
         : checkedChoice(name, picks[name]?.model, picks[name]?.effort, aiEnv, {
             speed: picks[name]?.speed,
             permission: req.body?.permission,
+            ultracode: picks[name]?.ultracode,
           });
     const steps: { cli: CliName; prompt: string }[] = [
       { cli: first, prompt },

@@ -56,6 +56,13 @@ if (args[0] === '--version') {
         },
       });
     }
+    // the flag settings it was given (D116, D120): the --settings file's content
+    if (request.includes('show settings')) {
+      const file = args.includes('--settings') ? args[args.indexOf('--settings') + 1] : null;
+      const text = file ? fs.readFileSync(file, 'utf8') : 'none';
+      const count = args.filter((a) => a === '--settings').length;
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: `settings x${count}: ${text}` }] } });
+    }
     if (request.includes('slow')) await new Promise((r) => setTimeout(r, 60_000));
     if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
     if (request.includes('fail')) {

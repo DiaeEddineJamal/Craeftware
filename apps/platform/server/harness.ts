@@ -159,18 +159,26 @@ export function aiModels(env: NodeJS.ProcessEnv = process.env) {
 /** What the AI may do by itself (D116): read only, edit the copy, decide when to ask, everything. */
 export const PERMISSIONS = ['read', 'edit', 'auto', 'full'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
-export type Choice = { model?: string; effort?: string; speed?: 'fast'; permission?: Permission };
+export type Choice = {
+  model?: string;
+  effort?: string;
+  speed?: 'fast';
+  permission?: Permission;
+  /** Ultracode (D120): Claude's parallel agents, Codex's helper agents, at whatever effort is picked. */
+  ultracode?: true;
+};
 
 /**
  * The model, effort, speed and permission to pass, if they are among the CLI's choices; otherwise the
- * CLI's defaults. Fast only for a model that has a fast tier; the permission is "edit" when not given.
+ * CLI's defaults. Fast only for a model that has a fast tier; the permission is "edit" when not given;
+ * ultracode only when it is exactly true (D120), whatever the effort.
  */
 export function checkedChoice(
   cli: 'claude' | 'codex',
   model: unknown,
   effort: unknown,
   env: NodeJS.ProcessEnv = process.env,
-  extra: { speed?: unknown; permission?: unknown } = {},
+  extra: { speed?: unknown; permission?: unknown; ultracode?: unknown } = {},
 ): Choice {
   const list = aiModels(env)[cli];
   const m = typeof model === 'string' ? list.find((x) => x.id === model && x.id !== 'default') : undefined;
@@ -182,6 +190,7 @@ export function checkedChoice(
     ...(e ? { effort: e } : {}),
     ...(extra.speed === 'fast' && m?.fast ? { speed: 'fast' as const } : {}),
     ...(permission ? { permission } : {}),
+    ...(extra.ultracode === true ? { ultracode: true as const } : {}),
   };
 }
 

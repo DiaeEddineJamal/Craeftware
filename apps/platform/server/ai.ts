@@ -507,11 +507,23 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     });
   }
 
-  /** Claude Code's settings for fast mode, in a file of its own (written once). */
-  function fastSettings() {
-    const file = path.join(os.tmpdir(), 'frescokit-fast-mode.json');
-    if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ fastMode: true }));
-    return file;
+  /**
+   * Claude Code's flag settings for fast mode and ultracode (D116, D120), merged in one file since it
+   * takes one --settings; a file per combination, as JSON's quotes do not survive the Windows shell.
+   */
+  function claudeSettings(choice: Choice): string[] {
+    const settings = {
+      ...(choice.speed === 'fast' ? { fastMode: true } : {}),
+      ...(choice.ultracode ? { ultracode: true } : {}),
+    };
+    if (!Object.keys(settings).length) return [];
+    const name = [choice.speed === 'fast' ? 'fast-mode' : '', choice.ultracode ? 'ultracode' : '']
+      .filter(Boolean)
+      .join('-');
+    const file = path.join(os.tmpdir(), `frescokit-${name}.json`);
+    const text = JSON.stringify(settings);
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);
+    return ['--settings', file];
   }
 
   /** The CLI's arguments. The web stays off unless the request asks for it, and then only search and fetch (D104). */
@@ -545,9 +557,9 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
           ({ read: 'plan', edit: 'acceptEdits', auto: 'auto', full: 'bypassPermissions' } as const)[
             choice.permission ?? 'edit'
           ],
-          // fast mode, for a model that has it (D116); the result says whether the account allowed it
-          // (a file, since JSON's quotes do not survive the Windows shell)
-          ...(choice.speed === 'fast' ? ['--settings', fastSettings()] : []),
+          // fast mode, for a model that has it (D116; the result says whether the account allowed it),
+          // and ultracode at the effort picked (D120), in one settings file
+          ...claudeSettings(choice),
           // a small context (D116): only the tools it may use are defined, and the person's own
           // plugins, hooks and skills load only when a skill is picked
           '--tools',
@@ -599,6 +611,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
           ...(choice.model ? ['-m', choice.model] : []),
           ...(choice.effort ? ['-c', `model_reasoning_effort=${choice.effort}`] : []),
           ...(choice.speed === 'fast' ? ['-c', 'service_tier=priority'] : []),
+          // ultracode (D120): Codex's multi-agent tools (spawn_agent, wait_agent, send_message)
+          ...(choice.ultracode ? ['-c', 'features.multi_agent_v2=true'] : []),
           // "auto" may reach the network from its commands (D116)
           ...(choice.permission === 'auto' ? ['-c', 'sandbox_workspace_write.network_access=true'] : []),
           ...(mcp.codex?.args ?? []),
@@ -775,6 +789,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
         /** Fast and the permission picked (D116), checked by harness.ts. */
         speed?: Choice['speed'];
         permission?: Choice['permission'];
+        /** Ultracode picked (D120), checked by harness.ts. */
+        ultracode?: Choice['ultracode'];
         /** The person's claude.ai connectors switched on for this conversation, and the others to keep off (D116). */
         account?: { use: string[]; others: string[] };
         /** A skill picked with / (D115), checked by harness.ts. */
@@ -815,7 +831,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
               cli,
               run.copy,
               opts.web === true,
-              { model: opts.model, effort: opts.effort, speed: opts.speed, permission: opts.permission },
+              {
+                model: opts.model,
+                effort: opts.effort,
+                speed: opts.speed,
+                permission: opts.permission,
+                ultracode: opts.ultracode,
+              },
               mcp,
               opts.commands === true,
               attached.images,

@@ -69,6 +69,20 @@ describe('the Atelier’s choices', () => {
     expect(checkedChoice('claude', undefined, undefined, env, { permission: 'root; rm' })).toEqual({});
   });
 
+  it('takes ultracode only as a real true, with any effort (D120)', () => {
+    expect(checkedChoice('claude', 'opus', 'medium', env, { ultracode: true })).toEqual({
+      model: 'opus',
+      effort: 'medium',
+      ultracode: true,
+    });
+    expect(checkedChoice('codex', undefined, 'low', env, { ultracode: true })).toEqual({
+      effort: 'low',
+      ultracode: true,
+    });
+    for (const v of ['true', 1, false, null, {}, undefined])
+      expect(checkedChoice('claude', 'opus', undefined, env, { ultracode: v })).toEqual({ model: 'opus' });
+  });
+
   it('names Claude’s model ids as people say them (D119)', () => {
     expect(claudeModelLabel('claude-opus-5-5')).toBe('Opus 5.5');
     expect(claudeModelLabel('claude-fable-5-2')).toBe('Fable 5.2');

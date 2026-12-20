@@ -1002,6 +1002,17 @@ export const messages = {
   ai_search_models: { fr: 'Rechercher un modèle', en: 'Search models', ar: 'ابحث عن نموذج' },
   ai_models_none: { fr: 'Aucun modèle trouvé', en: 'No model found', ar: 'لا يوجد نموذج' },
   ai_reasoning: { fr: 'Réflexion', en: 'Reasoning', ar: 'التفكير' },
+  ai_ultracode: { fr: 'Ultracode', en: 'Ultracode', ar: 'Ultracode' },
+  ai_ultracode_desc_claude: {
+    fr: 'Des agents travaillent en parallèle, à la réflexion choisie',
+    en: 'Agents work in parallel at the selected effort',
+    ar: 'يعمل عدة وكلاء بالتوازي بمستوى التفكير المختار',
+  },
+  ai_ultracode_desc_codex: {
+    fr: 'Codex lance des agents d’appui',
+    en: 'Codex spawns helper agents',
+    ar: 'يطلق Codex وكلاء مساعدين',
+  },
   ai_speed_standard: { fr: 'Standard', en: 'Standard', ar: 'عادي' },
   ai_speed_fast: { fr: 'Rapide', en: 'Fast', ar: 'سريع' },
   ai_speed_fast_none: {
