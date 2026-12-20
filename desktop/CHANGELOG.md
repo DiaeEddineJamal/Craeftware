@@ -2,6 +2,26 @@
 
 What changes in the FrescoKit desktop app, version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
+## 0.8.0
+
+### Added
+
+- A first-launch setup: pick the language and theme, check the tools your projects need and install the missing ones in one click (Windows), sign in to Claude Code or Codex, choose the projects folder with the system's folder picker, then start. Open it again from Settings → General → Run setup again.
+- Write with AI shows an animation while an image is being generated, then the image itself in the conversation.
+- Thinking orbs in the accent colour while the AI works.
+- Codex can search the web when you turn on "Search the web", like Claude Code.
+
+### Fixed
+
+- Codex replies no longer include warnings about approvals or errors about MCP servers from your own Codex setup.
+- Settings → Updates explains plainly when updates are not published yet, with a link to the Releases page, instead of a technical error.
+- After the first message, the AI that answered stays selected.
+
+### Changed
+
+- The image animation has the same size as the finished image, which appears in its place.
+- The button that folds the conversation list is now in the list's own header; folded, a slim rail keeps Reopen and New conversation.
+
 ## 0.7.3
 
 ### Fixed

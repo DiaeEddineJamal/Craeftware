@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Direction } from 'radix-ui';
 import type { ReactNode } from 'react';
-import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router';
 import { KitLocale } from '@frescokit/ui/kit';
 import { SoundProvider } from '@frescokit/ui/lib/sound';
 import { Loader } from '@frescokit/ui/loader';
@@ -18,6 +18,7 @@ import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { Dashboard } from '@/screens/Dashboard';
 import { NewClient } from '@/screens/NewClient';
+import { Onboarding } from '@/screens/Onboarding';
 import { Workspace } from '@/screens/Workspace';
 import { AiPage } from '@/workspace/AiHelper';
 import { Shell } from './Shell';
@@ -75,21 +76,36 @@ export function RequireSession({ children }: { children: ReactNode }) {
   return children;
 }
 
+/** Until the first-launch onboarding is done (D114), every address leads to it. */
+export function SetupGate() {
+  const session = useSession();
+  const { pathname } = useLocation();
+  if (session.data && !session.data.setup && pathname !== '/setup') return <Navigate to="/setup" replace />;
+  return <Outlet />;
+}
+
 export const routes: RouteObject[] = [
   {
     element: (
       <RequireSession>
-        <Shell />
+        <SetupGate />
       </RequireSession>
     ),
     children: [
-      { index: true, element: <Dashboard /> },
-      { path: 'new', element: <NewClient /> },
-      { path: 'projects/:id', element: <Workspace /> },
-      // writing with AI has its own page (D103), not a side panel
-      { path: 'projects/:id/ai', element: <AiPage /> },
-      // a conversation of its own (D105)
-      { path: 'projects/:id/ai/:cid', element: <AiPage /> },
+      // full window, without the sidebar; Settings → General → Run setup again opens it later
+      { path: 'setup', element: <Onboarding /> },
+      {
+        element: <Shell />,
+        children: [
+          { index: true, element: <Dashboard /> },
+          { path: 'new', element: <NewClient /> },
+          { path: 'projects/:id', element: <Workspace /> },
+          // writing with AI has its own page (D103), not a side panel
+          { path: 'projects/:id/ai', element: <AiPage /> },
+          // a conversation of its own (D105)
+          { path: 'projects/:id/ai/:cid', element: <AiPage /> },
+        ],
+      },
     ],
   },
 ];

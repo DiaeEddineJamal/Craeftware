@@ -44,6 +44,28 @@ test('shows no clients yet, accessibly', async () => {
   await accessible(page);
 });
 
+// the first-launch onboarding (D114), opened as Settings → Run setup again does: every step, accessibly
+test('walks through the first-launch setup, accessibly', async () => {
+  await page.goto('/setup');
+  await expect(page.getByRole('heading', { name: 'Bienvenue dans FrescoKit' })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: /^(Suivant)/ }).click();
+  await expect(page.getByRole('heading', { name: 'Les outils de vos projets' })).toBeVisible();
+  await expect(page.getByText('Node.js', { exact: true })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: /^(Suivant|Continuer quand même)/ }).click();
+  await expect(page.getByRole('heading', { name: 'Écrire avec l’IA' })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: /^Suivant/ }).click();
+  await expect(page.getByRole('heading', { name: 'Où vont vos projets' })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: /^Suivant/ }).click();
+  await expect(page.getByRole('heading', { name: 'Tout est prêt' })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: /Aller au tableau de bord/ }).click();
+  await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
+});
+
 test('creates a client with the wizard, generated and installed', async () => {
   test.setTimeout(10 * 60_000);
   await page.getByRole('link', { name: 'Nouveau client' }).first().click();

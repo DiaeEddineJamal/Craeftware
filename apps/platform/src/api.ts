@@ -78,7 +78,14 @@ export type ProjectSummary = {
     version: { app?: string; frescokit?: string } | null;
   } | null;
 };
-export type Session = { frescokit: string; projectsDir: string; desktop?: boolean };
+export type Session = {
+  frescokit: string;
+  projectsDir: string;
+  desktop?: boolean;
+  /** Whether the first-launch onboarding is done (D114). */
+  setup?: boolean;
+  platform?: string;
+};
 
 export const useSession = () =>
   useQuery({ queryKey: ['session'], queryFn: () => api<Session>('/api/session'), retry: false });

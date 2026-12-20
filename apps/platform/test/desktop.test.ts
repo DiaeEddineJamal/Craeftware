@@ -52,3 +52,24 @@ describe('the desktop app’s server', () => {
     expect(tools.find((t) => t.name === 'java')!.need).toBe('spring');
   }, 60_000);
 });
+
+describe('the first-launch onboarding (D114)', () => {
+  it('is due until it is finished, then not again', async () => {
+    const api = await start();
+    expect((await (await api('/api/session')).json()).setup).toBe(false);
+    expect((await api('/api/setup', 'POST')).status).toBe(200);
+    expect((await (await api('/api/session')).json()).setup).toBe(true);
+  });
+
+  it('installs only the tools it knows, with fixed commands', async () => {
+    const api = await start();
+    expect((await api('/api/system/install/rm -rf', 'POST')).status).toBe(404);
+    const installer = await (await api('/api/system/installer')).json();
+    expect(typeof installer.winget).toBe('boolean');
+    if (process.platform !== 'win32') {
+      const r = await api('/api/system/install/git', 'POST');
+      expect(r.status).toBe(400);
+      expect((await r.json()).error).toBe('install_unsupported');
+    }
+  }, 60_000);
+});

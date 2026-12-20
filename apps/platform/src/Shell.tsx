@@ -21,7 +21,7 @@ import {
 } from '@phosphor-icons/react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
-import { buttonClass } from '@frescokit/ui/button';
+import { Button, buttonClass } from '@frescokit/ui/button';
 import {
   AnimatedSidebar,
   AnimatedSidebarContent,
@@ -293,6 +293,19 @@ export function Shell() {
                       onChange={(v) => setLocale(v)}
                       options={UI_LOCALES.map((l) => ({ value: l.code, label: l.label, lang: l.code }))}
                     />
+                  </SettingsRow>
+                  {/* the first-launch onboarding again (D114): the tools check and installs, the projects folder */}
+                  <SettingsRow label={t('setup_again')} description={t('setup_again_lead')}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSettings(false);
+                        navigate('/setup');
+                      }}
+                    >
+                      {t('setup_again_open')}
+                    </Button>
                   </SettingsRow>
                 </SettingsGroup>
               </>

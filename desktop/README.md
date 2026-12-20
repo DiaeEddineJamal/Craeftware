@@ -23,6 +23,7 @@ You don't need the source code or a build: the app is a Windows installer.
 2. Download `FrescoKit_<version>_x64-setup.exe` from its assets.
 3. Run it. Windows may say "Windows protected your PC", because the installer is not signed with a certificate yet: click **More info**, then **Run anyway**.
 4. It installs for your Windows account only, no administrator needed, and adds FrescoKit to the Start menu.
+5. The first time it opens, a short setup checks the tools above and installs the missing ones in one click, signs you in to Claude Code or Codex if you want, and lets you choose the projects folder. Settings → General → Run setup again opens it later.
 
 **Where things go**
 

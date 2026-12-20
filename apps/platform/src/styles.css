@@ -38,3 +38,37 @@
 .react-flow .react-flow__edge.animated path {
   stroke: var(--primary);
 }
+
+/* the onboarding's mark (D114): the splash's terracotta passing clockwise from tile to tile, a
+   cross-fade of about 300 ms per tile; still, with the accent on its corner, under reduced motion */
+.fk-mark-anim rect {
+  fill: var(--foreground);
+  animation: fk-tile 1.2s ease-in-out infinite;
+}
+.fk-mark-anim [data-tile='2'] {
+  animation-delay: 0.3s;
+}
+.fk-mark-anim [data-tile='4'] {
+  animation-delay: 0.6s;
+}
+.fk-mark-anim [data-tile='3'] {
+  animation-delay: 0.9s;
+}
+@keyframes fk-tile {
+  0%,
+  18% {
+    fill: var(--primary);
+  }
+  36%,
+  100% {
+    fill: var(--foreground);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fk-mark-anim rect {
+    animation: none;
+  }
+  .fk-mark-anim [data-tile='4'] {
+    fill: var(--primary);
+  }
+}

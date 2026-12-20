@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/dist/**',
       // the desktop app's staged copy and Rust's build output (D111): generated, not source
       'desktop/build/**',
+      // client projects made by the platform (D112): not this repository's code
+      'clients/**',
       'desktop/src-tauri/target/**',
       'desktop/src-tauri/gen/**',
       '**/node_modules/**',

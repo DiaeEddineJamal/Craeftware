@@ -13,7 +13,12 @@ export type ProjectEntry = {
   /** Block positions on the canvas, by block id. */
   canvas?: Record<string, { x: number; y: number }>;
 };
-export type HomeData = { projectsDir: string; projects: ProjectEntry[] };
+export type HomeData = {
+  projectsDir: string;
+  projects: ProjectEntry[];
+  /** When the first-launch onboarding was finished (D114). */
+  setupDone?: string;
+};
 
 export const defaultHome = () => process.env.FRESCOKIT_HOME ?? path.join(os.homedir(), '.frescokit');
 

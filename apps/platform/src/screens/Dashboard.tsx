@@ -7,7 +7,7 @@ import { ArrowCircleUp, DotsThree, FolderPlus, Globe, Plus, SquaresFour } from '
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { DistortionWave } from 'distortion-waves';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import {
   AlertDialog,
@@ -103,7 +103,9 @@ function WorkspaceOutline() {
 export function Dashboard() {
   const { t } = useI18n();
   const projects = useProjects();
-  const [adding, setAdding] = useState(false);
+  // the onboarding's "Add an existing project" (D114) lands here with the dialog open
+  const location = useLocation();
+  const [adding, setAdding] = useState(() => !!(location.state as { add?: boolean } | null)?.add);
   const [view, setViewState] = useState<View>(() => (localStorage.getItem('fk-platform-view') as View) || 'cards');
   const setView = (v: View) => {
     localStorage.setItem('fk-platform-view', v);

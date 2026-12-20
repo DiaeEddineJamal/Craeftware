@@ -21,7 +21,11 @@ const token = crypto.randomBytes(24).toString('base64url');
 fs.writeFileSync(path.join(state, 'token'), token);
 
 const home = createHome(path.join(state, 'home'));
-home.update((d) => void (d.projectsDir = path.join(state, 'clients')));
+// set up already (D114): the tests start on the dashboard; e2e/onboarding.spec.ts opens /setup itself
+home.update((d) => {
+  d.projectsDir = path.join(state, 'clients');
+  d.setupDone ??= new Date().toISOString();
+});
 const uiDir = fileURLToPath(new URL('../apps/platform/dist/ui', import.meta.url));
 // fake Claude Code and Codex CLIs (D69): the AI flow runs without a real one or a subscription
 createPlatform({

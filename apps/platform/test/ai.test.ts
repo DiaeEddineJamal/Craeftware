@@ -53,7 +53,9 @@ async function platform(env: NodeJS.ProcessEnv) {
       .split('\n\n')
       .filter(Boolean)
       .map((l: string) => JSON.parse(l.replace(/^data: /, '')));
-  return { api, id, follow };
+  /** A plain request: headers and bytes. */
+  const raw = (p: string) => fetch(base + p, { headers: { authorization: `Bearer ${TOKEN}` } });
+  return { api, id, follow, raw };
 }
 
 beforeAll(async () => {
@@ -142,6 +144,31 @@ describe('a run', () => {
     await p.api(`/api/projects/${p.id}/ai/${done.result.run}`, { method: 'DELETE' });
   });
 
+  it('keeps Codex’s own setup and diagnostics out of the reply (D114)', async () => {
+    const r = await p.api(`/api/projects/${p.id}/ai`, { method: 'POST', body: { cli: 'codex', prompt: 'hi' } });
+    const events = await p.follow(r.body.job);
+    const lines = events.filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines.some((l: string) => /WARNING|ERROR codex_mcp/.test(l))).toBe(false);
+    expect(events.at(-1).type).toBe('done');
+    await p.api(`/api/projects/${p.id}/ai/${events.at(-1).result.run}`, { method: 'DELETE' });
+  });
+
+  it('shows an image an AI made, and only images inside the project (D114)', async () => {
+    const r = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'codex', prompt: 'make a hero image' },
+    });
+    const done = (await p.follow(r.body.job)).at(-1);
+    expect(done.result.changes.map((c: any) => c.path)).toContain('custom/assets/hero.png');
+    const base = `/api/projects/${p.id}/ai/image?run=${done.result.run}&path=`;
+    const image = await p.raw(base + 'custom/assets/hero.png');
+    expect(image.status).toBe(200);
+    expect(image.headers.get('content-type')).toBe('image/png');
+    expect((await p.raw(base + 'custom/routes.ts')).status).toBe(404);
+    expect((await p.raw(base + encodeURIComponent('../../etc/passwd.png'))).status).toBe(404);
+    await p.api(`/api/projects/${p.id}/ai/${done.result.run}`, { method: 'DELETE' });
+  });
+
   it('searches the web only when asked, and says what it looked up (D104)', async () => {
     const r = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',
@@ -150,6 +177,18 @@ describe('a run', () => {
     const events = await p.follow(r.body.job);
     const lines = events.filter((e: any) => e.type === 'line').map((e: any) => e.text);
     expect(lines).toContain('WebSearch an events hook');
+    expect(lines).toContain('WebFetch https://docs.nestjs.com/techniques/events');
+    await p.api(`/api/projects/${p.id}/ai/${events.at(-1).result.run}`, { method: 'DELETE' });
+  });
+
+  it('lets Codex search the web too when asked (D114)', async () => {
+    const r = await p.api(`/api/projects/${p.id}/ai`, {
+      method: 'POST',
+      body: { cli: 'codex', prompt: 'an events hook', web: true },
+    });
+    const events = await p.follow(r.body.job);
+    const lines = events.filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('WebSearch nest events');
     expect(lines).toContain('WebFetch https://docs.nestjs.com/techniques/events');
     await p.api(`/api/projects/${p.id}/ai/${events.at(-1).result.run}`, { method: 'DELETE' });
   });

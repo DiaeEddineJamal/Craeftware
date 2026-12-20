@@ -7,6 +7,7 @@
  * It only touches the projects in its list, and never writes in their core (later routes).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
@@ -33,7 +34,7 @@ import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
-import { systemTools } from './system.js';
+import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
@@ -121,11 +122,60 @@ export function createPlatform({
   };
 
   api.get('/session', (_req, res) => {
-    res.json({ frescokit: frescokitVersion(), projectsDir: home.read().projectsDir, desktop: !!quit });
+    const d = home.read();
+    res.json({
+      frescokit: frescokitVersion(),
+      projectsDir: d.projectsDir,
+      desktop: !!quit,
+      // the first-launch onboarding (D114): done, or someone who already has projects
+      setup: !!d.setupDone || d.projects.length > 0,
+      platform: process.platform,
+    });
+  });
+  api.post('/setup', (_req, res) => {
+    home.update((d) => void (d.setupDone = new Date().toISOString()));
+    res.json({ setup: true });
   });
   /** The tools this computer has for FrescoKit (D111): Settings → This computer. */
   api.get('/system', (req, res) => {
     res.json(systemTools(req.query.refresh === '1'));
+  });
+  /** The system's folder picker, for the browser version (D114): the chosen folder, or null if cancelled. */
+  api.post('/system/pick-folder', async (req, res) => {
+    const picked = await pickFolderHere(
+      String(req.body?.title ?? 'FrescoKit'),
+      req.body?.start ? String(req.body.start) : undefined,
+    );
+    if (picked === undefined) throw new PlatformError(501, 'picker_unsupported');
+    res.json({ path: picked });
+  });
+  /** Whether the onboarding can install the tools here (Windows with winget, D114). */
+  api.get('/system/installer', (_req, res) => {
+    res.json({ winget: hasWinget() });
+  });
+  /** Installs or updates one tool (D114), as a job; only the fixed commands of installCommand. */
+  api.post('/system/install/:tool', (req, res) => {
+    const tool = systemTools().find((t) => t.name === req.params.tool);
+    if (!tool) fail404();
+    const command = installCommand(tool!.name, tool!.version !== null);
+    if (!command) throw new PlatformError(400, 'install_unsupported');
+    if (command.startsWith('winget') && !hasWinget()) throw new PlatformError(400, 'winget_missing');
+    if (command.startsWith('npm') && !systemTools().find((t) => t.name === 'npm')?.ok)
+      throw new PlatformError(400, 'install_needs_node');
+    const job = jobs.start('install', async (log) => {
+      try {
+        await run(command, os.homedir(), log);
+      } finally {
+        refreshPath();
+      }
+      const now = systemTools(true).find((t) => t.name === tool!.name)!;
+      if (!now.ok)
+        throw new Error(
+          `${tool!.name} is installed but not found yet: restart FrescoKit (or the computer) and check again.`,
+        );
+      return now;
+    });
+    res.json({ job: job.id });
   });
   /** The desktop app is closing (D111): stop what runs, then end. Only the app's server has it. */
   api.post('/quit', (_req, res) => {
@@ -346,6 +396,35 @@ export function createPlatform({
     const cli = req.params.cli!;
     const job = jobs.start('ai-login', (log) => ai.login(cli, log));
     res.json({ job: job.id });
+  });
+  /**
+   * An image an AI made (D114): from the conversation's working copy while it is pending, from the
+   * project once applied. Images only, inside the project; an SVG cannot run anything when opened.
+   */
+  const IMAGE_TYPES: Record<string, string> = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.avif': 'image/avif',
+    '.svg': 'image/svg+xml',
+  };
+  api.get('/projects/:id/ai/image', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const rel = String(req.query.path ?? '');
+    const type = IMAGE_TYPES[path.extname(rel).toLowerCase()];
+    if (!type || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) fail404();
+    const copy = req.query.run ? ai.copyOf(String(req.query.run)) : null;
+    const file = [copy, root]
+      .filter((d): d is string => !!d)
+      .map((d) => path.join(d, rel))
+      .find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+    if (!file) fail404();
+    res.setHeader('Content-Type', type);
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(fs.readFileSync(file!));
   });
   api.post('/projects/:id/ai', async (req, res) => {
     const root = projectRoot(req.params.id!);

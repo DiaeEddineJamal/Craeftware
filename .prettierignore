@@ -10,3 +10,5 @@ packages/cli/test/fixtures
 desktop/build
 desktop/src-tauri/target
 desktop/src-tauri/gen
+# client projects made by the platform (D112): not this repository's code
+clients

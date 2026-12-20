@@ -16,7 +16,7 @@ import {
   TerminalWindow,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
@@ -31,6 +31,9 @@ import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
 import { ModelPicker } from '@frescokit/ui/rare/model-picker';
 import { PromptBox } from '@frescokit/ui/rare/prompt-box';
 import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/rare/streaming-response';
+import { ImageGeneration, type ImageGenerationMessages } from '@frescokit/ui/motion/image-generation';
+import { useTheme } from '@frescokit/ui/theme/theme';
+import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { WebSearch, type WebSearchLabels, type WebSource } from '@frescokit/ui/rare/web-search';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
 import { toast } from '@frescokit/ui/toast';
@@ -44,7 +47,7 @@ import { Monogram } from '@/Monogram';
 import { DiffView } from '@/workspace/DiffView';
 
 type CliName = 'claude' | 'codex';
-type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
+export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
 type Change = { path: string; kind: 'added' | 'changed' | 'deleted'; allowed: boolean; reason?: string; diff: string };
 type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped';
 type Turn = {
@@ -224,29 +227,15 @@ export function AiPage() {
           </>
         }
         title={t('ai_page_title')}
-        actions={
-          clis.ready.length ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t(listOpen ? 'ai_conv_hide' : 'ai_conv_show')}
-                  aria-pressed={listOpen}
-                  onClick={toggleList}
-                  className="text-muted-foreground"
-                >
-                  <SidebarSimple className="rtl:-scale-x-100" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t(listOpen ? 'ai_conv_hide' : 'ai_conv_show')}</TooltipContent>
-            </Tooltip>
-          ) : null
-        }
       />
       {clis.ready.length ? (
         <div className="flex min-h-0 flex-1">
-          {listOpen ? <ConversationList projectId={p.id} current={cid} /> : null}
+          {/* the list's own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
+          {listOpen ? (
+            <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
+          ) : (
+            <ListRail projectId={p.id} onExpand={toggleList} />
+          )}
           {/* a new key for each conversation: its thread, its job and its composer start afresh */}
           <Session key={cid ?? 'new'} projectId={p.id} cid={cid} clis={clis.ready} />
         </div>
@@ -260,7 +249,54 @@ export function AiPage() {
 }
 
 /** The project's conversations: new, search, rename in place, delete in place (Rare UI's delete button). */
-function ConversationList({ projectId, current }: { projectId: string; current?: string }) {
+/** An icon button with its tooltip: the list's toggles. */
+function IconAction({ label, onClick, children }: { label: string; onClick?(): void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          onClick={onClick}
+          className="shrink-0 text-muted-foreground"
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The conversation list, folded: reopen it, or start a new conversation. */
+function ListRail({ projectId, onExpand }: { projectId: string; onExpand(): void }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  return (
+    <nav
+      aria-label={t('ai_conversations')}
+      className="hidden w-12 shrink-0 flex-col items-center gap-1 border-e bg-background-subtle py-3 md:flex"
+    >
+      <IconAction label={t('ai_conv_show')} onClick={onExpand}>
+        <SidebarSimple className="rtl:-scale-x-100" />
+      </IconAction>
+      <IconAction label={t('ai_conv_new')} onClick={() => navigate(`/projects/${projectId}/ai`)}>
+        <Plus />
+      </IconAction>
+    </nav>
+  );
+}
+
+function ConversationList({
+  projectId,
+  current,
+  onCollapse,
+}: {
+  projectId: string;
+  current?: string;
+  onCollapse(): void;
+}) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -302,12 +338,17 @@ function ConversationList({ projectId, current }: { projectId: string; current?:
       className="hidden w-72 shrink-0 flex-col border-e bg-background-subtle md:flex"
     >
       <div className="grid gap-2 p-3">
-        <Button variant="outline" className="justify-start" asChild>
-          <Link to={`/projects/${projectId}/ai`}>
-            <Plus />
-            {t('ai_conv_new')}
-          </Link>
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button variant="outline" className="flex-1 justify-start" asChild>
+            <Link to={`/projects/${projectId}/ai`}>
+              <Plus />
+              {t('ai_conv_new')}
+            </Link>
+          </Button>
+          <IconAction label={t('ai_conv_hide')} onClick={onCollapse}>
+            <SidebarSimple className="rtl:-scale-x-100" />
+          </IconAction>
+        </div>
         <Input
           icon={<MagnifyingGlass />}
           placeholder={t('ai_conv_search')}
@@ -456,8 +497,64 @@ function useKitLabels() {
   return { stream, web };
 }
 
+/** A thinking orb at inline size, in the terracotta accent, on this theme. */
+function Orb({ state }: { state: OrbState }) {
+  const { dark } = useTheme();
+  return <ThinkingOrb state={state} size={20} color={FRESCOKIT_ACCENT} theme={dark ? 'dark' : 'light'} aria-hidden />;
+}
+
+/** Images an AI may add (D114). */
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
+/** A request for an image, in French, English or Arabic: the generation animation shows while it runs. */
+const IMAGE_ASK =
+  /\b(image|images|picture|photo|illustration|icon|icône|logo|drawing|draw|dessin|dessine|visuel|banner|bannière|png|svg)\b|صورة|صور|رسم|شعار|أيقونة/i;
+
+function useImageLabels(): Partial<ImageGenerationMessages> {
+  const { t } = useI18n();
+  return {
+    queued: t('ai_img_queued'),
+    generating: t('ai_img_generating'),
+    refining: t('ai_img_refining'),
+    complete: t('ai_img_complete'),
+    error: t('ai_img_error'),
+    retry: t('ai_retry'),
+    labelWithPrompt: '{status}: {prompt}',
+    quotedPrompt: '“{prompt}”',
+  };
+}
+
+/** The images a turn made, shown where beUI's generation animation was (D114). */
+function TurnImages({ turn, projectId, run }: { turn: Turn; projectId: string; run: string | null }) {
+  const labels = useImageLabels();
+  const images = turn.files.filter((f) => f.kind !== 'deleted' && IMAGE_FILE.test(f.path));
+  if (!images.length) return null;
+  return (
+    <div className="grid max-w-md gap-4">
+      {images.map((f) => (
+        <ImageGeneration
+          key={f.path}
+          status="complete"
+          size="fluid"
+          // the whole image, never cropped to the frame
+          mediaClassName="[&>*]:object-contain [&_img]:object-contain"
+          aspectRatio="4 / 3"
+          resolution=""
+          prompt={f.path}
+          labels={labels}
+        >
+          <img
+            alt={f.path}
+            className="size-full object-contain"
+            src={`/api/projects/${projectId}/ai/image?path=${encodeURIComponent(f.path)}${run ? `&run=${run}` : ''}`}
+          />
+        </ImageGeneration>
+      ))}
+    </div>
+  );
+}
+
 /** A finished turn, as saved: the request, who answered and how it ended, the pages, the words. */
-function SavedTurn({ turn }: { turn: Turn }) {
+function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; run: string | null }) {
   const { t } = useI18n();
   const labels = useKitLabels();
   const activity = readActivity(turn.actions);
@@ -503,6 +600,7 @@ function SavedTurn({ turn }: { turn: Turn }) {
         />
       ) : null}
       {text ? <StreamingResponse text={text} status="done" labels={labels.stream} /> : null}
+      <TurnImages turn={turn} projectId={projectId} run={run} />
     </article>
   );
 }
@@ -514,7 +612,12 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
   const location = useLocation();
   const elapsed = useElapsed();
   const labels = useKitLabels();
-  const [cli, setCli] = useState<CliName>(clis[0]!.name);
+  const imageLabels = useImageLabels();
+  // the CLI that answered last carries on (a new conversation arrives with its first request's)
+  const [arrivalCli] = useState(() => (location.state as { live?: { cli?: CliName } } | null)?.live?.cli);
+  const [cli, setCli] = useState<CliName>(
+    arrivalCli && clis.some((x) => x.name === arrivalCli) ? arrivalCli : clis[0]!.name,
+  );
   const [web, setWeb] = useState(false);
   const [prompt, setPrompt] = useState('');
   type Live = { prompt: string; web: boolean; cli: CliName };
@@ -535,6 +638,11 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
     refetchInterval: (q) => (q.state.data?.turns.some((x) => x.outcome === 'working') && !live ? 2000 : false),
   });
   const c = conversation.data;
+  const lastCli = c?.turns.at(-1)?.cli;
+  const cliPicked = useRef(false);
+  useEffect(() => {
+    if (!cliPicked.current && lastCli && clis.some((x) => x.name === lastCli)) setCli(lastCli);
+  }, [lastCli, clis]);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
@@ -564,7 +672,8 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [c?.turns.length, live, job.lines.length]);
 
-  const canWeb = cli === 'claude';
+  // both CLIs search the web when asked: Claude Code with its tools, Codex with --search (D104, D114)
+  const canWeb = true;
   const send = async (text: string) => {
     const useWeb = web && canWeb;
     const next = { prompt: text, web: useWeb, cli };
@@ -707,7 +816,7 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
             </div>
           ) : null}
           {saved.map((x) => (
-            <SavedTurn key={x.id} turn={x} />
+            <SavedTurn key={x.id} turn={x} projectId={projectId} run={c?.review?.run ?? c?.run ?? null} />
           ))}
           {live ? (
             <article className="grid gap-4" aria-label={live.prompt}>
@@ -718,15 +827,30 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
                 state={status}
                 detail={job.running ? activity.detail : undefined}
                 formatTime={elapsed}
+                // libraries.dev's thinking orbs, in the accent, while the AI works (D114): its own sign
                 states={{
-                  thinking: { label: t('ai_st_thinking') },
-                  researching: { label: t('ai_st_researching') },
-                  analyzing: { label: t('ai_st_analyzing') },
-                  writing: { label: t('ai_st_writing') },
+                  thinking: { label: t('ai_st_thinking'), icon: <Orb state="working" /> },
+                  researching: { label: t('ai_st_researching'), icon: <Orb state="searching" /> },
+                  analyzing: { label: t('ai_st_analyzing'), icon: <Orb state="solving" /> },
+                  writing: { label: t('ai_st_writing'), icon: <Orb state="composing" /> },
                   done: { label: (time) => (time ? t('ai_st_done', { time }) : t('ai_st_done_short')) },
                   error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
                 }}
               />
+              {/* an image asked for: beUI's generation animation until the turn ends (D114) */}
+              {job.running && IMAGE_ASK.test(live.prompt) ? (
+                // the same frame as the finished image (TurnImages): it appears where the animation was
+                <div className="grid max-w-md">
+                  <ImageGeneration
+                    status={activity.state === 'writing' ? 'refining' : 'generating'}
+                    size="fluid"
+                    aspectRatio="4 / 3"
+                    prompt={live.prompt}
+                    resolution=""
+                    labels={imageLabels}
+                  />
+                </div>
+              ) : null}
               {live.web && (activity.query || activity.pages.length) ? (
                 <WebSearch
                   sources={sourcesOf(activity.pages)}
@@ -791,7 +915,10 @@ function Session({ projectId, cid, clis }: { projectId: string; cid?: string; cl
                     .join(' · '),
                 }))}
                 value={cli}
-                onChange={(v) => setCli(v as CliName)}
+                onChange={(v) => {
+                  cliPicked.current = true;
+                  setCli(v as CliName);
+                }}
                 searchable={false}
                 labels={{
                   trigger: (name) => t('ai_model', { name }),
@@ -845,7 +972,7 @@ const INSTALL: Record<CliName, string> = {
 };
 
 /** Signs a CLI in with its own browser login (D108), then reads the CLIs again. */
-function SignInButton({ cli, size = 'sm' }: { cli: Cli; size?: 'sm' | 'xs' }) {
+export function SignInButton({ cli, size = 'sm' }: { cli: Cli; size?: 'sm' | 'xs' }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const job = useJob((e) => {

@@ -146,11 +146,15 @@ try {
     if (!r.ok) throw new Error(`${init.method ?? 'GET'} ${p}: ${r.status} ${JSON.stringify(body)}`);
     return body;
   };
-  expect((await api('/session')).desktop === true, 'the server does not know it is the app’s');
+  const session = await api('/session');
+  expect(session.desktop === true, 'the server does not know it is the app’s');
+  // a fresh install opens on the first-launch onboarding (D114)
+  expect(session.setup === false, 'a fresh install does not open on the onboarding');
   const tools = await api('/system');
   expect(tools.find((t) => t.name === 'node')?.ok, 'Node.js 22+ not found on this computer');
   expect(Array.isArray(await api('/library')), 'the module library does not answer');
-  ok('the session, the tools check and the module library answer');
+  expect(typeof (await api('/system/installer')).winget === 'boolean', 'the installer check does not answer');
+  ok('the session (onboarding due), the tools and installer checks and the module library answer');
 
   const created = await api('/projects/new', {
     method: 'POST',

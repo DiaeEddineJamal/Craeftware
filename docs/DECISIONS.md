@@ -930,3 +930,28 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - Each release page shows that version's section of `desktop/CHANGELOG.md` (Added, Changed, Fixed; plain language, no emojis, Luzi); a tag without a section fails the release.
 - **Alternatives:** testing the unpacked build only (it keeps the links, so it would have passed); a hand check of each installer (slow, and missed both bugs).
 - **Decided by:** Claude, after Luzi asked for the tests that make the installed app run correctly; open to review.
+
+## D114. The first-launch onboarding; Write with AI without the CLIs' noise, with image generation and thinking orbs
+
+- **Decision (Luzi, 2026-12-20, "Yes, as proposed"):** a first-launch onboarding, so a colleague who just installed FrescoKit is ready before creating a project.
+  - **Five steps**, full window: welcome (language, theme, three quiet facts), this computer's tools (Node.js 22+, npm, git, Java 21+ for Spring Boot), the optional AIs (sign in), the projects folder, then where to start (create a project, add one, or the dashboard).
+  - **A missing tool never blocks:** "Continue anyway" says what will fail until it is installed (Luzi's choice).
+  - **One-click installs on Windows** (Luzi's choice): `winget` for Node.js, git and Java (Windows shows its own permission prompt), `npm install -g` for the AI command lines. Fixed commands per tool, never text from the request. Elsewhere, the command to copy.
+  - **The PATH is read again from Windows** after an install and on "Check again": a running process does not see a new tool otherwise.
+  - **The same in the browser version** (Luzi's choice). It shows until finished once (`setupDone` in `platform.json`; someone who already has projects never sees it). Settings → General → Run setup again opens it later.
+- **Its layout (Luzi's corrections):**
+  - **No card:** the content sits on the page itself, beside a sidebar with Rare UI's Rail TOC. The TOC is adapted to follow the current step instead of scrolling: its paper plane, in the accent, flies to the step, and each finished step shows its answer under its name. It is mirrored for Arabic.
+  - **The projects folder is chosen, not typed:** Browse… opens the system's own folder picker. In the desktop app that is Tauri's dialog. In the browser, it is one the local server opens (PowerShell's folder dialog, macOS `choose folder`, or `zenity`). It is typed only where there is no picker.
+  - Long paths are shortened in the middle (`C:\…\onb\clients`), with the full path on hover.
+- **Write with AI:**
+  - **Codex runs without the person's own Codex setup** (`--ignore-user-config`, their sign-in only), `--ephemeral`, `approval_policy=never`, and on Windows `windows.sandbox=unelevated` (the sandbox that needs no setup; without it the copy is read-only). Their MCP servers and plugins no longer start and fail, and the "ask a human for approval" warning is gone.
+  - **A CLI's own diagnostics (stderr) stay out of the reply,** shown only when the run fails.
+  - **Image requests** show beUI's image-generation animation while they run (MIT, copied with Phosphor icons and logical positions, on the start side under the reply). The image the AI made then shows in place, from the working copy while pending, from the project once applied (`GET /projects/:id/ai/image`: images only, inside the project, an SVG cannot run anything).
+  - **libraries.dev's thinking orbs** (MIT) return as the AI's own sign while it works (Luzi): working, searching, solving and composing for its four states, in the terracotta accent. D106 keeps them out of loading.
+  - The CLI that answered last stays selected for the next message.
+  - **Codex searches the web too** when the request allows it (Luzi): its own `--search`. Its searches and opened pages show like Claude Code's. D104 had it for Claude Code only.
+  - **While an image generates, the animation has the finished image's frame** (up to 448 px, 4:3), so the image appears in its place with no jump (Luzi).
+  - **The conversation list's toggle is in its own header,** beside New conversation (Luzi: not in the page's header). Folded, a slim rail keeps Reopen and New conversation.
+- **Settings → Updates** says in plain words when updates are not published yet (with the Releases page), or that there is no connection, instead of the updater's raw error.
+- **Alternatives:** blocking until every tool is installed (it would stop someone who only needs part of it); a guided install with links only (slower, error-prone); keeping the person's Codex config (it is theirs, made for their own work, not for a non-interactive edit in a copy).
+- **Decided by:** Luzi (the onboarding and its choices, the Rail TOC, no card, browsing for the folder, the orbs, the image animation); the details are Claude's, open to review.

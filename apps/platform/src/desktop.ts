@@ -52,3 +52,14 @@ const AUTO_KEY = 'fk-platform-update-auto';
 /** Whether the app looks for an update when it opens (on by default). */
 export const autoUpdateCheck = () => localStorage.getItem(AUTO_KEY) !== 'off';
 export const setAutoUpdateCheck = (on: boolean) => localStorage.setItem(AUTO_KEY, on ? 'on' : 'off');
+
+/**
+ * Choose a folder with the system's own picker (D114): the app's dialog in the desktop app, otherwise
+ * the one the platform's server opens on this computer. Null when cancelled; throws picker_unsupported
+ * where there is none (then the folder is typed).
+ */
+export async function browseFolder(title: string, start?: string): Promise<string | null> {
+  if (inDesktop()) return pickFolder(title);
+  const { api } = await import('@/api');
+  return (await api<{ path: string | null }>('/api/system/pick-folder', { body: { title, start } })).path;
+}

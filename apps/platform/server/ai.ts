@@ -200,6 +200,14 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       if (e.item.type === 'file_change' && Array.isArray(e.item.changes))
         for (const c of e.item.changes) out.push(`${c.kind ?? 'edit'} ${rel(c.path)}`);
       if (e.item.type === 'command_execution' && e.item.command) out.push(`$ ${short(String(e.item.command))}`);
+      // its web search (--search, D114): a query searched or a page opened, read like Claude Code's
+      if (e.item.type === 'web_search') {
+        const url = e.item.action?.url;
+        if (e.item.action?.type === 'open_page' && url) out.push(`WebFetch ${url}`);
+        else if (e.item.action?.query || (e.item.query && !/^https?:/.test(e.item.query)))
+          out.push(`WebSearch ${e.item.action?.query ?? e.item.query}`);
+        else if (/^https?:/.test(e.item.query ?? '')) out.push(`WebFetch ${e.item.query}`);
+      }
     }
     if (e.type === 'turn.failed' || e.type === 'error') throw new AiError(502, 'ai_failed');
     return out;
@@ -239,11 +247,33 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           '--disallowedTools',
           web ? 'Bash' : 'Bash,WebFetch,WebSearch',
         ]
-      : ['exec', '--json', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', copy, '-'];
+      : [
+          // the web, only when the request allows it (D104): Codex's own live search
+          ...(web ? ['--search'] : []),
+          'exec',
+          '--json',
+          // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
+          // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals
+          '--ignore-user-config',
+          '--ephemeral',
+          '-c',
+          'approval_policy=never',
+          // without the person's config, Windows needs its sandbox named: the one that needs no setup
+          ...(process.platform === 'win32' ? ['-c', 'windows.sandbox=unelevated'] : []),
+          '--sandbox',
+          'workspace-write',
+          '--skip-git-repo-check',
+          '-C',
+          copy,
+          '-',
+        ];
   }
 
   return {
     detect,
+
+    /** A run's working copy, while it is kept (to show an image it made, D114). */
+    copyOf: (id: string) => runs.get(id)?.copy ?? null,
 
     /** Check a request before its job starts: the CLI is here and signed in, the prompt is sane, no run is going. */
     async check(root: string, cli: string, prompt: string) {
@@ -284,7 +314,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       log(`run ${run.id}`);
       try {
         await new Promise<void>((resolve, reject) => {
-          const child = start(exec, argsFor(cli, run.copy, opts.web === true && cli === 'claude'), run.copy);
+          const child = start(exec, argsFor(cli, run.copy, opts.web === true), run.copy);
           run.child = child;
           let rest = '';
           let failure: unknown = null;
@@ -299,13 +329,17 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
               }
           };
           child.stdout!.on('data', take);
+          // the CLI's own diagnostics stay out of the reply: shown only when the run fails
+          const stderr: string[] = [];
           child.stderr!.on('data', (d: Buffer) =>
-            d
-              .toString('utf8')
-              .split(/\r?\n/)
-              .filter((l) => l.trim())
-              .forEach((l) => log(l)),
+            stderr.push(
+              ...d
+                .toString('utf8')
+                .split(/\r?\n/)
+                .filter((l) => l.trim()),
+            ),
           );
+          const failed = () => stderr.slice(-12).forEach((l) => log(l));
           const timer = setTimeout(() => {
             run.child = null;
             kill(child);
@@ -319,11 +353,10 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
               } catch (e) {
                 failure = e;
               }
-            if (run.child === null) reject(new AiError(499, 'ai_stopped'));
-            else if (signal) reject(new AiError(502, 'ai_failed'));
-            else if (failure) reject(failure);
-            else if (code !== 0) reject(new AiError(502, 'ai_failed'));
-            else resolve();
+            if (run.child === null) return reject(new AiError(499, 'ai_stopped'));
+            if (!signal && !failure && code === 0) return resolve();
+            failed();
+            reject(failure ?? new AiError(502, 'ai_failed'));
           });
           child.stdin!.end(promptFor(prompt, opts.context));
         });

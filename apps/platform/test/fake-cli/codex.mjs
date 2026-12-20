@@ -3,7 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const args = process.argv.slice(2);
+// top-level switches (--search) come before the command, as with the real one
+const searching = process.argv.includes('--search');
+const args = process.argv.slice(2).filter((a) => a !== '--search');
 const say = (e) => process.stdout.write(JSON.stringify(e) + '\n');
 if (args[0] === '--version') {
   console.log('codex-cli 9.9.9');
@@ -17,8 +19,46 @@ if (args[0] === '--version') {
   const cwd = args[args.indexOf('-C') + 1];
   let prompt = '';
   process.stdin.on('data', (d) => (prompt += d));
-  process.stdin.on('end', () => {
+  process.stdin.on('end', async () => {
     if (!prompt.includes('Never edit core/')) process.exit(3);
+    // the real one, with the person's own config, warns about approvals and fails to start their MCP servers (D114)
+    if (!args.includes('--ignore-user-config') || !args.includes('approval_policy=never')) {
+      process.stderr.write('WARNING: This thread is configured to ask a human for approval.\n');
+      process.stderr.write(
+        '2026-12-20T06:05:15Z ERROR codex_mcp::connection_manager: MCP tool call failed during startup\n',
+      );
+    }
+    // with --search (D114), it looks something up first, like the real one would
+    if (searching) {
+      say({
+        type: 'item.completed',
+        item: { type: 'web_search', query: 'nest events', action: { type: 'search', query: 'nest events' } },
+      });
+      say({
+        type: 'item.completed',
+        item: {
+          type: 'web_search',
+          query: 'https://docs.nestjs.com/techniques/events',
+          action: { type: 'open_page', url: 'https://docs.nestjs.com/techniques/events' },
+        },
+      });
+    }
+    // an image asked for: it takes a moment (the generation animation shows), then adds one (D114)
+    if (/image/.test(prompt.split('The request:')[1] ?? prompt)) {
+      await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_AI_IMAGE_MS ?? 0)));
+      fs.mkdirSync(path.join(cwd, 'custom', 'assets'), { recursive: true });
+      fs.writeFileSync(
+        path.join(cwd, 'custom', 'assets', 'hero.png'),
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      );
+      say({
+        type: 'item.completed',
+        item: { type: 'file_change', changes: [{ path: path.join(cwd, 'custom', 'assets', 'hero.png'), kind: 'add' }] },
+      });
+    }
     fs.appendFileSync(path.join(cwd, 'custom', 'routes.ts'), '\n// written by the fake Codex\n');
     say({
       type: 'item.completed',

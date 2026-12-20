@@ -12,3 +12,6 @@ Thumbs.db
 test-results/
 playwright-report/
 packages/cli/test/.generated-*
+
+# client projects made by the platform belong outside this repository (D112): never committed here
+/clients/

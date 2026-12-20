@@ -27,6 +27,10 @@ type State =
   | { kind: 'installing'; update: UpdateInfo; progress: number }
   | { kind: 'error'; message: string };
 
+/** Where the app's installers are published (desktop/README.md). */
+const RELEASES = 'https://github.com/DiaeEddineJamal/FrescoKit/releases';
+const offline = (message: string) => /error sending request|network|dns|timed? ?out|connection/i.test(message);
+
 export function UpdatesSettings() {
   const { t, locale } = useI18n();
   const session = useSession();
@@ -112,8 +116,18 @@ export function UpdatesSettings() {
             </SettingsRow>
           ) : null}
           {state.kind === 'error' ? (
-            <p className="px-4 pb-3 text-xs text-destructive" dir="ltr">
-              {state.message}
+            <p className="px-4 pb-3 text-xs text-muted-foreground">
+              {/* the updater's own messages are technical: say what it means and what to do */}
+              {offline(state.message) ? (
+                t('upd_offline')
+              ) : (
+                <>
+                  {t('upd_unavailable')} {/* the app opens links to other sites in the browser */}
+                  <a href={RELEASES} className="text-primary-ink underline-offset-4 hover:underline">
+                    {t('upd_open_releases')}
+                  </a>
+                </>
+              )}
             </p>
           ) : null}
           <SettingsRow label={t('upd_auto')} description={t('upd_auto_lead')}>
@@ -157,10 +171,13 @@ export function LaunchUpdateCheck({ onOpen }: { onOpen(): void }) {
   return null;
 }
 
-type Tool = { name: string; version: string | null; need: 'required' | 'spring' | 'optional'; ok: boolean };
+export type Tool = { name: string; version: string | null; need: 'required' | 'spring' | 'optional'; ok: boolean };
 
 const os = (): 'windows' | 'mac' | 'linux' =>
   /Windows/i.test(navigator.userAgent) ? 'windows' : /Mac/i.test(navigator.userAgent) ? 'mac' : 'linux';
+
+/** The command that installs a tool on this system, to copy. */
+export const installHint = (name: string) => INSTALL[name]?.[os()] ?? '';
 
 const INSTALL: Record<string, Record<'windows' | 'mac' | 'linux', string>> = {
   node: {
