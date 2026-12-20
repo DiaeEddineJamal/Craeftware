@@ -285,14 +285,14 @@ The existing `error_instructions_too_long` and `error_project_missing` are reuse
 
 ## Order of work (small commits, each passing `npm run check`)
 
-1. **`feat(forge): read Claude Code and Codex session logs for a folder (D118)`:** `ai-import.ts`, exporting `skillsUnder`, and their tests. Before writing it:
+1. **`feat(forge): read Claude Code and Codex session logs for a folder (D127)`:** `ai-import.ts`, exporting `skillsUnder`, and their tests. Before writing it:
    - run `codex exec` once on a folder with an `AGENTS.md` under `--ignore-user-config` and see whether it is read;
    - look at the 17 user texts that start with `#`.
-2. **`feat(forge): import sessions as conversations (D118)`:** the outcome, fields, `fate()` branch and `importConversation` in `conversations.ts`, the two routes, the job, and server tests.
-3. **`feat(forge): instruction files and skills in the import (D118)`:** the merge under the 8,000-character limit and its tests.
-4. **`feat(forge): the import step after adding a project, and from Instructions & memory (D118)`:** `ImportHistory.tsx`, `Dashboard.tsx`, `Context.tsx`, `AiHelper.tsx`, `Atelier.tsx`, the messages, and the UI tests and e2e.
-5. **Only if question 7 is yes, `feat(forge): an optional summary of imported history into memory (D118)`:** the `prompt` parameter of `ai.summarize`, run once per CLI.
-6. **`docs`:** D118 in DECISIONS, a line in `desktop/CHANGELOG.md`, ARCHITECTURE, and HANDOVER §6.2 marked done. Then the full gate: build, check, `format:check`, e2e.
+2. **`feat(forge): import sessions as conversations (D127)`:** the outcome, fields, `fate()` branch and `importConversation` in `conversations.ts`, the two routes, the job, and server tests.
+3. **`feat(forge): instruction files and skills in the import (D127)`:** the merge under the 8,000-character limit and its tests.
+4. **`feat(forge): the import step after adding a project, and from Instructions & memory (D127)`:** `ImportHistory.tsx`, `Dashboard.tsx`, `Context.tsx`, `AiHelper.tsx`, `Atelier.tsx`, the messages, and the UI tests and e2e.
+5. **Only if question 7 is yes, `feat(forge): an optional summary of imported history into memory (D127)`:** the `prompt` parameter of `ai.summarize`, run once per CLI.
+6. **`docs`:** D127 in DECISIONS, a line in `desktop/CHANGELOG.md`, ARCHITECTURE, and HANDOVER §6.2 marked done. Then the full gate: build, check, `format:check`, e2e.
 
 ## Questions for Luzi
 

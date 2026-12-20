@@ -1,6 +1,6 @@
 # Plan: projects from scratch (no template)
 
-Status: proposed, not started. This is HANDOVER §6.1. Once Luzi answers the questions below, it is recorded as D118. The plan would live in `docs/PLAN-scratch.md`.
+Status: proposed, not started. This is HANDOVER §6.1. Once Luzi answers the questions below, it is recorded as D126. The plan would live in `docs/PLAN-scratch.md`.
 
 Luzi's ask (2026-12-20): creating a project starts with a choice.
 
@@ -324,14 +324,14 @@ The file rules follow the folder; there is no new option to thread through.
 Each commit passes `npm run check` and `npm run format:check`. Before the batch is committed, run `npm run build` and `npm run e2e`.
 
 1. `fix(platform): a folder without a FrescoKit manifest has no read-only files`: `isReadOnly`, `changes()` using it alone, and their tests. It changes nothing for templates.
-2. `feat(platform): scratch projects on the list (D118)`:
+2. `feat(platform): scratch projects on the list (D126)`:
    - `ProjectEntry.kind` and `name`, `ProjectSummary.kind`, `summarize`;
    - `projectRoot` and `templateOnly` on the routes in the table;
    - `GET /projects/:id`, `POST /projects/scratch`, the image save path, apply without `writeIndex`;
    - the error keys and the server tests.
-3. `feat(forge): neutral rules for scratch projects (D118)`: `SCRATCH_RULES`, `rulesFor`/`promptFor` with `template`, `BROWSER_RULE_SCRATCH`, the `copyProject` skip list, and the ai tests.
-4. `feat(platform): New project starts with template or scratch (D118)`: `NewProject.tsx` with `ScratchForm`, the routes `/new`, `/new/template` and `/new/scratch`, the i18n keys, the `nav_new_client` text, and the UI test.
-5. `feat(platform): scratch projects open in Forge (D118)`:
+3. `feat(forge): neutral rules for scratch projects (D126)`: `SCRATCH_RULES`, `rulesFor`/`promptFor` with `template`, `BROWSER_RULE_SCRATCH`, the `copyProject` skip list, and the ai tests.
+4. `feat(platform): New project starts with template or scratch (D126)`: `NewProject.tsx` with `ScratchForm`, the routes `/new`, `/new/template` and `/new/scratch`, the i18n keys, the `nav_new_client` text, and the UI test.
+5. `feat(platform): scratch projects open in Forge (D126)`:
    - `projectHome`, the Shell list and palette, and the "New" active state;
    - the Workspace redirect;
    - Dashboard cards, rows and `AddProject`;
@@ -339,7 +339,7 @@ Each commit passes `npm run check` and `npm run format:check`. Before the batch 
    - the Dashboard test.
 6. Tests and docs:
    - `test(e2e): a project from scratch`;
-   - D118 in DECISIONS;
+   - D126 in DECISIONS;
    - BRIEF §2.6, after Luzi's OK;
    - a note in ARCHITECTURE;
    - an "Added" line in the 0.9.0 section of `desktop/CHANGELOG.md`.
@@ -354,7 +354,7 @@ Each commit passes `npm run check` and `npm run format:check`. Before the batch 
 1. **BRIEF §2.6 says FrescoKit only works with projects it created. May it change?**
    - (a) Yes: scratch projects are Forge-only folders, and the rest of the brief stays.
    - (b) No.
-   - **Recommended: (a).** It is your own request. D118 records it, and §2.6 gets one line: "Projects from scratch are folders Forge works on, with no template features. Importing a project into the template stays later."
+   - **Recommended: (a).** It is your own request. D126 records it, and §2.6 gets one line: "Projects from scratch are folders Forge works on, with no template features. Importing a project into the template stays later."
 2. **Which folder can a scratch project use?**
    - (a) Only a new folder.
    - (b) A new folder by default, or any existing one picked with Browse.

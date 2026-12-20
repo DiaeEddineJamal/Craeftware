@@ -67,6 +67,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 ### Fixed
 
 - When a message mentions both Claude and Codex, the second now waits for the first: it runs the prompt the first hands it, or your message if nothing is handed over, and no longer starts at once with your message.
+- Opening or closing the browser no longer restarts the terminal, and opening the terminal no longer reloads the browser.
 
 ## 0.8.0
 

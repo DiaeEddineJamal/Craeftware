@@ -480,8 +480,9 @@ export function AiPage() {
                         onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
                       />
                     ) : null;
-                    // both open: a handle between them shares the height (D118)
-                    return browser && terminal ? <PanelSplit top={browser} bottom={terminal} /> : (browser ?? terminal);
+                    // always the split, the closed pane as null: neither pane remounts when the other
+                    // opens or closes; both open, a handle between them shares the height (D118)
+                    return <PanelSplit top={browser} bottom={terminal} />;
                   })()}
                 </div>
               ) : null}
