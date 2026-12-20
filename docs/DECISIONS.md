@@ -926,5 +926,7 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - `desktop/scripts/smoke.mjs` installs the real installer silently into a temporary folder (its own home folder), then checks the files, opens and closes the app, and drives the installed platform through real work: the session, the tools check, the module library, a new project (installed engine, npm install, build), running it on the platform's PostgreSQL until its API and back office answer, stopping it, quitting, and uninstalling.
   - The release workflow publishes a draft, runs the smoke test on the runner, and only then makes the release public.
   - In the app, promoted modules go to `~/.frescokit/modules`: the install folder is replaced by every update.
+  - PostgreSQL refuses administrator rights, and embedded-postgres starts `postgres.exe` itself: on Windows, when the platform runs elevated, it starts and stops the database with `pg_ctl`, which drops those rights (found by the smoke test on GitHub's elevated runner).
+  - Each release page shows that version's section of `desktop/CHANGELOG.md` (Added, Changed, Fixed; plain language, no emojis, Luzi); a tag without a section fails the release.
 - **Alternatives:** testing the unpacked build only (it keeps the links, so it would have passed); a hand check of each installer (slow, and missed both bugs).
 - **Decided by:** Claude, after Luzi asked for the tests that make the installed app run correctly; open to review.

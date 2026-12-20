@@ -32,6 +32,16 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri -> target
+      # the release page shows this version's section of desktop/CHANGELOG.md; a tag without one fails
+      - name: Release notes from the changelog
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        id: notes
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes=$(awk -v v="## $version" '$0==v{f=1;next} /^## /{f=0} f' desktop/CHANGELOG.md)
+          if [ -z "$(echo "$notes" | tr -d '[:space:]')" ]; then echo "desktop/CHANGELOG.md has no section for $version"; exit 1; fi
+          { echo 'body<<FRESCOKIT_NOTES'; echo "$notes"; echo 'FRESCOKIT_NOTES'; } >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm run build
       - run: node desktop/scripts/stage.mjs
@@ -59,7 +69,7 @@ jobs:
           projectPath: desktop
           tagName: ${{ github.ref_name }}
           releaseName: FrescoKit ${{ github.ref_name }}
-          releaseBody: See CHANGELOG and the packages' UPGRADE.md for what changed.
+          releaseBody: ${{ steps.notes.outputs.body }}
           # a draft until the installer has passed the smoke test below
           releaseDraft: true
           includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}

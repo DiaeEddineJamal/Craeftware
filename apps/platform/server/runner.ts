@@ -15,6 +15,14 @@ import path from 'node:path';
 import { run as shell } from './jobs.js';
 import { startMailSink, type CaughtMail } from './mailsink.js';
 
+/** Windows, with administrator rights (an elevated process): `net session` needs them. */
+let elevated: boolean | undefined;
+function elevatedOnWindows() {
+  if (process.platform !== 'win32') return false;
+  elevated ??= spawnSync('net', ['session'], { stdio: 'ignore', windowsHide: true }).status === 0;
+  return elevated;
+}
+
 export type RunState = 'stopped' | 'starting' | 'running' | 'failed';
 export type RunStatus = {
   state: RunState;
@@ -149,16 +157,31 @@ export function createRunner(homeDir: string) {
         onLog: (m: unknown) => void said.push(String(m).trim()),
         onError: (m: unknown) => void said.push(String(m).trim()),
       });
+      // PostgreSQL refuses administrator rights, and embedded-postgres starts postgres.exe itself:
+      // on Windows, run as administrator, pg_ctl starts it instead, dropping those rights (D113)
+      let stop: () => Promise<void> = () => instance.stop();
       try {
         if (!fs.existsSync(path.join(dataDir, 'PG_VERSION'))) await instance.initialise();
-        await instance.start();
+        // FRESCOKIT_PG_CTL=1 takes this way without the rights, to test it
+        if (elevatedOnWindows() || (process.platform === 'win32' && process.env.FRESCOKIT_PG_CTL === '1')) {
+          const binaries = '@embedded-postgres/windows-x64';
+          const { pg_ctl } = (await import(binaries)) as { pg_ctl: string };
+          const pgCtl = (args: string[]) => {
+            const r = spawnSync(pg_ctl, args, { encoding: 'utf8', windowsHide: true, timeout: 90_000 });
+            said.push(String(r.stdout ?? '').trim(), String(r.stderr ?? '').trim());
+            if (r.status !== 0) throw new Error(`pg_ctl ${args[0]} failed (exit ${r.status})`);
+          };
+          const logFile = path.join(homeDir, 'postgres.log');
+          pgCtl(['start', '-w', '-t', '60', '-D', dataDir, '-o', `-p ${port}`, '-l', logFile]);
+          stop = async () => pgCtl(['stop', '-w', '-m', 'fast', '-D', dataDir]);
+        } else await instance.start();
       } catch (e) {
         const why = said.filter(Boolean).slice(-8).join('\n');
         throw new Error(
           `PostgreSQL did not start${e instanceof Error && e.message ? ` (${e.message})` : ''}${why ? `:\n${why}` : '.'}`,
         );
       }
-      pg = { port, password, stop: () => instance.stop() };
+      pg = { port, password, stop };
       return pg;
     })();
     try {
