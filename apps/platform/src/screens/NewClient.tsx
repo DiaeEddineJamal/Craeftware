@@ -24,6 +24,7 @@ import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { DatabaseChoice, databaseBody, databaseValid, type DatabaseValue } from './DatabaseChoice';
 import { JobLog, useJob } from '@/jobs';
 import { UI_LOCALES, type MessageKey } from '@/i18n/messages';
 
@@ -118,11 +119,13 @@ export function NewClient() {
   const [address, setAddress] = useState('');
   const [email, setEmail] = useState('');
   const [install, setInstall] = useState(true);
+  // where its data lives when it runs here (D117)
+  const [database, setDatabase] = useState<DatabaseValue>({ kind: 'local', url: '' });
 
   const folder = `${session.data?.projectsDir ?? ''}/${slug(name)}`.replace(/\\/g, '/');
   const valid: Record<number, boolean> = {
     1: !!name.trim(),
-    2: true,
+    2: databaseValid(database),
     3: true,
     4: HEX.test(primary) && (!!logoFile || !logo || /^(https?:\/\/|\/)\S+$/.test(logo)),
     5: locales.length > 0 && locales.includes(defaultLocale),
@@ -152,6 +155,7 @@ export function NewClient() {
           frontend,
           backend,
           install,
+          database: databaseBody(database),
           logoFile: logoFile ?? undefined,
         },
       }),
@@ -177,7 +181,7 @@ export function NewClient() {
   // what each step holds, shown under its name once it is filled in: the list doubles as the summary
   const answers: Record<number, React.ReactNode> = {
     1: name.trim() || null,
-    2: `${backendLabel} · ${frontendLabel}`,
+    2: `${backendLabel} · ${frontendLabel} · ${database.kind === 'local' ? 'PostgreSQL' : database.kind === 'supabase' ? 'Supabase' : 'Neon'}`,
     3: modules.map((m) => t(`mod_${m}`)).join(', ') || '—',
     4: HEX.test(primary) ? (
       <span className="inline-flex items-center gap-1.5" dir="ltr">
@@ -233,7 +237,7 @@ export function NewClient() {
         </div>
 
         {/* not clipped: a list opened inside the card (the default language) must show whole */}
-        <section className="rounded-xl border bg-card" aria-labelledby="wizard-step-title">
+        <section className="min-w-0 rounded-xl border bg-card" aria-labelledby="wizard-step-title">
           <header className="border-b px-5 py-4">
             <p className="font-mono text-[11px] text-foreground-subtle">
               {t('step_of', { n: step, total: STEPS.length })}
@@ -253,7 +257,7 @@ export function NewClient() {
                   placeholder="Acme Motors"
                 />
                 {name.trim() ? (
-                  <p className="text-xs text-muted-foreground" dir="ltr">
+                  <p className="text-xs break-all text-muted-foreground" dir="ltr">
                     {t('client_folder', { folder })}
                   </p>
                 ) : null}
@@ -286,6 +290,9 @@ export function NewClient() {
                   </RadioGroup>
                   <p className="text-xs text-muted-foreground">{t('frontend_lead')}</p>
                 </fieldset>
+                <div className="sm:col-span-2">
+                  <DatabaseChoice value={database} onChange={setDatabase} />
+                </div>
               </div>
             ) : step === 3 ? (
               <div className="grid gap-4">
@@ -463,7 +470,7 @@ export function NewClient() {
               <div className="grid gap-4">
                 {running ? <Generating name={name.trim()} lines={lines} /> : null}
                 <BorderBeam size="md" colorVariant="mono" theme={dark ? 'dark' : 'light'} active={running && !reduce}>
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border bg-card p-4 text-sm">
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 [&_dd]:break-words gap-y-1 rounded-lg border bg-card p-4 text-sm">
                     <dt className="text-muted-foreground">{t('client_name')}</dt>
                     <dd>{name}</dd>
                     <dt className="text-muted-foreground">{t('step_modules')}</dt>

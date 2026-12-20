@@ -34,7 +34,7 @@ import { buttonClass } from '@frescokit/ui/button';
 import { Loader } from '@frescokit/ui/loader';
 import { Button } from '@frescokit/ui/button';
 import { Badge } from '@frescokit/ui/reui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
+import { Tabs, TabsContent } from '@frescokit/ui/tabs';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, type ProjectSummary } from '@/api';
 import { CoreSeal } from '@/CoreSeal';
@@ -161,12 +161,12 @@ export function Workspace() {
   const { id = '' } = useParams();
   const { t } = useI18n();
   const project = useProject(id);
-  const [params] = useSearchParams();
-  const [tab, setTab] = useState(() =>
-    ['canvas', 'modules', 'code', 'upgrades', 'activity', 'backoffice'].includes(params.get('tab') ?? '')
-      ? params.get('tab')!
-      : 'canvas',
-  );
+  // the section is in the address, chosen in the sidebar under the project (D116)
+  const [params, setParams] = useSearchParams();
+  const tab = ['canvas', 'modules', 'code', 'upgrades', 'activity', 'backoffice'].includes(params.get('tab') ?? '')
+    ? params.get('tab')!
+    : 'canvas';
+  const setTab = (v: string) => setParams(v === 'canvas' ? {} : { tab: v });
 
   if (project.isPending) return <Loader className="py-24" />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
@@ -205,19 +205,7 @@ export function Workspace() {
             </Button>
           </>
         }
-      >
-        <TabsList className="-mb-px border-b-0">
-          <TabsTrigger value="canvas">{t('tab_canvas')}</TabsTrigger>
-          <TabsTrigger value="modules">{t('tab_modules')}</TabsTrigger>
-          <TabsTrigger value="code">{t('tab_code')}</TabsTrigger>
-          <TabsTrigger value="upgrades">
-            {t('tab_upgrades')}
-            {p.upgrade.available ? <span aria-hidden className="ms-1.5 size-1.5 rounded-full bg-primary" /> : null}
-          </TabsTrigger>
-          <TabsTrigger value="activity">{t('tab_activity')}</TabsTrigger>
-          <TabsTrigger value="backoffice">{t('bo_button')}</TabsTrigger>
-        </TabsList>
-      </PageHeader>
+      ></PageHeader>
       <main className="flex min-h-0 flex-1 flex-col">
         <TabsContent value="canvas" className="flex min-h-0 flex-1 flex-col">
           {!p.site?.ok ? (

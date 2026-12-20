@@ -17,22 +17,22 @@
 :root {
   color-scheme: light;
   --background: #ffffff;
-  --background-subtle: #f8f7f5;
-  --foreground: #1c1b19;
-  --foreground-subtle: #75716b;
+  --background-subtle: #f8f8f8;
+  --foreground: #1c1c1c;
+  --foreground-subtle: #737373;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --muted: #f3f2f0;
-  --muted-foreground: #57534e;
+  --muted: #f3f3f3;
+  --muted-foreground: #555555;
   /* shadcn's "accent" is the hover surface, not the brand */
-  --accent: #eeedea;
+  --accent: #eeeeee;
   --accent-foreground: var(--foreground);
   --secondary: var(--muted);
   --secondary-foreground: var(--foreground);
-  --border: #e9e7e3;
-  --border-strong: #d9d6d1;
+  --border: #dbdbdb;
+  --border-strong: #c8c8c8;
   --input: var(--border-strong);
   /* the one accent colour: the client's brand in the back office, terracotta on the platform (theme/brand.ts) */
   --primary: #b4532a;
@@ -58,24 +58,24 @@
   --info: var(--color-sky-600);
   --info-foreground: var(--color-sky-900);
   --warning-foreground: var(--color-amber-900);
-  --invert: #1c1b19;
-  --invert-foreground: #f8f7f5;
+  --invert: #1c1c1c;
+  --invert-foreground: #f8f8f8;
 }
 
 .dark {
   color-scheme: dark;
   /* the page stays #191919 (DECISIONS.md D36); the sidebar sits a step below it, cards a step above */
   --background: #191919;
-  --background-subtle: #151514;
-  --foreground: #edecea;
-  --foreground-subtle: #8d8a85;
-  --card: #1e1d1c;
-  --popover: #1e1d1c;
-  --muted: #262523;
-  --muted-foreground: #aaa7a1;
-  --accent: #2c2b29;
-  --border: #2e2d2b;
-  --border-strong: #3b3a37;
+  --background-subtle: #151515;
+  --foreground: #ececec;
+  --foreground-subtle: #8c8c8c;
+  --card: #1f1f1f;
+  --popover: #1f1f1f;
+  --muted: #262626;
+  --muted-foreground: #a8a8a8;
+  --accent: #2c2c2c;
+  --border: #2e2e2e;
+  --border-strong: #3b3b3b;
   --primary-ink: #e08458;
   --destructive: #e5484d;
   --success: #4cc38a;
@@ -85,8 +85,8 @@
   --info: var(--color-sky-400);
   --info-foreground: var(--color-sky-300);
   --warning-foreground: var(--color-amber-300);
-  --invert: #3b3a37;
-  --invert-foreground: #edecea;
+  --invert: #3b3b3b;
+  --invert-foreground: #ececec;
 }
 
 @theme inline {
@@ -158,6 +158,8 @@
   body {
     font-size: 0.875rem;
     line-height: 1.45;
+    /* a long name, path or address wraps inside its box everywhere, never past it (D116) */
+    overflow-wrap: anywhere;
   }
   /* Arabic reads smaller than Latin and needs room for its dots and marks (unslop rtl.md); never tracked */
   :lang(ar) {

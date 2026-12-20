@@ -3,14 +3,18 @@
  * goes back to the last project worked on, or asks which one; a switcher in its breadcrumb changes
  * project. A project's page has one way in, its Atelier button.
  */
-import { CaretUpDown, FolderPlus, PaintBrushBroad } from '@phosphor-icons/react';
+import { CaretUpDown, FolderPlus, PaintBrushBroad, PencilSimple, Trash } from '@phosphor-icons/react';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { AISidebar, type SidebarResource } from '@frescokit/ui/agents/ai-sidebar';
+import { ResourceMenuAction } from '@frescokit/ui/agents/ai-sidebar/resource-menu-action';
+import { toast } from '@frescokit/ui/toast';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { EmptyState } from '@frescokit/ui/empty-state';
 import { Loader } from '@frescokit/ui/loader';
 import { PageHeader } from '@frescokit/ui/page-header';
-import { useProjects } from '@/api';
+import { api, errorKey, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { Monogram } from '@/Monogram';
 
@@ -103,5 +107,95 @@ export function AtelierHome() {
         )}
       </main>
     </>
+  );
+}
+
+type ConvSummary = { id: string; title: string; updatedAt: string };
+
+/**
+ * The Atelier's projects as folders, each with its own conversations inside, as in Claude's desktop
+ * app (D116): beUI's AI Sidebar. A project's context (its conversations, instructions and memory) is
+ * its own; picking a conversation opens it, picking a folder opens the project.
+ */
+export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?: string; query: string }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const projects = useProjects();
+  const found = (projects.data ?? []).filter((p) => p.found);
+  const convs = useQueries({
+    queries: found.map((p) => ({
+      queryKey: ['conversations', p.id],
+      queryFn: () => api<ConvSummary[]>(`/api/projects/${p.id}/conversations`),
+    })),
+  });
+  const q = query.trim().toLowerCase();
+  const items: SidebarResource[] = found.map((p, i) => ({
+    id: `p:${p.id}`,
+    label: p.name,
+    kind: 'project',
+    children: (convs[i]?.data ?? [])
+      .filter((c) => !q || (c.title || t('ai_conv_untitled')).toLowerCase().includes(q))
+      .map((c) => ({ id: `c:${p.id}:${c.id}`, label: c.title || t('ai_conv_untitled'), kind: 'file' as const })),
+  }));
+  const remove = (pid: string, id: string) =>
+    void api(`/api/projects/${pid}/conversations/${id}`, { method: 'DELETE' })
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: ['conversations', pid] });
+        if (id === cid) navigate(`/atelier/${pid}`, { replace: true });
+      })
+      .catch((e) => toast.error(t(errorKey(e))));
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-center justify-between px-2 pt-1">
+        <span className="text-xs text-foreground-subtle">{t('atelier_projects')}</span>
+        <Link
+          to="/new"
+          title={t('nav_new_client')}
+          className={buttonClass('ghost', 'icon-sm', 'text-muted-foreground')}
+        >
+          <FolderPlus />
+        </Link>
+      </div>
+      <AISidebar
+        // a new tree when the list or the search changes: the folder of the current project starts open
+        key={`${found.length}:${q}`}
+        items={items}
+        activeId={cid ? `c:${projectId}:${cid}` : `p:${projectId}`}
+        defaultExpandedIds={q ? items.map((x) => x.id) : [`p:${projectId}`]}
+        ariaLabel={t('atelier_projects')}
+        onActiveChange={(id) => {
+          const [kind, pid, conv] = id.split(':');
+          navigate(kind === 'c' ? `/atelier/${pid}/${conv}` : `/atelier/${pid}`);
+        }}
+        onRename={async (item, label) => {
+          const [kind, pid, conv] = item.id.split(':');
+          if (kind !== 'c') return;
+          await api(`/api/projects/${pid}/conversations/${conv}`, { method: 'PATCH', body: { title: label } });
+          void qc.invalidateQueries({ queryKey: ['conversations', pid] });
+        }}
+        renderMenu={(item, controls) => {
+          const [kind, pid, conv] = item.id.split(':');
+          if (kind !== 'c') return null;
+          return (
+            <>
+              <ResourceMenuAction icon={PencilSimple} onSelect={() => controls.rename()}>
+                {t('ai_conv_rename_short')}
+              </ResourceMenuAction>
+              <ResourceMenuAction
+                icon={Trash}
+                onSelect={() => {
+                  controls.close();
+                  remove(pid!, conv!);
+                }}
+              >
+                {t('ai_conv_delete_short')}
+              </ResourceMenuAction>
+            </>
+          );
+        }}
+        labels={{ label: t('atelier_projects'), rename: t('ai_conv_rename_short') }}
+      />
+    </div>
   );
 }

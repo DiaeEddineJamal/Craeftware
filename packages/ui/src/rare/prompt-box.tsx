@@ -99,6 +99,8 @@ export type PromptBoxProps = Omit<React.ComponentProps<'div'>, 'onSubmit' | 'chi
   placeholder?: string | string[];
   hint?: React.ReactNode;
   actions?: React.ReactNode;
+  /** FrescoKit (D116): what is attached, shown inside the box above the text, as in Claude. */
+  header?: React.ReactNode;
   /**
    * FrescoKit (D116): parts of the text drawn highlighted, such as a /skill, by a layer behind the
    * field; null draws nothing.
@@ -130,6 +132,7 @@ function PromptBox({
   placeholder = '',
   hint,
   actions,
+  header,
   decorate,
   disabled = false,
   inputRef,
@@ -147,8 +150,9 @@ function PromptBox({
   const [inner, setInner] = useState(defaultValue);
   const value = valueProp ?? inner;
   const decorated = decorate?.(value) ?? null;
-  const streaming = status === 'streaming';
-  const canSend = !disabled && !streaming && value.trim().length > 0;
+  // FrescoKit (D116): while it streams, typed text can still be sent (steering); the button stops only when empty
+  const streaming = status === 'streaming' && value.trim().length === 0;
+  const canSend = !disabled && value.trim().length > 0;
 
   const fieldRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -293,7 +297,7 @@ function PromptBox({
 
   const submit = (effort: PromptEffort) => {
     const prompt = value.trim();
-    if (!prompt || disabled || streaming) {
+    if (!prompt || disabled) {
       return;
     }
     if (!reduced) {
@@ -396,7 +400,8 @@ function PromptBox({
       )}
       {...props}
     >
-      <div className="relative px-4 pt-4">
+      {header ? <div className="px-3 pt-3">{header}</div> : null}
+      <div className={cn('relative px-4', header ? 'pt-2' : 'pt-4')}>
         <motion.div ref={fieldRef} className="relative overflow-hidden" style={{ height: LINE }}>
           <AnimatePresence initial={false}>
             {!value && (

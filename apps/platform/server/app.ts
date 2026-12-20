@@ -25,10 +25,19 @@ import {
   type SiteOptions,
 } from '@frescokit/cli';
 import { AiError, createAi, type CliName } from './ai.js';
-import { contextOf, ConversationError, createConversations, type Conversation } from './conversations.js';
+import { contextOf, ConversationError, createConversations, type Conversation, type Turn } from './conversations.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
-import { addShared, listModules, listShared, ModuleProblem, promote, removeModule, saveModule } from './modules.js';
+import {
+  addShared,
+  writeIndex,
+  listModules,
+  listShared,
+  ModuleProblem,
+  promote,
+  removeModule,
+  saveModule,
+} from './modules.js';
 import { createJobs, run } from './jobs.js';
 import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
@@ -42,7 +51,7 @@ import { createPreviews } from './previews.js';
 import { BridgeError, createBridge } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
-import type { Home } from './home.js';
+import type { Home, HomeData } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
 
 export const COOKIE = 'fk_platform';
@@ -78,6 +87,22 @@ const cookie = (req: Request, name: string) =>
     .map((c) => c.trim().split('='))
     .find(([k]) => k === name)?.[1] ?? '';
 
+/** A database choice as sent by the page (D117): local, or a hosted PostgreSQL connection string. */
+function checkedDatabase(input: any): HomeData['projects'][number]['database'] | undefined {
+  if (!input || input.kind === 'local') return input ? { kind: 'local' } : undefined;
+  const url = String(input.url ?? '').trim();
+  if (!/^postgres(ql)?:\/\/[^\s]+$/.test(url) || url.length > 2000) throw new PlatformError(400, 'database_url');
+  const provider = ['supabase', 'neon'].includes(input.provider) ? input.provider : 'other';
+  return { kind: 'hosted', provider, url };
+}
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+};
+
 const fail404 = (): never => {
   throw new PlatformError(404, 'job_unknown');
 };
@@ -92,7 +117,7 @@ export function createPlatform({
 }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
-  const ai = createAi(aiEnv);
+  const ai = createAi(aiEnv, home.dir);
   // the Atelier's instructions and memory per project, shared by both CLIs (D115)
   const memory = createMemory(home.dir);
   const uploads = createUploads(home.dir);
@@ -104,6 +129,8 @@ export function createPlatform({
   const previews = createPreviews();
   // the AI's hands on that browser: commands from atelier-browser, carried out by the open panel (D116)
   const bridge = createBridge();
+  type Running = { steps: { cli: CliName; prompt: string }[]; cli: CliName; runId: string | null; turnId: string };
+  const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
   const runner = track(createRunner(home.dir));
   app.disable('x-powered-by');
@@ -320,7 +347,14 @@ export function createPlatform({
     const name = path.basename(root);
     if (req.query.restart === '1') runner.stop(req.params.id!);
     // the platform's own address, as the browser reaches it: the one origin allowed to frame /admin (D110)
-    void runner.start(req.params.id!, root, name, `http://${req.headers.host}`);
+    const db = entry(req.params.id!).database;
+    void runner.start(
+      req.params.id!,
+      root,
+      name,
+      `http://${req.headers.host}`,
+      db?.kind === 'hosted' ? db.url : undefined,
+    );
     res.json(runner.status(req.params.id!, name));
   });
   api.post('/projects/:id/run/stop', (req, res) => {
@@ -403,6 +437,19 @@ export function createPlatform({
   };
   api.get('/projects/:id/modules', (req, res) => {
     res.json(listModules(projectRoot(req.params.id!)));
+  });
+  /** What the project came with (D116): its own collections and forms, and the platform's sections. */
+  api.get('/projects/:id/modules/included', (req, res) => {
+    const d = describeSite(projectRoot(req.params.id!));
+    const site = d.ok ? d.site : null;
+    res.json({
+      collections: (site?.collections ?? [])
+        .filter((c) => !c.module)
+        .map((c) => ({ name: c.name, label: c.label, fields: c.fields.length })),
+      forms: (site?.forms ?? []).map((f) => ({ name: f.type, label: f.label, fields: f.fields.length })),
+      pages: site?.pages.length ?? 0,
+      platform: ['pages', 'media', 'team', 'settings', 'privacy', 'activity'],
+    });
   });
   /* ---------- optional AI (BRIEF §6, D65–D69) */
   /** The Atelier's instructions and memory for a project (D115). */
@@ -584,7 +631,10 @@ export function createPlatform({
     await ai.check(root, cli, prompt);
     // searching the web is a choice per request (D104); the model, effort and skill are checked (D115)
     const web = req.body?.web === true;
-    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv);
+    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv, {
+      speed: req.body?.speed,
+      permission: req.body?.permission,
+    });
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const context = memory.contextFor(req.params.id!);
     const job = jobs.start('ai', (log) =>
@@ -667,7 +717,10 @@ export function createPlatform({
     const prompt = String(req.body?.prompt ?? '');
     // searching the web is a choice per request, for both CLIs (D104, D114); the model, effort and skill are checked (D115)
     const web = req.body?.web === true;
-    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv);
+    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv, {
+      speed: req.body?.speed,
+      permission: req.body?.permission,
+    });
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const conns = connectors.pick(req.body?.connectors);
     const before = conversations.get(pid, cid);
@@ -678,9 +731,16 @@ export function createPlatform({
     ];
     const first = (mentioned[0] ?? cli) as CliName;
     await ai.check(root, first, prompt);
-    const picks = (req.body?.choices ?? {}) as Partial<Record<CliName, { model?: unknown; effort?: unknown }>>;
+    const picks = (req.body?.choices ?? {}) as Partial<
+      Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown }>
+    >;
     const choiceOf = (name: CliName) =>
-      name === cli ? choice : checkedChoice(name, picks[name]?.model, picks[name]?.effort, aiEnv);
+      name === cli
+        ? choice
+        : checkedChoice(name, picks[name]?.model, picks[name]?.effort, aiEnv, {
+            speed: picks[name]?.speed,
+            permission: req.body?.permission,
+          });
     const steps: { cli: CliName; prompt: string }[] = [
       { cli: first, prompt },
       ...mentioned.slice(1).map((name) => ({
@@ -695,21 +755,41 @@ export function createPlatform({
         // deleted while it worked: nothing to record
       }
     };
-    const begin = (step: { cli: CliName; prompt: string }) =>
+    const begin = (step: { cli: CliName; prompt: string }, attached?: Turn['attached']) =>
       conversations.begin(pid, cid, {
         cli: step.cli,
         prompt: step.prompt,
         web,
         ...choiceOf(step.cli),
         ...(skill && step.cli === cli ? { skill } : {}),
+        ...(attached?.length ? { attached } : {}),
       });
-    const firstTurn = begin(steps[0]!);
+    // the files attached stay with the request in the conversation (D116): only uploads that exist
+    const kept = new Set(uploads.pick(pid, req.body?.files).map((f) => path.basename(f.path)));
+    const attached = (Array.isArray(req.body?.attachments) ? req.body.attachments : [])
+      .filter((a: any) => kept.has(String(a?.upload)))
+      .slice(0, 20)
+      .map((a: any) => ({
+        upload: String(a.upload),
+        name:
+          String(a.name ?? '')
+            .split('')
+            .filter((ch) => ch >= ' ')
+            .join('')
+            .slice(0, 200) || String(a.upload).slice(9),
+        size: Number.isFinite(a.size) ? Math.max(0, Math.round(a.size)) : 0,
+      }));
+    const firstTurn = begin(steps[0]!, attached);
+    // what is running in this conversation, for messages sent meanwhile (steering, D116)
+    const live: Running = { steps, cli: first, runId: null, turnId: firstTurn.id };
+    running.set(`${pid}:${cid}`, live);
     const job = jobs.start('ai', async (log) => {
       let runFrom = before.run;
       let result: Awaited<ReturnType<typeof ai.run>> | null = null;
       for (let n = 0; steps.length && n < 5; n++) {
         const step = steps.shift()!;
         const turn = n === 0 ? firstTurn : begin(step);
+        Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
         if (n > 0) {
           log(`Handing over to ${step.cli === 'claude' ? 'Claude Code' : 'Codex'}.`);
           try {
@@ -725,6 +805,7 @@ export function createPlatform({
         const context = memory.contextFor(pid) + HANDOFF_RULE + contextOf(conversations.get(pid, cid));
         const lines: string[] = [];
         const tee = (l: string) => {
+          if (l.startsWith('run ')) live.runId = l.slice(4);
           lines.push(l);
           log(l);
         };
@@ -772,12 +853,34 @@ export function createPlatform({
             // a follow-up keeps its copy (and its earlier changes); a first turn's copy is gone
             c.run = runFrom && ai.changesOf(runFrom) ? runFrom : null;
           });
+          running.delete(`${pid}:${cid}`);
           throw e;
         }
       }
+      running.delete(`${pid}:${cid}`);
       return { ...result!, turn: firstTurn.id };
     });
     res.json({ job: job.id, turn: firstTurn.id });
+  });
+  /**
+   * A message while the AI works (steering, D116): Claude Code gets it at once and carries on; Codex,
+   * which takes its input once, gets it as the next turn of the same run.
+   */
+  api.post('/projects/:id/conversations/:cid/steer', (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    projectRoot(pid);
+    const text = String(req.body?.text ?? '').trim();
+    if (!text || text.length > 4000) throw new AiError(400, 'ai_prompt');
+    const live = running.get(`${pid}:${cid}`);
+    if (!live) throw new AiError(409, 'ai_not_running');
+    const now = live.runId ? ai.steer(live.runId, text) : false;
+    if (!now) live.steps.unshift({ cli: live.cli, prompt: text });
+    conversations.update(pid, cid, (c) => {
+      const t = c.turns.find((x) => x.id === live.turnId);
+      if (t) t.steered = [...(t.steered ?? []), text];
+    });
+    res.json({ mode: now ? 'live' : 'queued' });
   });
   api.post('/projects/:id/conversations/:cid/apply', (req, res) => {
     const pid = req.params.id!;
@@ -786,6 +889,8 @@ export function createPlatform({
     if (!c.run) throw new AiError(404, 'ai_run_unknown');
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     const out = ai.apply(root, c.run, files);
+    // a module the AI wrote reaches the back office through the modules index (D116)
+    if (out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f))) writeIndex(root);
     settle(pid, c.id, 'applied', out.applied);
     res.json(out);
   });
@@ -863,6 +968,7 @@ export function createPlatform({
     if (fs.existsSync(folder) && fs.readdirSync(folder).length)
       throw new PlatformError(400, 'folder_exists', { folder });
     const install = req.body?.install !== false;
+    const database = checkedDatabase(req.body?.database);
     const job = jobs.start('create', async (log) => {
       log(`Creating ${folder}`);
       const { root } = await create(folder, {
@@ -873,12 +979,47 @@ export function createPlatform({
           frontend: frontend as (typeof FRONTENDS)[number],
         },
       });
-      home.update((d) => void d.projects.push({ path: root }));
+      home.update((d) => void d.projects.push({ path: root, ...(database ? { database } : {}) }));
       log('Project created, core fingerprinted, git initialised.');
       if (install) await run('npm install --no-audit --no-fund', root, log);
       return { id: projectId(root), path: root };
     });
     res.json({ job: job.id, folder });
+  });
+  /** Try a hosted database's connection string (D117): connects, asks for the version, disconnects. */
+  api.post('/database/test', async (req, res) => {
+    const db = checkedDatabase({ kind: 'hosted', provider: req.body?.provider, url: req.body?.url });
+    if (db?.kind !== 'hosted') throw new PlatformError(400, 'database_url');
+    const { default: pg } = await import('pg');
+    const client = new pg.Client({
+      connectionString: db.url,
+      connectionTimeoutMillis: 10_000,
+      ssl: /sslmode=disable/.test(db.url) ? undefined : { rejectUnauthorized: false },
+    });
+    try {
+      await client.connect();
+      const r = await client.query('SHOW server_version');
+      res.json({ ok: true, version: String(r.rows[0]?.server_version ?? '') });
+    } catch (e) {
+      res.json({ ok: false, error: String((e as Error).message).slice(0, 300) });
+    } finally {
+      await client.end().catch(() => {});
+    }
+  });
+  /** A project's database (D117): read without its secret, or changed. */
+  api.get('/projects/:id/database', (req, res) => {
+    const db = entry(req.params.id!).database ?? { kind: 'local' as const };
+    res.json(db.kind === 'hosted' ? { kind: 'hosted', provider: db.provider, host: hostOf(db.url) } : db);
+  });
+  api.put('/projects/:id/database', (req, res) => {
+    const id = req.params.id!;
+    entry(id);
+    const db = checkedDatabase(req.body) ?? { kind: 'local' as const };
+    home.update((d) => {
+      const e = d.projects.find((p) => projectId(p.path) === id);
+      if (e) e.database = db;
+    });
+    res.json({ kind: db.kind });
   });
   api.get('/jobs/:id/events', (req, res) => {
     const job = jobs.get(req.params.id!) ?? fail404();

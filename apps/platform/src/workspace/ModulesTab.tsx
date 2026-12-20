@@ -141,6 +141,53 @@ export const atLeast = (version: string | null, min: string) => {
   return true;
 };
 
+type Included = {
+  collections: { name: string; label: Record<string, string>; fields: number }[];
+  forms: { name: string; label: Record<string, string>; fields: number }[];
+  pages: number;
+  platform: string[];
+};
+
+/** What the project came with (D116): its collections and forms, and the platform's own sections. */
+function Included({ projectId }: { projectId: string }) {
+  const { t, locale } = useI18n();
+  const included = useQuery({
+    queryKey: ['modules-included', projectId],
+    queryFn: () => api<Included>(`/api/projects/${projectId}/modules/included`),
+  });
+  const d = included.data;
+  if (!d) return null;
+  const label = (l: Record<string, string>) => l[locale] ?? Object.values(l).find(Boolean) ?? '';
+  const items = [
+    ...d.collections.map((c) => ({
+      key: `c:${c.name}`,
+      title: label(c.label),
+      sub: t('module_kind_collection', { n: c.fields }),
+    })),
+    ...d.forms.map((f) => ({ key: `f:${f.name}`, title: label(f.label), sub: t('module_kind_form', { n: f.fields }) })),
+    ...d.platform.map((name) => ({
+      key: `p:${name}`,
+      title: t(`module_platform_${name}` as MessageKey),
+      sub: t('module_kind_platform'),
+    })),
+  ];
+  return (
+    <section className="grid gap-3">
+      <h2 className="text-sm font-medium">{t('modules_included')}</h2>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((x) => (
+          <li key={x.key} className="flex items-center gap-3 rounded-lg border bg-background-subtle/40 px-3 py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{x.title}</span>
+              <span className="block truncate text-xs text-muted-foreground">{x.sub}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function ModulesTab({
   projectId,
   frescokit,
@@ -221,6 +268,8 @@ export default function ModulesTab({
           {t('module_new')}
         </Button>
       </header>
+      <Included projectId={projectId} />
+      <h2 className="text-sm font-medium">{t('modules_yours')}</h2>
       {!modules.data.length ? (
         <p className="rounded-lg border border-dashed px-6 py-12 text-center text-muted-foreground">
           {t('modules_none')}

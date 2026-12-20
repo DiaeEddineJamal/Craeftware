@@ -87,6 +87,9 @@ export function refreshPath() {
  * installer needs one; npm for the AI command lines. Null where there is no install here.
  */
 export function installCommand(tool: string, installed: boolean): string | null {
+  // the AI command lines install with npm anywhere (D116); the rest only with winget, on Windows
+  if (tool === 'claude') return 'npm install -g @anthropic-ai/claude-code';
+  if (tool === 'codex') return 'npm install -g @openai/codex';
   if (!win) return null;
   const winget = (id: string) =>
     `winget ${installed ? 'upgrade' : 'install'} --id ${id} --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity`;

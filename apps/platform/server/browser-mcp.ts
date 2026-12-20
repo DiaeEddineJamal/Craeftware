@@ -14,6 +14,29 @@ const AGENT = process.env.FK_AGENT ?? 'claude';
 const ref = { ref: { type: 'string', description: 'An element reference from browser_snapshot, such as "e12".' } };
 const TOOLS = [
   {
+    name: 'ask_person',
+    description:
+      'Ask the person a question and wait for the answer, when the request is unclear or a choice is theirs. Give short options when there are clear choices; they can also answer in their own words.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string' },
+        options: { type: 'array', items: { type: 'string' } },
+        multiple: { type: 'boolean' },
+      },
+      required: ['question'],
+    },
+  },
+  {
+    name: 'approve',
+    description: 'Asks the person to allow or deny a tool use (used by the CLI for permissions).',
+    inputSchema: {
+      type: 'object',
+      properties: { tool_name: { type: 'string' }, input: { type: 'object' } },
+      required: ['tool_name'],
+    },
+  },
+  {
     name: 'browser_open',
     description:
       'Open a page in the Atelier\'s browser, beside the conversation. "backoffice" opens the project\'s back office (started if it is not running); "localhost:PORT/path" opens a local server.',
@@ -69,7 +92,7 @@ const TOOLS = [
 const send = (msg: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
 
 async function call(name: string, args: Record<string, unknown>) {
-  const action = name.replace(/^browser_/, '');
+  const action = name === 'ask_person' ? 'ask' : name.replace(/^browser_/, '');
   const res = await fetch(`${URL_BASE}/api/projects/${PROJECT}/browser/command`, {
     method: 'POST',
     headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
@@ -80,6 +103,14 @@ async function call(name: string, args: Record<string, unknown>) {
     data?: unknown;
     error?: string;
   };
+  if (name === 'approve') {
+    // Claude Code's --permission-prompt-tool reads this JSON
+    const allow = r.ok && (r.data as { allow?: boolean } | undefined)?.allow === true;
+    const decision = allow
+      ? { behavior: 'allow', updatedInput: (args.input as object) ?? {} }
+      : { behavior: 'deny', message: r.error ?? 'The person did not allow it.' };
+    return { content: [{ type: 'text', text: JSON.stringify(decision) }] };
+  }
   const text = r.ok
     ? typeof r.data === 'string'
       ? r.data

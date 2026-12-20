@@ -258,7 +258,7 @@ export function createRunner(homeDir: string) {
 
     /** Start the project (install and build first when needed); returns once it answers, or fails. */
     /** `framer`: the platform's own origin, which may show the back office in a frame (D110). */
-    async start(id: string, root: string, name: string, framer?: string) {
+    async start(id: string, root: string, name: string, framer?: string, hostedUrl?: string) {
       const l = liveOf(id);
       if (l.state === 'running' || l.state === 'starting') return;
       l.state = 'starting';
@@ -270,16 +270,21 @@ export function createRunner(homeDir: string) {
         mailTo.set(id, s.admin.email);
         if (!fs.existsSync(path.join(root, 'node_modules'))) await shell('npm install --no-audit --no-fund', root, log);
         await shell('npm run build', root, log);
-        log('Starting the local database…');
-        const db = await postgres();
-        const { default: pgClient } = await import('pg');
-        const client = new pgClient.Client({
-          connectionString: `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/postgres`,
-        });
-        await client.connect();
-        const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [s.db]);
-        if (!exists.rowCount) await client.query(`CREATE DATABASE "${s.db}" ENCODING 'UTF8' TEMPLATE template0`);
-        await client.end();
+        // a hosted database (D117) is used as given; otherwise the platform's own PostgreSQL
+        let databaseUrl = hostedUrl;
+        if (!databaseUrl) {
+          log('Starting the local database…');
+          const db = await postgres();
+          const { default: pgClient } = await import('pg');
+          const client = new pgClient.Client({
+            connectionString: `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/postgres`,
+          });
+          await client.connect();
+          const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [s.db]);
+          if (!exists.rowCount) await client.query(`CREATE DATABASE "${s.db}" ENCODING 'UTF8' TEMPLATE template0`);
+          await client.end();
+          databaseUrl = `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/${s.db}`;
+        } else log('Using the hosted database.');
         const sinkPort = (await mails()).port;
         const port = await freePort();
         const uploads = path.join(runsDir, id, 'uploads');
@@ -292,7 +297,7 @@ export function createRunner(homeDir: string) {
             ...process.env,
             NODE_ENV: 'development',
             PORT: String(port),
-            DATABASE_URL: `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/${s.db}`,
+            DATABASE_URL: databaseUrl,
             JWT_SECRET: s.jwtSecret,
             UPLOAD_DIR: uploads,
             ADMIN_EMAIL: s.admin.email,

@@ -13,7 +13,6 @@ import {
   Browsers,
   ChatCircle,
   MagnifyingGlass,
-  PencilSimple,
   Plus,
   SidebarSimple,
   TerminalWindow,
@@ -22,13 +21,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { SIDEBAR_MORPH_TRANSITION } from '@frescokit/ui/motion/animated-sidebar/motion';
-import { ProjectSwitcher, rememberAtelierProject } from './Atelier';
+import { ProjectSwitcher, ProjectTree, rememberAtelierProject } from './Atelier';
 import { ContextPanel } from './Context';
 import {
-  AttachButton,
   AttachmentCards,
+  DropOverlay,
+  useFileDrop,
   AttachmentsProvider,
   attachedFiles,
+  SentFiles,
+  sentAttachments,
+  type SentFile,
   attachmentsText,
   useAttachFiles,
   useAttachments,
@@ -36,8 +39,18 @@ import {
 import { BrowserPanel, type BrowserCommand } from './Browser';
 import { ContextMeter, LimitRows } from './Usage';
 import { TerminalDock } from './Terminal';
-import { ConnectorsMenu, useActiveConnectors } from './Connectors';
-import { AgentMenu, SkillMenu, useAtelierChoice, useModels, useSkillMenu, useSkills } from './Choices';
+import { Asks, type Ask } from './Asks';
+import { ComposerMenu } from './ComposerMenu';
+import { useActiveConnectors } from './Connectors';
+import {
+  AgentMenu,
+  SkillMenu,
+  useAtelierChoice,
+  useAtelierPermission,
+  useModels,
+  useSkillMenu,
+  useSkills,
+} from './Choices';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
@@ -48,12 +61,13 @@ import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
 import { AiStatus, type AiStatusState } from '@frescokit/ui/rare/ai-status';
-import { DeleteButton } from '@frescokit/ui/rare/delete-button';
 import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
 import { PromptBox } from '@frescokit/ui/rare/prompt-box';
 import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/rare/streaming-response';
 import { ImageGeneration, type ImageGenerationMessages } from '@frescokit/ui/motion/image-generation';
 import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
+import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
+import { ToolResult, ToolResultOutput } from '@frescokit/ui/agents/tool-result';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { WebSearch, type WebSearchLabels, type WebSource } from '@frescokit/ui/rare/web-search';
@@ -61,7 +75,6 @@ import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
 import { toast } from '@frescokit/ui/toast';
 import { cn } from '@frescokit/ui/lib/utils';
 import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
-import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
@@ -75,6 +88,7 @@ type Turn = {
   id: string;
   at: string;
   cli: CliName;
+  attached?: SentFile[];
   prompt: string;
   web: boolean;
   said: string[];
@@ -85,9 +99,12 @@ type Turn = {
   model?: string;
   effort?: string;
   skill?: string;
-  usage?: { input: number; output: number; cost?: number; model?: string; window?: number };
+  usage?: { input: number; output: number; cost?: number; model?: string; window?: number; context?: number };
   memory?: string[];
   images?: string[];
+  todos?: { text: string; status: string }[];
+  tools?: { command: string; output: string; exit: number | null }[];
+  steered?: string[];
 };
 type Conversation = {
   id: string;
@@ -99,7 +116,6 @@ type Conversation = {
   review: { run: string; changes: Change[] } | null;
   compactedAt?: string;
 };
-type Summary = { id: string; title: string; createdAt: string; updatedAt: string; turns: number; clis: CliName[] };
 
 const LIST_KEY = 'fk-platform-ai-list';
 
@@ -123,6 +139,10 @@ export type Activity = {
   /** Its last web search, and the pages it opened. */
   query?: string;
   pages: string[];
+  /** Its to-do list as it last stood (D116). */
+  todos?: { text: string; status: string }[];
+  /** The commands it ran, with their output (D116). */
+  tools: { command: string; output: string; exit: number | null }[];
 };
 
 /** Reads the activity lines into the thread's parts (D104). */
@@ -132,8 +152,35 @@ export function readActivity(lines: string[]): Activity {
   let query: string | undefined;
   let state: Activity['state'] = 'thinking';
   let detail: string | undefined;
+  let todos: Activity['todos'];
+  const tools: Activity['tools'] = [];
   for (const line of lines) {
-    if (line.startsWith('run ') || line.startsWith('usage {') || line.startsWith('image ')) continue;
+    if (line.startsWith('tool {')) {
+      try {
+        const x = JSON.parse(line.slice(5));
+        tools.push(x);
+        state = 'analyzing';
+        detail = x.command;
+      } catch {
+        /* not a command */
+      }
+      continue;
+    }
+    if (
+      line.startsWith('run ') ||
+      line.startsWith('usage {') ||
+      line.startsWith('image ') ||
+      /^context \d+$/.test(line)
+    )
+      continue;
+    if (line.startsWith('todos [')) {
+      try {
+        todos = JSON.parse(line.slice(6));
+      } catch {
+        /* not a list */
+      }
+      continue;
+    }
     if (line.startsWith('$ ')) {
       state = 'analyzing';
       detail = line.slice(2);
@@ -161,7 +208,7 @@ export function readActivity(lines: string[]): Activity {
     } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
     else state = 'writing';
   }
-  return { text: said.join('\n\n'), state, detail, query, pages };
+  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools };
 }
 
 /** Today, this week (the last 7 days) or older, for grouping the list. */
@@ -236,6 +283,7 @@ export function AiPage() {
   const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
   const [contextOpen, setContextOpen] = useState(false);
   const listWidth = useStoredWidth('fk-atelier-list-width', 288, 220, 440);
+  const panel = useStoredWidth('fk-atelier-browser-width', 520, 380, 1200);
   const reduceMotion = useReducedMotion();
   // the terminal and the browser (D115): their state is kept for next time
   const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
@@ -244,11 +292,16 @@ export function AiPage() {
   const [applied, setApplied] = useState(0);
   // the AI's commands for the browser (D116): they open it, and it carries them out
   const [commands, setCommands] = useState<BrowserCommand[]>([]);
+  const [asks, setAsks] = useState<Ask[]>([]);
   useEffect(() => {
     if (!id) return;
     const events = new EventSource(`/api/projects/${id}/browser/commands`);
     events.onmessage = (m) => {
       const c = JSON.parse(m.data) as BrowserCommand;
+      if (c.action === 'ask' || c.action === 'approve') {
+        setAsks((all) => [...all, c as Ask]);
+        return;
+      }
       setCommands((all) => [...all, c]);
       setBrowserOpen((open) => {
         if (!open) localStorage.setItem('fk-atelier-browser', 'open');
@@ -364,33 +417,63 @@ export function AiPage() {
                   projectId={p.id}
                   cid={cid}
                   clis={clis.ready}
+                  asks={asks}
+                  onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
                   onApplied={() => {
                     // changes reached the project: an open browser shows them (D115)
                     setApplied((n) => n + 1);
                   }}
                 />
+              </div>
+            )}
+            {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
+            {browserOpen || terminalOpen ? (
+              <div
+                className={cn(
+                  'relative flex min-h-0 min-w-0 flex-col border-s',
+                  browserOpen && browserWide ? 'flex-1' : 'shrink-0',
+                )}
+                style={
+                  browserOpen && browserWide
+                    ? undefined
+                    : { width: Math.max(panel.min, Math.min(panel.width, window.innerWidth - 700)) }
+                }
+              >
+                {browserOpen && browserWide ? null : (
+                  <ResizeHandle
+                    edge="start"
+                    width={panel.width}
+                    min={panel.min}
+                    max={panel.max}
+                    onResize={panel.setWidth}
+                    onReset={panel.reset}
+                    label={t('br_resize')}
+                    className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
+                  />
+                )}
+                {browserOpen ? (
+                  <BrowserPanel
+                    projectId={p.id}
+                    expanded={browserWide}
+                    onExpand={() => setBrowserWide((w) => !w)}
+                    onClose={() => {
+                      setBrowserWide(false);
+                      flip('fk-atelier-browser', setBrowserOpen);
+                    }}
+                    reloadKey={applied}
+                    commands={commands}
+                    onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
+                  />
+                ) : null}
                 {terminalOpen ? (
                   <TerminalDock
                     projectId={p.id}
                     conversation={cid}
+                    fill={!browserOpen}
                     onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
                   />
                 ) : null}
               </div>
-            )}
-            {browserOpen ? (
-              <BrowserPanel
-                projectId={p.id}
-                expanded={browserWide}
-                onExpand={() => setBrowserWide((w) => !w)}
-                onClose={() => {
-                  setBrowserWide(false);
-                  flip('fk-atelier-browser', setBrowserOpen);
-                }}
-                reloadKey={applied}
-                commands={commands}
-                onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
-              />
             ) : null}
           </div>
         </AttachmentsProvider>
@@ -449,40 +532,8 @@ function ConversationList({
   current?: string;
   onCollapse(): void;
 }) {
-  const { t, locale } = useI18n();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
-  const [renaming, setRenaming] = useState<string | null>(null);
-  // the row whose delete is asking to confirm: its title makes room for the panel
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const list = useQuery({
-    queryKey: ['conversations', projectId],
-    queryFn: () => api<Summary[]>(`/api/projects/${projectId}/conversations`),
-  });
-  const q = query.trim().toLowerCase();
-  const shown = (list.data ?? []).filter((c) => !q || (c.title || t('ai_conv_untitled')).toLowerCase().includes(q));
-  const groups = (['today', 'week', 'older'] as const)
-    .map((age) => ({ age, items: shown.filter((c) => ageOf(c.updatedAt) === age) }))
-    .filter((g) => g.items.length);
-
-  const rename = (c: Summary, title: string) => {
-    setRenaming(null);
-    if (!title.trim() || title.trim() === c.title) return;
-    void api(`/api/projects/${projectId}/conversations/${c.id}`, { method: 'PATCH', body: { title } })
-      .then(() => {
-        void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
-        void qc.invalidateQueries({ queryKey: ['conversation', projectId, c.id] });
-      })
-      .catch((e) => toast.error(t(errorKey(e))));
-  };
-  const remove = (c: Summary) =>
-    void api(`/api/projects/${projectId}/conversations/${c.id}`, { method: 'DELETE' })
-      .then(() => {
-        void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
-        if (c.id === current) navigate(`/atelier/${projectId}`, { replace: true });
-      })
-      .catch((e) => toast.error(t(errorKey(e))));
 
   return (
     <nav aria-label={t('ai_conversations')} className="flex h-full w-full flex-col">
@@ -507,109 +558,9 @@ function ConversationList({
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
+      {/* the projects as folders, each with its conversations (D116) */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {list.isPending ? (
-          <Loader className="py-8" />
-        ) : !groups.length ? (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-            {q ? t('ai_conv_none_match') : t('ai_conv_none')}
-          </p>
-        ) : (
-          groups.map((g) => (
-            <section key={g.age} className="mt-3 first:mt-1">
-              <h2 className="px-2 pb-1 text-xs text-foreground-subtle">{t(`ai_conv_${g.age}` as MessageKey)}</h2>
-              <ul className="grid gap-0.5">
-                {g.items.map((c) => (
-                  <li key={c.id} className="group relative">
-                    {renaming === c.id ? (
-                      <form
-                        className="px-1 py-1"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          rename(c, new FormData(e.currentTarget).get('title') as string);
-                        }}
-                      >
-                        <Input
-                          name="title"
-                          aria-label={t('ai_conv_rename')}
-                          defaultValue={c.title}
-                          autoFocus
-                          maxLength={120}
-                          onBlur={(e) => rename(c, (e.target as unknown as HTMLInputElement).value)}
-                          onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
-                        />
-                      </form>
-                    ) : (
-                      <>
-                        <Link
-                          to={`/atelier/${projectId}/${c.id}`}
-                          aria-current={c.id === current ? 'page' : undefined}
-                          className={cn(
-                            'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg py-2 ps-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                            confirming === c.id ? 'pe-28' : 'pe-20',
-                            c.id === current
-                              ? 'bg-accent text-foreground'
-                              : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-                          )}
-                        >
-                          <span className="truncate text-sm">{c.title || t('ai_conv_untitled')}</span>
-                          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <time dateTime={c.updatedAt} className="shrink-0 whitespace-nowrap">
-                              {relativeTime(c.updatedAt, locale)}
-                            </time>
-                            {c.clis.length ? (
-                              <>
-                                <span aria-hidden>·</span>
-                                <span className="truncate">{c.clis.map((x) => CLI_LABEL[x]).join(', ')}</span>
-                              </>
-                            ) : null}
-                          </span>
-                        </Link>
-                        {/* shown on hover and focus, so the list stays quiet */}
-                        <div
-                          className={cn(
-                            'absolute inset-y-0 end-1 flex items-center gap-0.5 transition-opacity',
-                            confirming === c.id
-                              ? 'opacity-100'
-                              : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-                          )}
-                        >
-                          {/* while delete asks to confirm, rename steps aside so nothing overlaps */}
-                          {confirming === c.id ? null : (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <button
-                                  type="button"
-                                  aria-label={t('ai_conv_rename_one', { title: c.title || t('ai_conv_untitled') })}
-                                  onClick={() => setRenaming(c.id)}
-                                  className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <PencilSimple className="size-4" />
-                                </button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t('ai_conv_rename')}</TooltipContent>
-                            </Tooltip>
-                          )}
-                          <DeleteButton
-                            onOpenChange={(open) => setConfirming(open ? c.id : null)}
-                            onConfirm={() => remove(c)}
-                            labels={{
-                              delete: t('ai_conv_delete_one', { title: c.title || t('ai_conv_untitled') }),
-                              confirm: t('ai_conv_delete_confirm'),
-                              cancel: t('cancel'),
-                              deleted: t('ai_conv_deleted'),
-                              kept: t('ai_conv_kept'),
-                            }}
-                          />
-                        </div>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
-        )}
+        <ProjectTree projectId={projectId} cid={current} query={query} />
       </div>
     </nav>
   );
@@ -679,6 +630,78 @@ function ImageSteps() {
     return () => window.clearInterval(id);
   }, [steps.length]);
   return <AgentProgress className="mt-3" label={steps[i]} labels={{ inProgress: t('ai_img_in_progress') }} />;
+}
+
+/** A sent message with @Claude and @Codex in their colours (D116). */
+const withMentions = (text: string) =>
+  text.split(/(@(?:claude|codex)\b)/gi).map((part, i) =>
+    /^@(claude|codex)$/i.test(part) ? (
+      <span key={i} className="font-medium" style={{ color: /codex/i.test(part) ? '#2f6fde' : '#c96442' }}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
+/** The AI's to-do list, as Claude's desktop app shows it (D116): beUI's Todo List. */
+function Todos({ items, open }: { items: { text: string; status: string }[]; open?: boolean }) {
+  const { t } = useI18n();
+  if (!items.length) return null;
+  return (
+    <TodoList
+      items={items.map((x, i) => ({ id: String(i), title: x.text, status: x.status as TodoItemStatus }))}
+      defaultOpen={open}
+      collapseOnComplete
+      labels={{
+        title: t('ai_todos'),
+        label: t('ai_todos'),
+        progress: t('ai_todos_progress'),
+        empty: t('ai_todos_empty'),
+        pending: t('ai_todo_pending'),
+        inProgress: t('ai_todo_in_progress'),
+        completed: t('ai_todo_completed'),
+        cancelled: t('ai_todo_cancelled'),
+      }}
+    />
+  );
+}
+
+/** The commands the AI ran, as beUI's Tool Results (D116): folded, the output inside. */
+function Commands({ items }: { items: { command: string; output: string; exit: number | null }[] }) {
+  const { t } = useI18n();
+  if (!items.length) return null;
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+      {items.map((x, i) => (
+        <ToolResult
+          key={i}
+          tool={t('ai_tool_terminal')}
+          title={<span className="font-mono">{x.command}</span>}
+          kind="terminal"
+          status={x.exit === null ? 'success' : x.exit === 0 ? 'success' : 'error'}
+          meta={x.exit !== null && x.exit !== 0 ? t('ai_tool_exit', { code: x.exit }) : undefined}
+          defaultOpen={false}
+          copyText={x.output}
+        >
+          <ToolResultOutput>{x.output || t('ai_tool_no_output')}</ToolResultOutput>
+        </ToolResult>
+      ))}
+    </div>
+  );
+}
+
+/** A message sent while the AI worked (D116): under the request, marked as such. */
+function SteerBubble({ text }: { text: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="ms-auto grid max-w-[85%] justify-items-end gap-1">
+      <span className="text-[11px] text-foreground-subtle">{t('ai_steered')}</span>
+      <p className="rounded-2xl rounded-ee-md border bg-muted/60 px-4 py-2 text-[15px] whitespace-pre-wrap">
+        {withMentions(text)}
+      </p>
+    </div>
+  );
 }
 
 /** Images an AI may add (D114). */
@@ -794,10 +817,14 @@ function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; ru
   };
   const end = turn.outcome === 'working' ? null : ended[turn.outcome];
   return (
-    <article className="grid gap-4" aria-label={turn.prompt}>
+    <article className="grid min-w-0 gap-4" aria-label={turn.prompt}>
+      {turn.attached?.length ? <SentFiles files={turn.attached} projectId={projectId} /> : null}
       <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
-        {turn.prompt}
+        {withMentions(turn.prompt)}
       </p>
+      {(turn.steered ?? []).map((x, i) => (
+        <SteerBubble key={i} text={x} />
+      ))}
       <p className="flex flex-wrap items-center gap-2 text-xs text-foreground-subtle">
         <TerminalWindow aria-hidden className="size-3.5" />
         <span>{CLI_LABEL[turn.cli]}</span>
@@ -825,6 +852,8 @@ function SavedTurn({ turn, projectId, run }: { turn: Turn; projectId: string; ru
           </>
         )}
       </p>
+      {turn.todos?.length ? <Todos items={turn.todos} open={false} /> : null}
+      {turn.tools?.length ? <Commands items={turn.tools} /> : null}
       {activity.query || activity.pages.length ? (
         <WebSearch
           sources={sourcesOf(activity.pages)}
@@ -853,11 +882,15 @@ function Session({
   cid,
   clis,
   onApplied,
+  asks = [],
+  onAsked,
 }: {
   projectId: string;
   cid?: string;
   clis: Cli[];
   onApplied?(): void;
+  asks?: Ask[];
+  onAsked?(id: string): void;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -876,10 +909,12 @@ function Session({
   const models = useModels();
   const skills = useSkills(projectId);
   const choices = useAtelierChoice();
+  const permission = useAtelierPermission();
   const activeConnectors = useActiveConnectors(projectId);
   const attachments = useAttachments();
   const attachFiles = useAttachFiles(projectId);
   const addFiles = (files: FileList | File[]) => void attachFiles(files).catch((e) => toast.error(t(errorKey(e))));
+  const drop = useFileDrop(addFiles);
   // a skill picked from / stays in the text, highlighted, as in Claude; the request starts with it (D116)
   const skillMenu = useSkillMenu(skills.data?.[cli] ?? [], prompt, (name) => setPrompt(`/${name} `));
   const skillNames = new Set((skills.data?.[cli] ?? []).map((x) => x.name));
@@ -924,7 +959,7 @@ function Session({
     (name) => setPrompt(prompt.replace(/@\w*$/, `@${name} `)),
   );
   const choice = choices.all[cli] ?? {};
-  type Live = { prompt: string; web: boolean; cli: CliName };
+  type Live = { prompt: string; web: boolean; cli: CliName; attached?: SentFile[] };
   // a conversation just made for the first request: its job comes along in the navigation
   const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
   const [live, setLive] = useState<Live | null>(arrival?.job ? (arrival.live ?? null) : null);
@@ -976,10 +1011,28 @@ function Session({
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [c?.turns.length, live, job.lines.length]);
 
+  // messages sent while it works (steering, D116): shown under the request, answered in the run
+  const [steered, setSteered] = useState<string[]>([]);
   const send = async (text: string) => {
+    if (job.running && cid) {
+      setPrompt('');
+      try {
+        const r = await api<{ mode: 'live' | 'queued' }>(`/api/projects/${projectId}/conversations/${cid}/steer`, {
+          body: { text },
+        });
+        setSteered((x) => [...x, text]);
+        if (r.mode === 'queued') toast(t('ai_steer_queued'));
+      } catch (e) {
+        setPrompt(text);
+        toast.error(t(errorKey(e)));
+      }
+      return;
+    }
+    setSteered([]);
     // the web and commands are the AI's to use when it needs them, as in Claude and Codex (D115)
     const useWeb = true;
-    const next = { prompt: text, web: useWeb, cli };
+    const sentFiles = sentAttachments(attachments?.items ?? []);
+    const next = { prompt: text, web: useWeb, cli, ...(sentFiles.length ? { attached: sentFiles } : {}) };
     setFailed(false);
     setReviewing(false);
     try {
@@ -995,11 +1048,14 @@ function Session({
           web: useWeb,
           model: choice.model,
           effort: choice.effort,
+          speed: choice.speed,
+          permission: permission.permission,
           skill,
           connectors: activeConnectors.names,
           commands: true,
           choices: choices.all,
           files: attachedFiles(attachments?.items ?? []),
+          attachments: sentFiles.map(({ upload, name, size }) => ({ upload, name, size })),
         },
       });
       attachments?.clear();
@@ -1029,7 +1085,9 @@ function Session({
       .catch((e) => toast.error(t(errorKey(e))));
 
   const review = c?.review ?? null;
-  const picked = chosen ?? new Set(review?.changes.filter((x) => x.allowed).map((x) => x.path));
+  // a core change waits for a deliberate tick (D116): it is allowed, but an upgrade replaces it
+  const picked =
+    chosen ?? new Set(review?.changes.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path));
   const apply = () =>
     void api<{ applied: string[] }>(`/api/projects/${projectId}/conversations/${cid}/apply`, {
       body: { files: [...picked] },
@@ -1142,14 +1200,16 @@ function Session({
   const empty = !saved.length && !live;
 
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+    // files can be dropped anywhere on the conversation (D116)
+    <main className="relative flex min-h-0 min-w-0 flex-1 flex-col" {...drop.bind}>
+      <DropOverlay show={drop.dragging} />
       {/* the thread scrolls; reachable with the keyboard (axe: scrollable-region-focusable) */}
       <div
-        className="flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex-1 overflow-x-hidden overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
         tabIndex={0}
         aria-label={t('ai_thread')}
       >
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 py-10">
+        <div className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-8 px-6 py-10 [&>*]:min-w-0">
           {empty ? (
             // before the first request: the orb, and how it works
             <div className="flex flex-col items-center gap-4 pt-8 text-center">
@@ -1164,10 +1224,16 @@ function Session({
             <SavedTurn key={x.id} turn={x} projectId={projectId} run={c?.review?.run ?? c?.run ?? null} />
           ))}
           {live ? (
-            <article className="grid gap-4" aria-label={live.prompt}>
+            <article className="grid min-w-0 gap-4" aria-label={live.prompt}>
+              {live.attached?.length ? <SentFiles files={live.attached} projectId={projectId} /> : null}
               <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
-                {live.prompt}
+                {withMentions(live.prompt)}
               </p>
+              {steered.map((x, i) => (
+                <SteerBubble key={i} text={x} />
+              ))}
+              {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
+              {activity.tools.length ? <Commands items={activity.tools} /> : null}
               <AiStatus
                 state={status}
                 detail={job.running ? activity.detail : undefined}
@@ -1216,6 +1282,8 @@ function Session({
               ) : null}
             </article>
           ) : null}
+          {/* the AI waits on the person: its question or its permission request (D116) */}
+          <Asks projectId={projectId} asks={asks} onDone={(id) => onAsked?.(id)} />
           {review && !live && review.changes.length ? (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
               <p className="min-w-0 flex-1 text-sm">
@@ -1241,8 +1309,9 @@ function Session({
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
         <SkillMenu menu={skillMenu} />
         <SkillMenu menu={mentionMenu} prefix="@" />
-        <AttachmentCards />
         <PromptBox
+          // what is attached sits inside the box, above the text, as in Claude (D116)
+          header={attachments?.items.length ? <AttachmentCards /> : undefined}
           value={prompt}
           onValueChange={setPrompt}
           decorate={decorate}
@@ -1271,7 +1340,13 @@ function Session({
           }}
           actions={
             <>
-              <AttachButton label={t('ai_attach')} onFiles={addFiles} />
+              {/* the + : files, a folder, slash commands, connectors and permissions, as in Claude (D116) */}
+              <ComposerMenu
+                onFiles={addFiles}
+                onSlash={() => setPrompt('/')}
+                connectors={activeConnectors}
+                permission={permission}
+              />
               {/* the AI, its model and its effort in one menu; web search and commands are theirs to use, as in Claude and Codex (D115) */}
               <AgentMenu
                 clis={clis.map((x) => ({ name: x.name, label: x.label }))}
@@ -1282,9 +1357,9 @@ function Session({
                 }}
                 models={models.data ?? {}}
                 choices={choices}
+                permission={permission}
                 footer={(name) => <LimitRows cli={name} />}
               />
-              <ConnectorsMenu active={activeConnectors} />
             </>
           }
         />

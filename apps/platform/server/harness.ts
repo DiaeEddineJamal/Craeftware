@@ -13,14 +13,16 @@ export type ModelChoice = {
   efforts: string[];
   defaultEffort: string | null;
   contextWindow?: number;
+  /** Has a fast tier (Claude's fast mode, Codex's priority tier). */
+  fast?: boolean;
 };
 export type Skill = { name: string; description: string };
 
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 /** Claude Code's aliases always mean its latest models (`claude --help`). */
 const CLAUDE_MODELS: ModelChoice[] = [
-  { id: 'fable', label: 'Fable', efforts: CLAUDE_EFFORTS, defaultEffort: null },
-  { id: 'opus', label: 'Opus', efforts: CLAUDE_EFFORTS, defaultEffort: null },
+  { id: 'fable', label: 'Fable', efforts: CLAUDE_EFFORTS, defaultEffort: null, fast: true },
+  { id: 'opus', label: 'Opus', efforts: CLAUDE_EFFORTS, defaultEffort: null, fast: true },
   { id: 'sonnet', label: 'Sonnet', efforts: CLAUDE_EFFORTS, defaultEffort: null },
   { id: 'haiku', label: 'Haiku', efforts: [], defaultEffort: null },
 ];
@@ -40,6 +42,7 @@ function codexModels(env: NodeJS.ProcessEnv): ModelChoice[] {
       supported_reasoning_levels?: { effort: string }[];
       default_reasoning_level?: string;
       context_window?: number;
+      service_tiers?: { id?: string }[];
     }[];
     return list
       .filter((m) => m.slug && m.visibility !== 'hide' && SAFE.test(m.slug))
@@ -49,6 +52,7 @@ function codexModels(env: NodeJS.ProcessEnv): ModelChoice[] {
         efforts: (m.supported_reasoning_levels ?? []).map((l) => l.effort).filter((e) => SAFE.test(e)),
         defaultEffort: m.default_reasoning_level ?? null,
         ...(m.context_window ? { contextWindow: m.context_window } : {}),
+        ...(m.service_tiers?.some((t) => t.id === 'priority') ? { fast: true } : {}),
       }));
   } catch {
     // no cache yet (Codex never opened): Codex's own default only
@@ -69,18 +73,33 @@ export function aiModels(env: NodeJS.ProcessEnv = process.env) {
   };
 }
 
-/** The model and effort to pass, if they are among the CLI's choices; otherwise the CLI's defaults. */
+/** What the AI may do by itself (D116): read only, edit the copy, decide when to ask, everything. */
+export const PERMISSIONS = ['read', 'edit', 'auto', 'full'] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+export type Choice = { model?: string; effort?: string; speed?: 'fast'; permission?: Permission };
+
+/**
+ * The model, effort, speed and permission to pass, if they are among the CLI's choices; otherwise the
+ * CLI's defaults. Fast only for a model that has a fast tier; the permission is "edit" when not given.
+ */
 export function checkedChoice(
   cli: 'claude' | 'codex',
   model: unknown,
   effort: unknown,
   env: NodeJS.ProcessEnv = process.env,
-): { model?: string; effort?: string } {
+  extra: { speed?: unknown; permission?: unknown } = {},
+): Choice {
   const list = aiModels(env)[cli];
   const m = typeof model === 'string' ? list.find((x) => x.id === model && x.id !== 'default') : undefined;
   const efforts = m?.efforts ?? (cli === 'claude' ? CLAUDE_EFFORTS : CODEX_EFFORTS);
   const e = typeof effort === 'string' && efforts.includes(effort) && SAFE.test(effort) ? effort : undefined;
-  return { ...(m ? { model: m.id } : {}), ...(e ? { effort: e } : {}) };
+  const permission = PERMISSIONS.find((p) => p === extra.permission && p !== 'edit');
+  return {
+    ...(m ? { model: m.id } : {}),
+    ...(e ? { effort: e } : {}),
+    ...(extra.speed === 'fast' && m?.fast ? { speed: 'fast' as const } : {}),
+    ...(permission ? { permission } : {}),
+  };
 }
 
 /** A SKILL.md's name and description, from its front matter. */

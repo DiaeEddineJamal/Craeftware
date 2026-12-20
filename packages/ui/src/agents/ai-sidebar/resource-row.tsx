@@ -25,7 +25,7 @@ import {
 } from 'react';
 import { MorphPopover, MorphPopoverContent, MorphPopoverTrigger } from '@frescokit/ui/motion/popover-morph';
 import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
+import { EASE_OUT, SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
 import { useTouchCapable } from '@frescokit/ui/lib/hooks/use-touch-capable';
 import { cn } from '@frescokit/ui/lib/utils';
 import { MarqueeLabel } from './marquee-label';
@@ -207,8 +207,10 @@ export function ResourceRow({
       onDragOver={(event) => onDragOver(event, row)}
       onDrop={onDrop}
       className={cn(
-        'group/resource relative flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-xl pe-3 text-sm outline-none',
-        'text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+        'group/resource relative isolate flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-xl pe-3 text-sm outline-none',
+        'text-muted-foreground transition-colors hover:text-foreground',
+        // the hover highlight glides from row to row (FrescoKit D116); a plain tint under reduced motion
+        reduce && 'hover:bg-foreground/[0.06]',
         'focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         'data-[menu-open=true]:bg-muted data-[menu-open=true]:text-foreground',
         'data-[dragging=true]:opacity-40',
@@ -218,8 +220,16 @@ export function ResourceRow({
         !acceptsChildren && active && 'bg-muted text-foreground',
         row.item.disabled && 'cursor-not-allowed opacity-45',
       )}
-      style={{ paddingLeft: `${12 + row.depth * 16}px` }}
+      style={{ paddingInlineStart: `${12 + row.depth * 16}px` }}
     >
+      {hovered && !reduce && !row.item.disabled ? (
+        <motion.span
+          aria-hidden
+          layoutId="fk-resource-hover"
+          className="pointer-events-none absolute inset-0 -z-10 rounded-xl bg-foreground/[0.06]"
+          transition={{ duration: 0.16, ease: EASE_OUT }}
+        />
+      ) : null}
       <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
         {renderIcon?.(row.item) ?? defaultIcon(row.item, expanded)}
       </span>

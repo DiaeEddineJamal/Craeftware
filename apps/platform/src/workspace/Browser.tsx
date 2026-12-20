@@ -43,7 +43,6 @@ import { useI18n } from '@/i18n/i18n';
 import { useAttachments } from './Attachments';
 
 export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
-import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 
 type RunStatus = { state: 'stopped' | 'starting' | 'running' | 'failed'; port: number | null; url: string | null };
 type Mode = 'off' | 'select' | 'annotate';
@@ -124,7 +123,6 @@ export function BrowserPanel({
   const [width, setWidth] = useState<keyof typeof WIDTHS>('desktop');
   const [mode, setMode] = useState<Mode>('off');
   const [minimized, setMinimized] = useState(false);
-  const size = useStoredWidth('fk-atelier-browser-width', 520, 380, 1200);
   // a pick or a region waiting for the person's note (D116): an element or the elements of a region
   const [note, setNote] = useState<{ page: string; element?: any; elements?: any[] } | null>(null);
   // the page is on another origin: a reload starts its frame again
@@ -267,26 +265,8 @@ export function BrowserPanel({
   return (
     <section
       aria-label={t('br_title')}
-      className={cn(
-        'relative flex min-h-0 min-w-0 shrink-0 flex-col border-s bg-background',
-        expanded && 'flex-1',
-        minimized && 'self-start',
-      )}
-      // never so wide that the conversation gets narrower than a column of reading
-      style={expanded ? undefined : { width: Math.max(size.min, Math.min(size.width, window.innerWidth - 700)) }}
+      className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col bg-background', minimized && 'flex-none')}
     >
-      {expanded ? null : (
-        <ResizeHandle
-          edge="start"
-          width={size.width}
-          min={size.min}
-          max={size.max}
-          onResize={size.setWidth}
-          onReset={size.reset}
-          label={t('br_resize')}
-          className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
-        />
-      )}
       <div className="flex flex-wrap items-center gap-0.5 border-b px-2 py-1.5">
         <Tool label={t('br_back')} onClick={() => tell({ type: 'back' })}>
           <ArrowLeft className="rtl:-scale-x-100" />

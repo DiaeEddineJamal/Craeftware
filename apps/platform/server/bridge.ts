@@ -10,7 +10,21 @@ import type { Request, Response } from 'express';
 export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
 type Result = { ok: boolean; data?: unknown; error?: string };
 
-const ACTIONS = new Set(['open', 'snapshot', 'click', 'type', 'scroll', 'navigate', 'back', 'forward', 'press']);
+const ACTIONS = new Set([
+  'open',
+  'snapshot',
+  'click',
+  'type',
+  'scroll',
+  'navigate',
+  'back',
+  'forward',
+  'press',
+  'ask',
+  'approve',
+]);
+/** A question or an approval waits for the person (D116); the browser's actions do not wait long. */
+const WAIT_PERSON = 30 * 60_000;
 const WAIT = 60_000;
 
 export class BridgeError extends Error {
@@ -62,9 +76,12 @@ export function createBridge() {
       };
       const result = new Promise<Result>((resolve) => {
         waiting.set(command.id, resolve);
-        setTimeout(() => {
-          if (waiting.delete(command.id)) resolve({ ok: false, error: 'The browser did not answer in time.' });
-        }, WAIT);
+        setTimeout(
+          () => {
+            if (waiting.delete(command.id)) resolve({ ok: false, error: 'No answer came in time.' });
+          },
+          action === 'ask' || action === 'approve' ? WAIT_PERSON : WAIT,
+        );
       });
       for (const send of set) send(command);
       return result;

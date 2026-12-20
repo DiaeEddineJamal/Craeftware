@@ -74,7 +74,9 @@ type Block =
   | { type: 'h'; level: number; text: string }
   | { type: 'ul'; start: number; items: string[] }
   | { type: 'ol'; start: number; items: string[] }
-  | { type: 'code'; lang: string; text: string };
+  | { type: 'code'; lang: string; text: string }
+  // FrescoKit (D116): a markdown table, as the AIs often answer with one
+  | { type: 'table'; head: string[]; align: ('start' | 'center' | 'end')[]; rows: string[][] };
 
 const FENCE = /^\s*```(.*)$/;
 const HEADING = /^(#{1,3})\s+(.*)$/;
@@ -82,9 +84,22 @@ const QUOTE = /^>\s?(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const ORDERED = /^\s*(\d+)[.)]\s+(.*)$/;
 const SAFE_HREF = /^(https?:|mailto:|\/|#)/i;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const cells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map((c) => c.trim());
 
 const startsBlock = (line: string) =>
-  FENCE.test(line) || HEADING.test(line) || QUOTE.test(line) || BULLET.test(line) || ORDERED.test(line);
+  FENCE.test(line) ||
+  HEADING.test(line) ||
+  QUOTE.test(line) ||
+  BULLET.test(line) ||
+  ORDERED.test(line) ||
+  TABLE_ROW.test(line);
 
 function parseBlocks(src: string): Block[] {
   const lines = src.split('\n');
@@ -106,6 +121,25 @@ function parseBlocks(src: string): Block[] {
     }
     if (!line.trim()) {
       i += 1;
+      continue;
+    }
+    // a table: a header row, a rule of dashes, then rows
+    if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
+      const head = cells(line);
+      const align = cells(lines[i + 1]).map((c) =>
+        c.startsWith(':') && c.endsWith(':')
+          ? ('center' as const)
+          : c.endsWith(':')
+            ? ('end' as const)
+            : ('start' as const),
+      );
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && TABLE_ROW.test(lines[i])) {
+        rows.push(cells(lines[i]));
+        i += 1;
+      }
+      blocks.push({ type: 'table', head, align, rows });
       continue;
     }
     const heading = line.match(HEADING);
@@ -283,6 +317,14 @@ function Word({ animate, ink, children }: { animate: boolean; ink?: string; chil
 
 type Ctx = { i: number; from: number; ink?: string; caret: React.ReactNode };
 
+/** FrescoKit (D116): a code span that names a file or folder. */
+const PATH =
+  /^(\.{0,2}\/)?[\w@.-]+(\/[\w@.[\]-]+)+\/?$|^[\w-]+\.(tsx?|jsx?|json|md|css|html|png|jpe?g|svg|ts|mjs|toml|ya?ml|env)$/;
+const URL_TOKEN = /^https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]$/;
+const MENTION = /^@(claude|codex)\b/i;
+const LINK_CLASS =
+  'text-[#2f6fde] underline decoration-[1.5px] underline-offset-4 decoration-[#2f6fde]/40 hover:decoration-[#2f6fde] dark:text-[#7aa7f0] dark:decoration-[#7aa7f0]/40';
+
 function renderInline(nodes: Inline[], ctx: Ctx): React.ReactNode[] {
   return nodes.flatMap((node): React.ReactNode[] => {
     const key = ctx.i;
@@ -295,9 +337,21 @@ function renderInline(nodes: Inline[], ctx: Ctx): React.ReactNode[] {
           return token.includes('\n') ? <br key={`b${key}-${t}`} /> : token;
         }
         ctx.i += 1;
+        // a bare address is a link, a mention takes its AI's colour
+        const kind = URL_TOKEN.test(token) ? 'url' : MENTION.test(token) ? 'mention' : null;
         return (
           <Word key={`w${ctx.i}`} animate={ctx.i > ctx.from} ink={ctx.ink}>
-            {token}
+            {kind === 'url' ? (
+              <a href={token} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+                {token}
+              </a>
+            ) : kind === 'mention' ? (
+              <span className="font-medium" style={{ color: /codex/i.test(token) ? '#2f6fde' : '#c96442' }}>
+                {token}
+              </span>
+            ) : (
+              token
+            )}
           </Word>
         );
       });
@@ -306,7 +360,15 @@ function renderInline(nodes: Inline[], ctx: Ctx): React.ReactNode[] {
       ctx.i += 1;
       return [
         <Word key={`w${ctx.i}`} animate={ctx.i > ctx.from} ink={ctx.ink}>
-          <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.85em]">{node.text}</code>
+          <code
+            className={cn(
+              'rounded-md px-1.5 py-0.5 font-mono text-[0.85em]',
+              // a file or folder reads apart from other code
+              PATH.test(node.text.trim()) ? 'bg-primary/10 text-primary-ink dark:text-primary' : 'bg-muted',
+            )}
+          >
+            {node.text}
+          </code>
         </Word>,
       ];
     }
@@ -323,14 +385,7 @@ function renderInline(nodes: Inline[], ctx: Ctx): React.ReactNode[] {
     }
     return [
       node.href ? (
-        <a
-          key={`a${key}`}
-          href={node.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline decoration-[1.5px] underline-offset-4"
-          style={{ textDecorationColor: `color-mix(in srgb, ${ctx.ink ?? 'currentColor'} 40%, transparent)` }}
-        >
+        <a key={`a${key}`} href={node.href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
           {children}
         </a>
       ) : (
@@ -404,14 +459,17 @@ function CodeBlock({ lang, text, children }: { lang: string; text: string; child
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-muted/50">
+    <div className="min-w-0 overflow-hidden rounded-xl border bg-muted/50">
       <div className="flex h-9 items-center justify-between ps-4 pe-1.5 text-[12px] text-foreground-subtle">
         <span className="font-mono">{lang || labels.code}</span>
         <IconButton label={copied ? labels.copied : labels.copyCode} onClick={copy} className="size-7">
           <SwapIcon on={copied} off={<Copy className="size-3.5" />} onIcon={<Check className="size-3.5" />} />
         </IconButton>
       </div>
-      <pre dir="ltr" className="overflow-x-auto px-4 pb-4 font-mono text-[13px] leading-6">
+      <pre
+        dir="ltr"
+        className="max-h-96 overflow-auto px-4 pb-4 font-mono text-[13px] leading-6 [scrollbar-width:thin]"
+      >
         <code>{children}</code>
       </pre>
     </div>
@@ -585,7 +643,8 @@ function StreamingResponse({
         data-slot="streaming-response"
         data-status={status}
         aria-busy={!settled}
-        className={cn('flex flex-col text-[15px] leading-7', className)}
+        // FrescoKit (D116): nothing inside may widen the column; wide code scrolls in its own box
+        className={cn('flex min-w-0 flex-col text-[15px] leading-7 [&>*]:min-w-0 break-words', className)}
         {...props}
       >
         <div className="flex flex-col gap-4 break-words">{content.length ? content : caret && <p>{caret}</p>}</div>
@@ -684,6 +743,36 @@ function renderBlock(block: Block, ctx: Ctx, caret: boolean, final = true): Reac
         {lines}
         {caret && ctx.caret}
       </CodeBlock>
+    );
+  }
+  if (block.type === 'table') {
+    const alignClass = (n: number) =>
+      block.align[n] === 'center' ? 'text-center' : block.align[n] === 'end' ? 'text-end tabular-nums' : 'text-start';
+    return (
+      <div className="min-w-0 overflow-x-auto rounded-xl border [scrollbar-width:thin]">
+        <table className="w-full border-collapse text-sm">
+          <thead className="bg-muted/50">
+            <tr>
+              {block.head.map((h, n) => (
+                <th key={n} className={cn('border-b px-3 py-2 font-medium whitespace-nowrap', alignClass(n))}>
+                  {inline(h, false)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {block.rows.map((row, r) => (
+              <tr key={r} className="border-b last:border-b-0">
+                {block.head.map((_, n) => (
+                  <td key={n} className={cn('px-3 py-1.5 align-top', alignClass(n))}>
+                    {inline(row[n] ?? '', caret && r === block.rows.length - 1 && n === block.head.length - 1)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     );
   }
   if (block.type === 'h') {

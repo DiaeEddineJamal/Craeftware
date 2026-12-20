@@ -4,8 +4,8 @@
  * in a browser it says how FrescoKit updates there. This computer lists the tools FrescoKit uses, found
  * or not, with how to install what is missing.
  */
-import { ArrowsClockwise, Check, WarningCircle } from '@phosphor-icons/react';
-import { useQuery } from '@tanstack/react-query';
+import { ArrowsClockwise, Check, Copy, DownloadSimple, WarningCircle } from '@phosphor-icons/react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Spinner } from '@frescokit/ui/loader';
@@ -13,10 +13,11 @@ import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
 import { Switch } from '@frescokit/ui/switch';
 import { toast } from '@frescokit/ui/toast';
 import { cn } from '@frescokit/ui/lib/utils';
-import { api, useSession } from '@/api';
+import { api, errorKey, useSession } from '@/api';
 import { autoUpdateCheck, checkUpdate, inDesktop, relaunch, setAutoUpdateCheck, type UpdateInfo } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
+import { JobLog, useJob } from '@/jobs';
 
 type Found = Awaited<ReturnType<typeof checkUpdate>>;
 type State =
@@ -204,6 +205,61 @@ const INSTALL: Record<string, Record<'windows' | 'mac' | 'linux', string>> = {
   },
 };
 
+/**
+ * A missing or old tool's command, with Copy and, where the platform can run it, Install (D116): the
+ * server runs only its own fixed command for the tool, never this text.
+ */
+function ToolFix({ tool, command }: { tool: Tool; command: string }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const session = useSession();
+  const installer = useQuery({
+    queryKey: ['installer'],
+    queryFn: () => api<{ winget: boolean }>('/api/system/installer'),
+    staleTime: Infinity,
+  });
+  const label = t(`sys_${tool.name}` as MessageKey);
+  const job = useJob((e) => {
+    void qc.invalidateQueries({ queryKey: ['system'] });
+    void qc.invalidateQueries({ queryKey: ['ai'] });
+    if (e.type === 'done') toast.success(t('setup_installed', { tool: label }));
+    else toast.error(t('setup_install_failed', { tool: label }));
+  });
+  const npmTool = tool.name === 'claude' || tool.name === 'codex';
+  const canInstall = npmTool || (session.data?.platform === 'win32' && !!installer.data?.winget);
+  const install = useMutation({
+    mutationFn: () => api<{ job: string }>(`/api/system/install/${tool.name}`, { body: {} }),
+    onSuccess: (r) => job.follow(r.job),
+    onError: (e) => toast.error(t(errorKey(e))),
+  });
+  const busy = install.isPending || job.running;
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-1 rounded-md bg-muted py-1 ps-3 pe-1">
+        <code dir="ltr" className="min-w-0 flex-1 truncate font-mono text-xs" title={command}>
+          {command}
+        </code>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('copy_code')}
+          title={t('copy_code')}
+          onClick={() => void navigator.clipboard?.writeText(command).then(() => toast.success(t('copied')))}
+        >
+          <Copy />
+        </Button>
+        {canInstall ? (
+          <Button size="sm" disabled={busy} onClick={() => install.mutate()}>
+            {busy ? <Spinner size={14} className="text-current" /> : <DownloadSimple />}
+            {busy ? t('setup_installing') : tool.version ? t('setup_update') : t('setup_install')}
+          </Button>
+        ) : null}
+      </div>
+      {job.lines.length ? <JobLog lines={job.lines} /> : null}
+    </div>
+  );
+}
+
 export const useSystemTools = (refresh = false) =>
   useQuery({
     queryKey: ['system', refresh],
@@ -245,13 +301,11 @@ export function SystemSettings() {
               {tool.version}
             </span>
           ) : (
-            <div className="grid gap-1">
+            <div className="grid gap-1.5">
               <p className="text-xs text-muted-foreground">
                 {tool.version ? t('sys_too_old', { version: tool.version }) : t('sys_missing')}
               </p>
-              <code dir="ltr" className="block rounded-md bg-muted px-3 py-2 font-mono text-xs">
-                {INSTALL[tool.name]?.[where]}
-              </code>
+              <ToolFix tool={tool} command={INSTALL[tool.name]?.[where] ?? ''} />
             </div>
           )}
         </SettingsRow>

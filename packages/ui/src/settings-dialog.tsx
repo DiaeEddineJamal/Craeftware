@@ -41,8 +41,8 @@ export function SettingsDialog({
   const shown = sections.find((s) => s.id === current) ?? sections[0];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="block max-w-[52rem] gap-0 p-0">
-        <div className="grid h-[min(36rem,80svh)] grid-cols-1 sm:grid-cols-[13rem_minmax(0,1fr)]">
+      <DialogContent className="block max-w-[56rem] gap-0 p-0">
+        <div className="grid h-[min(40rem,84svh)] grid-cols-1 sm:grid-cols-[13rem_minmax(0,1fr)]">
           <nav aria-label={title} className="flex flex-col gap-0.5 border-b bg-sidebar p-2 sm:border-b-0 sm:border-e">
             <DialogTitle className="px-2 pb-2 pt-1.5 text-xs font-medium text-foreground-subtle">{title}</DialogTitle>
             {/* Rare UI's bounce sidebar (D100): a dot arcs to the chosen section */}

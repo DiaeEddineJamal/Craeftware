@@ -16,10 +16,40 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Commands:** let the AI run tests and builds in its working copy, when you switch it on.
 - **An integrated browser:** see the project's back office or any local server beside the conversation. Pick an element or mark a region to show the AI what you mean, try phone and tablet widths, start and stop the project, expand, pop out or minimize it.
 - **Resizable sidebars:** drag the main sidebar and the conversation list wider or narrower.
+- **The AIs use the browser themselves:** Claude and Codex open the back office, read it, click and type to check their work, with a cursor in their colour showing who is acting.
+- **They ask when they need you:** questions with options, and permission requests you allow or deny.
+- **Steering:** write to Claude while it works and it takes your message into account without stopping.
+- **Two AIs together:** mention @Claude and @Codex in one message; they work in turn on the same copy and hand work over to each other.
+- **Progress while they work:** their to-do list, the thinking status and each command with its output.
+- **Context, Compact and usage limits** under the message box, and one picker for the AI, its model and its effort.
+- **Attachments:** files and pasted images, and picks from the browser with your notes, as cards above the message box.
+- **Generated images** can be downloaded or saved into the project.
+- **Projects as folders** in the Atelier, each with its own conversations.
+- **A database choice** for new projects: the built-in PostgreSQL, Supabase or Neon, with a connection test.
 
 ### Changed
 
 - Write with AI is now called the Atelier everywhere.
+- The Atelier can change any part of a project, FrescoKit's core included (with a warning: an upgrade replaces those changes).
+- The terminal sits in the right panel with the browser.
+- A project's sections (Canvas, Modules, Code…) are in the sidebar under the project, instead of tabs.
+- Instructions and memory open in a dialog.
+- Borders show better in light mode.
+- The Modules tab lists the modules a project came with, and those an AI adds.
+- Entering the Atelier folds the sidebar to give it room.
+- A short message now uses a fraction of the context it did (about 15K instead of 50K for Claude), and the context meter shows what the conversation really holds.
+- The splash screen reveals the name under the logo.
+- A new model picker: providers, searchable models with shortcuts, reasoning, Standard or Fast, and permissions from read only to full access.
+- The + of the message box adds files, photos or a whole folder, opens slash commands, connectors and the permission mode.
+- Any file can be attached, shown as a card with its type; files can be dragged onto the conversation.
+- Settings and the other windows open slightly bigger.
+- Attached files sit inside the message box and stay with your message in the conversation.
+- AI replies are no longer cut short; tables are drawn as tables, and long commands or code no longer stretch the conversation.
+- Settings shows a missing tool with Copy and Install buttons.
+- A new Connectors page: a catalogue of useful connectors grouped by type, with each service's own icon.
+- Long names and paths wrap inside their boxes everywhere.
+- Windows and menus use a neutral grey, without the warm cast.
+- The new-client wizard links straight to where Supabase and Neon show the connection string.
 - The desktop app grants its permissions to the platform's own page only.
 
 ## 0.8.0

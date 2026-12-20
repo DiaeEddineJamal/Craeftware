@@ -12,6 +12,11 @@ export type ProjectEntry = {
   url?: string;
   /** Block positions on the canvas, by block id. */
   canvas?: Record<string, { x: number; y: number }>;
+  /**
+   * Its database when it runs here (D117): the platform's local PostgreSQL by default, or a hosted one
+   * (Supabase, Neon) by its connection string, kept here and never in the client's repository.
+   */
+  database?: { kind: 'local' } | { kind: 'hosted'; provider: 'supabase' | 'neon' | 'other'; url: string };
 };
 export type HomeData = {
   projectsDir: string;

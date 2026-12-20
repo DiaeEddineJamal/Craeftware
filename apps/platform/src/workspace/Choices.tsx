@@ -3,7 +3,20 @@
  * for next time, and a skill picked from / in the message box. The server checks every choice
  * against the CLI's own lists before it reaches a command line.
  */
-import { Brain, CaretDown, Check, Lightning, Sparkle, X } from '@phosphor-icons/react';
+import {
+  Brain,
+  CaretDown,
+  CaretUp,
+  Check,
+  Lightning,
+  Lock,
+  MagnifyingGlass,
+  PencilSimple,
+  ShieldCheck,
+  ShieldSlash,
+  Sparkle,
+  X,
+} from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -29,9 +42,10 @@ export type ModelChoice = {
   efforts: string[];
   defaultEffort: string | null;
   contextWindow?: number;
+  fast?: boolean;
 };
 export type Skill = { name: string; description: string };
-type Choice = { model?: string; effort?: string };
+type Choice = { model?: string; effort?: string; speed?: 'fast' };
 
 const KEY = 'fk-atelier-choice';
 
@@ -237,10 +251,37 @@ export function SkillMenu({ menu, prefix = '/' }: { menu: ReturnType<typeof useS
   );
 }
 
+/** What the AI may do by itself (D116), as the server takes it. */
+export type Permission = 'read' | 'edit' | 'auto' | 'full';
+export const PERMISSION_ICONS: Record<Permission, typeof Lock> = {
+  read: Lock,
+  edit: PencilSimple,
+  auto: ShieldCheck,
+  full: ShieldSlash,
+};
+const PERMISSION_KEY = 'fk-atelier-permission';
+
+/** The permission picked, the same for both AIs and kept between visits. */
+export function useAtelierPermission() {
+  const [permission, setState] = useState<Permission>(() => {
+    const saved = localStorage.getItem(PERMISSION_KEY);
+    return saved === 'read' || saved === 'auto' || saved === 'full' ? saved : 'edit';
+  });
+  const set = useCallback((p: Permission) => {
+    localStorage.setItem(PERMISSION_KEY, p);
+    setState(p);
+  }, []);
+  return { permission, set };
+}
+
+/** Each provider's colour, the one its cursor and mentions use. */
+const AGENT_COLOUR: Record<CliName, string> = { claude: '#c96442', codex: '#2f6fde' };
+
 /**
- * The AI, its model and its effort in one small window, as in Claude's desktop app (D116): a tab per
- * provider, its models, and its effort as one row, so nothing scrolls. The provider's mark says who
- * answers.
+ * The AI, its model, its reasoning, its speed and what it may do, in one window (D116). Providers the
+ * platform found sit on a rail, each with its own colour; the models of the one shown are searchable
+ * and take Ctrl+1 to Ctrl+9; the reasoning is the model's own; Standard or Fast for a model that has a
+ * fast tier; the permissions open from the corner.
  */
 export function AgentMenu({
   clis,
@@ -248,6 +289,7 @@ export function AgentMenu({
   onCli,
   models,
   choices,
+  permission,
   footer,
 }: {
   clis: { name: CliName; label: string }[];
@@ -255,17 +297,19 @@ export function AgentMenu({
   onCli(cli: CliName): void;
   models: Partial<Record<CliName, ModelChoice[]>>;
   choices: ReturnType<typeof useAtelierChoice>;
-  /** Below the effort: the usage and limits of the provider shown. */
+  permission: ReturnType<typeof useAtelierPermission>;
+  /** Under the reasoning: the usage and limits of the provider shown. */
   footer?: (cli: CliName) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<CliName>(cli);
+  const [query, setQuery] = useState('');
+  const [permsOpen, setPermsOpen] = useState(false);
   const shownTab = open ? tab : cli;
-  const choice = choices.all[cli] ?? {};
-  const current = (models[cli] ?? []).find((m) => m.id === choice.model);
+  const modelOf = (name: CliName) => (models[name] ?? []).find((m) => m.id === choices.all[name]?.model);
   const effortsOf = (name: CliName) => {
-    const m = (models[name] ?? []).find((x) => x.id === choices.all[name]?.model);
+    const m = modelOf(name);
     return m
       ? m.efforts
       : name === 'claude'
@@ -273,86 +317,169 @@ export function AgentMenu({
         : ['low', 'medium', 'high', 'xhigh'];
   };
   const effortLabel = (e: string) => t(`ai_effort_${e}` as MessageKey);
+  const choice = choices.all[cli] ?? {};
+  const fastOn = (name: CliName) => choices.all[name]?.speed === 'fast' && !!modelOf(name)?.fast;
   const label = [
-    current?.label ?? t('ai_model_default'),
+    modelOf(cli)?.label ?? t('ai_model_default'),
     choice.effort && effortsOf(cli).includes(choice.effort) ? effortLabel(choice.effort) : null,
   ]
     .filter(Boolean)
     .join(' · ');
   const tabChoice = choices.all[shownTab] ?? {};
-  const tabModels = (models[shownTab] ?? []).filter((m) => m.id !== 'default');
-  const tabEfforts = effortsOf(shownTab);
+  const tabModel = modelOf(shownTab);
+  const list = [
+    { id: '', label: t('ai_model_default') } as ModelChoice,
+    ...(models[shownTab] ?? []).filter((m) => m.id !== 'default'),
+  ].filter((m) => m.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const pickModel = (id: string) => {
+    const next = (models[shownTab] ?? []).find((x) => x.id === id);
+    const keep = tabChoice.effort;
+    choices.set(shownTab, {
+      model: id || undefined,
+      effort: next && keep && !next.efforts.includes(keep) ? undefined : keep,
+      speed: tabChoice.speed,
+    });
+    if (shownTab !== cli) onCli(shownTab);
+  };
+  const PermIcon = PERMISSION_ICONS[permission.permission];
   return (
     <Popover
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setTab(cli);
+        setPermsOpen(false);
+        if (o) {
+          setTab(cli);
+          setQuery('');
+        }
       }}
     >
       <PopoverTrigger asChild>
         <button type="button" className={cn(pill, 'text-foreground')} title={t('ai_choose_model', { name: label })}>
-          <ProviderIcon cli={cli} className="size-4" />
+          <ProviderIcon cli={cli} className="size-4" aria-hidden />
           <span className="max-w-48 truncate">{label}</span>
-          <CaretDown className="size-3 text-muted-foreground" />
+          {fastOn(cli) ? (
+            <Lightning weight="fill" aria-label={t('ai_speed_fast')} className="size-3.5 text-primary" />
+          ) : null}
+          <CaretDown aria-hidden className="size-3 text-muted-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-80 p-0">
-        <div role="tablist" aria-label={t('ai_provider')} className="flex gap-1 border-b p-1.5">
-          {clis.map((c) => (
-            <button
-              key={c.name}
-              type="button"
-              role="tab"
-              aria-selected={shownTab === c.name}
-              onClick={() => setTab(c.name)}
-              className={cn(
-                'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
-                shownTab === c.name ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
+      <PopoverContent
+        align="start"
+        side="top"
+        className="w-[min(40rem,calc(100vw-2rem))] overflow-hidden p-0"
+        onKeyDown={(e) => {
+          // Ctrl+1 to Ctrl+9 pick the models in the order shown
+          const n = Number(e.key);
+          if (!(e.ctrlKey || e.metaKey) || !Number.isInteger(n) || n < 1 || n > 9 || !list[n - 1]) return;
+          e.preventDefault();
+          pickModel(list[n - 1]!.id);
+        }}
+      >
+        <div className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,13rem)]">
+          <div
+            role="tablist"
+            aria-label={t('ai_provider')}
+            aria-orientation="vertical"
+            className="flex flex-col items-center gap-1 border-e py-2"
+          >
+            {clis.map((c) => {
+              const on = shownTab === c.name;
+              return (
+                <button
+                  key={c.name}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  aria-label={c.label}
+                  title={c.label}
+                  onClick={() => {
+                    setTab(c.name);
+                    setQuery('');
+                  }}
+                  className={cn(
+                    'relative grid size-9 place-items-center rounded-lg transition-colors',
+                    on ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                  )}
+                >
+                  {/* the provider's own colour marks the one shown */}
+                  {on ? (
+                    <span
+                      aria-hidden
+                      className="absolute -end-2 inset-y-2 w-0.5 rounded-full"
+                      style={{ background: AGENT_COLOUR[c.name] }}
+                    />
+                  ) : null}
+                  <ProviderIcon cli={c.name} className="size-[18px]" aria-hidden />
+                  {c.name === cli ? (
+                    <span
+                      aria-hidden
+                      className="absolute end-1 top-1 size-1.5 rounded-full bg-primary ring-2 ring-popover"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex min-w-0 flex-col border-e">
+            <label className="flex h-11 items-center gap-2 border-b px-3">
+              <MagnifyingGlass aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('ai_search_models')}
+                aria-label={t('ai_search_models')}
+                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-foreground-subtle"
+              />
+            </label>
+            <div role="radiogroup" aria-label={t('ai_model_section')} className="h-64 overflow-y-auto p-1.5">
+              {list.length ? (
+                list.map((m, i) => {
+                  const picked = shownTab === cli && (choices.all[cli]?.model ?? '') === m.id;
+                  return (
+                    <button
+                      key={m.id || 'default'}
+                      type="button"
+                      role="radio"
+                      aria-checked={picked}
+                      onClick={() => pickModel(m.id)}
+                      className={cn(
+                        'flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-sm transition-colors hover:bg-accent',
+                        picked && 'text-foreground',
+                      )}
+                    >
+                      <ProviderIcon cli={shownTab} aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="min-w-0 truncate">{m.label}</span>
+                      {m.fast ? <Lightning aria-hidden className="size-3 shrink-0 text-foreground-subtle" /> : null}
+                      {picked ? <Check aria-hidden weight="bold" className="size-3.5 shrink-0 text-primary" /> : null}
+                      {i < 9 ? (
+                        <kbd
+                          aria-hidden
+                          className="ms-auto rounded border bg-muted/60 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground"
+                        >
+                          Ctrl+{i + 1}
+                        </kbd>
+                      ) : null}
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('ai_models_none')}</p>
               )}
-            >
-              <ProviderIcon cli={c.name} className="size-3.5" />
-              {c.label}
-              {c.name === cli ? (
-                <span className="size-1.5 rounded-full bg-primary" aria-label={t('ai_in_use')} />
-              ) : null}
-            </button>
-          ))}
-        </div>
-        <div role="radiogroup" aria-label={t('ai_model_section')} className="max-h-56 overflow-y-auto p-1.5">
-          {[{ id: '', label: t('ai_model_default') }, ...tabModels].map((m) => {
-            const picked = shownTab === cli && (choice.model ?? '') === m.id;
-            return (
-              <button
-                key={m.id || 'default'}
-                type="button"
-                role="radio"
-                aria-checked={picked}
-                onClick={() => {
-                  const next = (models[shownTab] ?? []).find((x) => x.id === m.id);
-                  const keep = tabChoice.effort;
-                  choices.set(shownTab, {
-                    model: m.id || undefined,
-                    effort: next && keep && !next.efforts.includes(keep) ? undefined : keep,
-                  });
-                  if (shownTab !== cli) onCli(shownTab);
-                }}
-                className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-start text-sm hover:bg-accent"
-              >
-                {m.label}
-                {picked ? <Check className="size-3.5 text-primary" /> : null}
-              </button>
-            );
-          })}
-        </div>
-        {tabEfforts.length ? (
-          <div className="grid gap-1.5 border-t p-2.5">
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Brain className="size-3.5" />
-              {t('ai_effort')}
-            </span>
-            <div role="radiogroup" aria-label={t('ai_effort')} className="flex flex-wrap gap-1">
-              {['', ...tabEfforts].map((e) => {
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col">
+            <div className="flex h-11 items-center justify-between gap-2 border-b px-3">
+              <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Brain aria-hidden className="size-4" />
+                {t('ai_reasoning')}
+              </span>
+              <span className="truncate font-mono text-[11px] text-foreground-subtle">
+                {tabModel?.label ?? t('ai_model_default')}
+              </span>
+            </div>
+            <div role="radiogroup" aria-label={t('ai_effort')} className="grid content-start gap-0.5 p-1.5">
+              {['', ...effortsOf(shownTab)].map((e) => {
                 const on = (tabChoice.effort ?? '') === e;
                 return (
                   <button
@@ -360,23 +487,115 @@ export function AgentMenu({
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => choices.set(shownTab, { model: tabChoice.model, effort: e || undefined })}
-                    className={cn(
-                      'rounded-md border px-2 py-1 text-xs transition-colors',
-                      on
-                        ? 'border-primary/50 bg-primary/10 text-foreground'
-                        : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                    )}
+                    onClick={() => choices.set(shownTab, { ...tabChoice, effort: e || undefined })}
+                    className="flex h-8 items-center justify-between rounded-md px-2.5 text-start text-sm transition-colors hover:bg-accent"
                   >
                     {e ? effortLabel(e) : t('ai_effort_auto')}
+                    {on ? <Check aria-hidden weight="bold" className="size-3.5 text-primary" /> : null}
                   </button>
                 );
               })}
             </div>
+            {footer ? <div className="mt-auto border-t p-2.5">{footer(shownTab)}</div> : null}
           </div>
-        ) : null}
-        {footer ? <div className="border-t p-2.5">{footer(shownTab)}</div> : null}
+          {permsOpen ? (
+            <PermissionsCard
+              value={permission.permission}
+              onChange={(p) => {
+                permission.set(p);
+              }}
+            />
+          ) : null}
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t p-2">
+          <div role="radiogroup" aria-label={t('ai_speed')} className="flex rounded-lg bg-muted/60 p-0.5">
+            {(['standard', 'fast'] as const).map((s) => {
+              const on = s === 'fast' ? fastOn(shownTab) : !fastOn(shownTab);
+              const can = s === 'standard' || !!tabModel?.fast;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={!can}
+                  title={can ? undefined : t('ai_speed_fast_none')}
+                  onClick={() => choices.set(shownTab, { ...tabChoice, speed: s === 'fast' ? 'fast' : undefined })}
+                  className={cn(
+                    'flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+                    on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {s === 'fast' ? (
+                    <Lightning
+                      aria-hidden
+                      weight={on ? 'fill' : 'regular'}
+                      className={cn('size-3.5', on && 'text-primary')}
+                    />
+                  ) : null}
+                  {t(s === 'fast' ? 'ai_speed_fast' : 'ai_speed_standard')}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            aria-expanded={permsOpen}
+            onClick={() => setPermsOpen((o) => !o)}
+            className={cn(
+              'flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors hover:bg-accent',
+              permsOpen && 'bg-accent',
+              permission.permission === 'full' && 'border-primary/40 text-primary',
+            )}
+          >
+            <PermIcon aria-hidden className="size-3.5" />
+            {t(`ai_perm_${permission.permission}` as MessageKey)}
+            <CaretUp
+              aria-hidden
+              className={cn('size-3 text-muted-foreground transition-transform', !permsOpen && 'rotate-180')}
+            />
+          </button>
+        </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The four permissions as one segmented row, the picked one described under it. */
+function PermissionsCard({ value, onChange }: { value: Permission; onChange(p: Permission): void }) {
+  const { t } = useI18n();
+  return (
+    <div className="absolute end-2 bottom-2 z-10 w-72 rounded-xl border bg-popover p-3 shadow-lg">
+      <span className="text-xs text-muted-foreground">{t('ai_permissions')}</span>
+      <div
+        role="radiogroup"
+        aria-label={t('ai_permissions')}
+        className="mt-2 grid grid-cols-4 rounded-lg bg-muted/60 p-0.5"
+      >
+        {(Object.keys(PERMISSION_ICONS) as Permission[]).map((p) => {
+          const Icon = PERMISSION_ICONS[p];
+          const on = value === p;
+          return (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={t(`ai_perm_${p}` as MessageKey)}
+              title={t(`ai_perm_${p}` as MessageKey)}
+              onClick={() => onChange(p)}
+              className={cn(
+                'grid h-7 place-items-center rounded-md transition-colors',
+                on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <Icon className={cn('size-4', on && p === 'full' && 'text-primary')} />
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2.5 text-sm font-medium">{t(`ai_perm_${value}` as MessageKey)}</p>
+      <p className="text-xs text-pretty text-muted-foreground">{t(`ai_perm_${value}_desc` as MessageKey)}</p>
+    </div>
   );
 }

@@ -16,7 +16,7 @@ import type { CliName, ModelChoice } from './Choices';
 import { ProviderIcon } from './ProviderIcons';
 
 type Limits = { at: number; windows: { name: string; used: number; resetsAt: number | null }[] };
-type Usage = { input: number; output: number; cost?: number; model?: string; window?: number };
+type Usage = { input: number; output: number; cost?: number; model?: string; window?: number; context?: number };
 
 export const useLimits = () =>
   useQuery({
@@ -97,7 +97,9 @@ export function ContextMeter({
   const qc = useQueryClient();
   const window =
     last?.window ?? models.find((m) => m.contextWindow)?.contextWindow ?? (cli === 'claude' ? 200_000 : undefined);
-  const used = last && window ? last.input / window : 0;
+  // the latest call's context, not the turn's total (D116)
+  const inContext = last ? (last.context ?? last.input) : 0;
+  const used = last && window ? inContext / window : 0;
   const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const compact = useMutation({
     mutationFn: () => api(`/api/projects/${projectId}/conversations/${cid}/compact`, { body: { cli } }),
@@ -126,7 +128,7 @@ export function ContextMeter({
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-medium">{t('ai_context')}</span>
             <span className="font-mono text-xs text-muted-foreground">
-              {last && window ? `${n.format(last.input)} / ${n.format(window)}` : t('ai_context_none')}
+              {last && window ? `${n.format(inContext)} / ${n.format(window)}` : t('ai_context_none')}
             </span>
           </div>
           <Bar value={used} />

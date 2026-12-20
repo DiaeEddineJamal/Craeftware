@@ -37,6 +37,38 @@ describe('the Atelier’s choices', () => {
     expect(checkedChoice('claude', 'haiku', 'high', env)).toEqual({ model: 'haiku' });
   });
 
+  it('takes Fast only for a model with a fast tier, and a known permission (D116)', () => {
+    fs.mkdirSync(env.CODEX_HOME, { recursive: true });
+    fs.writeFileSync(
+      path.join(env.CODEX_HOME, 'models_cache.json'),
+      JSON.stringify({
+        models: [
+          { slug: 'gpt-quick', visibility: 'list', service_tiers: [{ id: 'priority', name: 'Fast' }] },
+          { slug: 'gpt-slow', visibility: 'list' },
+        ],
+      }),
+    );
+    expect(aiModels(env).codex.map((m) => [m.id, !!m.fast])).toEqual([
+      ['gpt-quick', true],
+      ['gpt-slow', false],
+    ]);
+    expect(checkedChoice('codex', 'gpt-quick', undefined, env, { speed: 'fast' })).toEqual({
+      model: 'gpt-quick',
+      speed: 'fast',
+    });
+    expect(checkedChoice('codex', 'gpt-slow', undefined, env, { speed: 'fast' })).toEqual({ model: 'gpt-slow' });
+    expect(checkedChoice('claude', 'opus', undefined, env, { speed: 'fast', permission: 'full' })).toEqual({
+      model: 'opus',
+      speed: 'fast',
+      permission: 'full',
+    });
+    // "edit" is the default, so it is not passed; anything unknown is dropped
+    expect(checkedChoice('claude', 'haiku', undefined, env, { speed: 'fast', permission: 'edit' })).toEqual({
+      model: 'haiku',
+    });
+    expect(checkedChoice('claude', undefined, undefined, env, { permission: 'root; rm' })).toEqual({});
+  });
+
   it('reads skills, with folded descriptions', () => {
     const skill = path.join(env.CLAUDE_CONFIG_DIR, 'skills', 'tidy');
     fs.mkdirSync(skill, { recursive: true });

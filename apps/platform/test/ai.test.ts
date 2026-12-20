@@ -371,6 +371,28 @@ describe('two AIs in one conversation (D116)', () => {
     p = await platform(fakeAiEnv().env);
   });
 
+  it('takes a message while Claude Code works, without stopping it (steering)', async () => {
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'take a moment, add a hook' },
+    });
+    await new Promise((ok) => setTimeout(ok, 700));
+    const steer = await p.api(`/api/projects/${p.id}/conversations/${c.id}/steer`, {
+      method: 'POST',
+      body: { text: 'also add a note' },
+    });
+    expect(steer.body).toEqual({ mode: 'live' });
+    const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('Noted while working: also add a note');
+    const turn = (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns[0];
+    expect(turn.steered).toEqual(['also add a note']);
+    expect(
+      (await p.api(`/api/projects/${p.id}/conversations/${c.id}/steer`, { method: 'POST', body: { text: 'late' } }))
+        .status,
+    ).toBe(409);
+  });
+
   it('runs the AI mentioned, then the one it hands over to, on the same copy', async () => {
     const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
     const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {

@@ -1,8 +1,10 @@
 <!doctype html>
 <!--
-  What the window shows for the second or two the platform's server takes to start (D111): the mark,
-  its terracotta passing from tile to tile, on its own page colours (light #ffffff / dark #191919). The window
-  then opens the platform itself, the same screens as in the browser.
+  What the window shows while the platform's server starts, three seconds at the least (D111, D116): the
+  mark, its terracotta passing from tile to tile, and "FrescoKit" revealed under it letter by letter, as
+  beUI's text reveal (beui.dev/components/motion/text-animation/reveal, MIT): each letter rises from 40%
+  below while it unblurs from 12px. On its own page colours (light #ffffff / dark #191919). The window then
+  opens the platform itself, the same screens as in the browser.
 -->
 <html lang="en">
   <head>
@@ -14,13 +16,13 @@
         color-scheme: light dark;
         --bg: #ffffff;
         --fg: #171717;
-        --muted: #75716b;
+        --muted: #737373;
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --bg: #191919;
-          --fg: #edecea;
-          --muted: #8d8a85;
+          --fg: #ececec;
+          --muted: #8c8c8c;
         }
       }
       html,
@@ -76,6 +78,38 @@
           fill: #b4532a;
         }
       }
+      .name {
+        margin: 0;
+        font:
+          600 22px/1.1 system-ui,
+          sans-serif;
+        letter-spacing: -0.01em;
+        color: var(--fg);
+        display: flex;
+      }
+      .name span {
+        display: inline-block;
+        opacity: 0;
+        filter: blur(12px);
+        transform: translateY(40%);
+        animation: fk-reveal 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        animation-delay: calc(350ms + var(--i) * 60ms);
+      }
+      @keyframes fk-reveal {
+        to {
+          opacity: 1;
+          filter: blur(0);
+          transform: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .name span {
+          animation: none;
+          opacity: 1;
+          filter: none;
+          transform: none;
+        }
+      }
       p {
         margin: 0;
         color: var(--muted);
@@ -92,8 +126,8 @@
       <svg
         class="mark"
         viewBox="0 0 16 16"
-        width="48"
-        height="48"
+        width="56"
+        height="56"
         role="status"
         aria-label="Starting FrescoKit"
         id="mark"
@@ -103,9 +137,19 @@
         <rect class="t3" x="1" y="8.75" width="6.25" height="6.25" rx="1.5" />
         <rect class="t4" x="8.75" y="8.75" width="6.25" height="6.25" rx="1.5" />
       </svg>
+      <h1 class="name" aria-label="FrescoKit" id="name"></h1>
       <p id="message" class="error"></p>
     </main>
     <script>
+      // the name, one span per letter, each a step later than the one before
+      const name = document.getElementById('name');
+      [...'FrescoKit'].forEach((ch, i) => {
+        const s = document.createElement('span');
+        s.textContent = ch;
+        s.setAttribute('aria-hidden', 'true');
+        s.style.setProperty('--i', i);
+        name.append(s);
+      });
       // the Rust side calls this when the server could not start: the mark stops, the reason shows
       window.fkFailed = (text) => {
         document

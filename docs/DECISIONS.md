@@ -1014,3 +1014,83 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - Memory proposed for approval (Luzi chose Claude's way).
   - Separate model and effort pickers (they overflowed the composer).
 - **Decided by:** Luzi (the harness, its features, memory as Claude does it, the place left to Claude); the rest is Claude's, open to review.
+
+## D116. The Atelier, second pass: the AIs drive its browser, work together, ask, and are steered
+
+- **Decision (Luzi, 2026-12-20, from testing 0.9.0):**
+  - **The AIs use the Atelier's browser, as Claude's desktop app does.** Every run gets FrescoKit's own MCP server (`atelier-browser`, `server/browser-mcp.ts`) with `browser_open` ("backoffice" starts the project's run), `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_navigate` and `browser_back`.
+    - A call goes through the platform (`server/bridge.ts`) to the browser panel in the person's window, which opens itself, carries it out in the page through the overlay, and answers.
+    - While an AI acts, the toolbar says who, and its labelled cursor moves over the page: clay orange for Claude, blue for Codex.
+    - Checked with the real Claude Code and Codex: each opened the back office, read it, typed into it and answered.
+  - **Questions and permissions:** the same server has `ask_person` for both AIs, shown as beUI's Approval Card (options, or the person's own words). Claude Code also sends its permission requests there (`--permission-prompt-tool`), shown as beUI's Tool Approval. Codex in exec mode has no such hook, so it asks questions only.
+  - **Steering:**
+    - Claude Code runs with stream-json input, kept open until its last answer. A message sent while it works reaches it at once and the run goes on; checked with the real CLI.
+    - Codex takes its input once, so the message becomes its next turn on the same copy, and the person is told.
+    - Steers show under the request.
+  - **Two AIs in one conversation:** `@Claude` and `@Codex` in a message run the AIs mentioned in turn, each on the same copy. An AI hands work over with a `HANDOFF @Codex: …` line, and the other takes the next turn (five turns at most per message). Mentions are coloured in the box, the sent message and the answers.
+  - **Progress as they work:**
+    - Claude's TodoWrite and Codex's todo list are shown as beUI's Todo List above the thinking status (folded in saved turns).
+    - Commands and their output are shown as beUI's Tool Results.
+    - Claude Code may use sub-agents (Task) as it sees fit.
+  - **Web search and commands are the AIs' to use,** as in Claude and Codex: no toggles.
+  - **One picker:** a tab per provider with its mark (OpenAI's from Phosphor, Claude's burst drawn the Phosphor way), its models and its effort, plus its usage limits.
+  - **Context, Compact and limits under the message box:**
+    - Context used is computed from the last turn's input against the model's window (Claude Code reports it; Codex's from its model list).
+    - Compact asks the AI for a summary, which later requests carry instead of the earlier turns.
+    - Limits are as the CLIs report them: Claude Code in its stream, Codex in its session files. Nothing is invented.
+  - **The message box:**
+    - A `/skill` stays in the text, highlighted, and the person keeps typing after it.
+    - Files and pasted images are attached as cards, and kept beside the AI's copy, out of its changes. Codex gets images with `-i`.
+    - Picks and regions from the browser are cards too, each with an optional note.
+    - The Stop button is a neutral rounded square, as Claude's.
+  - **Generated images** stay in the Atelier (no copy in the project, which fixes the duplicates). They can be downloaded, and go into `custom/assets` only on "Save to project". While one is made, beUI's Agent Progress walks through the steps.
+  - **The whole project is editable in the Atelier (Luzi):** `core/` changes are applied, with a warning that an upgrade replaces them; new parts (a front end) may be created. This lifts D41 inside the Atelier only. The code tab keeps core read-only.
+  - **Layout and details:**
+    - The terminal lives in the right panel with the browser, stacked when both are open. It has a dark surface, the folder in the prompt, errors in red, and tabs per folder.
+    - The conversation list became a tree of projects as folders, each with its conversations (beUI's AI Sidebar). It folds with the main sidebar's motion.
+    - "New conversation" stays on one line at any width.
+    - No "the AI changed nothing" card.
+    - Answers style links, file paths and mentions apart.
+    - The large orbs use Rare UI's thinking motion.
+- **Later the same day (Luzi):**
+  - Instructions and memory open as a dialog, as Claude's desktop app shows its memory: the list on the left (the instructions, then the notes by who saved them), the chosen one on the right to read, edit or delete.
+  - Light mode's hairlines are a step darker (`--border` #dcd9d4, `--border-strong` #c9c5bf), so inputs and cards show their edges on the platform and in the back office; still one pixel.
+  - The Modules tab lists what the project came with (its collections, its forms, the platform's own sections) above the person's modules. A module an AI writes (`custom/modules/<key>.module.json`, the builder's format) is added to the modules index when applied, so it shows there and in the back office.
+  - A project's sections (Canvas, Modules, Code, Upgrades, Activity, Back office) move from a tab strip to the main sidebar, under the open project, as Vercel's and Linear's dashboards do. The section is in the address (`?tab=`), and the page gets its full height.
+  - Entering the Atelier folds the main sidebar to its rail; it unfolds on demand.
+- **A small context (Luzi: 50.5K for "how are you" is not right):**
+  - Claude Code gets only the tools it may use (`--tools`) and only the project's settings (`--setting-sources project,local`). The person's plugins, hooks and skills load only when a skill is picked.
+  - The meter reads the latest call's context, not the turn's total.
+  - Codex's cached tokens are no longer added on top of its input, which already counts them.
+  - Measured on a real "how are you": Claude Code 15.5K (from 50.5K), Codex 20.6K.
+  - Usage limits are per CLI and per account, so one set of figures serves every conversation of every project. Claude Code's are also kept in the home folder (limits.json), so the next start shows them before its first run; Codex keeps its own on disk. The context meter stays per conversation: each conversation is its own context window, so there is nothing to add up across them.
+- In the Atelier's tree, the hover highlight glides from row to row (160 ms, a plain tint under reduced motion), because beUI's own hover (a tint, plus a scrolling label for long titles) barely showed on short conversation titles in dark mode. Row indents use padding-inline-start.
+- Claude Code's mark is Anthropic's (Simple Icons, CC0).
+- The memory dialog has two sections, Instructions and Memory; the memory lists the notes by who saved them.
+- **The model picker** (Luzi's reference: providers, models, reasoning, Standard or Fast, permissions):
+  - One window: a rail of the providers the platform found, each marked by its own colour (the cursor and mention colours); the models of the one shown, searchable, Ctrl+1 to Ctrl+9; the model's own reasoning levels; Standard or Fast, for a model with a fast tier; the permissions in a card that opens from the corner.
+  - Fast: Codex's priority tier (`-c service_tier=priority`, offered for the models whose cache lists it), Claude Code's `--settings {"fastMode":true}` for Fable and Opus. Claude Code only turns it on when the account allows it (usage credits); its result says so, so the platform never claims Fast is on.
+  - Permissions, one for both AIs: Read only (Claude's plan mode, Codex's read-only sandbox), Edit files (the default: acceptEdits, workspace-write), Auto (Claude's auto mode, workspace-write with network), Full access (bypassPermissions, danger-full-access). The server checks the value before it reaches a command line.
+- **The + of the message box**, as in Claude's desktop app: Add files or photos (also Ctrl+U), Add folder (up to 100 files, without dependencies, builds or .git), Slash commands, Connectors with a switch each and Manage connectors (opens Settings on Connectors), Permission mode. A permission other than Edit files stays in sight as a chip beside the +. The separate connectors button is gone.
+- **Attachments** take any file (25 MB each). A file shows as a card with a tile marked by its type (PDF, PPTX, XLSX, HTML, code…), an image as its thumbnail. Files can be dropped anywhere on the conversation; a dashed terracotta frame says where.
+- **Attachments stay with the request**: the cards sit inside the message box, above the text, as in Claude; once sent, the request keeps them (name, size, upload) and the conversation shows them above it, images as thumbnails. The server keeps only uploads that exist.
+- **Replies are whole and laid out**: an AI's text was cut at 300 characters (a cap meant for tool lines); it is now kept whole up to 40,000. A command shows once, as its terminal card with its output, no longer also as a bare "Bash" line. Nothing in a reply can widen the conversation: long commands truncate in their card, code scrolls inside its own box (at most 24 lines high), and markdown tables are drawn as tables, aligned as their rule says.
+- **Settings → System**: a missing or old tool shows its command with Copy and Install. Install runs only the server's own fixed command (D114); the AI command lines install with npm on every system, the others with winget on Windows.
+- **Settings → Connectors**, laid out like Claude's desktop app: your connectors with their service's mark and a switch; a searchable catalogue grouped by type (databases, hosting, code and errors, browser and testing, design, docs, work and payments) with Supabase, Neon, Vercel, Cloudflare Docs, GitHub, Sentry, Playwright, Chrome DevTools, Figma, Context7, Notion, Linear and Stripe; Connect asks for a key only when the service needs one and says where it comes from; a connector of one's own in its own window. The marks come from Simple Icons 16.41 (CC0-1.0, added to the platform); Playwright, missing there, has Phosphor's theatre mask, Context7 a lettered tile. Vercel's MCP server is documented for OAuth sign-in; the token field is offered for it but not verified with a real account.
+- **Nothing spills out of its box**: the page wraps a long name, path or address anywhere it must (overflow-wrap: anywhere on the body), and the wizard's card and folder line can shrink.
+- **Neutral greys** (Luzi: no brownish windows): the grey scale of both themes, the theme previews and the splash lose their warm cast, at the same lightness, so contrast is unchanged.
+- The wizard's database step links straight to where Supabase (its Connect panel) and Neon (its projects) show the connection string.
+- Settings opens slightly bigger (56rem by 40rem, from 52 by 36); the other dialogs and Instructions & memory a little wider too.
+- The desktop splash reveals "FrescoKit" under the animated mark, as beUI's text reveal does, and stays at least three seconds.
+- **What the CLIs do not allow** (said in the app, not faked): Codex cannot be steered mid-step or asked for permissions in exec mode; limits appear only once a CLI has reported them.
+- **Libraries:** beUI's Todo List, Tool Approval, Tool Result, Approval Card, AI Sidebar and Agent Progress (MIT), copied with Phosphor icons and logical positions; shiki (MIT) for their code.
+- **Decided by:** Luzi (every feature named here); the means are Claude's.
+
+## D117. A project's database: local, Supabase or Neon
+
+- **Decision (Luzi):** the wizard asks where the project's data lives when it runs here.
+  - **The platform's own PostgreSQL** is already in the app, so there is nothing to install.
+  - **Or Supabase or Neon,** by its connection string, with the three steps to find it and a Test button (which connects and reads the server's version).
+- The choice is kept in the platform's data (`platform.json`, beside the project's entry), never in the client's repository. The runner uses a hosted string instead of starting the local database. `GET`/`PUT /projects/:id/database` read it (without the secret) and change it.
+- With the Supabase or Neon connector (D115), the Atelier can create the database itself.
+- **Alternatives:** writing the string into the project's `.env` (it would end up committed); provisioning through the providers' APIs from the wizard (a key per provider for one step the connector already covers).

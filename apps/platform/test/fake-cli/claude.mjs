@@ -2,6 +2,7 @@
 // edits files in its folder and reports them as stream-json, like the real one. Never calls an AI.
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 
 const args = process.argv.slice(2);
 const say = (e) => process.stdout.write(JSON.stringify(e) + '\n');
@@ -10,9 +11,7 @@ if (args[0] === '--version') {
 } else if (args[0] === 'auth' && args[1] === 'status') {
   console.log(JSON.stringify({ loggedIn: !process.env.FAKE_AI_SIGNED_OUT, authMethod: 'claude.ai' }));
 } else if (args[0] === '-p') {
-  let prompt = '';
-  process.stdin.on('data', (d) => (prompt += d));
-  process.stdin.on('end', async () => {
+  const main = async (prompt) => {
     const request = prompt.split('The request:\n')[1] ?? '';
     say({ type: 'system', subtype: 'init' });
     if (!prompt.includes('You are changing a FrescoKit client project')) process.exit(3);
@@ -51,6 +50,7 @@ if (args[0] === '--version') {
       });
     }
     if (request.includes('slow')) await new Promise((r) => setTimeout(r, 60_000));
+    if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
     if (request.includes('fail')) {
       say({ type: 'result', subtype: 'error', is_error: true });
       process.exit(1);
@@ -105,7 +105,29 @@ if (args[0] === '--version') {
       usage: { input_tokens: 120, output_tokens: 30 },
       total_cost_usd: 0.002,
     });
-  });
+  };
+  if (args.includes('--input-format')) {
+    // stream-json input (D116): the request first, then messages sent while it works (steering)
+    let first = true;
+    let done = Promise.resolve();
+    readline.createInterface({ input: process.stdin }).on('line', (line) => {
+      if (!line.trim()) return;
+      const content = JSON.parse(line).message?.content;
+      const text = Array.isArray(content) ? content.map((c) => c.text ?? '').join('') : String(content ?? '');
+      if (first) {
+        first = false;
+        done = main(text);
+      } else
+        done = done.then(() => {
+          say({ type: 'assistant', message: { content: [{ type: 'text', text: `Noted while working: ${text}` }] } });
+          say({ type: 'result', subtype: 'success', is_error: false, result: 'Done.' });
+        });
+    });
+  } else {
+    let prompt = '';
+    process.stdin.on('data', (d) => (prompt += d));
+    process.stdin.on('end', () => void main(prompt));
+  }
 } else {
   process.exit(2);
 }

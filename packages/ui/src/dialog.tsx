@@ -72,7 +72,7 @@ function Content({
         ariaLabelledBy={ids.title}
         ariaDescribedBy={described ? ids.description : undefined}
         showCloseButton={showCloseButton}
-        className={cn('grid max-w-lg gap-4 p-6 text-sm shadow-lg', className)}
+        className={cn('grid max-w-[34rem] gap-4 p-6 text-sm shadow-lg', className)}
       >
         {children}
       </CenterMorphModalContent>

@@ -27,7 +27,12 @@ async function start(quit?: () => void) {
   servers.push(server);
   await new Promise((r) => server.once('listening', r));
   const base = `http://localhost:${(server.address() as AddressInfo).port}`;
-  return (p: string, method = 'GET') => fetch(base + p, { method, headers: { authorization: `Bearer ${TOKEN}` } });
+  return (p: string, method = 'GET', body?: unknown) =>
+    fetch(base + p, {
+      method,
+      headers: { authorization: `Bearer ${TOKEN}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
 }
 
 describe('the desktop app’s server', () => {
@@ -72,4 +77,19 @@ describe('the first-launch onboarding (D114)', () => {
       expect((await r.json()).error).toBe('install_unsupported');
     }
   }, 60_000);
+});
+
+describe('a project’s database (D117)', () => {
+  it('refuses what is not a PostgreSQL connection string, and says when one does not connect', async () => {
+    const api = await start();
+    expect((await api('/api/database/test', 'POST', { provider: 'neon', url: 'mysql://x' })).status).toBe(400);
+    const r = await (
+      await api('/api/database/test', 'POST', {
+        provider: 'neon',
+        url: 'postgresql://nobody:x@127.0.0.1:1/none?sslmode=disable',
+      })
+    ).json();
+    expect(r.ok).toBe(false);
+    expect(typeof r.error).toBe('string');
+  }, 30_000);
 });

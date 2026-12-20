@@ -102,6 +102,9 @@ fn grant_platform(app: &tauri::AppHandle, port: u16) {
     let _ = app.add_capability(capability);
 }
 
+/// How long the splash shows at the least (D116), so its animation plays through.
+const SPLASH: std::time::Duration = std::time::Duration::from_secs(3);
+
 fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("no window")?;
     let runtime = plain_path(
@@ -137,6 +140,7 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
     app.state::<Server>().child.lock().unwrap().replace(child);
 
     let handle = app.clone();
+    let started = std::time::Instant::now();
     tauri::async_runtime::spawn(async move {
         let mut opened = false;
         let mut said = String::new();
@@ -155,11 +159,15 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
                                     .unwrap()
                                     .replace((port, token));
                                 grant_platform(&handle, port);
-                                if let (Some(w), Ok(u)) =
-                                    (handle.get_webview_window("main"), Url::parse(&url))
-                                {
-                                    let _ = w.navigate(u);
-                                }
+                                // the splash stays at least three seconds (D116), then the platform
+                                let wait = SPLASH.saturating_sub(started.elapsed());
+                                let window = handle.get_webview_window("main");
+                                std::thread::spawn(move || {
+                                    std::thread::sleep(wait);
+                                    if let (Some(w), Ok(u)) = (window, Url::parse(&url)) {
+                                        let _ = w.navigate(u);
+                                    }
+                                });
                             } else if said.len() < 4000 {
                                 said.push_str(line);
                                 said.push('\n');

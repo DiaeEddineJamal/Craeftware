@@ -4,7 +4,7 @@
  * or sees a key). A run works in a throwaway copy of the project; its changes come back with their
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
-import { codexImagesDir } from './harness.js';
+import { type Choice, codexImagesDir } from './harness.js';
 import { MEMORY_RULE } from './memory.js';
 import { claudeMcp, codexMcp, type Connector } from './connectors.js';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -47,6 +47,7 @@ export const RULES = `You are changing a FrescoKit client project. Its rules (CL
 - You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a FrescoKit upgrade replaces core/.
 - The back office ships as a built package in core/vendor (no source in this project): change its look and texts through the site's settings in custom/, and say so when a request needs its source.
 - You may create new parts, such as a public front end, in their own folder.
+- A new back-office module (a collection with its own screen) is a file custom/modules/<key>.module.json in the format the module builder writes (the ModuleSpec type in node_modules/@frescokit/schema/dist/modules.d.ts); FrescoKit adds it to custom/modules/index.ts when it is applied.
 - Every user-facing text has French, English and Arabic versions.
 - Only edit files; don't run commands.
 - When asked for an image, generate it but do not write it into the project: the person sees it in the conversation and saves it where they want. Put an image in the project only when they ask you to.
@@ -106,7 +107,7 @@ function codexImagesSince(since: number): string[] {
 
 /** The rule that tells both CLIs about the Atelier's browser (D116). */
 export const BROWSER_RULE =
-  'You can use the Atelier\'s browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open ("backoffice" for the project\'s back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n';
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
 
 /** The atelier-browser MCP server, as a connector both CLIs start like the person's own (D116). */
 function browserConnector(b: { url: string; token: string; projectId: string }, cli: CliName): Connector {
@@ -191,7 +192,26 @@ function codexLimits(env: NodeJS.ProcessEnv): Limits | undefined {
   return undefined;
 }
 
-export function createAi(env: NodeJS.ProcessEnv = process.env) {
+export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string) {
+  // Claude Code's limits are kept on disk too, so every conversation of every project, and the next start,
+  // see the same figures (D116)
+  const limitsFile = homeDir ? path.join(homeDir, 'limits.json') : undefined;
+  if (limitsFile && !limits.claude) {
+    try {
+      limits.claude = JSON.parse(fs.readFileSync(limitsFile, 'utf8')).claude;
+    } catch {
+      // none saved yet
+    }
+  }
+  const saveLimits = () => {
+    if (!limitsFile) return;
+    try {
+      fs.mkdirSync(path.dirname(limitsFile), { recursive: true });
+      fs.writeFileSync(limitsFile, JSON.stringify({ claude: limits.claude }));
+    } catch {
+      // the figures stay in memory
+    }
+  };
   const win = process.platform === 'win32';
 
   /** The executable for a command on PATH, as spawn needs it (a .cmd shim needs a shell on Windows). */
@@ -274,7 +294,15 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     return clis;
   }
 
-  type Run = { id: string; root: string; copy: string; child: ChildProcess | null; changes: Change[] | null };
+  type Run = {
+    id: string;
+    root: string;
+    copy: string;
+    child: ChildProcess | null;
+    changes: Change[] | null;
+    /** A message for the AI while it works (D116): true when it got it, false when it cannot take one now. */
+    steer?: (text: string) => boolean;
+  };
   const runs = new Map<string, Run>();
   const busy = new Set<string>();
 
@@ -311,6 +339,11 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
   }
 
   /** What the CLI says it's doing, as short lines for the activity log. */
+  // Claude Code's commands wait here for their results, by tool call id
+  const bash = new Map<string, string>();
+  const tool = (command: string, output: string, exit: number | null) =>
+    `tool ${JSON.stringify({ command: command.slice(0, 2000), output: output.slice(-6000), exit })}`;
+
   function activity(line: string, copy: string): string[] {
     let e: any;
     try {
@@ -320,12 +353,35 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     }
     const rel = (p: unknown) =>
       typeof p === 'string' ? path.relative(copy, path.resolve(copy, p)).split(path.sep).join('/') : '';
-    const short = (s: string) => (s.length > 300 ? `${s.slice(0, 300)}…` : s);
+    // what the AI says is kept whole (D116); only a runaway answer is capped, far beyond any reply
+    const whole = (s: string) => (s.length > 40000 ? `${s.slice(0, 40000)}…` : s);
     const out: string[] = [];
     // Claude Code (stream-json)
+    if (e.type === 'assistant' && e.message?.usage) {
+      const u = e.message.usage;
+      out.push(
+        `context ${(u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)}`,
+      );
+    }
     if (e.type === 'assistant' && Array.isArray(e.message?.content))
       for (const c of e.message.content) {
-        if (c.type === 'text' && c.text?.trim()) out.push(short(c.text.trim()));
+        if (c.type === 'text' && c.text?.trim()) out.push(whole(c.text.trim()));
+        // a command shows once, with its output, when its result comes back
+        if (c.type === 'tool_use' && c.name === 'Bash') {
+          if (c.input?.command) bash.set(c.id, String(c.input.command));
+          continue;
+        }
+        if (c.type === 'tool_use' && c.name === 'TodoWrite' && Array.isArray(c.input?.todos)) {
+          out.push(
+            `todos ${JSON.stringify(
+              c.input.todos.map((x: any) => ({
+                text: String(x.status === 'in_progress' && x.activeForm ? x.activeForm : (x.content ?? '')),
+                status: x.status === 'in_progress' ? 'in-progress' : x.status === 'completed' ? 'completed' : 'pending',
+              })),
+            )}`,
+          );
+          continue;
+        }
         if (c.type === 'tool_use' && String(c.name).startsWith('mcp__')) {
           const [, server, tool] = String(c.name).split('__');
           out.push(`MCP ${server} ${tool ?? ''}`.trim());
@@ -334,6 +390,17 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           out.push(
             `${c.name} ${rel(c.input?.file_path) || c.input?.pattern || c.input?.query || c.input?.url || ''}`.trim(),
           );
+      }
+    // a command's result comes back in the next "user" message
+    if (e.type === 'user' && Array.isArray(e.message?.content))
+      for (const c of e.message.content) {
+        const command = c.type === 'tool_result' ? bash.get(c.tool_use_id) : undefined;
+        if (!command) continue;
+        bash.delete(c.tool_use_id);
+        const text = Array.isArray(c.content)
+          ? c.content.map((x: any) => x.text ?? '').join('\n')
+          : String(c.content ?? '');
+        out.push(tool(command, text, c.is_error ? 1 : 0));
       }
     if (e.type === 'result' && e.is_error) throw new AiError(502, 'ai_failed');
     // what the turn used (D115): Claude Code's result, then Codex's turn below
@@ -360,14 +427,39 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           resetsAt: typeof w.resetsAt === 'number' ? w.resetsAt * 1000 : null,
         })),
       };
+      saveLimits();
     }
     // Codex (exec --json)
+    if (e.type === 'item.updated' && e.item?.type === 'todo_list' && Array.isArray(e.item.items)) {
+      const first = e.item.items.findIndex((x: any) => !x.completed);
+      out.push(
+        `todos ${JSON.stringify(e.item.items.map((x: any, i: number) => ({ text: String(x.text ?? ''), status: x.completed ? 'completed' : i === first ? 'in-progress' : 'pending' })))}`,
+      );
+    }
     if (e.type === 'item.completed' && e.item) {
-      if (e.item.type === 'agent_message' && e.item.text) out.push(short(String(e.item.text)));
+      if (e.item.type === 'agent_message' && e.item.text) out.push(whole(String(e.item.text)));
       if (e.item.type === 'file_change' && Array.isArray(e.item.changes))
         for (const c of e.item.changes) out.push(`${c.kind ?? 'edit'} ${rel(c.path)}`);
       if (e.item.type === 'mcp_tool_call') out.push(`MCP ${e.item.server} ${e.item.tool}`);
-      if (e.item.type === 'command_execution' && e.item.command) out.push(`$ ${short(String(e.item.command))}`);
+      if (e.item.type === 'todo_list' && Array.isArray(e.item.items)) {
+        const first = e.item.items.findIndex((x: any) => !x.completed);
+        out.push(
+          `todos ${JSON.stringify(
+            e.item.items.map((x: any, i: number) => ({
+              text: String(x.text ?? ''),
+              status: x.completed ? 'completed' : i === first ? 'in-progress' : 'pending',
+            })),
+          )}`,
+        );
+      }
+      if (e.item.type === 'command_execution' && e.item.command)
+        out.push(
+          tool(
+            String(e.item.command),
+            String(e.item.aggregated_output ?? ''),
+            typeof e.item.exit_code === 'number' ? e.item.exit_code : null,
+          ),
+        );
       // its web search (--search, D114): a query searched or a page opened, read like Claude Code's
       if (e.item.type === 'web_search') {
         const url = e.item.action?.url;
@@ -380,7 +472,9 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     if (e.type === 'turn.completed' && e.usage)
       out.push(
         `usage ${JSON.stringify({
-          input: (e.usage.input_tokens ?? 0) + (e.usage.cached_input_tokens ?? 0),
+          // cached input is counted inside input_tokens already
+          input: e.usage.input_tokens ?? 0,
+          context: e.usage.input_tokens ?? 0,
           output: e.usage.output_tokens ?? 0,
         })}`,
       );
@@ -418,22 +512,50 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     cli: CliName,
     copy: string,
     web = false,
-    choice: { model?: string; effort?: string } = {},
+    choice: Choice = {},
     mcp: { claude?: ReturnType<typeof claudeMcp>; codex?: ReturnType<typeof codexMcp> } = {},
     commands = false,
     images: string[] = [],
+    skill = false,
   ): string[] {
     return cli === 'claude'
       ? [
           '-p',
+          // stream-json both ways: messages sent while it works reach it (steering, D116)
+          '--input-format',
+          'stream-json',
           '--output-format',
           'stream-json',
           '--verbose',
+          // what it may do by itself (D116): read only is Claude Code's plan mode, auto its own judgement
           '--permission-mode',
-          'acceptEdits',
+          ({ read: 'plan', edit: 'acceptEdits', auto: 'auto', full: 'bypassPermissions' } as const)[
+            choice.permission ?? 'edit'
+          ],
+          // fast mode, for a model that has it (D116); the result says whether the account allowed it
+          ...(choice.speed === 'fast' ? ['--settings', JSON.stringify({ fastMode: true })] : []),
+          // a small context (D116): only the tools it may use are defined, and the person's own
+          // plugins, hooks and skills load only when a skill is picked
+          '--tools',
+          [
+            'Read',
+            'Edit',
+            'Write',
+            'Glob',
+            'Grep',
+            'TodoWrite',
+            'Task',
+            ...(web ? ['WebSearch', 'WebFetch'] : []),
+            ...(commands ? ['Bash'] : []),
+            ...(skill ? ['Skill'] : []),
+          ].join(','),
+          '--setting-sources',
+          skill ? 'user,project,local' : 'project,local',
           '--allowedTools',
           [
-            web ? 'Read,Edit,Write,Glob,Grep,WebSearch,WebFetch' : 'Read,Edit,Write,Glob,Grep',
+            web
+              ? 'Read,Edit,Write,Glob,Grep,TodoWrite,Task,WebSearch,WebFetch'
+              : 'Read,Edit,Write,Glob,Grep,TodoWrite,Task',
             ...(commands ? ['Bash'] : []),
             ...(mcp.claude?.allowed ?? []),
           ].join(','),
@@ -444,6 +566,10 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           ...(choice.effort ? ['--effort', choice.effort] : []),
           // the connectors switched on for this conversation (D115)
           ...(mcp.claude?.args ?? []),
+          // what it may not do by itself, it asks the person in the Atelier (D116)
+          ...(mcp.claude?.allowed.includes('mcp__atelier-browser')
+            ? ['--permission-prompt-tool', 'mcp__atelier-browser__approve']
+            : []),
         ]
       : [
           // the web, only when the request allows it (D104): Codex's own live search
@@ -452,6 +578,9 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           '--json',
           ...(choice.model ? ['-m', choice.model] : []),
           ...(choice.effort ? ['-c', `model_reasoning_effort=${choice.effort}`] : []),
+          ...(choice.speed === 'fast' ? ['-c', 'service_tier=priority'] : []),
+          // "auto" may reach the network from its commands (D116)
+          ...(choice.permission === 'auto' ? ['-c', 'sandbox_workspace_write.network_access=true'] : []),
           ...(mcp.codex?.args ?? []),
           ...images.flatMap((i) => ['-i', i]),
           // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
@@ -463,7 +592,11 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           // without the person's config, Windows needs its sandbox named: the one that needs no setup
           ...(process.platform === 'win32' ? ['-c', 'windows.sandbox=unelevated'] : []),
           '--sandbox',
-          'workspace-write',
+          choice.permission === 'read'
+            ? 'read-only'
+            : choice.permission === 'full'
+              ? 'danger-full-access'
+              : 'workspace-write',
           '--skip-git-repo-check',
           '-C',
           copy,
@@ -535,6 +668,9 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       }
     },
 
+    /** Send a running AI a message (D116): false when it cannot take one now (Codex, or not running). */
+    steer: (id: string, text: string) => runs.get(id)?.steer?.(text) ?? false,
+
     /** A run's working copy, while it is kept (to show an image it made, D114). */
     copyOf: (id: string) => runs.get(id)?.copy ?? null,
 
@@ -604,22 +740,30 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
               mcp,
               opts.commands === true,
               attached.images,
+              !!opts.skill,
             ),
             run.copy,
             mcp.codex?.env,
           );
           run.child = child;
+          let pending = 1;
           let rest = '';
           let failure: unknown = null;
           const take = (chunk: Buffer) => {
             const lines = (rest + chunk.toString('utf8')).split(/\r?\n/);
             rest = lines.pop() ?? '';
-            for (const l of lines)
+            for (const l of lines) {
               try {
                 activity(l, run.copy).forEach(log);
               } catch (e) {
                 failure = e;
               }
+              // each answer ends one message; with none left, the input closes and the CLI finishes
+              if (cli === 'claude' && l.includes('"type":"result"')) {
+                pending -= 1;
+                if (pending <= 0 && !child.stdin!.writableEnded) child.stdin!.end();
+              }
+            }
           };
           child.stdout!.on('data', take);
           // the CLI's own diagnostics stay out of the reply: shown only when the run fails
@@ -651,19 +795,29 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
             failed();
             reject(failure ?? new AiError(502, 'ai_failed'));
           });
-          child.stdin!.end(
-            withSkill(
-              cli,
-              opts.skill,
-              promptFor(
-                prompt,
-                (opts.browser ? BROWSER_RULE : '') + (opts.context ?? '') + attached.text,
-                opts.commands === true,
-              ),
+          const message = withSkill(
+            cli,
+            opts.skill,
+            promptFor(
+              prompt,
+              (opts.browser ? BROWSER_RULE : '') + (opts.context ?? '') + attached.text,
+              opts.commands === true,
             ),
           );
+          if (cli === 'claude') {
+            const send = (text: string) =>
+              child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`);
+            send(message);
+            run.steer = (text) => {
+              if (child.stdin!.writableEnded || run.child !== child) return false;
+              pending += 1;
+              send(text);
+              return true;
+            };
+          } else child.stdin!.end(message);
         });
         run.child = null;
+        run.steer = undefined;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
         if (cli === 'codex') for (const f of codexImagesSince(startedAt)) log(`image ${f}`);
         run.changes = changes(root, run.copy);

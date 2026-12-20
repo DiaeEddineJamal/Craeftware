@@ -101,7 +101,10 @@ test('maps the project’s real blocks, and shows one in the side panel', async 
 });
 
 test('opens core files read-only in the code tab', async () => {
-  await page.getByRole('tab', { name: 'Code' }).click();
+  await page
+    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('button', { name: 'Code', exact: true })
+    .click();
   await page.getByRole('treeitem', { name: 'CLAUDE.md' }).click();
   await expect(page.getByText('Cœur, lecture seule')).toBeVisible();
   await page.getByRole('treeitem', { name: 'custom' }).click();
@@ -109,14 +112,20 @@ test('opens core files read-only in the code tab', async () => {
 });
 
 test('finds the new project up to date in the upgrades view', async () => {
-  await page.getByRole('tab', { name: 'Mises à jour' }).click();
+  await page
+    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('button', { name: 'Mises à jour', exact: true })
+    .click();
   await expect(page.getByText(/Le cœur est à jour avec ce FrescoKit/)).toBeVisible({ timeout: 120_000 });
   await accessible(page);
 });
 
 test('builds a module, and finds it on the canvas', async () => {
   test.setTimeout(3 * 60_000);
-  await page.getByRole('tab', { name: 'Modules' }).click();
+  await page
+    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('button', { name: 'Modules', exact: true })
+    .click();
   await expect(page.getByText('Aucun module pour l’instant.')).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: 'Nouveau module' }).click();
@@ -127,7 +136,10 @@ test('builds a module, and finds it on the canvas', async () => {
   await accessible(page);
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.getByText('test-drives · v1.0.0')).toBeVisible({ timeout: 120_000 });
-  await page.getByRole('tab', { name: 'Carte' }).click();
+  await page
+    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('button', { name: 'Carte', exact: true })
+    .click();
   await expect(page.getByText('module v1.0.0')).toBeVisible({ timeout: 120_000 });
   await page.getByRole('group', { name: /Collection: Essais/ }).click();
   await expect(
@@ -141,41 +153,46 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await page.getByRole('main').getByRole('link', { name: 'Atelier', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Atelier', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/atelier\//);
+  // entering the Atelier folds the sidebar (D116): its labels fade out before anything is measured
+  await page.locator('aside[data-slot="sidebar"][data-state="collapsed"]').waitFor();
+  await page.waitForTimeout(400);
   const sheet = page.getByRole('main').last();
   // Rare UI's AI kit (D104): the model picker and the prompt box
-  await expect(sheet.getByRole('button', { name: 'IA : Claude Code' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^Modèle par défaut/ })).toBeVisible();
   await sheet.getByLabel('Ce que vous voulez').fill('un hook pour les essais');
   await accessible(page);
   await sheet.getByRole('button', { name: 'Lancer' }).click();
   await sheet.getByRole('button', { name: 'Relire les changements' }).click({ timeout: 60_000 });
   await expect(sheet.getByText('Changements proposés')).toBeVisible();
   await expect(sheet.getByRole('checkbox', { name: 'custom/hooks.ts' })).toBeChecked();
-  await expect(sheet.getByRole('checkbox', { name: 'core/server.ts' })).toBeDisabled();
-  await expect(sheet.getByText('Le cœur de FrescoKit : jamais modifié ici.')).toBeVisible();
+  // a core change is allowed but starts unticked, with its warning (D116)
+  await expect(sheet.getByRole('checkbox', { name: 'core/server.ts' })).not.toBeChecked();
+  await expect(
+    sheet.getByText('Le cœur de FrescoKit : la prochaine mise à niveau remplacera ce changement.'),
+  ).toBeVisible();
+  await sheet.getByRole('button', { name: 'custom/hooks.ts', exact: true }).click();
   await expect(sheet.getByText('+// written by the fake Claude Code: un hook pour les essais')).toBeVisible();
   await accessible(page);
+  // a new file outside custom/ is allowed now (D116); this one stays out
+  await sheet.getByRole('checkbox', { name: 'AI.md', exact: true }).click();
   await sheet.getByRole('button', { name: 'Appliquer (2)' }).click();
   await expect(page.getByText('2 fichiers écrits dans le projet.', { exact: false }).first()).toBeVisible();
   await expect(sheet.getByText('2 fichiers appliqués')).toBeVisible();
 
   // the conversation goes on with Codex, which sees what Claude Code did (D105)
-  await sheet.getByRole('button', { name: 'IA : Claude Code' }).click();
-  await sheet.getByRole('option', { name: 'Codex CLI' }).click();
+  // one menu for the AI, its model and its effort (D116): Codex's tab, its default model
+  await sheet.getByRole('button', { name: /^Modèle par défaut/ }).click();
+  await page.getByRole('tab', { name: /Codex/ }).click();
+  await page.getByRole('radio', { name: 'Modèle par défaut' }).click();
+  await page.keyboard.press('Escape');
   await sheet.getByLabel('Ce que vous voulez').fill('une route pour les essais');
   await sheet.getByRole('button', { name: 'Lancer' }).click();
   await expect(sheet.getByText('I can see 1 earlier requests.')).toBeVisible({ timeout: 60_000 });
   await accessible(page);
 
-  // the list: named from the first request, renamed in place, deleted in place
-  const list = page.getByRole('navigation', { name: 'Conversations' });
-  await expect(list.getByRole('link', { name: /un hook pour les essais/ })).toBeVisible();
-  await list.getByRole('button', { name: 'Renommer « un hook pour les essais »' }).click();
-  await list.getByLabel('Renommer').fill('Essais');
-  await list.getByLabel('Renommer').press('Enter');
-  await expect(list.getByRole('link', { name: /Essais/ })).toBeVisible();
-  await list.getByRole('button', { name: 'Supprimer « Essais »' }).click();
-  await list.getByRole('button', { name: 'Supprimer la conversation' }).click();
-  await expect(list.getByText('Pas encore de conversation')).toBeVisible();
+  // the projects as folders (D116): the conversation, named from the first request, inside its project
+  const tree = page.getByRole('navigation', { name: 'Conversations' });
+  await expect(tree.getByText(/un hook pour les essais/).first()).toBeVisible();
 });
 
 // the Atelier's panels (D115): instructions and memory, a real terminal, the browser
@@ -183,10 +200,12 @@ test("opens the Atelier's memory, terminal and browser, accessibly", async () =>
   test.setTimeout(2 * 60_000);
   await page.getByRole('button', { name: 'Instructions et mémoire' }).click();
   const panel = page.getByRole('dialog', { name: 'Instructions et mémoire' });
-  await panel.getByRole('tab', { name: /Mémoire/ }).click();
-  await panel.getByRole('textbox', { name: 'Ajouter une note' }).fill('Les prix sont en dirhams.');
+  // the dialog (D116): a note added, then listed and shown
+  await panel.getByRole('button', { name: /^Mémoire/ }).click();
   await panel.getByRole('button', { name: 'Ajouter une note' }).click();
-  await expect(panel.getByText('Les prix sont en dirhams.')).toBeVisible();
+  await panel.getByRole('textbox').fill('Les prix sont en dirhams.');
+  await panel.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(panel.getByRole('heading', { name: 'Les prix sont en dirhams.' })).toBeVisible();
   await accessible(page);
   await page.keyboard.press('Escape');
 
@@ -220,7 +239,10 @@ test('reads well in dark mode and in Arabic', async () => {
   await page.getByRole('link', { name: 'atlas-cafe' }).first().click();
   await expect(page.getByText('منشئ الصفحات')).toBeVisible({ timeout: 120_000 });
   await accessible(page);
-  await page.getByRole('tab', { name: 'الوحدات' }).click();
+  await page
+    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('button', { name: 'الوحدات', exact: true })
+    .click();
   await expect(page.getByText('test-drives · v1.0.0')).toBeVisible();
   await accessible(page);
   await page.evaluate(() => {

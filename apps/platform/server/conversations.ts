@@ -30,11 +30,19 @@ export type Turn = {
   effort?: string;
   skill?: string;
   /** What the turn used, as its CLI reported it (D115). */
-  usage?: { input: number; output: number; cost?: number; model?: string };
+  usage?: { input: number; output: number; cost?: number; model?: string; window?: number; context?: number };
   /** What the AI saved to memory in this turn (D115). */
   memory?: string[];
   /** Images it generated, kept by the Atelier until saved (D116). */
   images?: string[];
+  /** Its to-do list as it last stood (D116). */
+  todos?: { text: string; status: string }[];
+  /** The files the person attached to the request (D116), as they named them. */
+  attached?: { upload: string; name: string; size: number }[];
+  /** Messages the person sent while it worked (steering, D116). */
+  steered?: string[];
+  /** The commands it ran and their output (D116), the last ones. */
+  tools?: { command: string; output: string; exit: number | null }[];
   /** The files Apply wrote, once applied. */
   applied?: string[];
 };
@@ -224,7 +232,7 @@ export function createConversations(homeDir: string) {
     begin(
       projectId: string,
       id: string,
-      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill'>,
+      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill' | 'attached'>,
     ): Turn {
       const t: Turn = {
         id: crypto.randomBytes(6).toString('hex'),
@@ -248,14 +256,39 @@ export function createConversations(homeDir: string) {
       actions: string[];
       usage?: Turn['usage'];
       memory?: string[];
+      todos?: Turn['todos'];
+      tools?: Turn['tools'];
     } {
       const said: string[] = [];
       const actions: string[] = [];
       const memory: string[] = [];
       let usage: Turn['usage'];
+      let context: number | undefined;
+      let todos: Turn['todos'];
+      const tools: NonNullable<Turn['tools']> = [];
       for (const raw of lines) {
         if (raw.startsWith('run ')) continue;
         if (raw.startsWith('image ')) continue;
+        if (raw.startsWith('tool {')) {
+          try {
+            tools.push(JSON.parse(raw.slice(5)));
+          } catch {
+            /* not ours */
+          }
+          continue;
+        }
+        if (raw.startsWith('todos [')) {
+          try {
+            todos = JSON.parse(raw.slice(6));
+          } catch {
+            /* not ours */
+          }
+          continue;
+        }
+        if (/^context \d+$/.test(raw)) {
+          context = Number(raw.slice(8));
+          continue;
+        }
         if (raw.startsWith('usage {')) {
           try {
             usage = JSON.parse(raw.slice(6));
@@ -275,8 +308,10 @@ export function createConversations(homeDir: string) {
       return {
         said,
         actions: actions.slice(-MAX_ACTIONS),
-        ...(usage ? { usage } : {}),
+        ...(usage ? { usage: { ...usage, ...(context !== undefined ? { context } : {}) } } : {}),
         ...(memory.length ? { memory } : {}),
+        ...(todos ? { todos } : {}),
+        ...(tools.length ? { tools: tools.slice(-20) } : {}),
       };
     },
   };
@@ -285,4 +320,4 @@ export type Conversations = ReturnType<typeof createConversations>;
 
 /** A tool line of the activity (ai.ts): Claude Code's "<Tool> <arg>", Codex's "<kind> <path>". */
 export const TOOL =
-  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|MCP|add|update|delete|edit)(?: .*)?$/;
+  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|Skill|ExitPlanMode|Bash|MCP|add|update|delete|edit)(?: .*)?$/;

@@ -1,24 +1,25 @@
 /*
  * Connectors (DECISIONS.md D115): MCP servers for every project, in Settings → Connectors, with
- * presets and a short guide; and in the Atelier's composer, the ones switched on for this project's
+ * a catalogue grouped by type (ConnectorCatalog) and one's own; and in the Atelier's composer, the ones switched on for this project's
  * conversations (kept per project). Secrets are typed here and never shown again.
  */
-import { Plug, Plus, Trash } from '@phosphor-icons/react';
+import { Check, MagnifyingGlass, Plug, Plus, Trash } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Checkbox } from '@frescokit/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
 import { cn } from '@frescokit/ui/lib/utils';
 import { Segmented } from '@frescokit/ui/segmented';
-import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
 import { Switch } from '@frescokit/ui/switch';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
+import { CATALOG, CATEGORIES, catalogOf, ServiceMark, type CatalogItem, type Category } from './ConnectorCatalog';
 
 export type Connector = {
   name: string;
@@ -34,57 +35,10 @@ export type Connector = {
 export const useConnectors = () =>
   useQuery({ queryKey: ['connectors'], queryFn: () => api<Connector[]>('/api/connectors') });
 
-/** Ready-made connectors: what to fill in, and where its key comes from. */
-const PRESETS: { id: string; label: string; guide: MessageKey; value: Partial<Connector> & { secret?: string } }[] = [
-  {
-    id: 'playwright',
-    label: 'Playwright',
-    guide: 'conn_guide_playwright',
-    value: { name: 'playwright', kind: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'] },
-  },
-  {
-    id: 'supabase',
-    label: 'Supabase',
-    guide: 'conn_guide_supabase',
-    value: {
-      name: 'supabase',
-      kind: 'stdio',
-      command: 'npx',
-      args: ['-y', '@supabase/mcp-server-supabase@latest'],
-      secret: 'SUPABASE_ACCESS_TOKEN',
-    },
-  },
-  {
-    id: 'neon',
-    label: 'Neon',
-    guide: 'conn_guide_neon',
-    value: {
-      name: 'neon',
-      kind: 'http',
-      url: 'https://mcp.neon.tech/mcp',
-      tokenEnv: 'NEON_API_KEY',
-      secret: 'NEON_API_KEY',
-    },
-  },
-  {
-    id: 'github',
-    label: 'GitHub',
-    guide: 'conn_guide_github',
-    value: {
-      name: 'github',
-      kind: 'http',
-      url: 'https://api.githubcopilot.com/mcp/',
-      tokenEnv: 'GITHUB_PERSONAL_ACCESS_TOKEN',
-      secret: 'GITHUB_PERSONAL_ACCESS_TOKEN',
-    },
-  },
-];
-
-/** Adding a connector: a preset or one's own, its fields, and its secret if it has one. */
+/** A connector of one's own: its fields, and its secret if it has one. */
 function AddConnector({ onDone }: { onDone(): void }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const [preset, setPreset] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'stdio' | 'http'>('stdio');
   const [command, setCommand] = useState('');
@@ -92,17 +46,6 @@ function AddConnector({ onDone }: { onDone(): void }) {
   const [url, setUrl] = useState('');
   const [secretName, setSecretName] = useState('');
   const [secret, setSecret] = useState('');
-  const choose = (id: string) => {
-    const p = PRESETS.find((x) => x.id === id)!;
-    setPreset(id);
-    setName(p.value.name ?? '');
-    setKind(p.value.kind ?? 'stdio');
-    setCommand(p.value.command ?? '');
-    setArgs((p.value.args ?? []).join(' '));
-    setUrl(p.value.url ?? '');
-    setSecretName(p.value.secret ?? '');
-    setSecret('');
-  };
   const save = useMutation({
     mutationFn: () =>
       api('/api/connectors', {
@@ -123,7 +66,6 @@ function AddConnector({ onDone }: { onDone(): void }) {
     },
     onError: (e) => toast.error(t(errorKey(e))),
   });
-  const guide = PRESETS.find((p) => p.id === preset)?.guide;
   return (
     <form
       className="grid gap-4 px-4 py-4"
@@ -132,22 +74,6 @@ function AddConnector({ onDone }: { onDone(): void }) {
         save.mutate();
       }}
     >
-      <div className="flex flex-wrap gap-2">
-        {PRESETS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => choose(p.id)}
-            className={cn(
-              'rounded-full border px-3 py-1 text-xs transition-colors hover:bg-accent',
-              preset === p.id && 'border-primary/50 bg-primary/8 text-foreground',
-            )}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-      {guide ? <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">{t(guide)}</p> : null}
       <div className="grid gap-1.5">
         <Label htmlFor="conn-name">{t('conn_name')}</Label>
         <Input
@@ -231,12 +157,106 @@ function AddConnector({ onDone }: { onDone(): void }) {
   );
 }
 
-/** Settings → Connectors: the list, switched on or off for new conversations, and adding one. */
+/** Connecting one from the catalogue: its key when it needs one, then it is saved for every project. */
+function ConnectDialog({ item, onClose }: { item: CatalogItem | null; onClose(): void }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const [secret, setSecret] = useState('');
+  const save = useMutation({
+    mutationFn: (it: CatalogItem) => {
+      const { secret: secretName, ...value } = it.value;
+      return api('/api/connectors', {
+        body: { ...value, ...(secretName && secret ? { env: { [secretName]: secret } } : {}), enabled: true },
+      });
+    },
+    onSuccess: (_r, it) => {
+      void qc.invalidateQueries({ queryKey: ['connectors'] });
+      toast.success(t('conn_saved', { name: it.label }));
+      setSecret('');
+      onClose();
+    },
+    onError: (e) => toast.error(t(errorKey(e))),
+  });
+  return (
+    <Dialog
+      open={!!item}
+      onOpenChange={(o) => {
+        if (!o) {
+          setSecret('');
+          onClose();
+        }
+      }}
+    >
+      <DialogContent>
+        {item ? (
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate(item);
+            }}
+          >
+            <DialogHeader>
+              <div className="flex items-center gap-3">
+                <ServiceMark item={item} name={item.value.name} className="size-11" />
+                <div className="grid gap-0.5">
+                  <DialogTitle>{t('cat_connect_title', { name: item.label })}</DialogTitle>
+                  <DialogDescription>{t(item.lead)}</DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+            {item.guide ? (
+              <p className="rounded-lg bg-muted px-3 py-2 text-xs text-pretty text-muted-foreground">{t(item.guide)}</p>
+            ) : null}
+            {item.value.secret ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="cat-secret">{t('cat_key', { name: item.value.secret })}</Label>
+                <Input
+                  id="cat-secret"
+                  dir="ltr"
+                  type="password"
+                  autoComplete="off"
+                  value={secret}
+                  onChange={(e) => setSecret(e.target.value)}
+                />
+                <p className="text-xs text-foreground-subtle">{t('cat_key_kept')}</p>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('cat_no_key')}</p>
+            )}
+            <p className="truncate font-mono text-[11px] text-foreground-subtle" dir="ltr">
+              {item.value.kind === 'stdio'
+                ? [item.value.command, ...(item.value.args ?? [])].join(' ')
+                : item.value.url}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                {t('cancel')}
+              </Button>
+              <Button type="submit" size="sm" disabled={save.isPending || (!!item.value.secret && !secret.trim())}>
+                {t('cat_connect')}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Settings → Connectors (D116), laid out like Claude's desktop app: the connectors added, each with its
+ * service's mark and a switch for new conversations; then a catalogue of useful ones grouped by type,
+ * searchable; and a connector of one's own.
+ */
 export function ConnectorsSettings() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const list = useConnectors();
-  const [adding, setAdding] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [connecting, setConnecting] = useState<CatalogItem | null>(null);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<Category | 'all'>('all');
   const toggle = useMutation({
     mutationFn: (c: Connector) =>
       api(`/api/connectors/${c.name}`, { method: 'PUT', body: { ...c, enabled: !c.enabled } }),
@@ -248,59 +268,159 @@ export function ConnectorsSettings() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['connectors'] }),
     onError: (e) => toast.error(t(errorKey(e))),
   });
+  const saved = list.data ?? [];
+  const added = new Set(saved.map((c) => c.name));
+  const q = query.trim().toLowerCase();
+  const matches = (label: string, lead: string) =>
+    !q || label.toLowerCase().includes(q) || lead.toLowerCase().includes(q);
+  const shown = CATALOG.filter((c) => (category === 'all' || c.category === category) && matches(c.label, t(c.lead)));
   return (
-    <>
-      <p className="mb-3 text-sm text-muted-foreground">{t('conn_lead')}</p>
-      <SettingsGroup>
-        {(list.data ?? []).map((c) => (
-          <SettingsRow
-            key={c.name}
-            label={
-              <span className="flex items-center gap-2">
-                <Plug aria-hidden className="size-3.5 text-muted-foreground" />
-                {c.name}
-              </span>
-            }
-            description={
-              <span className="font-mono text-xs" dir="ltr">
-                {c.kind === 'stdio' ? [c.command, ...(c.args ?? [])].join(' ') : c.url}
-              </span>
-            }
-          >
-            <span className="flex items-center gap-1">
-              <Switch
-                checked={c.enabled}
-                aria-label={t('conn_enabled', { name: c.name })}
-                onCheckedChange={() => toggle.mutate(c)}
-              />
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t('conn_remove', { name: c.name })}
-                onClick={() => remove.mutate(c.name)}
-              >
-                <Trash />
-              </Button>
-            </span>
-          </SettingsRow>
-        ))}
-        {adding ? (
-          <AddConnector onDone={() => setAdding(false)} />
-        ) : (
-          <div className="flex justify-between gap-2 px-4 py-3">
-            <p className="text-xs text-muted-foreground">{list.data?.length ? '' : t('conn_none')}</p>
-            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-              <Plus />
-              {t('conn_add')}
-            </Button>
+    <div className="grid gap-6">
+      <div className="grid gap-3">
+        <p className="text-sm text-pretty text-muted-foreground">{t('conn_lead')}</p>
+        <div className="flex items-center gap-2">
+          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+            <MagnifyingGlass aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('cat_search')}
+              aria-label={t('cat_search')}
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-foreground-subtle"
+            />
+          </label>
+          <Button size="sm" variant="outline" onClick={() => setCustom(true)}>
+            <Plus />
+            {t('cat_custom')}
+          </Button>
+        </div>
+      </div>
+
+      {saved.length ? (
+        <section className="grid gap-2" aria-labelledby="conn-yours">
+          <h3 id="conn-yours" className="text-xs font-medium text-muted-foreground">
+            {t('cat_yours')}
+          </h3>
+          <div className="divide-y rounded-xl border">
+            {saved
+              .filter((c) => matches(c.name, catalogOf(c.name)?.label ?? ''))
+              .map((c) => {
+                const item = catalogOf(c.name);
+                return (
+                  <div key={c.name} className="flex items-center gap-3 px-3 py-2.5">
+                    <ServiceMark item={item} name={c.name} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{item?.label ?? c.name}</p>
+                      <p className="truncate font-mono text-[11px] text-foreground-subtle" dir="ltr">
+                        {c.kind === 'stdio' ? [c.command, ...(c.args ?? [])].join(' ') : c.url}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={c.enabled}
+                      aria-label={t('conn_enabled', { name: c.name })}
+                      onCheckedChange={() => toggle.mutate(c)}
+                    />
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('conn_remove', { name: c.name })}
+                      title={t('conn_remove', { name: c.name })}
+                      onClick={() => remove.mutate(c.name)}
+                    >
+                      <Trash />
+                    </Button>
+                  </div>
+                );
+              })}
           </div>
-        )}
-      </SettingsGroup>
-    </>
+        </section>
+      ) : null}
+
+      <section className="grid gap-3" aria-labelledby="conn-browse">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="conn-browse" className="text-xs font-medium text-muted-foreground">
+            {t('cat_browse')}
+          </h3>
+        </div>
+        <div role="tablist" aria-label={t('cat_browse')} className="flex flex-wrap gap-1">
+          {(['all', ...CATEGORIES] as const).map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="tab"
+              aria-selected={category === c}
+              onClick={() => setCategory(c)}
+              className={cn(
+                'h-7 rounded-full px-3 text-xs transition-colors',
+                category === c
+                  ? 'bg-foreground text-background'
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              {t(`cat_type_${c}` as MessageKey)}
+            </button>
+          ))}
+        </div>
+        {(category === 'all' ? CATEGORIES : [category]).map((cat) => {
+          const items = shown.filter((c) => c.category === cat);
+          if (!items.length) return null;
+          return (
+            <div key={cat} className="grid gap-2">
+              {category === 'all' ? (
+                <p className="text-[11px] font-medium text-foreground-subtle">{t(`cat_type_${cat}` as MessageKey)}</p>
+              ) : null}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {items.map((item) => {
+                  const on = added.has(item.value.name);
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-accent/40"
+                    >
+                      <ServiceMark item={item} name={item.value.name} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{item.label}</p>
+                        <p className="line-clamp-2 text-xs text-pretty text-muted-foreground">{t(item.lead)}</p>
+                      </div>
+                      {on ? (
+                        <span className="flex h-7 shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                          <Check aria-hidden weight="bold" className="size-3.5 text-primary" />
+                          {t('cat_added')}
+                        </span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 shrink-0"
+                          onClick={() => setConnecting(item)}
+                        >
+                          {t('cat_connect')}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+        {!shown.length ? <p className="py-6 text-center text-sm text-muted-foreground">{t('cat_none')}</p> : null}
+      </section>
+
+      <ConnectDialog item={connecting} onClose={() => setConnecting(null)} />
+      <Dialog open={custom} onOpenChange={setCustom}>
+        <DialogContent className="max-w-[40rem] p-0">
+          <DialogHeader className="px-5 pt-5">
+            <DialogTitle>{t('cat_custom')}</DialogTitle>
+            <DialogDescription>{t('cat_custom_lead')}</DialogDescription>
+          </DialogHeader>
+          <AddConnector onDone={() => setCustom(false)} />
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
-/** The connectors switched on for a project's conversations: those enabled in Settings, unless changed here. */
 export function useActiveConnectors(projectId: string) {
   const list = useConnectors();
   const key = `fk-atelier-connectors-${projectId}`;

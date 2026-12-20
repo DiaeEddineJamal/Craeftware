@@ -1,15 +1,15 @@
 /*
- * The Atelier's shared context for a project (DECISIONS.md D115): the instructions the person writes,
- * and the memory both CLIs read before every request. The AI saves notes by itself, as Claude's
- * desktop app does; here every note can be read, edited or deleted, and new ones added.
+ * The Atelier's shared context for a project (DECISIONS.md D115, D116): the instructions the person
+ * writes and the memory both CLIs read before every request, in one dialog as Claude's desktop app
+ * shows its memory: the list on the left (the instructions, then every note, by who saved it), the
+ * one chosen on the right, to read, edit or delete. The AI saves notes by itself; the person can add.
  */
-import { Brain, Check, PencilSimple, Plus, Robot, Trash, User } from '@phosphor-icons/react';
+import { ArrowLeft, Plus, Robot, User } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@frescokit/ui/sheet';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
+import { cn } from '@frescokit/ui/lib/utils';
 import { Textarea } from '@frescokit/ui/textarea';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
@@ -24,98 +24,78 @@ export const useShared = (projectId: string) =>
     queryFn: () => api<Shared>(`/api/projects/${projectId}/atelier/context`),
   });
 
-function NoteRow({ projectId, note }: { projectId: string; note: Note }) {
-  const { t, locale } = useI18n();
-  const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(note.text);
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['atelier-context', projectId] });
-  const save = useMutation({
-    mutationFn: () => api(`/api/projects/${projectId}/atelier/memory/${note.id}`, { method: 'PUT', body: { text } }),
-    onSuccess: () => {
-      setEditing(false);
-      refresh();
-    },
-    onError: (e) => toast.error(t(errorKey(e))),
-  });
-  const remove = useMutation({
-    mutationFn: () => api(`/api/projects/${projectId}/atelier/memory/${note.id}`, { method: 'DELETE' }),
-    onSuccess: refresh,
-    onError: (e) => toast.error(t(errorKey(e))),
-  });
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(note.at));
-  return (
-    <li className="group grid gap-1.5 rounded-lg border px-3 py-2.5">
-      {editing ? (
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save.mutate();
-          }}
-        >
-          <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label={t('atelier_note')} />
-          <Button size="icon-sm" type="submit" aria-label={t('save')} disabled={save.isPending}>
-            <Check />
-          </Button>
-        </form>
-      ) : (
-        <p className="text-sm text-pretty">{note.text}</p>
-      )}
-      <div className="flex items-center gap-2 text-xs text-foreground-subtle">
-        {note.by === 'ai' ? <Robot aria-hidden className="size-3.5" /> : <User aria-hidden className="size-3.5" />}
-        <span>{note.by === 'ai' ? t('atelier_note_by_ai', { date }) : t('atelier_note_by_you', { date })}</span>
-        <span className="ms-auto flex gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-          {!editing ? (
-            <Button size="icon-sm" variant="ghost" aria-label={t('atelier_note_edit')} onClick={() => setEditing(true)}>
-              <PencilSimple />
-            </Button>
-          ) : null}
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t('atelier_note_delete')}
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
-          >
-            <Trash />
-          </Button>
-        </span>
-      </div>
-    </li>
-  );
-}
-
-/** The instructions, edited and saved; started from what is saved. */
-function InstructionsEditor({ projectId, saved }: { projectId: string; saved: string }) {
+/** One text, read or edited: the instructions or a note. */
+function Editor({
+  initial,
+  rows,
+  placeholder,
+  onSave,
+  onDelete,
+  editing: startEditing = false,
+}: {
+  initial: string;
+  rows: number;
+  placeholder?: string;
+  onSave(text: string): Promise<unknown>;
+  onDelete?(): void;
+  editing?: boolean;
+}) {
   const { t } = useI18n();
-  const qc = useQueryClient();
-  const [instructions, setInstructions] = useState(saved);
-  const save = useMutation({
-    mutationFn: () => api(`/api/projects/${projectId}/atelier/instructions`, { method: 'PUT', body: { instructions } }),
-    onSuccess: () => {
-      toast.success(t('atelier_instructions_saved'));
-      void qc.invalidateQueries({ queryKey: ['atelier-context', projectId] });
-    },
-    onError: (e) => toast.error(t(errorKey(e))),
-  });
+  const [editing, setEditing] = useState(startEditing);
+  const [text, setText] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const save = () => {
+    setBusy(true);
+    void onSave(text)
+      .then(() => setEditing(false))
+      .catch((e) => toast.error(t(errorKey(e))))
+      .finally(() => setBusy(false));
+  };
   return (
-    <>
-      <p className="text-xs text-muted-foreground">{t('atelier_instructions_lead')}</p>
-      <Textarea
-        aria-label={t('atelier_instructions')}
-        value={instructions}
-        onChange={(e) => setInstructions(e.target.value)}
-        rows={12}
-        maxLength={8000}
-        placeholder={t('atelier_instructions_placeholder')}
-      />
-      <div className="flex justify-end">
-        <Button size="sm" disabled={instructions === saved || save.isPending} onClick={() => save.mutate()}>
-          {t('save')}
-        </Button>
+    <div className="grid min-h-0 gap-3">
+      <div className="flex gap-2">
+        {editing ? (
+          <>
+            <Button size="sm" disabled={busy || text === initial} onClick={save}>
+              {t('save')}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setText(initial);
+                setEditing(false);
+              }}
+            >
+              {t('cancel')}
+            </Button>
+          </>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            {t('atelier_note_edit_short')}
+          </Button>
+        )}
+        {onDelete ? (
+          <Button size="sm" variant="outline" onClick={onDelete}>
+            {t('ai_conv_delete_short')}
+          </Button>
+        ) : null}
       </div>
-    </>
+      {editing ? (
+        <Textarea
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={rows}
+          placeholder={placeholder}
+          maxLength={8000}
+        />
+      ) : (
+        <div className="min-h-32 overflow-y-auto rounded-xl border bg-background-subtle/50 p-4 text-sm leading-6 whitespace-pre-wrap">
+          {initial || <span className="text-muted-foreground">{placeholder}</span>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -128,83 +108,188 @@ export function ContextPanel({
   open: boolean;
   onOpenChange(o: boolean): void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const qc = useQueryClient();
   const shared = useShared(projectId);
-  const [note, setNote] = useState('');
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['atelier-context', projectId] });
-  const add = useMutation({
-    mutationFn: () => api(`/api/projects/${projectId}/atelier/memory`, { body: { text: note } }),
+  // what the right side shows: the instructions, a note, or a new note
+  const [chosen, setChosen] = useState<string>('instructions');
+  const refresh = () => qc.invalidateQueries({ queryKey: ['atelier-context', projectId] });
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`/api/projects/${projectId}/atelier/memory/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      setNote('');
-      refresh();
+      setChosen('memory');
+      void refresh();
     },
     onError: (e) => toast.error(t(errorKey(e))),
   });
+  const notes = [...(shared.data?.memory ?? [])].reverse();
+  const note = notes.find((n) => n.id === chosen);
+  const date = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+  const row = (id: string, label: string) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => setChosen(id)}
+      aria-current={chosen === id ? 'true' : undefined}
+      className={cn(
+        'w-full truncate rounded-lg px-3 py-2 text-start text-sm transition-colors',
+        chosen === id ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+      )}
+    >
+      {label}
+    </button>
+  );
+  const byAi = notes.filter((n) => n.by === 'ai');
+  const byYou = notes.filter((n) => n.by === 'you');
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-[min(30rem,100vw)] sm:w-[30rem]">
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
-            <Brain aria-hidden className="size-4 text-muted-foreground" />
-            {t('atelier_context')}
-          </SheetTitle>
-          <SheetDescription className="text-muted-foreground">{t('atelier_context_lead')}</SheetDescription>
-        </SheetHeader>
-        <Tabs defaultValue="instructions" className="flex min-h-0 flex-1 flex-col gap-4">
-          <TabsList>
-            <TabsTrigger value="instructions">{t('atelier_instructions')}</TabsTrigger>
-            <TabsTrigger value="memory">
-              {t('atelier_memory')}
-              {shared.data?.memory.length ? (
-                <span className="ms-1.5 font-mono text-[11px] text-foreground-subtle">{shared.data.memory.length}</span>
-              ) : null}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="instructions" className="grid gap-3">
-            {shared.data ? (
-              <InstructionsEditor key={shared.dataUpdatedAt} projectId={projectId} saved={shared.data.instructions} />
-            ) : null}
-          </TabsContent>
-          <TabsContent value="memory" className="grid min-h-0 gap-3">
-            <p className="text-xs text-muted-foreground">{t('atelier_memory_lead')}</p>
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (note.trim()) add.mutate();
-              }}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[min(64rem,calc(100vw-2rem))] max-w-none gap-5 p-7">
+        <DialogHeader>
+          <DialogTitle className="text-lg">{t('atelier_context')}</DialogTitle>
+          <DialogDescription className="text-muted-foreground">{t('atelier_context_lead')}</DialogDescription>
+        </DialogHeader>
+        <div className="grid h-[min(60svh,34rem)] min-h-0 gap-6 md:grid-cols-[16rem_minmax(0,1fr)]">
+          <nav aria-label={t('atelier_context')} className="flex min-h-0 flex-col gap-0.5 border-e pe-4">
+            {row('instructions', t('atelier_instructions'))}
+            <button
+              type="button"
+              onClick={() => setChosen('memory')}
+              aria-current={chosen !== 'instructions' ? 'true' : undefined}
+              className={cn(
+                'flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-sm transition-colors',
+                chosen !== 'instructions'
+                  ? 'bg-accent text-foreground'
+                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+              )}
             >
-              <Input
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder={t('atelier_note_placeholder')}
-                aria-label={t('atelier_note_add')}
-                maxLength={400}
-              />
-              <Button
-                size="icon-sm"
-                type="submit"
-                aria-label={t('atelier_note_add')}
-                disabled={!note.trim() || add.isPending}
-              >
-                <Plus />
-              </Button>
-            </form>
-            {shared.data?.memory.length ? (
-              <ul className="grid max-h-[55svh] gap-2 overflow-y-auto pe-1">
-                {[...shared.data.memory].reverse().map((n) => (
-                  <NoteRow key={n.id} projectId={projectId} note={n} />
-                ))}
-              </ul>
+              {t('atelier_memory')}
+              <span className="font-mono text-xs text-foreground-subtle">{notes.length || ''}</span>
+            </button>
+          </nav>
+          <section className="flex min-h-0 flex-col gap-2">
+            {chosen === 'instructions' ? (
+              <>
+                <h3 className="text-base font-medium">{t('atelier_instructions')}</h3>
+                <p className="text-xs text-muted-foreground">{t('atelier_instructions_lead')}</p>
+                {shared.data ? (
+                  <Editor
+                    key={`i-${shared.dataUpdatedAt}`}
+                    initial={shared.data.instructions}
+                    rows={12}
+                    placeholder={t('atelier_instructions_placeholder')}
+                    onSave={(instructions) =>
+                      api(`/api/projects/${projectId}/atelier/instructions`, {
+                        method: 'PUT',
+                        body: { instructions },
+                      }).then(refresh)
+                    }
+                  />
+                ) : null}
+              </>
+            ) : chosen === 'memory' ? (
+              <>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="grid gap-1">
+                    <h3 className="text-base font-medium">{t('atelier_memory')}</h3>
+                    <p className="text-xs text-muted-foreground">{t('atelier_memory_lead')}</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => setChosen('new')}>
+                    <Plus />
+                    {t('atelier_note_add')}
+                  </Button>
+                </div>
+                {notes.length ? (
+                  <div className="grid min-h-0 gap-4 overflow-y-auto pe-1">
+                    {[
+                      ['atelier_saved_by_ai', byAi],
+                      ['atelier_added_by_you', byYou],
+                    ].map(([key, list]) =>
+                      (list as Note[]).length ? (
+                        <div key={key as string} className="grid gap-1">
+                          <span className="px-1 text-xs text-foreground-subtle">{t(key as 'atelier_saved_by_ai')}</span>
+                          {(list as Note[]).map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => setChosen(n.id)}
+                              className="grid gap-0.5 rounded-lg border px-3 py-2 text-start transition-colors hover:bg-accent/60"
+                            >
+                              <span className="line-clamp-2 text-sm">{n.text}</span>
+                              <span className="text-xs text-foreground-subtle">{date(n.at)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null,
+                    )}
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                    {t('atelier_memory_none')}
+                  </p>
+                )}
+              </>
+            ) : chosen === 'new' ? (
+              <>
+                <h3 className="text-base font-medium">{t('atelier_note_add')}</h3>
+                <p className="text-xs text-muted-foreground">{t('atelier_memory_lead')}</p>
+                <Editor
+                  key="new"
+                  initial=""
+                  rows={4}
+                  editing
+                  placeholder={t('atelier_note_placeholder')}
+                  onSave={(text) =>
+                    api<Note | { duplicate: true }>(`/api/projects/${projectId}/atelier/memory`, {
+                      body: { text },
+                    }).then((n) => {
+                      void refresh();
+                      if ('id' in n) setChosen(n.id);
+                    })
+                  }
+                />
+              </>
+            ) : note ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setChosen('memory')}
+                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <ArrowLeft className="size-3 rtl:-scale-x-100" />
+                  {t('atelier_memory')}
+                </button>
+                <h3 className="text-base font-medium text-pretty">
+                  {note.text.length > 90 ? `${note.text.slice(0, 90)}…` : note.text}
+                </h3>
+                <p className="flex items-center gap-1.5 text-xs text-foreground-subtle">
+                  {note.by === 'ai' ? (
+                    <Robot aria-hidden className="size-3.5" />
+                  ) : (
+                    <User aria-hidden className="size-3.5" />
+                  )}
+                  {note.by === 'ai'
+                    ? t('atelier_note_by_ai', { date: date(note.at) })
+                    : t('atelier_note_by_you', { date: date(note.at) })}
+                </p>
+                <Editor
+                  key={note.id}
+                  initial={note.text}
+                  rows={5}
+                  onSave={(text) =>
+                    api(`/api/projects/${projectId}/atelier/memory/${note.id}`, { method: 'PUT', body: { text } }).then(
+                      refresh,
+                    )
+                  }
+                  onDelete={() => remove.mutate(note.id)}
+                />
+              </>
             ) : (
-              <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                {t('atelier_memory_none')}
-              </p>
+              <p className="text-sm text-muted-foreground">{t('atelier_memory_none')}</p>
             )}
-          </TabsContent>
-        </Tabs>
-      </SheetContent>
-    </Sheet>
+          </section>
+        </div>
+        <p className="text-xs text-foreground-subtle">{t('atelier_memory_auto')}</p>
+      </DialogContent>
+    </Dialog>
   );
 }

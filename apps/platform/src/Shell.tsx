@@ -12,6 +12,11 @@ import {
   Keyboard,
   MagnifyingGlass,
   PaintBrushBroad,
+  Graph,
+  Cube,
+  ArrowCircleUp,
+  Pulse,
+  Browsers,
   Plug,
   Moon,
   Plus,
@@ -21,7 +26,7 @@ import {
   Sun,
   Translate,
 } from '@phosphor-icons/react';
-import { useCallback, useState, type ReactNode, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import {
@@ -35,6 +40,9 @@ import {
   AnimatedSidebarMenu,
   AnimatedSidebarMenuButton,
   AnimatedSidebarMenuItem,
+  AnimatedSidebarMenuSub,
+  AnimatedSidebarMenuSubButton,
+  AnimatedSidebarMenuSubItem,
   AnimatedSidebarProvider,
   AnimatedSidebarRail,
   AnimatedSidebarTrigger,
@@ -55,8 +63,19 @@ import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { ConnectorsSettings } from './workspace/Connectors';
 import { Monogram } from './Monogram';
+import { OPEN_SETTINGS } from './settings-link';
 
 /** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
+/** A project's sections, in the sidebar under the open project (D116). */
+const SECTIONS = [
+  ['canvas', Graph, 'tab_canvas'],
+  ['modules', Cube, 'tab_modules'],
+  ['code', Code, 'tab_code'],
+  ['upgrades', ArrowCircleUp, 'tab_upgrades'],
+  ['activity', Pulse, 'tab_activity'],
+  ['backoffice', Browsers, 'bo_button'],
+] as const;
+
 function NavButton({
   to,
   ...rest
@@ -100,6 +119,25 @@ function SidebarTop() {
 }
 
 /** The sidebar's edge: drag to resize, click to fold (D115); folded, the plain rail unfolds it. */
+/** Entering the Atelier folds the sidebar to its rail, for room (D116); it can be unfolded again. */
+function FoldInAtelier() {
+  const { pathname } = useLocation();
+  const { setOpen } = useAnimatedSidebar();
+  const inAtelier = pathname.startsWith('/atelier');
+  const was = useRef(inAtelier);
+  useEffect(() => {
+    if (inAtelier && !was.current) setOpen(false);
+    was.current = inAtelier;
+  }, [inAtelier, setOpen]);
+  // arriving straight in the Atelier folds it too
+  useEffect(() => {
+    if (inAtelier) setOpen(false);
+    // on first render only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
 function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
   const { t } = useI18n();
   const { state, toggleSidebar } = useAnimatedSidebar();
@@ -122,7 +160,8 @@ function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
 export function Shell() {
   const { t, locale, setLocale } = useI18n();
   const { mode, setMode } = useTheme();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const projectSection = new URLSearchParams(search).get('tab');
   const navigate = useNavigate();
   const session = useSession();
   const projects = useProjects();
@@ -137,6 +176,15 @@ export function Shell() {
     setSettings(true);
   }, []);
   useSettingsShortcut(openSettings);
+  // another screen asks for a section of Settings (the Atelier's Manage connectors, D116)
+  useEffect(() => {
+    const open = (e: Event) => {
+      setSection(String((e as CustomEvent).detail ?? 'general'));
+      setSettings(true);
+    };
+    window.addEventListener(OPEN_SETTINGS, open);
+    return () => window.removeEventListener(OPEN_SETTINGS, open);
+  }, []);
   const found = (projects.data ?? []).filter((p) => p.found);
   const current = found.find((p) => pathname.startsWith(`/projects/${p.id}`));
 
@@ -258,9 +306,26 @@ export function Shell() {
                 const to = `/projects/${p.id}`;
                 return (
                   <AnimatedSidebarMenuItem key={p.id}>
-                    <NavButton to={to} isActive={pathname.startsWith(to)} icon={<Monogram name={p.name} />}>
+                    <NavButton to={to} isActive={pathname === to && !projectSection} icon={<Monogram name={p.name} />}>
                       {p.name}
                     </NavButton>
+                    {/* the open project's sections, under it (D116): no tab strip on its page */}
+                    <AnimatedSidebarMenuSub open={pathname === to}>
+                      {SECTIONS.map(([key, Icon, label]) => (
+                        <AnimatedSidebarMenuSubItem key={key}>
+                          <AnimatedSidebarMenuSubButton
+                            icon={<Icon className="size-3.5" />}
+                            isActive={pathname === to && (projectSection ?? 'canvas') === key}
+                            onSelect={() => navigate(`${to}?tab=${key}`)}
+                          >
+                            {t(label)}
+                            {key === 'upgrades' && p.upgrade.available ? (
+                              <span aria-hidden className="ms-1.5 inline-block size-1.5 rounded-full bg-primary" />
+                            ) : null}
+                          </AnimatedSidebarMenuSubButton>
+                        </AnimatedSidebarMenuSubItem>
+                      ))}
+                    </AnimatedSidebarMenuSub>
                   </AnimatedSidebarMenuItem>
                 );
               })}
@@ -286,6 +351,7 @@ export function Shell() {
           </AnimatedSidebarMenu>
         </AnimatedSidebarFooter>
         <SidebarEdge width={sidebar} />
+        <FoldInAtelier />
       </AnimatedSidebar>
       <AnimatedSidebarInset>
         <div className="flex min-h-svh flex-1 flex-col">

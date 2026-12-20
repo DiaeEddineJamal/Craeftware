@@ -32,20 +32,20 @@ export type ThemeOption = {
 
 /** Our two ramps (D95), drawn small. */
 export const LIGHT: ThemePalette = {
-  sidebar: '#f8f7f5',
+  sidebar: '#f8f8f8',
   panel: '#ffffff',
   border: 'rgba(28, 27, 25, 0.08)',
-  strong: '#d9d6d1',
-  muted: '#eeedea',
-  tile: '#f3f2f0',
+  strong: '#d8d8d8',
+  muted: '#eeeeee',
+  tile: '#f3f3f3',
 };
 export const DARK: ThemePalette = {
-  sidebar: '#151514',
+  sidebar: '#151515',
   panel: '#191919',
   border: 'rgba(237, 236, 234, 0.08)',
-  strong: '#4a4844',
-  muted: '#2c2b29',
-  tile: '#1e1d1c',
+  strong: '#484848',
+  muted: '#2c2c2c',
+  tile: '#1f1f1f',
 };
 
 const bar = 'block h-[2.2cqw] rounded-full';
