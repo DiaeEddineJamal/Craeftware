@@ -10,15 +10,15 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowSquareOut,
-  ArrowsInSimple,
-  ArrowsOutSimple,
-  Crosshair,
+  CornersIn,
+  CornersOut,
+  CursorClick,
   DesktopTower,
   DeviceMobile,
   DeviceTablet,
   Minus,
   Play,
-  Selection,
+  BoundingBox,
   Stop,
   X,
 } from '@phosphor-icons/react';
@@ -41,6 +41,8 @@ import { api, errorKey } from '@/api';
 import { openWindow } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import { useAttachments } from './Attachments';
+
+export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 
 type RunStatus = { state: 'stopped' | 'starting' | 'running' | 'failed'; port: number | null; url: string | null };
@@ -92,6 +94,8 @@ export function BrowserPanel({
   onExpand,
   onClose,
   reloadKey,
+  commands = [],
+  onHandled,
 }: {
   projectId: string;
   expanded: boolean;
@@ -99,11 +103,20 @@ export function BrowserPanel({
   onClose(): void;
   /** Changes when the AI's changes reach the project: the page reloads. */
   reloadKey?: number;
+  /** The AI's commands for this browser (D116), to carry out and answer. */
+  commands?: BrowserCommand[];
+  onHandled?(id: string): void;
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const attachments = useAttachments();
   const frame = useRef<HTMLIFrameElement>(null);
+  // the AI at the controls (D116): its name while it acts, the overlay's answers, the next page load
+  const [agent, setAgent] = useState<string | null>(null);
+  const agentTimer = useRef(0);
+  const results = useRef(new Map<string, (r: { ok: boolean; data?: unknown; error?: string }) => void>());
+  const loaded = useRef<(() => void) | null>(null);
+  const handled = useRef(new Set<string>());
   const [base, setBase] = useState<string | null>(null);
   const [port, setPort] = useState<number | null>(null);
   const [path, setPath] = useState('/admin/');
@@ -112,7 +125,8 @@ export function BrowserPanel({
   const [mode, setMode] = useState<Mode>('off');
   const [minimized, setMinimized] = useState(false);
   const size = useStoredWidth('fk-atelier-browser-width', 520, 380, 1200);
-  const [note, setNote] = useState<{ page: string; elements: any[] } | null>(null);
+  // a pick or a region waiting for the person's note (D116): an element or the elements of a region
+  const [note, setNote] = useState<{ page: string; element?: any; elements?: any[] } | null>(null);
   // the page is on another origin: a reload starts its frame again
   const [nonce, setNonce] = useState(0);
   const reload = () => setNonce((n) => n + 1);
@@ -153,9 +167,10 @@ export function BrowserPanel({
       if (!m || m.source !== 'frescokit-overlay' || e.source !== frame.current?.contentWindow) return;
       if (m.type === 'location' && shownPort) setAddress(`localhost:${shownPort}${m.page}`);
       if (m.type === 'element') {
-        attachments?.add({ kind: 'element', page: m.page, element: m.element });
-        toast.success(t('br_picked'));
+        setNote({ page: m.page, element: m.element });
+        setNoteText('');
       }
+      if (m.type === 'result') results.current.get(m.id)?.(m);
       if (m.type === 'region') {
         setNote({ page: m.page, elements: m.elements });
         setNoteText('');
@@ -170,6 +185,69 @@ export function BrowserPanel({
     setMode(next);
     tell({ type: 'mode', mode: next });
   };
+
+  /** The next page load (after opening or navigating), or a few seconds at most. */
+  const nextLoad = () =>
+    new Promise<void>((resolve) => {
+      loaded.current = resolve;
+      setTimeout(resolve, 8000);
+    });
+  /** The project's run, started if needed, until it answers: its port. */
+  const ensureRun = async (): Promise<number> => {
+    let s = await api<RunStatus>(`/api/projects/${projectId}/run`);
+    if (s.state !== 'running') {
+      if (s.state !== 'starting') await api(`/api/projects/${projectId}/run`, { body: {} });
+      const end = Date.now() + 240_000;
+      while (s.state !== 'running' && Date.now() < end) {
+        await new Promise((r) => setTimeout(r, 1500));
+        s = await api<RunStatus>(`/api/projects/${projectId}/run`);
+        if (s.state === 'failed') throw new Error('The project failed to start; see its log on the project page.');
+      }
+      void qc.invalidateQueries({ queryKey: ['run', projectId] });
+    }
+    if (!s.port) throw new Error('The project did not start in time.');
+    return s.port;
+  };
+  const carryOut = async (c: BrowserCommand): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+    if (c.action === 'open') {
+      const target = String(c.args.target ?? '').trim();
+      const where = /^back.?office$|^admin$/i.test(target)
+        ? { port: await ensureRun(), path: '/admin/' }
+        : parseAddress(target);
+      if (!where) return { ok: false, error: 'Give "backoffice" or a local address such as localhost:5173/page.' };
+      const load = nextLoad();
+      await go(where.port, where.path);
+      await load;
+      return { ok: true, data: `Opened localhost:${where.port}${where.path}. Use browser_snapshot to read it.` };
+    }
+    if (!frame.current?.contentWindow) return { ok: false, error: 'No page is open: use browser_open first.' };
+    const load = c.action === 'navigate' || c.action === 'back' || c.action === 'forward' ? nextLoad() : null;
+    const answer = await new Promise<{ ok: boolean; data?: unknown; error?: string }>((resolve) => {
+      results.current.set(c.id, resolve);
+      setTimeout(() => resolve({ ok: false, error: 'The page did not answer (it may still be loading).' }), 15_000);
+      tell({ type: 'command', id: c.id, action: c.action, args: c.args, agent: c.agent });
+    });
+    results.current.delete(c.id);
+    if (load) await load;
+    return answer;
+  };
+  useEffect(() => {
+    for (const c of commands) {
+      if (handled.current.has(c.id)) continue;
+      handled.current.add(c.id);
+      void (async () => {
+        await Promise.resolve();
+        setAgent(c.agent);
+        window.clearTimeout(agentTimer.current);
+        const r = await carryOut(c).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
+        agentTimer.current = window.setTimeout(() => setAgent(null), 3000);
+        await api(`/api/projects/${projectId}/browser/results/${c.id}`, { body: r }).catch(() => {});
+        onHandled?.(c.id);
+      })();
+    }
+    // each command once, as it arrives
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commands]);
 
   const startRun = () =>
     void api(`/api/projects/${projectId}/run`, { body: {} })
@@ -237,6 +315,17 @@ export function BrowserPanel({
             className="h-7 font-mono text-xs"
           />
         </form>
+        {agent ? (
+          <span
+            role="status"
+            // the AI's own colour, as its cursor in the page (D116)
+            style={{ color: agent === 'Codex' ? '#2f6fde' : '#c96442' }}
+            className="flex shrink-0 items-center gap-1.5 rounded-full bg-current/12 px-2 py-1 text-xs font-medium"
+          >
+            <span className="size-1.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />
+            {t('br_agent', { name: agent })}
+          </span>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger>
             <button
@@ -284,14 +373,14 @@ export function BrowserPanel({
           pressed={mode === 'select'}
           onClick={() => setOverlay(mode === 'select' ? 'off' : 'select')}
         >
-          <Crosshair />
+          <CursorClick />
         </Tool>
         <Tool
           label={t('br_annotate')}
           pressed={mode === 'annotate'}
           onClick={() => setOverlay(mode === 'annotate' ? 'off' : 'annotate')}
         >
-          <Selection />
+          <BoundingBox />
         </Tool>
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <DropdownMenu>
@@ -321,7 +410,7 @@ export function BrowserPanel({
         </DropdownMenu>
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <Tool label={expanded ? t('br_shrink') : t('br_expand')} onClick={onExpand}>
-          {expanded ? <ArrowsInSimple /> : <ArrowsOutSimple />}
+          {expanded ? <CornersIn /> : <CornersOut />}
         </Tool>
         <Tool label={t('br_popout')} onClick={() => src && void openWindow(src, t('br_title'))}>
           <ArrowSquareOut />
@@ -341,7 +430,11 @@ export function BrowserPanel({
               ref={frame}
               title={t('br_title')}
               src={src}
-              onLoad={() => tell({ type: 'mode', mode })}
+              onLoad={() => {
+                tell({ type: 'mode', mode });
+                loaded.current?.();
+                loaded.current = null;
+              }}
               className="h-full border-0 bg-white"
               style={{ width: WIDTHS[width], maxWidth: '100%' }}
             />
@@ -364,9 +457,17 @@ export function BrowserPanel({
               className="absolute inset-x-4 bottom-4 flex items-center gap-2 rounded-xl border bg-popover p-2 shadow-lg"
               onSubmit={(e) => {
                 e.preventDefault();
-                attachments?.add({ kind: 'region', page: note.page, note: noteText.trim(), elements: note.elements });
+                if (note.element)
+                  attachments?.add({ kind: 'element', page: note.page, note: noteText.trim(), element: note.element });
+                else
+                  attachments?.add({
+                    kind: 'region',
+                    page: note.page,
+                    note: noteText.trim(),
+                    elements: note.elements ?? [],
+                  });
                 setNote(null);
-                toast.success(t('br_marked'));
+                toast.success(t(note.element ? 'br_picked' : 'br_marked'));
               }}
             >
               <Input

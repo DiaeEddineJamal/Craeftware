@@ -124,3 +124,48 @@ export function memoryLines(text: string): { notes: string[]; rest: string } {
     .trim();
   return { notes, rest };
 }
+
+/** Files attached to Atelier messages (D116), kept per project: saved, then found again by id. */
+export function createUploads(homeDir: string) {
+  const dirOf = (projectId: string) => {
+    if (!/^[\w-]+$/.test(projectId)) throw new MemoryError(404, 'project_unknown');
+    return path.join(homeDir, 'atelier', projectId, 'uploads');
+  };
+  return {
+    save(projectId: string, name: string, bytes: Buffer) {
+      if (!bytes.length || bytes.length > 25 * 1024 * 1024) throw new MemoryError(400, 'upload_size');
+      const safe =
+        name
+          .replace(/[^\w.-]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(-80) || 'file';
+      const id = `${crypto.randomBytes(4).toString('hex')}-${safe}`;
+      fs.mkdirSync(dirOf(projectId), { recursive: true });
+      fs.writeFileSync(path.join(dirOf(projectId), id), bytes);
+      return { upload: id, name: safe, size: bytes.length };
+    },
+    /** An image an AI generated, kept beside the uploads (D116): its id. */
+    keep(projectId: string, file: string) {
+      return this.save(projectId, path.basename(file), fs.readFileSync(file)).upload;
+    },
+    /** A kept file's path, if it exists. */
+    file(projectId: string, id: string) {
+      if (!/^[0-9a-f]{8}-[\w.-]+$/.test(id)) return null;
+      const f = path.join(dirOf(projectId), id);
+      return fs.existsSync(f) ? f : null;
+    },
+    /** The files of a request, by id, that exist. */
+    pick(projectId: string, ids: unknown): { path: string; name: string; image: boolean }[] {
+      if (!Array.isArray(ids)) return [];
+      return ids
+        .map(String)
+        .filter((id) => /^[0-9a-f]{8}-[\w.-]+$/.test(id))
+        .map((id) => ({
+          path: path.join(dirOf(projectId), id),
+          name: id.slice(9),
+          image: /\.(png|jpe?g|gif|webp)$/i.test(id),
+        }))
+        .filter((f) => fs.existsSync(f.path));
+    },
+  };
+}

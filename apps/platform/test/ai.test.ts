@@ -114,8 +114,9 @@ describe('a run', () => {
     const changes = done.result.changes as any[];
     expect(changes.map((c) => [c.path, c.kind, c.allowed, c.reason ?? null]).sort()).toEqual(
       [
-        ['AI.md', 'added', false, 'file_new_outside_custom'],
-        ['core/server.ts', 'changed', false, 'file_core'],
+        // the Atelier may change the whole project (D116): core is allowed, with its warning
+        ['AI.md', 'added', true, null],
+        ['core/server.ts', 'changed', true, 'file_core'],
         ['custom/hooks.ts', 'changed', true, null],
         ['custom/notes/ai.md', 'added', true, null],
       ].sort(),
@@ -127,12 +128,13 @@ describe('a run', () => {
     expect(fs.readFileSync(path.join(root, 'custom/hooks.ts'), 'utf8')).toBe(before);
     expect(fs.existsSync(path.join(root, 'AI.md'))).toBe(false);
 
-    // apply: only what is allowed and chosen
+    // apply: only what is chosen
     const applied = await p.api(`/api/projects/${p.id}/ai/${done.result.run}/apply`, {
       method: 'POST',
-      body: { files: ['custom/hooks.ts', 'core/server.ts', 'AI.md'] },
+      body: { files: ['custom/hooks.ts', 'AI.md'] },
     });
-    expect(applied.body).toEqual({ applied: ['custom/hooks.ts'] });
+    expect(applied.body.applied.sort()).toEqual(['AI.md', 'custom/hooks.ts']);
+    fs.rmSync(path.join(root, 'AI.md'));
     expect(fs.readFileSync(path.join(root, 'custom/hooks.ts'), 'utf8')).toContain('written by the fake Claude Code');
     expect(fs.readFileSync(path.join(root, 'core/server.ts'), 'utf8')).not.toContain('a quick fix in core');
     expect(fs.existsSync(path.join(root, 'custom/notes/ai.md'))).toBe(false);
@@ -359,6 +361,32 @@ describe("the Atelier's instructions and memory (D115)", () => {
     );
     expect((await p.api(`/api/projects/${p.id}/atelier/memory`, { method: 'POST', body: { text: '  ' } })).status).toBe(
       400,
+    );
+  });
+});
+
+describe('two AIs in one conversation (D116)', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  beforeAll(async () => {
+    p = await platform(fakeAiEnv().env);
+  });
+
+  it('runs the AI mentioned, then the one it hands over to, on the same copy', async () => {
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+      method: 'POST',
+      body: { cli: 'codex', prompt: '@Claude add a hook, then hand over' },
+    });
+    const events = await p.follow(r.body.job);
+    expect(events.at(-1).type).toBe('done');
+    const turns = (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns;
+    expect(turns.map((t: any) => [t.cli, t.prompt, t.outcome])).toEqual([
+      ['claude', '@Claude add a hook, then hand over', 'pending'],
+      ['codex', 'add a route for the essais', 'pending'],
+    ]);
+    // Codex built on Claude's copy: both changes are there
+    expect(turns[1].files.map((f: any) => f.path)).toEqual(
+      expect.arrayContaining(['custom/hooks.ts', 'custom/routes.ts']),
     );
   });
 });

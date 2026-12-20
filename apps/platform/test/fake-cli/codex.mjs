@@ -20,7 +20,7 @@ if (args[0] === '--version') {
   let prompt = '';
   process.stdin.on('data', (d) => (prompt += d));
   process.stdin.on('end', async () => {
-    if (!prompt.includes('Never edit core/')) process.exit(3);
+    if (!prompt.includes('You are changing a FrescoKit client project')) process.exit(3);
     // the real one, with the person's own config, warns about approvals and fails to start their MCP servers (D114)
     if (!args.includes('--ignore-user-config') || !args.includes('approval_policy=never')) {
       process.stderr.write('WARNING: This thread is configured to ask a human for approval.\n');

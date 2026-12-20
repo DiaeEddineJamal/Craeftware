@@ -25,7 +25,7 @@ import {
   type SiteOptions,
 } from '@frescokit/cli';
 import { AiError, createAi, type CliName } from './ai.js';
-import { contextFor, ConversationError, createConversations, type Conversation } from './conversations.js';
+import { contextOf, ConversationError, createConversations, type Conversation } from './conversations.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
 import { addShared, listModules, listShared, ModuleProblem, promote, removeModule, saveModule } from './modules.js';
@@ -34,11 +34,12 @@ import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
-import { aiModels, aiSkills, checkedChoice, checkedSkill } from './harness.js';
-import { createMemory, MemoryError } from './memory.js';
+import { aiModels, aiSkills, checkedChoice, checkedSkill, HANDOFF_RULE } from './harness.js';
+import { createMemory, createUploads, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
+import { BridgeError, createBridge } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home } from './home.js';
@@ -94,12 +95,15 @@ export function createPlatform({
   const ai = createAi(aiEnv);
   // the Atelier's instructions and memory per project, shared by both CLIs (D115)
   const memory = createMemory(home.dir);
+  const uploads = createUploads(home.dir);
   // MCP servers for every project, switched on per conversation (D115)
   const connectors = createConnectors(home.dir);
   // the Atelier's terminals (D115)
   const terminals = createTerminals();
   // the Atelier's browser: local addresses through a proxy it can frame and point into (D115)
   const previews = createPreviews();
+  // the AI's hands on that browser: commands from atelier-browser, carried out by the open panel (D116)
+  const bridge = createBridge();
   const conversations = createConversations(home.dir);
   const runner = track(createRunner(home.dir));
   app.disable('x-powered-by');
@@ -410,6 +414,30 @@ export function createPlatform({
     projectRoot(req.params.id!);
     res.json({ instructions: memory.setInstructions(req.params.id!, req.body?.instructions) });
   });
+  /** An image the AI generated (D116): shown, downloaded with ?download, or saved into the project. */
+  api.get('/projects/:id/atelier/images/:img', (req, res) => {
+    projectRoot(req.params.id!);
+    const f = uploads.file(req.params.id!, req.params.img!);
+    if (!f || !/\.(png|jpe?g|gif|webp)$/i.test(f)) fail404();
+    if (req.query.download) res.attachment(req.params.img!.slice(9));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.sendFile(f!);
+  });
+  api.post('/projects/:id/atelier/images/:img/save', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const f = uploads.file(req.params.id!, req.params.img!);
+    if (!f) fail404();
+    const rel = `custom/assets/${req.params.img!.slice(9)}`;
+    const target = path.join(root, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(f!, target);
+    res.json({ path: rel });
+  });
+  /** A file attached to an Atelier message (D116): the body, named by ?name. */
+  api.post('/projects/:id/atelier/uploads', express.raw({ type: () => true, limit: '26mb' }), (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(uploads.save(req.params.id!, String(req.query.name ?? 'file'), req.body as Buffer));
+  });
   api.post('/projects/:id/atelier/memory', (req, res) => {
     projectRoot(req.params.id!);
     res.json(memory.add(req.params.id!, req.body?.text, 'you') ?? { duplicate: true });
@@ -434,6 +462,21 @@ export function createPlatform({
     const run = cid ? conversations.get(pid, cid).run : null;
     const copy = run ? ai.copyOf(run) : null;
     res.json(terminals.open(copy ?? root, copy ? 'copy' : 'project'));
+  });
+  /** The AI's commands for the Atelier's browser (D116): sent by atelier-browser, followed and answered by the panel. */
+  api.post('/projects/:id/browser/command', async (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(
+      await bridge.run(req.params.id!, String(req.body?.action ?? ''), req.body?.args, String(req.body?.agent ?? '')),
+    );
+  });
+  api.get('/projects/:id/browser/commands', (req, res) => {
+    projectRoot(req.params.id!);
+    bridge.follow(req.params.id!, req, res);
+  });
+  api.post('/projects/:id/browser/results/:cmd', (req, res) => {
+    bridge.answer(req.params.cmd!, req.body ?? {});
+    res.json({ ok: true });
   });
   /** The browser's address for a local port (a project's run, a dev server): the proxy's (D115). */
   api.post('/previews', async (req, res) => {
@@ -468,6 +511,25 @@ export function createPlatform({
   api.delete('/connectors/:name', (req, res) => {
     connectors.remove(req.params.name!);
     res.json({ ok: true });
+  });
+  /** Each CLI's usage limits, as they last reported them (D116). */
+  api.get('/ai/limits', (_req, res) => {
+    res.json(ai.limits());
+  });
+  /** Compact a conversation (D116): the AI summarizes it; later requests carry the summary instead of every turn. */
+  api.post('/projects/:id/conversations/:cid/compact', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    projectRoot(pid);
+    const c = conversations.get(pid, cid);
+    const cli = (req.body?.cli === 'codex' ? 'codex' : 'claude') as CliName;
+    const summary = await ai.summarize(cli, contextOf(c) || '(nothing yet)');
+    conversations.update(pid, cid, (x) => {
+      x.summary = summary;
+      x.summaryUpTo = x.turns.length;
+      x.compactedAt = new Date().toISOString();
+    });
+    res.json({ summary, summaryUpTo: c.turns.length });
   });
   /** Each CLI's models with their effort levels (D115). */
   api.get('/ai/models', (_req, res) => {
@@ -609,17 +671,23 @@ export function createPlatform({
     const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
     const conns = connectors.pick(req.body?.connectors);
     const before = conversations.get(pid, cid);
-    await ai.check(root, cli, prompt);
-    // the context is the same whichever CLI takes the turn: the conversation is ours, not a CLI's
-    const context = memory.contextFor(pid) + contextFor(before.turns);
-    const turn = conversations.begin(pid, cid, {
-      cli: cli as CliName,
-      prompt,
-      web,
-      ...choice,
-      ...(skill ? { skill } : {}),
-    });
-    const lines: string[] = [];
+    // @Claude and @Codex in the message (D116): the first mentioned answers, the others follow, each
+    // building on the turn before; an AI can hand work over with a HANDOFF line
+    const mentioned = [
+      ...new Set([...prompt.matchAll(/@(claude|codex)\b/gi)].map((m) => m[1]!.toLowerCase() as CliName)),
+    ];
+    const first = (mentioned[0] ?? cli) as CliName;
+    await ai.check(root, first, prompt);
+    const picks = (req.body?.choices ?? {}) as Partial<Record<CliName, { model?: unknown; effort?: unknown }>>;
+    const choiceOf = (name: CliName) =>
+      name === cli ? choice : checkedChoice(name, picks[name]?.model, picks[name]?.effort, aiEnv);
+    const steps: { cli: CliName; prompt: string }[] = [
+      { cli: first, prompt },
+      ...mentioned.slice(1).map((name) => ({
+        cli: name,
+        prompt: `${prompt}\n\n(You are mentioned too: do your part, building on the turn just before.)`,
+      })),
+    ];
     const record = (change: (c: Conversation) => void) => {
       try {
         conversations.update(pid, cid, change);
@@ -627,47 +695,89 @@ export function createPlatform({
         // deleted while it worked: nothing to record
       }
     };
+    const begin = (step: { cli: CliName; prompt: string }) =>
+      conversations.begin(pid, cid, {
+        cli: step.cli,
+        prompt: step.prompt,
+        web,
+        ...choiceOf(step.cli),
+        ...(skill && step.cli === cli ? { skill } : {}),
+      });
+    const firstTurn = begin(steps[0]!);
     const job = jobs.start('ai', async (log) => {
-      const tee = (l: string) => {
-        lines.push(l);
-        log(l);
-      };
-      try {
-        const r = await ai.run(root, cli as CliName, prompt, tee, {
-          web,
-          context,
-          continue: before.run,
-          ...choice,
-          skill,
-          connectors: conns,
-          commands: req.body?.commands === true,
-        });
-        record((c) => {
-          const t = c.turns.find((x) => x.id === turn.id);
-          if (t)
-            Object.assign(t, conversations.split(lines), {
-              files: r.changes.map(({ path: p, kind }) => ({ path: p, kind })),
-              outcome: 'pending',
+      let runFrom = before.run;
+      let result: Awaited<ReturnType<typeof ai.run>> | null = null;
+      for (let n = 0; steps.length && n < 5; n++) {
+        const step = steps.shift()!;
+        const turn = n === 0 ? firstTurn : begin(step);
+        if (n > 0) {
+          log(`Handing over to ${step.cli === 'claude' ? 'Claude Code' : 'Codex'}.`);
+          try {
+            await ai.check(root, step.cli, step.prompt);
+          } catch (e) {
+            record((c) => {
+              const t = c.turns.find((x) => x.id === turn.id);
+              if (t) t.outcome = 'failed';
             });
-          // what it chose to remember, kept for every later request (D115)
-          for (const note of t?.memory ?? []) memory.add(pid, note, 'ai');
-          c.run = r.run;
-        });
-        return { ...r, turn: turn.id };
-      } catch (e) {
-        record((c) => {
-          const t = c.turns.find((x) => x.id === turn.id);
-          if (t)
-            Object.assign(t, conversations.split(lines), {
-              outcome: e instanceof AiError && e.code === 'ai_stopped' ? 'stopped' : 'failed',
-            });
-          // a follow-up keeps its copy (and its earlier changes); a first turn's copy is gone
-          c.run = before.run && ai.changesOf(before.run) ? before.run : null;
-        });
-        throw e;
+            throw e;
+          }
+        }
+        const context = memory.contextFor(pid) + HANDOFF_RULE + contextOf(conversations.get(pid, cid));
+        const lines: string[] = [];
+        const tee = (l: string) => {
+          lines.push(l);
+          log(l);
+        };
+        try {
+          const r = await ai.run(root, step.cli, step.prompt, tee, {
+            web,
+            context,
+            continue: runFrom,
+            ...choiceOf(step.cli),
+            skill: n === 0 ? skill : undefined,
+            connectors: conns,
+            commands: req.body?.commands === true,
+            browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid },
+            files: n === 0 ? uploads.pick(pid, req.body?.files) : [],
+          });
+          runFrom = r.run;
+          result = r;
+          const split = conversations.split(lines);
+          // images the AI generated: kept by the Atelier, shown in the turn, saved only when asked (D116)
+          const images = lines.filter((l) => l.startsWith('image ')).map((l) => uploads.keep(pid, l.slice(6)));
+          record((c) => {
+            const t = c.turns.find((x) => x.id === turn.id);
+            if (t)
+              Object.assign(t, split, {
+                files: r.changes.map(({ path: p, kind }) => ({ path: p, kind })),
+                outcome: 'pending',
+                ...(images.length ? { images } : {}),
+              });
+            // what it chose to remember, kept for every later request (D115)
+            for (const note of t?.memory ?? []) memory.add(pid, note, 'ai');
+            c.run = r.run;
+          });
+          // a hand-over to the other AI: it takes the next turn
+          for (const m of split.said.join('\n').matchAll(/^\s*HANDOFF @(claude|codex):\s*(.+)$/gim)) {
+            const to = m[1]!.toLowerCase() as CliName;
+            if (to !== step.cli) steps.push({ cli: to, prompt: m[2]!.trim() });
+          }
+        } catch (e) {
+          record((c) => {
+            const t = c.turns.find((x) => x.id === turn.id);
+            if (t)
+              Object.assign(t, conversations.split(lines), {
+                outcome: e instanceof AiError && e.code === 'ai_stopped' ? 'stopped' : 'failed',
+              });
+            // a follow-up keeps its copy (and its earlier changes); a first turn's copy is gone
+            c.run = runFrom && ai.changesOf(runFrom) ? runFrom : null;
+          });
+          throw e;
+        }
       }
+      return { ...result!, turn: firstTurn.id };
     });
-    res.json({ job: job.id, turn: turn.id });
+    res.json({ job: job.id, turn: firstTurn.id });
   });
   api.post('/projects/:id/conversations/:cid/apply', (req, res) => {
     const pid = req.params.id!;
@@ -790,7 +900,8 @@ export function createPlatform({
       err instanceof ConversationError ||
       err instanceof MemoryError ||
       err instanceof ConnectorError ||
-      err instanceof TerminalError
+      err instanceof TerminalError ||
+      err instanceof BridgeError
     )
       return res.status(err.status).json({ error: err.code });
     if (err instanceof ModuleProblem)

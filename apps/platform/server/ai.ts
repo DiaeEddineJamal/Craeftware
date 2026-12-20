@@ -11,8 +11,9 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { isReadOnly, writeFile } from './files.js';
+import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
 
 export const CLIS = ['claude', 'codex'] as const;
@@ -43,11 +44,12 @@ const TIME_LIMIT = 10 * 60_000;
 
 /** The rules every run gets first: Codex doesn't read CLAUDE.md, and both get them the same way. */
 export const RULES = `You are changing a FrescoKit client project. Its rules (CLAUDE.md says the same):
-- Never edit core/, CLAUDE.md, .github/ or .githooks/: they are FrescoKit's and an upgrade replaces them.
-- The client's code goes in custom/: hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/ (core/HOOKS.md explains hooks and routes).
+- You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a FrescoKit upgrade replaces core/.
+- The back office ships as a built package in core/vendor (no source in this project): change its look and texts through the site's settings in custom/, and say so when a request needs its source.
+- You may create new parts, such as a public front end, in their own folder.
 - Every user-facing text has French, English and Arabic versions.
 - Only edit files; don't run commands.
-- Save any image you create under custom/assets/.
+- When asked for an image, generate it but do not write it into the project: the person sees it in the conversation and saves it where they want. Put an image in the project only when they ask you to.
 ${MEMORY_RULE}
 `;
 export const PREAMBLE = `${RULES}The request:
@@ -81,8 +83,8 @@ export const withSkill = (cli: CliName, skill: string | undefined, prompt: strin
       ? `/${skill}\n\n${prompt}`
       : `Use the ${skill} skill for this request.\n\n${prompt}`;
 
-/** Images Codex generated during a run, saved in its own folder: copied into the copy's custom/assets. */
-function bringCodexImages(copy: string, since: number) {
+/** Images Codex generated during a run, in its own folder: shown in the conversation, saved only when asked (D116). */
+function codexImagesSince(since: number): string[] {
   const dir = codexImagesDir();
   const found: string[] = [];
   const walk = (d: string, left: number) => {
@@ -99,13 +101,95 @@ function bringCodexImages(copy: string, since: number) {
     }
   };
   walk(dir, 2);
-  if (!found.length) return;
-  const assets = path.join(copy, 'custom', 'assets');
-  fs.mkdirSync(assets, { recursive: true });
-  for (const f of found) fs.copyFileSync(f, path.join(assets, path.basename(f)));
+  return found;
+}
+
+/** The rule that tells both CLIs about the Atelier's browser (D116). */
+export const BROWSER_RULE =
+  'You can use the Atelier\'s browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open ("backoffice" for the project\'s back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n';
+
+/** The atelier-browser MCP server, as a connector both CLIs start like the person's own (D116). */
+function browserConnector(b: { url: string; token: string; projectId: string }, cli: CliName): Connector {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const script = ['browser-mcp.js', 'browser-mcp.ts'].map((f) => path.join(here, f)).find((f) => fs.existsSync(f))!;
+  return {
+    name: 'atelier-browser',
+    kind: 'stdio',
+    command: 'node',
+    args: [script],
+    env: { FK_URL: b.url, FK_TOKEN: b.token, FK_PROJECT: b.projectId, FK_AGENT: cli },
+    enabled: true,
+  };
+}
+
+/**
+ * Files attached to a message, in the copy's .atelier/ (kept out of its changes by git's exclude): the
+ * line that tells the AI about them, and the images' paths for Codex's -i (D116).
+ */
+function attachFiles(copy: string, files: { path: string; name: string; image: boolean }[]) {
+  if (!files.length) return { text: '', images: [] as string[] };
+  const dir = path.join(copy, '.atelier');
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    fs.appendFileSync(path.join(copy, '.git', 'info', 'exclude'), '\n.atelier/\n');
+  } catch {
+    /* not a git copy: nothing to keep out */
+  }
+  const names = files.map((f) => {
+    fs.copyFileSync(f.path, path.join(dir, f.name));
+    return `.atelier/${f.name}`;
+  });
+  return {
+    text: `The person attached these files to the request (read them): ${names.join(', ')}.\n\n`,
+    images: files.filter((f) => f.image).map((f) => `.atelier/${f.name}`),
+  };
 }
 
 type Exec = { file: string; shell: boolean };
+
+type Limits = { at: number; windows: { name: string; used: number; resetsAt: number | null }[] };
+const limits: { claude?: Limits } = {};
+
+/** Codex's usage limits, from the newest of its session files that has them (it reports them there, D116). */
+function codexLimits(env: NodeJS.ProcessEnv): Limits | undefined {
+  const root = path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+  const files: { f: string; t: number }[] = [];
+  const walk = (d: string, left: number) => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory() && left > 0) walk(p, left - 1);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) files.push({ f: p, t: fs.statSync(p).mtimeMs });
+    }
+  };
+  walk(root, 3);
+  for (const { f, t } of files.sort((a, b) => b.t - a.t).slice(0, 5)) {
+    const text = fs.readFileSync(f, 'utf8');
+    const i = text.lastIndexOf('"rate_limits":');
+    if (i < 0) continue;
+    const line = text.slice(
+      text.lastIndexOf('\n', i) + 1,
+      text.indexOf('\n', i) < 0 ? undefined : text.indexOf('\n', i),
+    );
+    try {
+      const find = (o: any): any =>
+        o && typeof o === 'object' ? (o.rate_limits ?? Object.values(o).map(find).find(Boolean)) : undefined;
+      const r = find(JSON.parse(line));
+      if (!r) continue;
+      const w = (x: any, name: string) =>
+        x ? [{ name, used: (x.used_percent ?? 0) / 100, resetsAt: x.resets_at ? x.resets_at * 1000 : null }] : [];
+      return { at: t, windows: [...w(r.primary, 'five_hour'), ...w(r.secondary, 'seven_day')] };
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
 
 export function createAi(env: NodeJS.ProcessEnv = process.env) {
   const win = process.platform === 'win32';
@@ -263,8 +347,20 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           output: e.usage.output_tokens ?? 0,
           ...(typeof e.total_cost_usd === 'number' ? { cost: e.total_cost_usd } : {}),
           ...(e.modelUsage ? { model: Object.keys(e.modelUsage)[0] } : {}),
+          ...(e.modelUsage ? { window: (Object.values(e.modelUsage)[0] as any)?.contextWindow } : {}),
         })}`,
       );
+    if (e.type === 'rate_limit_event' && e.rate_limit_info?.unifiedWindows) {
+      // Claude Code's usage limits, kept for the Atelier (D116)
+      limits.claude = {
+        at: Date.now(),
+        windows: Object.entries(e.rate_limit_info.unifiedWindows as Record<string, any>).map(([name, w]) => ({
+          name,
+          used: typeof w.utilization === 'number' ? w.utilization : 0,
+          resetsAt: typeof w.resetsAt === 'number' ? w.resetsAt * 1000 : null,
+        })),
+      };
+    }
     // Codex (exec --json)
     if (e.type === 'item.completed' && e.item) {
       if (e.item.type === 'agent_message' && e.item.text) out.push(short(String(e.item.text)));
@@ -304,10 +400,16 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       const diff = git('diff', '--no-color', '--no-renames', '--', file).stdout;
       let reason: Change['reason'];
       if (kind === 'deleted') reason = 'file_delete';
-      else if (file === 'core' || file.startsWith('core/') || isReadOnly(root, file)) reason = 'file_core';
       else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
-      else if (kind === 'added' && !file.startsWith('custom/')) reason = 'file_new_outside_custom';
-      return { path: file, kind, allowed: !reason, ...(reason ? { reason } : {}), diff };
+      // the Atelier may change the whole project (D116); a core file is applied with a warning: an upgrade replaces it
+      const core = file === 'core' || file.startsWith('core/') || isReadOnly(root, file);
+      return {
+        path: file,
+        kind,
+        allowed: !reason,
+        ...(reason ? { reason } : core ? { reason: 'file_core' as const } : {}),
+        diff,
+      };
     });
   }
 
@@ -319,6 +421,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
     choice: { model?: string; effort?: string } = {},
     mcp: { claude?: ReturnType<typeof claudeMcp>; codex?: ReturnType<typeof codexMcp> } = {},
     commands = false,
+    images: string[] = [],
   ): string[] {
     return cli === 'claude'
       ? [
@@ -350,6 +453,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
           ...(choice.model ? ['-m', choice.model] : []),
           ...(choice.effort ? ['-c', `model_reasoning_effort=${choice.effort}`] : []),
           ...(mcp.codex?.args ?? []),
+          ...images.flatMap((i) => ['-i', i]),
           // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
           // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals
           '--ignore-user-config',
@@ -369,6 +473,67 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
 
   return {
     detect,
+
+    /** Each CLI's usage limits, as they last reported them (D116). */
+    limits: () => ({ claude: limits.claude, codex: codexLimits(env) }),
+
+    /** A short summary of a conversation by the CLI, for Compact (D116): no tools, a scratch folder. */
+    async summarize(cli: CliName, text: string): Promise<string> {
+      const exec = which(cli);
+      if (!exec) throw new AiError(400, 'ai_unavailable');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-compact-'));
+      const args =
+        cli === 'claude'
+          ? [
+              '-p',
+              '--output-format',
+              'stream-json',
+              '--verbose',
+              '--disallowedTools',
+              'Bash,Edit,Write,WebFetch,WebSearch',
+            ]
+          : [
+              'exec',
+              '--json',
+              '--ignore-user-config',
+              '--ephemeral',
+              '-c',
+              'approval_policy=never',
+              '--sandbox',
+              'read-only',
+              '--skip-git-repo-check',
+              '-C',
+              dir,
+              '-',
+            ];
+      const prompt = `Summarize this conversation so it can continue from the summary alone: what was asked, what was decided, what was changed (files) and what is still open. Short, factual, no preamble.\n\n${text}`;
+      try {
+        return await new Promise<string>((resolve, reject) => {
+          const child = start(exec, args, dir);
+          let out = '';
+          child.stdout!.on('data', (d) => (out += d));
+          child.on('error', reject);
+          child.on('close', () => {
+            const said = out
+              .split(/\r?\n/)
+              .flatMap((l) => {
+                try {
+                  return activity(l, dir).filter((x) => !x.startsWith('usage {'));
+                } catch {
+                  return [];
+                }
+              })
+              .join('\n')
+              .trim();
+            if (said) resolve(said);
+            else reject(new AiError(502, 'ai_failed'));
+          });
+          child.stdin!.end(prompt);
+        });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
 
     /** A run's working copy, while it is kept (to show an image it made, D114). */
     copyOf: (id: string) => runs.get(id)?.copy ?? null,
@@ -403,6 +568,10 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
         connectors?: Connector[];
         /** Whether the AI may run commands in its copy (D115). */
         commands?: boolean;
+        /** The Atelier's browser, for the atelier-browser tools (D116): the platform's address and token. */
+        browser?: { url: string; token: string; projectId: string };
+        /** Files attached to the message (D116): put in the copy's .atelier/, never part of its changes. */
+        files?: { path: string; name: string; image: boolean }[];
       } = {},
     ): Promise<{ run: string; changes: Change[] }> {
       const exec =
@@ -420,7 +589,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       runs.set(run.id, run);
       log(`run ${run.id}`);
       const startedAt = Date.now();
-      const conns = opts.connectors ?? [];
+      const attached = attachFiles(run.copy, opts.files ?? []);
+      const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
       const mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
       try {
         await new Promise<void>((resolve, reject) => {
@@ -433,6 +603,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
               { model: opts.model, effort: opts.effort },
               mcp,
               opts.commands === true,
+              attached.images,
             ),
             run.copy,
             mcp.codex?.env,
@@ -480,11 +651,21 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
             failed();
             reject(failure ?? new AiError(502, 'ai_failed'));
           });
-          child.stdin!.end(withSkill(cli, opts.skill, promptFor(prompt, opts.context, opts.commands === true)));
+          child.stdin!.end(
+            withSkill(
+              cli,
+              opts.skill,
+              promptFor(
+                prompt,
+                (opts.browser ? BROWSER_RULE : '') + (opts.context ?? '') + attached.text,
+                opts.commands === true,
+              ),
+            ),
+          );
         });
         run.child = null;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
-        if (cli === 'codex') bringCodexImages(run.copy, startedAt);
+        if (cli === 'codex') for (const f of codexImagesSince(startedAt)) log(`image ${f}`);
         run.changes = changes(root, run.copy);
         return { run: run.id, changes: run.changes };
       } catch (e) {
@@ -560,7 +741,9 @@ export function createAi(env: NodeJS.ProcessEnv = process.env) {
       const applied: string[] = [];
       for (const c of run.changes)
         if (c.allowed && files.includes(c.path)) {
-          writeFile(root, c.path, fs.readFileSync(path.join(run.copy, c.path), 'utf8'));
+          const target = path.join(root, inside(root, c.path));
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.copyFileSync(path.join(run.copy, c.path), target);
           applied.push(c.path);
         }
       discard(id);

@@ -345,6 +345,8 @@ export function ImageGeneration({
                       duration: reduce ? 0 : 0.15,
                       ease: EASE_OUT,
                     }}
+                    // FrescoKit (D116): the status shimmers while the image is being made
+                    className={active ? 'fk-shimmer' : undefined}
                   >
                     {resolvedStatusText}
                   </motion.span>

@@ -224,3 +224,32 @@
     opacity: 0.15;
   }
 }
+
+/* a working status's text shimmers while it lasts (D116: the image generation's status); still under reduced motion */
+.fk-shimmer {
+  background: linear-gradient(
+      90deg,
+      currentColor 35%,
+      color-mix(in oklab, currentColor 35%, transparent) 50%,
+      currentColor 65%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: fk-shimmer 1.8s linear infinite;
+}
+@keyframes fk-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fk-shimmer {
+    animation: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}

@@ -33,6 +33,8 @@ export type Turn = {
   usage?: { input: number; output: number; cost?: number; model?: string };
   /** What the AI saved to memory in this turn (D115). */
   memory?: string[];
+  /** Images it generated, kept by the Atelier until saved (D116). */
+  images?: string[];
   /** The files Apply wrote, once applied. */
   applied?: string[];
 };
@@ -45,6 +47,10 @@ export type Conversation = {
   turns: Turn[];
   /** The working copy follow-ups build on, until Apply or Discard. */
   run: string | null;
+  /** After Compact (D116): the summary of the turns before summaryUpTo, which later requests carry instead. */
+  summary?: string;
+  summaryUpTo?: number;
+  compactedAt?: string;
 };
 
 export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt' | 'updatedAt'> & {
@@ -82,6 +88,12 @@ const LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CL
  * said and which files it changed, and what became of them. The newest turns are kept whole; older
  * ones shrink to their request and files, then drop, so the context stays under `max`.
  */
+/** A conversation's context for the next request: its summary after Compact, then the turns since (D116). */
+export function contextOf(c: Pick<Conversation, 'turns' | 'summary' | 'summaryUpTo'>): string {
+  const summary = c.summary ? `A summary of the conversation before (compacted):\n${c.summary}\n\n` : '';
+  return summary + contextFor(c.turns.slice(c.summaryUpTo ?? 0));
+}
+
 export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
   const done = turns.filter((t) => t.outcome !== 'working');
   if (!done.length) return '';
@@ -243,6 +255,7 @@ export function createConversations(homeDir: string) {
       let usage: Turn['usage'];
       for (const raw of lines) {
         if (raw.startsWith('run ')) continue;
+        if (raw.startsWith('image ')) continue;
         if (raw.startsWith('usage {')) {
           try {
             usage = JSON.parse(raw.slice(6));

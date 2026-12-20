@@ -99,6 +99,11 @@ export type PromptBoxProps = Omit<React.ComponentProps<'div'>, 'onSubmit' | 'chi
   placeholder?: string | string[];
   hint?: React.ReactNode;
   actions?: React.ReactNode;
+  /**
+   * FrescoKit (D116): parts of the text drawn highlighted, such as a /skill, by a layer behind the
+   * field; null draws nothing.
+   */
+  decorate?: (value: string) => React.ReactNode | null;
   disabled?: boolean;
   inputRef?: React.Ref<HTMLTextAreaElement>;
   inputProps?: Omit<
@@ -125,6 +130,7 @@ function PromptBox({
   placeholder = '',
   hint,
   actions,
+  decorate,
   disabled = false,
   inputRef,
   inputProps,
@@ -140,10 +146,12 @@ function PromptBox({
 
   const [inner, setInner] = useState(defaultValue);
   const value = valueProp ?? inner;
+  const decorated = decorate?.(value) ?? null;
   const streaming = status === 'streaming';
   const canSend = !disabled && !streaming && value.trim().length > 0;
 
   const fieldRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const iconRef = useRef<HTMLSpanElement>(null);
@@ -159,7 +167,7 @@ function PromptBox({
   const [charging, setCharging] = useState(false);
   const [level, setLevel] = useState(0);
   const [ghost, setGhost] = useState<Ghost | null>(null);
-  const [sent, setSent] = useState<RGB>(NEUTRAL);
+  const [, setSent] = useState<RGB>(NEUTRAL);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [fieldWidth, setFieldWidth] = useState(0);
 
@@ -417,7 +425,19 @@ function PromptBox({
               </motion.span>
             )}
           </AnimatePresence>
+          {decorated ? (
+            <div
+              ref={backdropRef}
+              aria-hidden
+              className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[15px] leading-6"
+            >
+              {decorated}
+            </div>
+          ) : null}
           <textarea
+            onScroll={(event) => {
+              if (backdropRef.current) backdropRef.current.scrollTop = event.currentTarget.scrollTop;
+            }}
             aria-label={placeholders[0]}
             {...inputProps}
             ref={textareaRef}
@@ -442,6 +462,7 @@ function PromptBox({
             style={{ ...inputProps?.style, height: LINE }}
             className={cn(
               'relative block w-full resize-none break-words bg-transparent text-[15px] leading-6 outline-none [scrollbar-width:thin] disabled:cursor-not-allowed',
+              decorated && 'text-transparent caret-foreground selection:bg-primary/25',
               inputProps?.className,
             )}
           />
@@ -555,28 +576,7 @@ function PromptBox({
         </span>
 
         <div className="relative flex size-9 shrink-0 items-center justify-center">
-          <AnimatePresence>
-            {streaming && (
-              <motion.span
-                key="spinner"
-                aria-hidden
-                className="pointer-events-none absolute -inset-[3px] rounded-full"
-                style={{
-                  background: `conic-gradient(from 0deg, ${rgba(sent, 0)} 0%, ${rgba(sent, 0)} 35%, ${rgba(sent, 1)} 100%)`,
-                  mask: 'radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px))',
-                  WebkitMask: 'radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px))',
-                }}
-                initial={{ opacity: 0, scale: 0.85 }}
-                animate={reduced ? { opacity: 1, scale: 1 } : { opacity: 1, scale: 1, rotate: 360 }}
-                exit={{ opacity: 0, scale: 0.85 }}
-                transition={{
-                  opacity: { duration: 0.3 },
-                  scale: SWAP,
-                  rotate: { duration: 1.1, ease: 'linear', repeat: Infinity },
-                }}
-              />
-            )}
-          </AnimatePresence>
+          {/* FrescoKit (D116): no ring while streaming; the stop button itself says it, as in Claude */}
 
           <motion.button
             type="button"
@@ -638,9 +638,12 @@ function PromptBox({
             }}
             className={cn(
               'relative flex size-9 touch-none items-center justify-center overflow-hidden rounded-full transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-              ready
-                ? 'cursor-pointer bg-primary text-primary-foreground'
-                : 'cursor-default bg-muted text-foreground-subtle',
+              // FrescoKit (D116): Stop is a neutral rounded square, as in Claude's desktop app
+              streaming
+                ? 'cursor-pointer rounded-[10px] bg-foreground/12 text-foreground hover:bg-foreground/18'
+                : ready
+                  ? 'cursor-pointer bg-primary text-primary-foreground'
+                  : 'cursor-default bg-muted text-foreground-subtle',
             )}
           >
             <motion.span

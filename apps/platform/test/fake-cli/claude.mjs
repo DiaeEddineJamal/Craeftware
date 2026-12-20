@@ -15,7 +15,7 @@ if (args[0] === '--version') {
   process.stdin.on('end', async () => {
     const request = prompt.split('The request:\n')[1] ?? '';
     say({ type: 'system', subtype: 'init' });
-    if (!prompt.includes('Never edit core/')) process.exit(3);
+    if (!prompt.includes('You are changing a FrescoKit client project')) process.exit(3);
     // what it was given (D115): the model and effort flags, and a skill as the message's first line
     // the connectors it was given (D115): the servers in its --mcp-config, and their tools allowed
     if (request.includes('show connectors')) {
@@ -34,6 +34,12 @@ if (args[0] === '--version') {
         },
       });
     }
+    // a hand-over to Codex (D116)
+    if (request.includes('hand over'))
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'My part is done.\nHANDOFF @Codex: add a route for the essais' }] },
+      });
     if (request.includes('show choices')) {
       const flag = (f) => (args.includes(f) ? `${f} ${args[args.indexOf(f) + 1]}` : '');
       const skill = prompt.startsWith('/') ? prompt.split('\n')[0] : 'no skill';

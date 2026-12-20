@@ -1,0 +1,160 @@
+/*
+ * Under the Atelier's message box (DECISIONS.md D116), as in Claude's desktop app: how much of the
+ * model's context the conversation uses, Compact to summarize it, and each provider's usage limits
+ * as the CLIs last reported them (Claude Code in its stream, Codex in its session files). Nothing is
+ * invented: a limit the CLI never reported says so.
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from '@frescokit/ui/button';
+import { Spinner } from '@frescokit/ui/loader';
+import { cn } from '@frescokit/ui/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
+import { toast } from '@frescokit/ui/toast';
+import { api, errorKey } from '@/api';
+import { useI18n } from '@/i18n/i18n';
+import type { CliName, ModelChoice } from './Choices';
+import { ProviderIcon } from './ProviderIcons';
+
+type Limits = { at: number; windows: { name: string; used: number; resetsAt: number | null }[] };
+type Usage = { input: number; output: number; cost?: number; model?: string; window?: number };
+
+export const useLimits = () =>
+  useQuery({
+    queryKey: ['ai-limits'],
+    queryFn: () => api<Partial<Record<CliName, Limits>>>('/api/ai/limits'),
+    refetchInterval: 60_000,
+  });
+
+function Bar({ value, className }: { value: number; className?: string }) {
+  const v = Math.max(0, Math.min(1, value));
+  return (
+    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+      <div
+        className={cn(
+          'h-full rounded-full transition-[width] duration-300',
+          v > 0.85 ? 'bg-destructive' : 'bg-primary',
+          className,
+        )}
+        style={{ width: `${v * 100}%` }}
+      />
+    </div>
+  );
+}
+
+/** One provider's limits, as rows. */
+export function LimitRows({ cli }: { cli: CliName }) {
+  const { t, locale } = useI18n();
+  const limits = useLimits();
+  const l = limits.data?.[cli];
+  if (!l?.windows.length) return <p className="text-xs text-muted-foreground">{t('ai_limits_unknown')}</p>;
+  const when = (ms: number | null) =>
+    ms
+      ? new Intl.DateTimeFormat(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms))
+      : '';
+  return (
+    <div className="grid gap-2.5">
+      {l.windows.map((w) => (
+        <div key={w.name} className="grid gap-1">
+          <div className="flex items-baseline justify-between text-xs">
+            <span>
+              {t(
+                w.name === 'five_hour'
+                  ? 'ai_limit_session'
+                  : w.name === 'seven_day'
+                    ? 'ai_limit_week'
+                    : 'ai_limit_other',
+              )}
+            </span>
+            <span className="font-mono text-muted-foreground">
+              {Math.round(w.used * 100)}%{w.resetsAt ? ` · ${t('ai_limit_resets', { when: when(w.resetsAt) })}` : ''}
+            </span>
+          </div>
+          <Bar value={w.used} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The meter under the message box: context used by the selected model, Compact, limits. */
+export function ContextMeter({
+  projectId,
+  cid,
+  cli,
+  last,
+  models,
+  compacted,
+}: {
+  projectId: string;
+  cid?: string;
+  cli: CliName;
+  /** The latest turn's usage for this CLI. */
+  last?: Usage;
+  models: ModelChoice[];
+  compacted?: string;
+}) {
+  const { t, locale } = useI18n();
+  const qc = useQueryClient();
+  const window =
+    last?.window ?? models.find((m) => m.contextWindow)?.contextWindow ?? (cli === 'claude' ? 200_000 : undefined);
+  const used = last && window ? last.input / window : 0;
+  const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
+  const compact = useMutation({
+    mutationFn: () => api(`/api/projects/${projectId}/conversations/${cid}/compact`, { body: { cli } }),
+    onSuccess: () => {
+      toast.success(t('ai_compacted'));
+      void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
+    },
+    onError: (e) => toast.error(t(errorKey(e))),
+  });
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-foreground-subtle transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <ProviderIcon cli={cli} className="size-3.5" />
+          <span className="w-10">
+            <Bar value={used} />
+          </span>
+          <span className="font-mono">{last && window ? `${Math.round(used * 100)}%` : '—'}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="center" className="w-80 p-0">
+        <div className="grid gap-2 p-3">
+          <div className="flex items-baseline justify-between">
+            <span className="text-sm font-medium">{t('ai_context')}</span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {last && window ? `${n.format(last.input)} / ${n.format(window)}` : t('ai_context_none')}
+            </span>
+          </div>
+          <Bar value={used} />
+          <p className="text-xs text-muted-foreground">{t('ai_context_lead')}</p>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-foreground-subtle">
+              {compacted
+                ? t('ai_compacted_at', {
+                    when: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+                      new Date(compacted),
+                    ),
+                  })
+                : ''}
+            </span>
+            <Button size="sm" variant="outline" disabled={!cid || compact.isPending} onClick={() => compact.mutate()}>
+              {compact.isPending ? <Spinner size={14} className="text-current" /> : null}
+              {t('ai_compact')}
+            </Button>
+          </div>
+        </div>
+        <div className="grid gap-2 border-t p-3">
+          <span className="flex items-center gap-1.5 text-sm font-medium">
+            <ProviderIcon cli={cli} className="size-3.5" />
+            {t('ai_limits')}
+          </span>
+          <LimitRows cli={cli} />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

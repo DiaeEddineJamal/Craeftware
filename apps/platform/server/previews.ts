@@ -80,9 +80,69 @@ const OVERLAY = String.raw`(() => {
     const m = e.data || {};
     if (m.source !== 'frescokit-atelier') return;
     if (m.type === 'mode') { mode = m.mode; box.style.display = 'none'; area.style.display = 'none'; document.documentElement.style.cursor = mode === 'off' ? '' : 'crosshair'; }
+    if (m.type === 'command') run(m).then((data) => post({ type: 'result', id: m.id, ok: true, data }), (e) => post({ type: 'result', id: m.id, ok: false, error: String(e && e.message || e) }));
     if (m.type === 'back') history.back();
     if (m.type === 'forward') history.forward();
   });
+  // the AI's cursor: an arrow and its name, moving to what it acts on (D116)
+  const cursor = document.createElement('div');
+  cursor.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;left:50%;top:40%;transition:left 380ms cubic-bezier(.2,.8,.2,1),top 380ms cubic-bezier(.2,.8,.2,1),opacity 200ms;opacity:0;display:flex;align-items:flex-start;gap:2px';
+  cursor.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#b4532a" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg><span style="margin-top:12px;font:500 11px/1 system-ui,sans-serif;color:white;background:#b4532a;border-radius:999px;padding:3px 7px;box-shadow:0 1px 3px rgba(0,0,0,.3)"></span>';
+  document.documentElement.append(cursor);
+  let hide = 0;
+  const point = (el, agent) => new Promise((resolve) => {
+    cursor.querySelector('span').textContent = agent || 'AI';
+    // each AI its own colour (D116): Claude's clay, Codex's blue
+    const tone = agent === 'Codex' ? '#2f6fde' : '#c96442';
+    cursor.querySelector('path').setAttribute('fill', tone);
+    cursor.querySelector('span').style.background = tone;
+    cursor.style.opacity = '1';
+    const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+    cursor.style.left = (r.left + Math.min(r.width / 2, 40)) + 'px';
+    cursor.style.top = (r.top + Math.min(r.height / 2, 20)) + 'px';
+    clearTimeout(hide);
+    hide = setTimeout(() => { cursor.style.opacity = '0'; }, 4000);
+    setTimeout(resolve, 420);
+  });
+  const refs = new Map();
+  const visible = (el) => { const r = el.getBoundingClientRect(); const st = getComputedStyle(el); return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none'; };
+  const snapshot = () => {
+    refs.clear();
+    const items = [];
+    let n = 0;
+    for (const el of document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[contenteditable=true],h1,h2,h3')) {
+      if (!visible(el) || n >= 200) continue;
+      const ref = 'e' + (++n);
+      refs.set(ref, el);
+      const tag = el.tagName.toLowerCase();
+      const label = (el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || el.title || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      const kind = el.getAttribute('role') || (tag === 'input' ? 'input:' + (el.type || 'text') : tag);
+      items.push('[' + ref + '] ' + kind + (label ? ' "' + label + '"' : '') + (el.disabled ? ' (disabled)' : ''));
+    }
+    const text = (document.body.innerText || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+    return 'Page: ' + location.pathname + location.search + '\nTitle: ' + document.title + '\n\nElements:\n' + items.join('\n') + '\n\nText:\n' + text;
+  };
+  const find = (ref) => { const el = refs.get(String(ref)); if (!el || !el.isConnected) throw new Error('No element ' + ref + ': take a new browser_snapshot.'); return el; };
+  const keyEvent = (el, key) => { for (const t of ['keydown', 'keypress', 'keyup']) el.dispatchEvent(new KeyboardEvent(t, { key, bubbles: true })); };
+  const run = async (m) => {
+    const a = m.args || {};
+    if (m.action === 'snapshot') { await point(null, m.agent); return snapshot(); }
+    if (m.action === 'click') { const el = find(a.ref); el.scrollIntoView({ block: 'center' }); await point(el, m.agent); el.focus && el.focus(); el.click(); return 'Clicked ' + a.ref + '.'; }
+    if (m.action === 'type') {
+      const el = find(a.ref); el.scrollIntoView({ block: 'center' }); await point(el, m.agent); el.focus();
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+      if (setter && setter.set) setter.set.call(el, String(a.text)); else el.textContent = String(a.text);
+      el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+      if (a.submit) { keyEvent(el, 'Enter'); if (el.form) el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }
+      return 'Typed into ' + a.ref + '.';
+    }
+    if (m.action === 'press') { const el = document.activeElement || document.body; await point(el, m.agent); keyEvent(el, String(a.key)); return 'Pressed ' + a.key + '.'; }
+    if (m.action === 'scroll') { await point(null, m.agent); scrollBy({ top: (a.direction === 'up' ? -1 : 1) * innerHeight * 0.8, behavior: 'smooth' }); return 'Scrolled ' + a.direction + '.'; }
+    if (m.action === 'navigate') { await point(null, m.agent); location.href = String(a.path); return 'Going to ' + a.path + '.'; }
+    if (m.action === 'back') { history.back(); return 'Went back.'; }
+    if (m.action === 'forward') { history.forward(); return 'Went forward.'; }
+    throw new Error('Unknown action ' + m.action);
+  };
   const where = () => post({ type: 'location', page: location.pathname + location.search + location.hash, title: document.title });
   addEventListener('popstate', where);
   const push = history.pushState;

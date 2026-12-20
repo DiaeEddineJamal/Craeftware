@@ -8,9 +8,10 @@
  */
 import {
   Brain,
+  DownloadSimple,
+  FloppyDisk,
   Browsers,
   ChatCircle,
-  Globe,
   MagnifyingGlass,
   PencilSimple,
   Plus,
@@ -18,17 +19,28 @@ import {
   TerminalWindow,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { SIDEBAR_MORPH_TRANSITION } from '@frescokit/ui/motion/animated-sidebar/motion';
 import { ProjectSwitcher, rememberAtelierProject } from './Atelier';
 import { ContextPanel } from './Context';
-import { AttachmentChips, AttachmentsProvider, attachmentsText, useAttachments } from './Attachments';
-import { BrowserPanel } from './Browser';
+import {
+  AttachButton,
+  AttachmentCards,
+  AttachmentsProvider,
+  attachedFiles,
+  attachmentsText,
+  useAttachFiles,
+  useAttachments,
+} from './Attachments';
+import { BrowserPanel, type BrowserCommand } from './Browser';
+import { ContextMeter, LimitRows } from './Usage';
 import { TerminalDock } from './Terminal';
 import { ConnectorsMenu, useActiveConnectors } from './Connectors';
-import { ChoiceMenu, SkillChip, SkillMenu, useAtelierChoice, useModels, useSkillMenu, useSkills } from './Choices';
+import { AgentMenu, SkillMenu, useAtelierChoice, useModels, useSkillMenu, useSkills } from './Choices';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Button } from '@frescokit/ui/button';
+import { Button, buttonClass } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Loader } from '@frescokit/ui/loader';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
@@ -38,10 +50,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
 import { AiStatus, type AiStatusState } from '@frescokit/ui/rare/ai-status';
 import { DeleteButton } from '@frescokit/ui/rare/delete-button';
 import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
-import { ModelPicker } from '@frescokit/ui/rare/model-picker';
 import { PromptBox } from '@frescokit/ui/rare/prompt-box';
 import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/rare/streaming-response';
 import { ImageGeneration, type ImageGenerationMessages } from '@frescokit/ui/motion/image-generation';
+import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { WebSearch, type WebSearchLabels, type WebSource } from '@frescokit/ui/rare/web-search';
@@ -73,8 +85,9 @@ type Turn = {
   model?: string;
   effort?: string;
   skill?: string;
-  usage?: { input: number; output: number; cost?: number; model?: string };
+  usage?: { input: number; output: number; cost?: number; model?: string; window?: number };
   memory?: string[];
+  images?: string[];
 };
 type Conversation = {
   id: string;
@@ -84,6 +97,7 @@ type Conversation = {
   turns: Turn[];
   run: string | null;
   review: { run: string; changes: Change[] } | null;
+  compactedAt?: string;
 };
 type Summary = { id: string; title: string; createdAt: string; updatedAt: string; turns: number; clis: CliName[] };
 
@@ -119,7 +133,7 @@ export function readActivity(lines: string[]): Activity {
   let state: Activity['state'] = 'thinking';
   let detail: string | undefined;
   for (const line of lines) {
-    if (line.startsWith('run ') || line.startsWith('usage {')) continue;
+    if (line.startsWith('run ') || line.startsWith('usage {') || line.startsWith('image ')) continue;
     if (line.startsWith('$ ')) {
       state = 'analyzing';
       detail = line.slice(2);
@@ -221,11 +235,28 @@ export function AiPage() {
   // the conversation list folds away for a wider thread (D108); the choice is kept for next time
   const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
   const [contextOpen, setContextOpen] = useState(false);
+  const listWidth = useStoredWidth('fk-atelier-list-width', 288, 220, 440);
+  const reduceMotion = useReducedMotion();
   // the terminal and the browser (D115): their state is kept for next time
   const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
   const [browserOpen, setBrowserOpen] = useState(() => localStorage.getItem('fk-atelier-browser') === 'open');
   const [browserWide, setBrowserWide] = useState(false);
   const [applied, setApplied] = useState(0);
+  // the AI's commands for the browser (D116): they open it, and it carries them out
+  const [commands, setCommands] = useState<BrowserCommand[]>([]);
+  useEffect(() => {
+    if (!id) return;
+    const events = new EventSource(`/api/projects/${id}/browser/commands`);
+    events.onmessage = (m) => {
+      const c = JSON.parse(m.data) as BrowserCommand;
+      setCommands((all) => [...all, c]);
+      setBrowserOpen((open) => {
+        if (!open) localStorage.setItem('fk-atelier-browser', 'open');
+        return true;
+      });
+    };
+    return () => events.close();
+  }, [id]);
   const flip = (key: string, set: (f: (o: boolean) => boolean) => void) =>
     set((o) => {
       localStorage.setItem(key, o ? 'closed' : 'open');
@@ -273,7 +304,11 @@ export function AiPage() {
               variant="ghost"
               size="sm"
               aria-pressed={browserOpen}
-              onClick={() => flip('fk-atelier-browser', setBrowserOpen)}
+              onClick={() => {
+                // opening the browser folds the list once, for room; its toggle still works
+                if (!browserOpen) setListOpen(false);
+                flip('fk-atelier-browser', setBrowserOpen);
+              }}
               className={cn(browserOpen && 'bg-accent')}
             >
               <Browsers />
@@ -291,10 +326,35 @@ export function AiPage() {
         <AttachmentsProvider>
           <div className="flex min-h-0 flex-1">
             {/* the list's own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
-            {browserOpen && browserWide ? null : listOpen && !browserOpen ? (
-              <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
-            ) : (
-              <ListRail projectId={p.id} onExpand={toggleList} />
+            {browserOpen && browserWide ? null : (
+              <motion.div
+                className="relative hidden shrink-0 border-e bg-background-subtle md:block"
+                style={{ '--list-w': `${listWidth.width}px` } as CSSProperties}
+                initial={false}
+                animate={{ width: listOpen ? 'var(--list-w)' : '3rem' }}
+                transition={reduceMotion ? { duration: 0 } : SIDEBAR_MORPH_TRANSITION}
+              >
+                <div className="h-full overflow-hidden">
+                  {listOpen ? (
+                    <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
+                  ) : (
+                    <ListRail projectId={p.id} onExpand={toggleList} />
+                  )}
+                </div>
+                {/* dragged wider or narrower, the width kept for next time (D115) */}
+                {listOpen ? (
+                  <ResizeHandle
+                    width={listWidth.width}
+                    min={listWidth.min}
+                    max={listWidth.max}
+                    onResize={listWidth.setWidth}
+                    onReset={listWidth.reset}
+                    label={t('ai_list_resize')}
+                    title={t('ai_list_resize_hint')}
+                    className="end-0 translate-x-1/2 rtl:-translate-x-1/2"
+                  />
+                ) : null}
+              </motion.div>
             )}
             {browserOpen && browserWide ? null : (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -328,6 +388,8 @@ export function AiPage() {
                   flip('fk-atelier-browser', setBrowserOpen);
                 }}
                 reloadKey={applied}
+                commands={commands}
+                onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
               />
             ) : null}
           </div>
@@ -367,10 +429,7 @@ function ListRail({ projectId, onExpand }: { projectId: string; onExpand(): void
   const { t } = useI18n();
   const navigate = useNavigate();
   return (
-    <nav
-      aria-label={t('ai_conversations')}
-      className="hidden w-12 shrink-0 flex-col items-center gap-1 border-e bg-background-subtle py-3 md:flex"
-    >
+    <nav aria-label={t('ai_conversations')} className="flex h-full w-12 flex-col items-center gap-1 py-3">
       <IconAction label={t('ai_conv_show')} onClick={onExpand}>
         <SidebarSimple className="rtl:-scale-x-100" />
       </IconAction>
@@ -390,7 +449,6 @@ function ConversationList({
   current?: string;
   onCollapse(): void;
 }) {
-  const width = useStoredWidth('fk-atelier-list-width', 288, 220, 440);
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -427,28 +485,14 @@ function ConversationList({
       .catch((e) => toast.error(t(errorKey(e))));
 
   return (
-    <nav
-      aria-label={t('ai_conversations')}
-      className="relative hidden shrink-0 flex-col border-e bg-background-subtle md:flex"
-      style={{ width: width.width }}
-    >
-      {/* dragged wider or narrower, the width kept for next time (D115) */}
-      <ResizeHandle
-        width={width.width}
-        min={width.min}
-        max={width.max}
-        onResize={width.setWidth}
-        onReset={width.reset}
-        label={t('ai_list_resize')}
-        title={t('ai_list_resize_hint')}
-        className="end-0 translate-x-1/2 rtl:-translate-x-1/2"
-      />
+    <nav aria-label={t('ai_conversations')} className="flex h-full w-full flex-col">
       <div className="grid gap-2 p-3">
         <div className="flex items-center gap-1.5">
-          <Button variant="outline" className="flex-1 justify-start" asChild>
+          {/* one line at any width: the label shortens (D116) */}
+          <Button variant="outline" className="min-w-0 flex-1 justify-start" asChild title={t('ai_conv_new')}>
             <Link to={`/atelier/${projectId}`}>
               <Plus />
-              {t('ai_conv_new')}
+              <span className="truncate">{t('ai_conv_new')}</span>
             </Link>
           </Button>
           <IconAction label={t('ai_conv_hide')} onClick={onCollapse}>
@@ -619,6 +663,24 @@ function usageText(u: { input: number; output: number; cost?: number }, locale: 
   return [`${n.format(u.input + u.output)} tokens`, cost].filter(Boolean).join(' · ');
 }
 
+/** Under the image being made (D116): beUI's Agent Progress, its words moving through the steps. */
+function ImageSteps() {
+  const { t } = useI18n();
+  const steps = [
+    t('ai_img_step_read'),
+    t('ai_img_generating'),
+    t('ai_img_step_compose'),
+    t('ai_img_refining'),
+    t('ai_img_step_polish'),
+  ];
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setI((n) => Math.min(n + 1, steps.length - 1)), 6000);
+    return () => window.clearInterval(id);
+  }, [steps.length]);
+  return <AgentProgress className="mt-3" label={steps[i]} labels={{ inProgress: t('ai_img_in_progress') }} />;
+}
+
 /** Images an AI may add (D114). */
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 /** A request for an image, in French, English or Arabic: the generation animation shows while it runs. */
@@ -641,29 +703,74 @@ function useImageLabels(): Partial<ImageGenerationMessages> {
 
 /** The images a turn made, shown where beUI's generation animation was (D114). */
 function TurnImages({ turn, projectId, run }: { turn: Turn; projectId: string; run: string | null }) {
+  const { t } = useI18n();
   const labels = useImageLabels();
-  const images = turn.files.filter((f) => f.kind !== 'deleted' && IMAGE_FILE.test(f.path));
+  const [saved, setSaved] = useState<Record<string, string>>({});
+  const kept = (turn.images ?? []).map((id) => ({
+    key: id,
+    name: id.slice(9),
+    src: `/api/projects/${projectId}/atelier/images/${id}`,
+    id,
+  }));
+  // images the AI put in the project's files because it was asked to
+  const inFiles = turn.files
+    .filter((f) => f.kind !== 'deleted' && IMAGE_FILE.test(f.path))
+    .map((f) => ({
+      key: f.path,
+      name: f.path,
+      src: `/api/projects/${projectId}/ai/image?path=${encodeURIComponent(f.path)}${run ? `&run=${run}` : ''}`,
+      id: null as string | null,
+    }));
+  const images = [...kept, ...inFiles];
   if (!images.length) return null;
+  const save = (id: string) =>
+    void api<{ path: string }>(`/api/projects/${projectId}/atelier/images/${id}/save`, { body: {} })
+      .then((r) => {
+        setSaved((x) => ({ ...x, [id]: r.path }));
+        toast.success(t('ai_img_saved', { path: r.path }));
+      })
+      .catch((e) => toast.error(t(errorKey(e))));
   return (
     <div className="grid max-w-md gap-4">
-      {images.map((f) => (
-        <ImageGeneration
-          key={f.path}
-          status="complete"
-          size="fluid"
-          // the whole image, never cropped to the frame
-          mediaClassName="[&>*]:object-contain [&_img]:object-contain"
-          aspectRatio="4 / 3"
-          resolution=""
-          prompt={f.path}
-          labels={labels}
-        >
-          <img
-            alt={f.path}
-            className="size-full object-contain"
-            src={`/api/projects/${projectId}/ai/image?path=${encodeURIComponent(f.path)}${run ? `&run=${run}` : ''}`}
-          />
-        </ImageGeneration>
+      {images.map((img) => (
+        <div key={img.key} className="group relative">
+          <ImageGeneration
+            status="complete"
+            size="fluid"
+            // the whole image, never cropped to the frame
+            mediaClassName="[&>*]:object-contain [&_img]:object-contain"
+            aspectRatio="4 / 3"
+            resolution=""
+            prompt={img.name}
+            labels={labels}
+          >
+            <a href={img.src} target="_blank" rel="noreferrer" title={t('ai_img_open')}>
+              <img alt={img.name} className="size-full object-contain" src={img.src} />
+            </a>
+          </ImageGeneration>
+          <div className="absolute end-2 top-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+            <a
+              href={img.id ? `${img.src}?download=1` : img.src}
+              download={img.name}
+              className={buttonClass('outline', 'sm', 'bg-background/90 backdrop-blur')}
+            >
+              <DownloadSimple />
+              {t('ai_img_download')}
+            </a>
+            {img.id ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-background/90 backdrop-blur"
+                disabled={!!saved[img.id]}
+                onClick={() => save(img.id!)}
+              >
+                <FloppyDisk />
+                {saved[img.id] ? t('ai_img_saved_short') : t('ai_img_save')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
       ))}
     </div>
   );
@@ -764,7 +871,6 @@ function Session({
   const [cli, setCli] = useState<CliName>(
     arrivalCli && clis.some((x) => x.name === arrivalCli) ? arrivalCli : clis[0]!.name,
   );
-  const [web, setWeb] = useState(false);
   const [prompt, setPrompt] = useState('');
   // the model and effort per CLI, and a skill picked with / (D115)
   const models = useModels();
@@ -772,13 +878,51 @@ function Session({
   const choices = useAtelierChoice();
   const activeConnectors = useActiveConnectors(projectId);
   const attachments = useAttachments();
-  // the AI may run commands in its copy when switched on (D115), as Claude's desktop app does
-  const [commands, setCommands] = useState(() => localStorage.getItem('fk-atelier-commands') === 'on');
-  const [skill, setSkill] = useState<string | undefined>();
-  const skillMenu = useSkillMenu(skills.data?.[cli] ?? [], prompt, (name) => {
-    setSkill(name);
-    setPrompt('');
-  });
+  const attachFiles = useAttachFiles(projectId);
+  const addFiles = (files: FileList | File[]) => void attachFiles(files).catch((e) => toast.error(t(errorKey(e))));
+  // a skill picked from / stays in the text, highlighted, as in Claude; the request starts with it (D116)
+  const skillMenu = useSkillMenu(skills.data?.[cli] ?? [], prompt, (name) => setPrompt(`/${name} `));
+  const skillNames = new Set((skills.data?.[cli] ?? []).map((x) => x.name));
+  const skillIn = (text: string) => {
+    const m = /^\/([\w:.-]+)(?=\s|$)/.exec(text);
+    return m && skillNames.has(m[1]!) ? m[1]! : undefined;
+  };
+  // a /skill at the start and @Claude / @Codex anywhere, highlighted in the text (D116)
+  const decorate = (text: string) => {
+    const name = skillIn(text);
+    const parts = text.split(/(@(?:claude|codex)\b)/gi);
+    if (!name && parts.length === 1) return null;
+    const mark = (k: number, label: string, tone: string) => (
+      <mark
+        key={k}
+        className="rounded-sm"
+        style={{ color: tone, background: `color-mix(in oklab, ${tone} 16%, transparent)` }}
+      >
+        {label}
+      </mark>
+    );
+    let skillLeft = name ? name.length + 1 : 0;
+    return parts.map((part, k) => {
+      if (/^@(claude|codex)$/i.test(part)) return mark(k, part, /codex/i.test(part) ? '#2f6fde' : '#c96442');
+      if (skillLeft && k === 0) {
+        const head = part.slice(0, skillLeft);
+        skillLeft = 0;
+        return (
+          <span key={k}>
+            {mark(-1, head, 'var(--primary)')}
+            {part.slice(head.length)}
+          </span>
+        );
+      }
+      return <span key={k}>{part}</span>;
+    });
+  };
+  // typing @ offers the two AIs, as typing / offers the skills
+  const mentionMenu = useSkillMenu(
+    clis.map((x) => ({ name: x.label.split(' ')[0]!, description: t('ai_mention_hint', { name: x.label }) })),
+    /(?:^|\s)@(\w*)$/.exec(prompt) ? `/${/@(\w*)$/.exec(prompt)![1]}` : '',
+    (name) => setPrompt(prompt.replace(/@\w*$/, `@${name} `)),
+  );
   const choice = choices.all[cli] ?? {};
   type Live = { prompt: string; web: boolean; cli: CliName };
   // a conversation just made for the first request: its job comes along in the navigation
@@ -832,10 +976,9 @@ function Session({
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [c?.turns.length, live, job.lines.length]);
 
-  // both CLIs search the web when asked: Claude Code with its tools, Codex with --search (D104, D114)
-  const canWeb = true;
   const send = async (text: string) => {
-    const useWeb = web && canWeb;
+    // the web and commands are the AI's to use when it needs them, as in Claude and Codex (D115)
+    const useWeb = true;
     const next = { prompt: text, web: useWeb, cli };
     setFailed(false);
     setReviewing(false);
@@ -843,19 +986,22 @@ function Session({
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
       const pointed = attachmentsText(attachments?.items ?? []);
+      const skill = skillIn(text);
+      const asked = skill ? text.slice(skill.length + 1).trim() : text;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
         body: {
           cli,
-          prompt: pointed + text,
+          prompt: pointed + asked,
           web: useWeb,
           model: choice.model,
           effort: choice.effort,
           skill,
           connectors: activeConnectors.names,
-          commands,
+          commands: true,
+          choices: choices.all,
+          files: attachedFiles(attachments?.items ?? []),
         },
       });
-      setSkill(undefined);
       attachments?.clear();
       if (cid) {
         setLive(next);
@@ -1007,7 +1153,7 @@ function Session({
           {empty ? (
             // before the first request: the orb, and how it works
             <div className="flex flex-col items-center gap-4 pt-8 text-center">
-              <MatrixOrb size={96} dots={11} zoom={1.4} state="idle" showLabel={false} />
+              <MatrixOrb size={96} dots={11} zoom={1.4} state="thinking" showLabel={false} />
               <div className="grid gap-1.5">
                 <h2 className="text-xl font-medium tracking-tight">{t('ai_help')}</h2>
                 <p className="max-w-lg text-pretty text-muted-foreground">{t('ai_lead_conv')}</p>
@@ -1047,7 +1193,9 @@ function Session({
                     prompt={live.prompt}
                     resolution=""
                     labels={imageLabels}
+                    showStatus={false}
                   />
+                  <ImageSteps />
                 </div>
               ) : null}
               {live.web && (activity.query || activity.pages.length) ? (
@@ -1068,7 +1216,7 @@ function Session({
               ) : null}
             </article>
           ) : null}
-          {review && !live ? (
+          {review && !live && review.changes.length ? (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
               <p className="min-w-0 flex-1 text-sm">
                 {review.changes.length ? t('ai_changes_ready', { n: review.changes.length }) : t('ai_no_changes')}
@@ -1092,15 +1240,12 @@ function Session({
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
         <SkillMenu menu={skillMenu} />
-        <AttachmentChips />
-        {skill ? (
-          <div className="mb-2 flex">
-            <SkillChip name={skill} onRemove={() => setSkill(undefined)} />
-          </div>
-        ) : null}
+        <SkillMenu menu={mentionMenu} prefix="@" />
+        <AttachmentCards />
         <PromptBox
           value={prompt}
           onValueChange={setPrompt}
+          decorate={decorate}
           onSubmit={(text) => void send(text)}
           status={job.running ? 'streaming' : 'idle'}
           onStop={stop}
@@ -1111,108 +1256,65 @@ function Session({
             'aria-label': t('ai_prompt'),
             autoFocus: true,
             maxLength: 4000,
-            onKeyDown: skillMenu.onKeyDown,
+            onKeyDown: (e) => {
+              mentionMenu.onKeyDown(e);
+              if (!e.defaultPrevented) skillMenu.onKeyDown(e);
+            },
+            // an image pasted into the box is attached, as in Claude
+            onPaste: (e) => {
+              const files = Array.from(e.clipboardData.files);
+              if (files.length) {
+                e.preventDefault();
+                addFiles(files);
+              }
+            },
           }}
           actions={
             <>
-              <ModelPicker
-                models={clis.map((x) => ({
-                  id: x.name,
-                  name: x.label,
-                  // both are command-line tools; the name says which
-                  icon: <TerminalWindow className="size-4 text-muted-foreground" />,
-                  description: [x.version, x.method ? t('ai_signed_in', { method: x.method }) : '']
-                    .filter(Boolean)
-                    .join(' · '),
-                }))}
-                value={cli}
-                onChange={(v) => {
+              <AttachButton label={t('ai_attach')} onFiles={addFiles} />
+              {/* the AI, its model and its effort in one menu; web search and commands are theirs to use, as in Claude and Codex (D115) */}
+              <AgentMenu
+                clis={clis.map((x) => ({ name: x.name, label: x.label }))}
+                cli={cli}
+                onCli={(v) => {
                   cliPicked.current = true;
-                  setCli(v as CliName);
+                  setCli(v);
                 }}
-                searchable={false}
-                labels={{
-                  trigger: (name) => t('ai_model', { name }),
-                  search: t('ai_model_search'),
-                  list: t('ai_models'),
-                  none: t('ai_model_none'),
-                  speed: t('ai_speed'),
-                  intelligence: t('ai_intelligence'),
-                  meter: (value, total) => t('ai_meter', { value, total }),
-                }}
-              />
-              <ChoiceMenu
-                models={models.data?.[cli] ?? []}
-                fallbackEfforts={
-                  cli === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high', 'xhigh']
-                }
-                value={choice}
-                onChange={(next) => choices.set(cli, next)}
+                models={models.data ?? {}}
+                choices={choices}
+                footer={(name) => <LimitRows cli={name} />}
               />
               <ConnectorsMenu active={activeConnectors} />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-pressed={commands}
-                    aria-label={t('ai_commands')}
-                    onClick={() =>
-                      setCommands((c) => {
-                        localStorage.setItem('fk-atelier-commands', c ? 'off' : 'on');
-                        return !c;
-                      })
-                    }
-                    className={cn(
-                      'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                      commands
-                        ? 'bg-primary/12 text-primary'
-                        : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                    )}
-                  >
-                    <TerminalWindow className="size-4" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>{t(commands ? 'ai_commands_on' : 'ai_commands_off')}</TooltipContent>
-              </Tooltip>
-              {canWeb ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-pressed={web}
-                      onClick={() => setWeb((w) => !w)}
-                      className={cn(
-                        'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                        web
-                          ? 'bg-primary/12 text-primary'
-                          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                      )}
-                    >
-                      <Globe className="size-4" />
-                      {t('ai_web')}
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>{t('ai_web_hint')}</TooltipContent>
-                </Tooltip>
-              ) : null}
             </>
           }
         />
         <SignInHint />
-        {c && c.turns.length ? (
-          <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-foreground-subtle">
-            <ChatCircle aria-hidden className="size-3.5" />
-            {t('ai_shared_context')}
-            {total ? (
-              <>
-                <span aria-hidden>·</span>
-                <span className="font-mono" title={byModel}>
-                  {usageText(total, locale)}
-                </span>
-              </>
-            ) : null}
-          </p>
-        ) : null}
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          {c && c.turns.length ? (
+            <p className="flex items-center gap-1.5 text-xs text-foreground-subtle">
+              <ChatCircle aria-hidden className="size-3.5" />
+              {t('ai_shared_context')}
+              {total ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="font-mono" title={byModel}>
+                    {usageText(total, locale)}
+                  </span>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          {/* context used by the selected model, Compact, the provider's limits (D116) */}
+          <ContextMeter
+            projectId={projectId}
+            cid={cid}
+            cli={cli}
+            last={[...(c?.turns ?? [])].reverse().find((x) => x.cli === cli && x.usage)?.usage}
+            // the picked model's window first
+            models={(models.data?.[cli] ?? []).filter((m) => !choice.model || m.id === choice.model)}
+            compacted={c?.compactedAt}
+          />
+        </div>
       </div>
     </main>
   );
@@ -1268,7 +1370,7 @@ function Setup({ clis }: { clis: Cli[] }) {
   return (
     <div className="mx-auto grid w-full max-w-xl gap-6 px-6 py-14">
       <div className="flex flex-col items-center gap-4 text-center">
-        <MatrixOrb size={80} dots={11} zoom={1.4} state="idle" showLabel={false} />
+        <MatrixOrb size={80} dots={11} zoom={1.4} state="thinking" showLabel={false} />
         <div className="grid gap-1.5">
           <h2 className="text-xl font-medium tracking-tight">{t('ai_setup_title')}</h2>
           <p className="text-pretty text-muted-foreground">{t('ai_setup_lead')}</p>

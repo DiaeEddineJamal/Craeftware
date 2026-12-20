@@ -7,7 +7,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export type ModelChoice = { id: string; label: string; efforts: string[]; defaultEffort: string | null };
+export type ModelChoice = {
+  id: string;
+  label: string;
+  efforts: string[];
+  defaultEffort: string | null;
+  contextWindow?: number;
+};
 export type Skill = { name: string; description: string };
 
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -33,6 +39,7 @@ function codexModels(env: NodeJS.ProcessEnv): ModelChoice[] {
       visibility?: string;
       supported_reasoning_levels?: { effort: string }[];
       default_reasoning_level?: string;
+      context_window?: number;
     }[];
     return list
       .filter((m) => m.slug && m.visibility !== 'hide' && SAFE.test(m.slug))
@@ -41,6 +48,7 @@ function codexModels(env: NodeJS.ProcessEnv): ModelChoice[] {
         label: m.display_name || m.slug!,
         efforts: (m.supported_reasoning_levels ?? []).map((l) => l.effort).filter((e) => SAFE.test(e)),
         defaultEffort: m.default_reasoning_level ?? null,
+        ...(m.context_window ? { contextWindow: m.context_window } : {}),
       }));
   } catch {
     // no cache yet (Codex never opened): Codex's own default only
@@ -156,3 +164,7 @@ export function checkedSkill(
 
 /** Where Codex saves the images it generates (outside the project: they are brought into the copy). */
 export const codexImagesDir = (env: NodeJS.ProcessEnv = process.env) => path.join(codexHome(env), 'generated_images');
+
+/** How Claude Code and Codex work together in one conversation (D116). */
+export const HANDOFF_RULE =
+  'Claude Code and Codex share this conversation and its working copy; the person may address either with @Claude or @Codex. To hand part of the work to the other, end your reply with one line: "HANDOFF @Codex: <what to do>" (or @Claude). Hand over only what the other should do next.\n\n';
