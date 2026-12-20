@@ -2,7 +2,8 @@
  * Rare UI: Streaming response (https://rareui.com), adapted for FrescoKit (D104): what the AI says
  * while it works, arriving word by word on the Write with AI page. Changes: Phosphor icons instead of
  * Lucide, our tokens instead of fixed colours, labels from the app's catalogue, logical classes, and
- * the thumbs only when the caller takes feedback (onFeedback).
+ * the thumbs only when the caller takes feedback (onFeedback). Fenced code is drawn by beUI's Code
+ * Block (MIT, agents/code-block.tsx; D122) instead of Rare UI's own.
  *
  * Copyright (c) 2026 Swami Malode
  * MIT + Commons Clause License Condition v1.0 + Attribution. Permission is granted to use, copy,
@@ -17,6 +18,8 @@ import { ArrowCounterClockwise, Check, Copy, ThumbsDown, ThumbsUp } from '@phosp
 import { AnimatePresence, motion, useReducedMotion, type Transition, type Variants } from 'motion/react';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { CodeBlock } from '@frescokit/ui/agents/code-block';
+import type { AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
 import { cn } from '@frescokit/ui/lib/utils';
 
 export type StreamingResponseStatus = 'streaming' | 'done' | 'stopped';
@@ -27,6 +30,9 @@ export type StreamingResponseLabels = {
   copied: string;
   copyCode: string;
   code: string;
+  /** beUI's Code Block (D122): the state of a code block while it is written, and once it is. */
+  codeWriting: string;
+  codeReady: string;
   retry: string;
   good: string;
   bad: string;
@@ -445,34 +451,30 @@ function Caret({ ink, reduced, trackRef }: { ink?: string; reduced: boolean; tra
   );
 }
 
-function CodeBlock({ lang, text, children }: { lang: string; text: string; children: React.ReactNode }) {
+/** FrescoKit (D122): a fence's word as the highlighter's language; anything it does not load stays plain. */
+export function codeLanguage(lang: string): AgentCodeLanguage {
+  const l = lang.trim().toLowerCase();
+  if (['tsx', 'jsx'].includes(l)) return 'tsx';
+  if (['ts', 'typescript', 'js', 'javascript', 'mjs', 'cjs'].includes(l)) return 'typescript';
+  if (['json', 'jsonc'].includes(l)) return 'json';
+  if (['bash', 'sh', 'shell', 'zsh', 'console'].includes(l)) return 'bash';
+  if (['diff', 'patch'].includes(l)) return 'diff';
+  return 'text';
+}
+
+/** A code block in the reply: beUI's Code Block (D122), Writing while it streams, Ready once done. */
+function ReplyCode({ lang, text, streaming }: { lang: string; text: string; streaming: boolean }) {
   const labels = React.useContext(LabelsContext)!;
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const copy = () => {
-    navigator.clipboard?.writeText(text).catch(() => {});
-    setCopied(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), COPIED_MS);
-  };
-
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border bg-muted/50">
-      <div className="flex h-9 items-center justify-between ps-4 pe-1.5 text-[12px] text-foreground-subtle">
-        <span className="font-mono">{lang || labels.code}</span>
-        <IconButton label={copied ? labels.copied : labels.copyCode} onClick={copy} className="size-7">
-          <SwapIcon on={copied} off={<Copy className="size-3.5" />} onIcon={<Check className="size-3.5" />} />
-        </IconButton>
-      </div>
-      <pre
-        dir="ltr"
-        className="max-h-96 overflow-auto px-4 pb-4 font-mono text-[13px] leading-6 [scrollbar-width:thin]"
-      >
-        <code>{children}</code>
-      </pre>
-    </div>
+    <CodeBlock
+      code={text}
+      language={codeLanguage(lang)}
+      languageLabel={lang || labels.code}
+      status={streaming ? 'streaming' : 'complete'}
+      showLineNumbers={text.includes('\n')}
+      maxHeight={384}
+      labels={{ writing: labels.codeWriting, ready: labels.codeReady, copy: labels.copyCode, copied: labels.copied }}
+    />
   );
 }
 
@@ -726,24 +728,10 @@ function renderBlock(block: Block, ctx: Ctx, caret: boolean, final = true): Reac
     return withCaret ? [...nodes, ctx.caret] : nodes;
   };
   if (block.type === 'code') {
-    // each line fades in as a unit, since code reads by line rather than by word
-    const lines = block.text.split('\n').map((line, n) => {
-      ctx.i += 1;
-      return (
-        <React.Fragment key={`l${ctx.i}`}>
-          {n > 0 && '\n'}
-          <Word animate={ctx.i > ctx.from} ink={ctx.ink}>
-            {line}
-          </Word>
-        </React.Fragment>
-      );
-    });
-    return (
-      <CodeBlock lang={block.lang} text={block.text}>
-        {lines}
-        {caret && ctx.caret}
-      </CodeBlock>
-    );
+    // beUI's Code Block (D122) shows the code as it comes; its lines still count, so the words
+    // after it keep their place in the reveal
+    ctx.i += block.text.split('\n').length;
+    return <ReplyCode lang={block.lang} text={block.text} streaming={caret} />;
   }
   if (block.type === 'table') {
     const alignClass = (n: number) =>

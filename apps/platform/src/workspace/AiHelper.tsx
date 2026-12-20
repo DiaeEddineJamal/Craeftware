@@ -68,6 +68,7 @@ import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/r
 import { ImageGeneration, type ImageGenerationMessages } from '@frescokit/ui/motion/image-generation';
 import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
+import { MessageScroller } from '@frescokit/ui/agents/message-scroller';
 import { ToolResult, ToolResultOutput } from '@frescokit/ui/agents/tool-result';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { ThinkingOrb, type OrbState } from 'thinking-orbs';
@@ -283,7 +284,7 @@ export function AiPage() {
   // the conversation list folds away for a wider thread (D108); the choice is kept for next time
   const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
   const [contextOpen, setContextOpen] = useState(false);
-  const listWidth = useStoredWidth('fk-atelier-list-width', 288, 220, 440);
+  const listWidth = useStoredWidth('fk-atelier-list-width', 256, 208, 360);
   const panel = useStoredWidth('fk-atelier-browser-width', 520, 380, 1200);
   const reduceMotion = useReducedMotion();
   // the terminal and the browser (D115): their state is kept for next time
@@ -331,162 +332,164 @@ export function AiPage() {
   const p = project.data;
   return (
     // exactly one window tall: the thread scrolls, the composer stays in view
-    <div className="flex h-svh min-h-0 min-w-0 flex-col overflow-hidden">
-      <PageHeader
-        crumbs={
-          <>
-            {/* the project worked on, and the others a click away (D115) */}
-            <Crumb>
-              <ProjectSwitcher id={p.id} name={p.name} />
-            </Crumb>
-          </>
-        }
-        title={t('ai_page_title')}
-        actions={
-          <span className="flex items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-pressed={terminalOpen}
-              onClick={() => flip('fk-atelier-terminal', setTerminalOpen)}
-              className={cn(terminalOpen && 'bg-accent')}
-            >
-              <TerminalWindow />
-              {t('term_title')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-pressed={browserOpen}
-              onClick={() => {
-                // opening the browser folds the list once, for room; its toggle still works
-                if (!browserOpen) setListOpen(false);
-                flip('fk-atelier-browser', setBrowserOpen);
-              }}
-              className={cn(browserOpen && 'bg-accent')}
-            >
-              <Browsers />
-              {t('br_title')}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
-              <Brain />
-              {t('atelier_context')}
-            </Button>
-          </span>
-        }
-      />
-      <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
-      {clis.ready.length ? (
-        <AttachmentsProvider>
-          <div className="flex min-h-0 flex-1">
-            {/* the list's own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
-            {browserOpen && browserWide ? null : (
-              <motion.div
-                className="relative hidden shrink-0 border-e bg-background-subtle md:block"
-                style={{ '--list-w': `${listWidth.width}px` } as CSSProperties}
-                initial={false}
-                animate={{ width: listOpen ? 'var(--list-w)' : '3rem' }}
-                transition={reduceMotion ? { duration: 0 } : SIDEBAR_MORPH_TRANSITION}
-              >
-                <div className="h-full overflow-hidden">
-                  {listOpen ? (
-                    <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
-                  ) : (
-                    <ListRail projectId={p.id} onExpand={toggleList} />
-                  )}
-                </div>
-                {/* dragged wider or narrower, the width kept for next time (D115) */}
-                {listOpen ? (
-                  <ResizeHandle
-                    width={listWidth.width}
-                    min={listWidth.min}
-                    max={listWidth.max}
-                    onResize={listWidth.setWidth}
-                    onReset={listWidth.reset}
-                    label={t('ai_list_resize')}
-                    title={t('ai_list_resize_hint')}
-                    className="end-0 translate-x-1/2 rtl:-translate-x-1/2"
-                  />
-                ) : null}
-              </motion.div>
+    <div className="flex h-svh min-h-0 min-w-0 overflow-hidden">
+      {/* the whole window's height, beside the header too (D122); its own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
+      {!clis.ready.length || (browserOpen && browserWide) ? null : (
+        <motion.div
+          className="relative hidden h-full shrink-0 border-e bg-background-subtle md:block"
+          style={{ '--list-w': `${listWidth.width}px` } as CSSProperties}
+          initial={false}
+          animate={{ width: listOpen ? 'var(--list-w)' : '3rem' }}
+          transition={reduceMotion ? { duration: 0 } : SIDEBAR_MORPH_TRANSITION}
+        >
+          <div className="h-full overflow-hidden">
+            {listOpen ? (
+              <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
+            ) : (
+              <ListRail projectId={p.id} onExpand={toggleList} />
             )}
-            {browserOpen && browserWide ? null : (
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                {/* a new key for each conversation: its thread, its job and its composer start afresh */}
-                <Session
-                  key={cid ?? 'new'}
-                  projectId={p.id}
-                  cid={cid}
-                  clis={clis.ready}
-                  asks={asks}
-                  onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
-                  onApplied={() => {
-                    // changes reached the project: an open browser shows them (D115)
-                    setApplied((n) => n + 1);
-                  }}
-                />
-              </div>
-            )}
-            {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
-            {browserOpen || terminalOpen ? (
-              <div
-                className={cn(
-                  'relative flex min-h-0 min-w-0 flex-col border-s',
-                  browserOpen && browserWide ? 'flex-1' : 'shrink-0',
-                )}
-                style={
-                  browserOpen && browserWide
-                    ? undefined
-                    : { width: Math.max(panel.min, Math.min(panel.width, window.innerWidth - 700)) }
-                }
-              >
-                {browserOpen && browserWide ? null : (
-                  <ResizeHandle
-                    edge="start"
-                    width={panel.width}
-                    min={panel.min}
-                    max={panel.max}
-                    onResize={panel.setWidth}
-                    onReset={panel.reset}
-                    label={t('br_resize')}
-                    className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
-                  />
-                )}
-                {(() => {
-                  const browser = browserOpen ? (
-                    <BrowserPanel
-                      projectId={p.id}
-                      expanded={browserWide}
-                      onExpand={() => setBrowserWide((w) => !w)}
-                      onClose={() => {
-                        setBrowserWide(false);
-                        flip('fk-atelier-browser', setBrowserOpen);
-                      }}
-                      reloadKey={applied}
-                      commands={commands}
-                      onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
-                    />
-                  ) : null;
-                  const terminal = terminalOpen ? (
-                    <TerminalDock
-                      projectId={p.id}
-                      conversation={cid}
-                      fill={!browserOpen}
-                      onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
-                    />
-                  ) : null;
-                  // both open: a handle between them shares the height (D118)
-                  return browser && terminal ? <PanelSplit top={browser} bottom={terminal} /> : (browser ?? terminal);
-                })()}
-              </div>
-            ) : null}
           </div>
-        </AttachmentsProvider>
-      ) : (
-        <main className="flex-1 overflow-y-auto">
-          <Setup clis={clis.data ?? []} />
-        </main>
+          {/* dragged wider or narrower, the width kept for next time (D115) */}
+          {listOpen ? (
+            <ResizeHandle
+              width={listWidth.width}
+              min={listWidth.min}
+              max={listWidth.max}
+              onResize={listWidth.setWidth}
+              onReset={listWidth.reset}
+              label={t('ai_list_resize')}
+              title={t('ai_list_resize_hint')}
+              className="end-0 translate-x-1/2 rtl:-translate-x-1/2"
+            />
+          ) : null}
+        </motion.div>
       )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHeader
+          crumbs={
+            <>
+              {/* the project worked on, and the others a click away (D115) */}
+              <Crumb>
+                <ProjectSwitcher id={p.id} name={p.name} />
+              </Crumb>
+            </>
+          }
+          title={t('ai_page_title')}
+          actions={
+            <span className="flex items-center gap-1.5">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={terminalOpen}
+                onClick={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                className={cn(terminalOpen && 'bg-accent')}
+              >
+                <TerminalWindow />
+                {t('term_title')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={browserOpen}
+                onClick={() => {
+                  // opening the browser folds the list once, for room; its toggle still works
+                  if (!browserOpen) setListOpen(false);
+                  flip('fk-atelier-browser', setBrowserOpen);
+                }}
+                className={cn(browserOpen && 'bg-accent')}
+              >
+                <Browsers />
+                {t('br_title')}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
+                <Brain />
+                {t('atelier_context')}
+              </Button>
+            </span>
+          }
+        />
+        <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
+        {clis.ready.length ? (
+          <AttachmentsProvider>
+            <div className="flex min-h-0 flex-1">
+              {browserOpen && browserWide ? null : (
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  {/* a new key for each conversation: its thread, its job and its composer start afresh */}
+                  <Session
+                    key={cid ?? 'new'}
+                    projectId={p.id}
+                    cid={cid}
+                    clis={clis.ready}
+                    asks={asks}
+                    onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
+                    onApplied={() => {
+                      // changes reached the project: an open browser shows them (D115)
+                      setApplied((n) => n + 1);
+                    }}
+                  />
+                </div>
+              )}
+              {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
+              {browserOpen || terminalOpen ? (
+                <div
+                  className={cn(
+                    'relative flex min-h-0 min-w-0 flex-col border-s',
+                    browserOpen && browserWide ? 'flex-1' : 'shrink-0',
+                  )}
+                  style={
+                    browserOpen && browserWide
+                      ? undefined
+                      : { width: Math.max(panel.min, Math.min(panel.width, window.innerWidth - 700)) }
+                  }
+                >
+                  {browserOpen && browserWide ? null : (
+                    <ResizeHandle
+                      edge="start"
+                      width={panel.width}
+                      min={panel.min}
+                      max={panel.max}
+                      onResize={panel.setWidth}
+                      onReset={panel.reset}
+                      label={t('br_resize')}
+                      className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
+                    />
+                  )}
+                  {(() => {
+                    const browser = browserOpen ? (
+                      <BrowserPanel
+                        projectId={p.id}
+                        expanded={browserWide}
+                        onExpand={() => setBrowserWide((w) => !w)}
+                        onClose={() => {
+                          setBrowserWide(false);
+                          flip('fk-atelier-browser', setBrowserOpen);
+                        }}
+                        reloadKey={applied}
+                        commands={commands}
+                        onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
+                      />
+                    ) : null;
+                    const terminal = terminalOpen ? (
+                      <TerminalDock
+                        projectId={p.id}
+                        conversation={cid}
+                        fill={!browserOpen}
+                        onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                      />
+                    ) : null;
+                    // both open: a handle between them shares the height (D118)
+                    return browser && terminal ? <PanelSplit top={browser} bottom={terminal} /> : (browser ?? terminal);
+                  })()}
+                </div>
+              ) : null}
+            </div>
+          </AttachmentsProvider>
+        ) : (
+          <main className="flex-1 overflow-y-auto">
+            <Setup clis={clis.data ?? []} />
+          </main>
+        )}
+      </div>
     </div>
   );
 }
@@ -590,6 +593,8 @@ function useKitLabels() {
     copied: t('copied'),
     copyCode: t('copy_code'),
     code: t('code_word'),
+    codeWriting: t('code_writing'),
+    codeReady: t('code_ready'),
     retry: t('ai_retry'),
     good: t('ai_good'),
     bad: t('ai_bad'),
@@ -1012,9 +1017,10 @@ function Session({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // a new message, or a reply saved: to the end; while the AI works, the Message Scroller follows it (D122)
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
-  }, [c?.turns.length, live, job.lines.length]);
+  }, [c?.turns.length, live]);
 
   // messages sent while it works (steering, D116): shown under the request, answered in the run
   const [steered, setSteered] = useState<string[]>([]);
@@ -1209,107 +1215,110 @@ function Session({
     // files can be dropped anywhere on the conversation (D116)
     <main className="relative flex min-h-0 min-w-0 flex-1 flex-col" {...drop.bind}>
       <DropOverlay show={drop.dragging} />
-      {/* the thread scrolls; reachable with the keyboard (axe: scrollable-region-focusable) */}
-      <div
-        className="flex-1 overflow-x-hidden overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
-        tabIndex={0}
-        aria-label={t('ai_thread')}
+      {/* the thread: beUI's Message Scroller (D122) follows the reply while the reader stays at the end,
+          and offers a way back once they scroll up; reachable with the keyboard (axe: scrollable-region-focusable) */}
+      <MessageScroller
+        className="flex-1"
+        viewportClassName="overflow-x-hidden"
+        viewportProps={{ tabIndex: 0 }}
+        contentClassName="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-8 px-6 py-10 [&>*]:min-w-0"
+        label={t('ai_thread')}
+        busy={job.running}
+        labels={{ label: t('ai_thread'), jumpToLatest: t('ai_jump_latest') }}
       >
-        <div className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-8 px-6 py-10 [&>*]:min-w-0">
-          {empty ? (
-            // before the first request: the orb, and how it works
-            <div className="flex flex-col items-center gap-4 pt-8 text-center">
-              <MatrixOrb size={96} dots={11} zoom={1.4} state="thinking" showLabel={false} />
-              <div className="grid gap-1.5">
-                <h2 className="text-xl font-medium tracking-tight">{t('ai_help')}</h2>
-                <p className="max-w-lg text-pretty text-muted-foreground">{t('ai_lead_conv')}</p>
+        {empty ? (
+          // before the first request: the orb, and how it works
+          <div className="flex flex-col items-center gap-4 pt-8 text-center">
+            <MatrixOrb size={96} dots={11} zoom={1.4} state="thinking" showLabel={false} />
+            <div className="grid gap-1.5">
+              <h2 className="text-xl font-medium tracking-tight">{t('ai_help')}</h2>
+              <p className="max-w-lg text-pretty text-muted-foreground">{t('ai_lead_conv')}</p>
+            </div>
+          </div>
+        ) : null}
+        {saved.map((x) => (
+          <SavedTurn key={x.id} turn={x} projectId={projectId} run={c?.review?.run ?? c?.run ?? null} />
+        ))}
+        {live ? (
+          <article className="grid min-w-0 gap-4" aria-label={live.prompt}>
+            {live.attached?.length ? <SentFiles files={live.attached} projectId={projectId} /> : null}
+            <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
+              {withMentions(live.prompt)}
+            </p>
+            {steered.map((x, i) => (
+              <SteerBubble key={i} text={x} />
+            ))}
+            {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
+            {activity.tools.length ? <Commands items={activity.tools} /> : null}
+            <AiStatus
+              state={status}
+              detail={job.running ? activity.detail : undefined}
+              formatTime={elapsed}
+              // libraries.dev's thinking orbs, in the accent, while the AI works (D114): its own sign
+              states={{
+                thinking: { label: t('ai_st_thinking'), icon: <Orb state="working" /> },
+                researching: { label: t('ai_st_researching'), icon: <Orb state="searching" /> },
+                analyzing: { label: t('ai_st_analyzing'), icon: <Orb state="solving" /> },
+                writing: { label: t('ai_st_writing'), icon: <Orb state="composing" /> },
+                done: { label: (time) => (time ? t('ai_st_done', { time }) : t('ai_st_done_short')) },
+                error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
+              }}
+            />
+            {/* an image asked for: beUI's generation animation until the turn ends (D114) */}
+            {job.running && IMAGE_ASK.test(live.prompt) ? (
+              // the same frame as the finished image (TurnImages): it appears where the animation was
+              <div className="grid max-w-md">
+                <ImageGeneration
+                  status={activity.state === 'writing' ? 'refining' : 'generating'}
+                  size="fluid"
+                  aspectRatio="4 / 3"
+                  prompt={live.prompt}
+                  resolution=""
+                  labels={imageLabels}
+                  showStatus={false}
+                />
+                <ImageSteps />
               </div>
-            </div>
-          ) : null}
-          {saved.map((x) => (
-            <SavedTurn key={x.id} turn={x} projectId={projectId} run={c?.review?.run ?? c?.run ?? null} />
-          ))}
-          {live ? (
-            <article className="grid min-w-0 gap-4" aria-label={live.prompt}>
-              {live.attached?.length ? <SentFiles files={live.attached} projectId={projectId} /> : null}
-              <p className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap">
-                {withMentions(live.prompt)}
-              </p>
-              {steered.map((x, i) => (
-                <SteerBubble key={i} text={x} />
-              ))}
-              {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
-              {activity.tools.length ? <Commands items={activity.tools} /> : null}
-              <AiStatus
-                state={status}
-                detail={job.running ? activity.detail : undefined}
-                formatTime={elapsed}
-                // libraries.dev's thinking orbs, in the accent, while the AI works (D114): its own sign
-                states={{
-                  thinking: { label: t('ai_st_thinking'), icon: <Orb state="working" /> },
-                  researching: { label: t('ai_st_researching'), icon: <Orb state="searching" /> },
-                  analyzing: { label: t('ai_st_analyzing'), icon: <Orb state="solving" /> },
-                  writing: { label: t('ai_st_writing'), icon: <Orb state="composing" /> },
-                  done: { label: (time) => (time ? t('ai_st_done', { time }) : t('ai_st_done_short')) },
-                  error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
-                }}
+            ) : null}
+            {live.web && (activity.query || activity.pages.length) ? (
+              <WebSearch
+                sources={sourcesOf(activity.pages)}
+                query={activity.query}
+                status={job.running && activity.state === 'researching' ? 'searching' : 'done'}
+                labels={labels.web}
               />
-              {/* an image asked for: beUI's generation animation until the turn ends (D114) */}
-              {job.running && IMAGE_ASK.test(live.prompt) ? (
-                // the same frame as the finished image (TurnImages): it appears where the animation was
-                <div className="grid max-w-md">
-                  <ImageGeneration
-                    status={activity.state === 'writing' ? 'refining' : 'generating'}
-                    size="fluid"
-                    aspectRatio="4 / 3"
-                    prompt={live.prompt}
-                    resolution=""
-                    labels={imageLabels}
-                    showStatus={false}
-                  />
-                  <ImageSteps />
-                </div>
-              ) : null}
-              {live.web && (activity.query || activity.pages.length) ? (
-                <WebSearch
-                  sources={sourcesOf(activity.pages)}
-                  query={activity.query}
-                  status={job.running && activity.state === 'researching' ? 'searching' : 'done'}
-                  labels={labels.web}
-                />
-              ) : null}
-              {activity.text || job.running ? (
-                <StreamingResponse
-                  text={activity.text}
-                  status={job.running ? 'streaming' : failed ? 'stopped' : 'done'}
-                  actions={false}
-                  labels={labels.stream}
-                />
-              ) : null}
-            </article>
-          ) : null}
-          {/* the AI waits on the person: its question or its permission request (D116) */}
-          <Asks projectId={projectId} asks={asks} onDone={(id) => onAsked?.(id)} />
-          {review && !live && review.changes.length ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
-              <p className="min-w-0 flex-1 text-sm">
-                {review.changes.length ? t('ai_changes_ready', { n: review.changes.length }) : t('ai_no_changes')}
-                <span className="block text-xs text-muted-foreground">{t('ai_followup_hint')}</span>
-              </p>
-              {review.changes.length ? (
-                <Button size="sm" onClick={() => setReviewing(true)}>
-                  {t('ai_review_open')}
-                </Button>
-              ) : (
-                <Button size="sm" variant="outline" onClick={discard}>
-                  {t('ai_discard')}
-                </Button>
-              )}
-            </div>
-          ) : null}
-          <div ref={bottom} />
-        </div>
-      </div>
+            ) : null}
+            {activity.text || job.running ? (
+              <StreamingResponse
+                text={activity.text}
+                status={job.running ? 'streaming' : failed ? 'stopped' : 'done'}
+                actions={false}
+                labels={labels.stream}
+              />
+            ) : null}
+          </article>
+        ) : null}
+        {/* the AI waits on the person: its question or its permission request (D116) */}
+        <Asks projectId={projectId} asks={asks} onDone={(id) => onAsked?.(id)} />
+        {review && !live && review.changes.length ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm">
+              {review.changes.length ? t('ai_changes_ready', { n: review.changes.length }) : t('ai_no_changes')}
+              <span className="block text-xs text-muted-foreground">{t('ai_followup_hint')}</span>
+            </p>
+            {review.changes.length ? (
+              <Button size="sm" onClick={() => setReviewing(true)}>
+                {t('ai_review_open')}
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={discard}>
+                {t('ai_discard')}
+              </Button>
+            )}
+          </div>
+        ) : null}
+        <div ref={bottom} />
+      </MessageScroller>
 
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">

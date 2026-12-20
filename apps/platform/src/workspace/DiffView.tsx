@@ -1,19 +1,35 @@
 /*
- * A unified diff, shown by the upgrades view and the AI's proposals. Drawn after Beautiful UI's Code
- * Block (MIT, beautifului.dev; D99): one panel per file with its +/- count, a line-number gutter, a
- * coloured edge on changed lines (hatched for removals) and a tint on their row.
+ * A unified diff, shown by the upgrades view and the AI's proposals: one beUI File Diff per file
+ * (D122; packages/ui/src/agents/file-diff.tsx), with its +/- counts, both line numbers, the hunk
+ * headers, syntax colours, a copy button, and a fold per file.
  */
-type Row = { kind: 'ctx' | 'add' | 'del' | 'hunk'; text: string; num: number | null };
-type FileDiff = { name: string; rows: Row[] };
+import { useI18n } from '@/i18n/i18n';
+import type { AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
+import { FileDiff, type FileDiffLine } from '@frescokit/ui/agents/file-diff';
+
+type Row = {
+  kind: 'ctx' | 'add' | 'del' | 'hunk';
+  text: string;
+  /** The line's number on its side: the new file's for context and additions, the old one's for removals. */
+  num: number | null;
+  oldNum: number | null;
+  newNum: number | null;
+};
+type ParsedFile = { name: string; rows: Row[] };
+
+/** git's own lines around a file's diff: its header, modes, renames, and the missing-newline note. */
+const GIT_HEADER =
+  /^(diff |index |(new|deleted) file mode |(old|new) mode |similarity index |dissimilarity index |rename (from|to) |copy (from|to) |\\ No newline)/;
 
 /** Splits a unified diff into files and numbered rows. */
-export function parseDiff(diff: string): FileDiff[] {
-  const files: FileDiff[] = [];
-  let file: FileDiff | null = null;
+export function parseDiff(diff: string): ParsedFile[] {
+  const files: ParsedFile[] = [];
+  let file: ParsedFile | null = null;
   let oldN = 0;
   let newN = 0;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('diff ') || line.startsWith('index ')) continue;
+  // the final newline ends the last line; it is not a line of its own
+  for (const line of diff.replace(/\r?\n$/, '').split(/\r?\n/)) {
+    if (GIT_HEADER.test(line)) continue;
     if (line.startsWith('--- ')) {
       file = { name: line.slice(4).replace(/^a\//, ''), rows: [] };
       files.push(file);
@@ -32,97 +48,74 @@ export function parseDiff(diff: string): FileDiff[] {
     if (hunk) {
       oldN = Number(hunk[1]);
       newN = Number(hunk[2]);
-      file.rows.push({ kind: 'hunk', text: line, num: null });
-    } else if (line.startsWith('+')) file.rows.push({ kind: 'add', text: line.slice(1), num: newN++ });
-    else if (line.startsWith('-')) file.rows.push({ kind: 'del', text: line.slice(1), num: oldN++ });
-    else if (line || file.rows.length) {
-      file.rows.push({ kind: 'ctx', text: line.slice(1), num: newN++ });
+      file.rows.push({ kind: 'hunk', text: line, num: null, oldNum: null, newNum: null });
+    } else if (line.startsWith('+')) {
+      file.rows.push({ kind: 'add', text: line.slice(1), num: newN, oldNum: null, newNum: newN });
+      newN++;
+    } else if (line.startsWith('-')) {
+      file.rows.push({ kind: 'del', text: line.slice(1), num: oldN, oldNum: oldN, newNum: null });
       oldN++;
+    } else if (line || file.rows.length) {
+      file.rows.push({ kind: 'ctx', text: line.slice(1), num: newN, oldNum: oldN, newNum: newN });
+      oldN++;
+      newN++;
     }
   }
   return files.filter((f) => f.rows.length || f.name);
 }
 
-const HATCH =
-  'repeating-linear-gradient(45deg, var(--destructive) 0, var(--destructive) 1.5px, transparent 1.5px, transparent 3px)';
+const TYPE = { ctx: 'context', add: 'added', del: 'removed', hunk: 'hunk' } as const;
+
+/** The highlighter's language for a file name; anything it does not load stays plain. */
+export function diffLanguage(name: string): AgentCodeLanguage {
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
+  if (ext === 'tsx' || ext === 'jsx') return 'tsx';
+  if (['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].includes(ext)) return 'typescript';
+  if (ext === 'json') return 'json';
+  if (['sh', 'bash', 'zsh'].includes(ext)) return 'bash';
+  return 'text';
+}
+
+/** A file's rows as File Diff lines. */
+export function diffLines(rows: Row[]): FileDiffLine[] {
+  return rows.map((r, i) => ({
+    id: String(i),
+    type: TYPE[r.kind],
+    oldLine: r.oldNum ?? undefined,
+    newLine: r.newNum ?? undefined,
+    content: r.text,
+  }));
+}
 
 /** A unified diff, its added and removed lines marked. */
 export function DiffView({ diff }: { diff: string }) {
+  const { t } = useI18n();
   const files = parseDiff(diff);
+  const labels = {
+    changes: t('diff_changes'),
+    copy: t('diff_copy'),
+    copied: t('copied'),
+    applying: t('diff_applying'),
+    applied: t('diff_applied'),
+  };
   return (
-    <div className="flex flex-col gap-3" dir="ltr">
-      {files.map((f, i) => {
-        const added = f.rows.filter((r) => r.kind === 'add').length;
-        const removed = f.rows.filter((r) => r.kind === 'del').length;
-        return (
-          <section key={i} className="overflow-hidden rounded-xl border bg-card">
-            {f.name ? (
-              <header className="flex h-10 items-center gap-2 border-b px-4 text-xs">
-                <code className="min-w-0 flex-1 truncate font-mono text-foreground">{f.name}</code>
-                <span className="font-mono tabular-nums text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success">
-                  +{added}
-                </span>
-                <span className="font-mono tabular-nums text-[color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-destructive">
-                  −{removed}
-                </span>
-              </header>
-            ) : null}
-            {/* a scrolling region the keyboard can reach and scroll */}
-            <div
-              tabIndex={0}
-              role={f.name ? 'region' : undefined}
-              aria-label={f.name || undefined}
-              className="relative max-h-[28rem] overflow-auto py-2 font-mono text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              {f.rows.map((r, j) => {
-                const add = r.kind === 'add';
-                const del = r.kind === 'del';
-                if (r.kind === 'hunk')
-                  return (
-                    <code
-                      key={j}
-                      className="block bg-muted/60 px-4 py-0.5 text-[11px] whitespace-pre text-foreground-subtle"
-                    >
-                      {r.text}
-                    </code>
-                  );
-                return (
-                  <div
-                    key={j}
-                    className={`relative grid grid-cols-[2.75rem_minmax(0,1fr)] ${add ? 'bg-success/10' : del ? 'bg-destructive/10' : ''}`}
-                  >
-                    {add || del ? (
-                      <span
-                        aria-hidden
-                        className="absolute inset-y-0 start-0 w-[3px]"
-                        style={{ background: add ? 'var(--success)' : HATCH }}
-                      />
-                    ) : null}
-                    <span
-                      className={`select-none pe-3 text-end text-[11px] ${add ? 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success' : del ? 'text-[color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-destructive' : 'text-foreground-subtle'}`}
-                    >
-                      {r.num}
-                    </span>
-                    <code
-                      className={`block pe-4 whitespace-pre ${
-                        add
-                          ? 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success'
-                          : del
-                            ? 'text-[color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-destructive'
-                            : 'text-foreground'
-                      }`}
-                      data-kind={r.kind}
-                    >
-                      {add ? '+' : del ? '-' : ' '}
-                      {r.text || ' '}
-                    </code>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+    <div className="flex flex-col gap-3">
+      {files.map((f, i) => (
+        <FileDiff
+          key={i}
+          file={f.name || t('diff_untitled')}
+          lines={diffLines(f.rows)}
+          status="complete"
+          showStatus={false}
+          defaultOpen
+          maxHeight={448}
+          language={diffLanguage(f.name)}
+          copyText={f.rows.map((r) => (r.kind === 'hunk' ? r.text : `${MARK[r.kind]}${r.text}`)).join('\n')}
+          labels={labels}
+        />
+      ))}
     </div>
   );
 }
+
+const MARK = { ctx: ' ', add: '+', del: '-' } as const;
