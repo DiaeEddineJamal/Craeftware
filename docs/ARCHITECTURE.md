@@ -14,8 +14,6 @@ packages/
   spec-tests/ @frescokit/spec-tests  one test suite per module, from its spec, for every stack (test code only)
 examples/
   starter/   a small fr / en / ar site built on both packages (server, Dockerfile, smoke test)
-clients/
-  legacy/       client one: Legacy rebuilt on FrescoKit (site definition, server, tests, copies of Legacy's apps)
 apps/
   platform/  the FrescoKit platform: a local app driving @frescokit/cli (npm run platform)
 modules/     FrescoKit's shared modules, promoted from a project (module.json, slot.ts); made on the first promote
@@ -111,7 +109,7 @@ Lifted from Legacy and kept: no fallback JWT secret, sessions reloaded on every 
 
 ## Tests
 
-`npm test` runs Vitest with four projects: `schema`, `api`, `admin` and `cli`. `schema` is pure unit tests. `api` starts a real Postgres for the run (embedded locally, the CI service container when `TEST_DATABASE_URL` is set, D9); each test file creates its own UTF8 database and an engine on a random port, and talks to it over HTTP. The starter's smoke test runs the compiled `examples/starter/dist/server.js` as its own process. `clients/legacy/test` checks Legacy's site definition and its API end to end; `compare.test.ts` also compares the answers with a local copy of Legacy's own backend when `LEGACY_BACKEND_DIR` is set (never in CI, D18). The `admin` project runs the back office's component tests (happy-dom, Testing Library).
+`npm test` runs Vitest with four projects: `schema`, `api`, `admin` and `cli`. `schema` is pure unit tests. `api` starts a real Postgres for the run (embedded locally, the CI service container when `TEST_DATABASE_URL` is set, D9); each test file creates its own UTF8 database and an engine on a random port, and talks to it over HTTP. The starter's smoke test runs the compiled `examples/starter/dist/server.js` as its own process. Two client projects are generated outside the repository and run on that Postgres: the starter, and a site from the wizard's choices (D41, D112). The `admin` project runs the back office's component tests (happy-dom, Testing Library).
 
 `npm run e2e` runs Playwright against the starter and the built back office (`e2e/serve.mjs`: a fresh database, sign-in codes written to a file): sign-in, editing in Arabic, the mirrored interface, collections, the builder, personal data, and an axe accessibility check. Locally it uses the installed Edge; CI installs Chromium (D32).
 
@@ -188,11 +186,3 @@ FrescoKit's platform (BRIEF §4.1, §6, D44–D48, D50, D51–D57, D65–D70), a
 ## examples/starter
 
 A site definition in French, English and Arabic (home and contact pages, news, site / header / footer settings, contact form), `server.ts` (environment options, migrate, first administrator, the back office at /admin, graceful stop), `.env.example` and a `Dockerfile` that builds from the repository root.
-
-## clients/legacy
-
-Legacy rebuilt as FrescoKit's first client (D16). Nothing here goes into a `@frescokit/*` package.
-
-- `src/site/`: the site definition, written from Legacy's `@legacy/cms`: 21 pages, 7 collections, 3 settings groups, 17 page-builder blocks, the forms and their privacy settings. French only (D19).
-- `src/server.ts`, `.env.example`, `Dockerfile`: like the starter's. `src/import-assets.ts` puts Legacy's design images in the media library.
-- `front/`: a copy of Legacy's Next.js site and back office with the patches listed in `PLAN-phase-2.md` §1 (D18, D24). Local only: never pushed to Legacy's repositories, and kept out of lint, the build and CI. It speaks the preview protocol (`fk:*`) with `@frescokit/admin`, which replaced the copy of Legacy's back office (removed, D33).

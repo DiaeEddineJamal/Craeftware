@@ -1,6 +1,6 @@
 /*
- * Core / custom proven on two generated clients (DECISIONS.md D41): the starter and Legacy's site
- * definition are generated into temporary folders outside this repository, installed from their
+ * Core / custom proven on two generated clients (DECISIONS.md D41): the starter and a site made
+ * from the wizard's choices are generated into temporary folders outside this repository, installed from their
  * vendored engine packages, built, and started on a database. Each proves:
  * - it runs without FrescoKit's monorepo (nothing resolves outside the project);
  * - the client's code in custom/ runs (a route of its own, a hook);
@@ -21,6 +21,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../api/test/helpers.js';
 import { frescokitVersion, REPO } from '../src/core.js';
 import { create } from '../src/create.js';
+import type { SiteOptions } from '../src/site-template.js';
 import { generate } from '../src/generate.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-projects-'));
@@ -145,22 +146,46 @@ async function startServer(root: string) {
 }
 
 const CLIENTS = [
-  { label: 'the starter', from: 'starter', name: 'Starter', form: 'contact', backend: 'express' as const },
   {
-    label: 'Legacy',
-    from: path.join(REPO, 'clients', 'legacy', 'src', 'site'),
-    name: 'Legacy',
+    label: 'the starter',
+    from: 'starter',
+    site: undefined,
+    name: 'Starter',
+    form: 'contact',
+    backend: 'express' as const,
+  },
+  // a second, different client: a site made from the wizard's choices (other languages, other modules)
+  {
+    label: 'a site from the wizard',
+    from: undefined,
+    site: {
+      name: 'Atlas Motors',
+      locales: ['fr', 'ar'],
+      defaultLocale: 'fr',
+      modules: ['news', 'newsletter'],
+      brand: { primary: '#1f6feb' },
+      privacy: { address: '12 rue Atlas, Casablanca', email: 'privacy@atlas-motors.test' },
+    } satisfies SiteOptions,
+    name: 'Atlas Motors',
     form: null,
     backend: 'express' as const,
   },
   // the same modules generated as Nest code (D59, D60): the spec suite must pass the same way
-  { label: 'the starter on Nest', from: 'starter', name: 'Starter', form: 'contact', backend: 'nest' as const },
+  {
+    label: 'the starter on Nest',
+    from: 'starter',
+    site: undefined,
+    name: 'Starter',
+    form: 'contact',
+    backend: 'nest' as const,
+  },
   // and as Java on Spring Boot (D72, D75), when a JDK is here
   ...(hasJava
     ? [
         {
           label: 'the starter on Spring Boot',
           from: 'starter',
+          site: undefined,
           name: 'Starter',
           form: 'contact',
           backend: 'spring' as const,
@@ -208,7 +233,7 @@ public class DealersService extends DealersBase {
 }
 `;
 
-describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, form, backend }) => {
+describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, name, form, backend }) => {
   let root: string;
   let target: SpecTarget | undefined;
   let stopServer = async () => {};
@@ -217,6 +242,7 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, name, f
     root = (
       await create(path.join(dir, crypto.randomBytes(4).toString('hex')), {
         from,
+        site,
         stacks: { backend, frontend: 'by-hand' },
       })
     ).root;

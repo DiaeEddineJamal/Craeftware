@@ -14,9 +14,6 @@
       "path": "examples/starter"
     },
     {
-      "path": "clients/legacy"
-    },
-    {
       "path": "apps/platform/server"
     }
   ]

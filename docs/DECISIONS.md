@@ -905,3 +905,13 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - Rewriting the server in Rust (most of its work is starting npm, git, the AIs and the projects).
   - Using the system's Node.js for the server (the bundled one guarantees a version; projects still need the system's npm).
 - **Decided by:** Luzi (Tauri/Rust, root folder, Windows first, identical screens, automatic updates and the Settings section); the details are Claude's, open to review.
+
+## D112. No copy of Legacy in the repository
+
+- **Decision (Luzi, 2026-12-20):** Legacy's project is a reference, kept read-only outside the repository (`C:\Users\Luziv\reference\`); what FrescoKit took from it is its own engine (the packages, written fresh). `clients/legacy` (Legacy's site definition, its server, its tests and the copy of Legacy's Next.js site) is deleted.
+- **Consequences:**
+  - The two-client test (D41) uses the starter and a site made from the wizard's choices (other languages, other modules) instead of Legacy's site.
+  - Importing a Legacy-engine site (D89–D93) still tests on the made-up fixture, and against a scratch copy of Legacy's backend only when `LEGACY_BACKEND_DIR` is set.
+  - The repository's history still holds the deleted files until it is rewritten; that is a separate decision, needed before the repository is made public.
+- **Supersedes:** D16, D18 and D24 as far as they keep Legacy's code in this repository.
+- **Decided by:** Luzi.

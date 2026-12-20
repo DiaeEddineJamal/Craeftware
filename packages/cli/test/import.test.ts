@@ -225,7 +225,7 @@ describe('a Legacy-engine site, imported', () => {
  */
 const Legacy = process.env.LEGACY_BACKEND_DIR;
 
-/** Compared as Legacy's comparison test does (clients/legacy/test/compare.test.ts). */
+/** Compared page by page and collection by collection, as Legacy's own backend answers. */
 const strip = (v: any): any =>
   Array.isArray(v)
     ? v.map(strip)

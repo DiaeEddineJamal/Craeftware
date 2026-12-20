@@ -25,7 +25,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts', 'clients/*/test/site.test.ts'] },
+        test: { name: 'schema', include: ['packages/schema/src/**/*.test.ts'] },
       },
       // the platform's local server, against generated projects
       { extends: true, test: { name: 'platform', include: ['apps/platform/{server,test}/**/*.test.ts'] } },
@@ -45,7 +45,6 @@ export default defineConfig({
           include: [
             'packages/api/{src,test}/**/*.test.ts',
             'examples/*/test/**/*.test.ts',
-            'clients/*/test/{api,compare}.test.ts',
             // two generated client projects, run on this Postgres (DECISIONS.md D41)
             'packages/cli/test/projects.test.ts',
             // a Legacy-engine site imported into a project, with its data (D93)

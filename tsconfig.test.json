@@ -13,7 +13,6 @@
     "packages/*/test/**/*.ts",
     "examples/*/test/**/*.ts",
     "vitest.config.ts",
-    "clients/*/test/**/*.ts",
     "e2e/**/*.ts",
     "playwright.config.ts",
     "apps/*/test/**/*.ts",

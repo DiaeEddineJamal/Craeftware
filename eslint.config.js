@@ -20,7 +20,6 @@ export default tseslint.config(
       '**/coverage/**',
       '**/uploads/**',
       '**/.pgdata/**',
-      'clients/legacy/front/**',
       'packages/cli/test/.generated-*/**',
       // a made-up site in another code base's style, imported by the tests as it is
       'packages/cli/test/fixtures/**',

@@ -6,7 +6,6 @@
     "packages/*",
     "apps/*",
     "examples/*",
-    "clients/*",
     "desktop"
   ],
   "engines": {
