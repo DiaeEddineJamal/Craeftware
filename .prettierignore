@@ -8,3 +8,7 @@ clients/legacy/front
 packages/cli/test/.generated-*
 # a made-up site in another code base's style, imported by the tests as it is
 packages/cli/test/fixtures
+# the desktop app: its staged copy, Rust build output and generated schemas (D111)
+desktop/build
+desktop/src-tauri/target
+desktop/src-tauri/gen

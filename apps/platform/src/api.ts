@@ -78,7 +78,7 @@ export type ProjectSummary = {
     version: { app?: string; frescokit?: string } | null;
   } | null;
 };
-export type Session = { frescokit: string; projectsDir: string };
+export type Session = { frescokit: string; projectsDir: string; desktop?: boolean };
 
 export const useSession = () =>
   useQuery({ queryKey: ['session'], queryFn: () => api<Session>('/api/session'), retry: false });

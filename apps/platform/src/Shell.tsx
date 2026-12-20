@@ -4,6 +4,7 @@
  * bottom. Each screen draws its own PageHeader; there is no empty top bar.
  */
 import {
+  ArrowsClockwise,
   Code,
   Desktop,
   GearSix,
@@ -48,6 +49,7 @@ import { toast } from '@frescokit/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { Logo } from './Logo';
+import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { Monogram } from './Monogram';
 
 /** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
@@ -102,7 +104,13 @@ export function Shell() {
   const projects = useProjects();
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [section, setSection] = useState('general');
   const openSettings = useCallback(() => setSettings(true), []);
+  // the launch update check opens Settings on Updates (D111)
+  const openUpdates = useCallback(() => {
+    setSection('updates');
+    setSettings(true);
+  }, []);
   useSettingsShortcut(openSettings);
   const found = (projects.data ?? []).filter((p) => p.found);
   const current = found.find((p) => pathname.startsWith(`/projects/${p.id}`));
@@ -255,6 +263,8 @@ export function Shell() {
       <SettingsDialog
         open={settings}
         onOpenChange={setSettings}
+        section={section}
+        onSectionChange={setSection}
         title={t('settings')}
         sections={[
           {
@@ -302,6 +312,19 @@ export function Shell() {
               </SettingsGroup>
             ),
           },
+          // the desktop app's updates and this computer's tools (D111); the same in a browser, where they apply
+          {
+            id: 'updates',
+            label: t('settings_updates'),
+            icon: <ArrowsClockwise />,
+            content: <UpdatesSettings />,
+          },
+          {
+            id: 'computer',
+            label: t('settings_computer'),
+            icon: <Desktop />,
+            content: <SystemSettings />,
+          },
           {
             id: 'about',
             label: t('settings_about'),
@@ -326,6 +349,7 @@ export function Shell() {
           },
         ]}
       />
+      <LaunchUpdateCheck onOpen={openUpdates} />
     </AnimatedSidebarProvider>
   );
 }

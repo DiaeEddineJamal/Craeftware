@@ -33,6 +33,7 @@ import { spawn } from 'node:child_process';
 import { describeSite, hookNames } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
+import { systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
@@ -49,6 +50,8 @@ export type PlatformOptions = {
   libraryDir?: string;
   /** The environment the AI CLIs are looked up and run with (tests put fake ones first on PATH, D69). */
   aiEnv?: NodeJS.ProcessEnv;
+  /** Set when the desktop app started this server (D111): its window asks it to stop through /api/quit. */
+  quit?: () => void;
 };
 
 /** An error the UI shows: a code it translates, and a status. */
@@ -78,6 +81,7 @@ export function createPlatform({
   uiDir,
   libraryDir = path.join(REPO, 'modules'),
   aiEnv,
+  quit,
 }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
@@ -117,7 +121,17 @@ export function createPlatform({
   };
 
   api.get('/session', (_req, res) => {
-    res.json({ frescokit: frescokitVersion(), projectsDir: home.read().projectsDir });
+    res.json({ frescokit: frescokitVersion(), projectsDir: home.read().projectsDir, desktop: !!quit });
+  });
+  /** The tools this computer has for FrescoKit (D111): Settings → This computer. */
+  api.get('/system', (req, res) => {
+    res.json(systemTools(req.query.refresh === '1'));
+  });
+  /** The desktop app is closing (D111): stop what runs, then end. Only the app's server has it. */
+  api.post('/quit', (_req, res) => {
+    if (!quit) fail404();
+    res.json({ ok: true });
+    setImmediate(quit!);
   });
   api.put('/settings', (req, res) => {
     const dir = String(req.body?.projectsDir ?? '').trim();

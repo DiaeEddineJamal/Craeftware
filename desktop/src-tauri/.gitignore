@@ -1,0 +1,6 @@
+# Rust's build output (several GB)
+/target/
+# made by tauri-build
+/gen/schemas
+# the staged Node.js (scripts/stage.mjs)
+/binaries/

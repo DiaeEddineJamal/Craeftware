@@ -1,0 +1,54 @@
+/*
+ * The desktop app's extras (DECISIONS.md D111), for the very same screens: inside the app (Tauri) they
+ * offer native folder pickers and updates from the GitHub releases; in a browser none of this is
+ * shown. Tauri's libraries load only inside the app.
+ */
+
+/** Whether these screens run inside the FrescoKit desktop app. */
+export const inDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/** The system's folder picker; null when cancelled or in a browser. */
+export async function pickFolder(title: string): Promise<string | null> {
+  if (!inDesktop()) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const picked = await open({ directory: true, multiple: false, title });
+  return typeof picked === 'string' ? picked : null;
+}
+
+export type UpdateInfo = { version: string; date?: string; notes?: string };
+
+/** Asks the GitHub releases for a newer version; null when this one is the latest. */
+export async function checkUpdate(): Promise<
+  (UpdateInfo & { install(onProgress: (p: number) => void): Promise<void> }) | null
+> {
+  const { check } = await import('@tauri-apps/plugin-updater');
+  const update = await check();
+  if (!update) return null;
+  return {
+    version: update.version,
+    date: update.date,
+    notes: update.body,
+    async install(onProgress) {
+      let total = 0;
+      let done = 0;
+      await update.downloadAndInstall((e) => {
+        if (e.event === 'Started') total = e.data.contentLength ?? 0;
+        if (e.event === 'Progress') {
+          done += e.data.chunkLength;
+          if (total) onProgress(Math.min(1, done / total));
+        }
+      });
+    },
+  };
+}
+
+/** Restarts the app on its new version. */
+export async function relaunch() {
+  const { relaunch: again } = await import('@tauri-apps/plugin-process');
+  await again();
+}
+
+const AUTO_KEY = 'fk-platform-update-auto';
+/** Whether the app looks for an update when it opens (on by default). */
+export const autoUpdateCheck = () => localStorage.getItem(AUTO_KEY) !== 'off';
+export const setAutoUpdateCheck = (on: boolean) => localStorage.setItem(AUTO_KEY, on ? 'on' : 'off');

@@ -873,3 +873,35 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Checked:** a new project (Frame Garage) was generated, run from the tab, shown in the frame, and signed in to inside it, with the administrator and the caught code; the session cookie works there (same site, other port).
 - **Alternatives:** the new tab only (no quick look); a frame for every project without the API change (impossible: the back office refuses frames).
 - **Decided by:** Luzi (both: the tab for a look, a new tab for work); the details are Claude's, open to review.
+
+## D111. The desktop app: Tauri 2 (Rust) in desktop/, the platform's own screens, updates from GitHub releases
+
+- **Decision (Luzi, 2026-12-20):** the platform also comes as an installable app, in `desktop/` at the repository's root, Windows first.
+  - **Rust and Tauri 2, never Electron** (Luzi: fast and light). The shell is a small Rust program using the system's web view (WebView2 on Windows).
+  - **Exactly the web version, pixel for pixel:** the window opens the platform's own address, so the screens, components (Rare UI, beUI…), animations and transitions are the same build of the same code. There is no second copy to keep in step.
+- **How it runs:**
+  - The app carries a Node.js (this machine's `node`, as Tauri's sidecar) and a staged copy of the built platform and engine packages (`desktop/scripts/stage.mjs`: the repository's layout, production dependencies only, about 165 MB unpacked, mostly PostgreSQL's binaries).
+  - It starts the server on port 4472 when free; the platform keeps its choices per address, and a new port at every launch would forget them.
+  - It shows a splash meanwhile: the mark, its terracotta passing from tile to tile, clockwise, a cross-fade about 300 ms a tile, still under reduced motion.
+  - Then it opens the platform. Links to other sites open in the browser.
+  - Closing the app calls `/api/quit` (only the app's server has it), which stops the runs and the local PostgreSQL, then ends the server.
+- **Desktop extras, in the same screens:**
+  - a folder picker in "Add an existing project"
+  - **Settings → Updates:** the version, "Check now", "Install and restart" with progress, and "Check when FrescoKit opens", on by default, which shows a toast with "View". In a browser, the same section says how to update there.
+  - **Settings → This computer:** Node.js 22+ and npm and git (every project needs them), Java 21+ (Spring Boot only), and the optional AIs, found or not, with the install command for this system (`GET /api/system`).
+
+  The page may use, from `localhost` only: the updater, the folder picker, opening links, and restarting.
+
+- **Updates from GitHub releases:**
+  - Tauri's updater, with FrescoKit's own signing key (free, separate from a Windows certificate). The public key is in `tauri.conf.json`; the private key stays outside the repository.
+  - Pushing a tag `v<version>` runs `.github/workflows/desktop.yml` (Windows): the installer, the signed update files and `latest.json` as a release.
+  - The app reads `latest.json` without signing in. The repository is private, so the releases need a place anyone can read: to be decided by Luzi.
+- **Not yet:**
+  - Code signing: Windows SmartScreen warns on first open until a certificate (Azure Trusted Signing, or a certificate on a token or cloud HSM) is bought by Luzi.
+  - macOS and Linux builds: later, on GitHub's runners.
+  - Notifications.
+- **Alternatives:**
+  - Electron (heavier; Luzi refused it).
+  - Rewriting the server in Rust (most of its work is starting npm, git, the AIs and the projects).
+  - Using the system's Node.js for the server (the bundled one guarantees a version; projects still need the system's npm).
+- **Decided by:** Luzi (Tauri/Rust, root folder, Windows first, identical screens, automatic updates and the Settings section); the details are Claude's, open to review.

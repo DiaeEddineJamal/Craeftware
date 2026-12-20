@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the platform's own pages (on this machine) may ask of the app: updates, a folder picker, opening links in the browser, restarting after an update.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://localhost:*/*", "http://127.0.0.1:*/*"]
+  },
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "dialog:allow-open",
+    "process:allow-restart",
+    "opener:allow-open-url"
+  ]
+}

@@ -12,6 +12,10 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      // the desktop app's staged copy and Rust's build output (D111): generated, not source
+      'desktop/build/**',
+      'desktop/src-tauri/target/**',
+      'desktop/src-tauri/gen/**',
       '**/node_modules/**',
       '**/coverage/**',
       '**/uploads/**',

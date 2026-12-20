@@ -34,6 +34,7 @@ import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, upload, useProjects, type ProjectSummary } from '@/api';
 import { useJob } from '@/jobs';
+import { inDesktop, pickFolder } from '@/desktop';
 import { AttachmentUpload, type AttachmentUploadItem } from '@frescokit/ui/motion/attachment-upload';
 import { CoreSeal, StatusDot } from '@/CoreSeal';
 import { Monogram, pigmentOf } from '@/Monogram';
@@ -507,13 +508,28 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="project-path">{t('folder')}</Label>
-            <Input
-              id="project-path"
-              dir="ltr"
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-              error={add.error ? t(errorKey(add.error)) : undefined}
-            />
+            <div className="flex items-start gap-2">
+              <Input
+                id="project-path"
+                dir="ltr"
+                className="flex-1"
+                value={path}
+                onChange={(e) => setPath(e.target.value)}
+                error={add.error ? t(errorKey(add.error)) : undefined}
+              />
+              {/* the desktop app's own folder picker (D111); in a browser the path is typed */}
+              {inDesktop() ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8"
+                  onClick={() => void pickFolder(t('add_project')).then((f) => f && setPath(f))}
+                >
+                  {t('browse')}
+                </Button>
+              ) : null}
+            </div>
           </div>
           <DialogFooter>
             <Button type="submit" disabled={add.isPending || !path.trim()}>

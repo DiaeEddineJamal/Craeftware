@@ -1,0 +1,47 @@
+# The desktop app (DECISIONS.md D111): a version tag (v0.8.0) builds the Windows installer and the
+# signed update files, and publishes them as a GitHub release with latest.json, which the app's
+# updater reads. Windows first; macOS and Linux join the matrix later.
+name: desktop
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - run: npm ci
+      - run: npm run build
+      - run: node desktop/scripts/stage.mjs
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # the updater's signing key (desktop/README.md): the app installs only updates signed with it
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: FrescoKit ${{ github.ref_name }}
+          releaseBody: See CHANGELOG and the packages' UPGRADE.md for what changed.
+          releaseDraft: false
+          includeUpdaterJson: true

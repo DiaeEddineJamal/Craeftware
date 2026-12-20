@@ -1,0 +1,119 @@
+<!doctype html>
+<!--
+  What the window shows for the second or two the platform's server takes to start (D111): the mark,
+  its terracotta passing from tile to tile, on its own page colours (light #ffffff / dark #191919). The window
+  then opens the platform itself, the same screens as in the browser.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FrescoKit</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #171717;
+        --muted: #75716b;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #191919;
+          --fg: #edecea;
+          --muted: #8d8a85;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 20px;
+        height: 100%;
+      }
+      /* the mark is the loading sign: the terracotta passes from tile to tile, clockwise, each tile
+         cross-fading its colour (about 300 ms a tile); still under reduced motion, as the logo */
+      .mark rect {
+        fill: var(--fg);
+        animation: fk-tile 1.2s ease-in-out infinite;
+      }
+      .mark .t1 {
+        animation-delay: 0s;
+      }
+      .mark .t2 {
+        animation-delay: 0.3s;
+      }
+      .mark .t4 {
+        animation-delay: 0.6s;
+      }
+      .mark .t3 {
+        animation-delay: 0.9s;
+      }
+      @keyframes fk-tile {
+        0%,
+        18% {
+          fill: #b4532a;
+        }
+        36%,
+        100% {
+          fill: var(--fg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .mark rect {
+          animation: none;
+        }
+        .mark .t4 {
+          fill: #b4532a;
+        }
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .error {
+        max-width: 420px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg
+        class="mark"
+        viewBox="0 0 16 16"
+        width="48"
+        height="48"
+        role="status"
+        aria-label="Starting FrescoKit"
+        id="mark"
+      >
+        <rect class="t1" x="1" y="1" width="6.25" height="6.25" rx="1.5" />
+        <rect class="t2" x="8.75" y="1" width="6.25" height="6.25" rx="1.5" />
+        <rect class="t3" x="1" y="8.75" width="6.25" height="6.25" rx="1.5" />
+        <rect class="t4" x="8.75" y="8.75" width="6.25" height="6.25" rx="1.5" />
+      </svg>
+      <p id="message" class="error"></p>
+    </main>
+    <script>
+      // the Rust side calls this when the server could not start: the mark stops, the reason shows
+      window.fkFailed = (text) => {
+        document
+          .getElementById('mark')
+          .querySelectorAll('rect')
+          .forEach((r) => (r.style.animation = 'none'));
+        document.getElementById('message').textContent = text;
+      };
+    </script>
+  </body>
+</html>

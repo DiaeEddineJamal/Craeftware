@@ -6,7 +6,8 @@
     "packages/*",
     "apps/*",
     "examples/*",
-    "clients/*"
+    "clients/*",
+    "desktop"
   ],
   "engines": {
     "node": ">=22"
@@ -21,7 +22,9 @@
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run lint && npm run test",
     "e2e": "playwright test",
-    "platform": "node apps/platform/dist/server/main.js"
+    "platform": "node apps/platform/dist/server/main.js",
+    "desktop": "npm run dev -w @frescokit/desktop",
+    "desktop:build": "npm run build -w @frescokit/desktop"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

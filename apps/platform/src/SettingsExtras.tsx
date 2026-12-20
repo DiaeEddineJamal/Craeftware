@@ -1,0 +1,258 @@
+/*
+ * Settings → Updates and Settings → This computer (DECISIONS.md D111). In the desktop app, Updates
+ * checks the GitHub releases, installs a newer version and restarts on it, and can look at every launch;
+ * in a browser it says how FrescoKit updates there. This computer lists the tools FrescoKit uses, found
+ * or not, with how to install what is missing.
+ */
+import { ArrowsClockwise, Check, WarningCircle } from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@frescokit/ui/button';
+import { Spinner } from '@frescokit/ui/loader';
+import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
+import { Switch } from '@frescokit/ui/switch';
+import { toast } from '@frescokit/ui/toast';
+import { cn } from '@frescokit/ui/lib/utils';
+import { api, useSession } from '@/api';
+import { autoUpdateCheck, checkUpdate, inDesktop, relaunch, setAutoUpdateCheck, type UpdateInfo } from '@/desktop';
+import { useI18n } from '@/i18n/i18n';
+import type { MessageKey } from '@/i18n/messages';
+
+type Found = Awaited<ReturnType<typeof checkUpdate>>;
+type State =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'latest'; at: Date }
+  | { kind: 'available'; update: NonNullable<Found> }
+  | { kind: 'installing'; update: UpdateInfo; progress: number }
+  | { kind: 'error'; message: string };
+
+export function UpdatesSettings() {
+  const { t, locale } = useI18n();
+  const session = useSession();
+  const desktop = inDesktop();
+  const [state, setState] = useState<State>({ kind: 'idle' });
+  const [auto, setAuto] = useState(autoUpdateCheck);
+
+  const check = async () => {
+    setState({ kind: 'checking' });
+    try {
+      const update = await checkUpdate();
+      setState(update ? { kind: 'available', update } : { kind: 'latest', at: new Date() });
+    } catch (e) {
+      setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const install = async (update: NonNullable<Found>) => {
+    setState({ kind: 'installing', update, progress: 0 });
+    try {
+      await update.install((progress) => setState({ kind: 'installing', update, progress }));
+      await relaunch();
+    } catch (e) {
+      setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  return (
+    <SettingsGroup>
+      <SettingsRow label={t('about_version')}>
+        <span className="font-mono text-xs text-muted-foreground" dir="ltr">
+          FrescoKit {session.data?.frescokit}
+        </span>
+      </SettingsRow>
+      {desktop ? (
+        <>
+          <SettingsRow
+            label={t('upd_check')}
+            description={
+              state.kind === 'latest'
+                ? t('upd_latest', {
+                    time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(state.at),
+                  })
+                : state.kind === 'error'
+                  ? t('upd_error')
+                  : t('upd_check_lead')
+            }
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void check()}
+              disabled={state.kind === 'checking' || state.kind === 'installing'}
+            >
+              {state.kind === 'checking' ? <Spinner size={14} className="text-current" /> : <ArrowsClockwise />}
+              {t('upd_check_now')}
+            </Button>
+          </SettingsRow>
+          {state.kind === 'available' || state.kind === 'installing' ? (
+            <SettingsRow
+              label={t('upd_available', { version: state.update.version })}
+              description={state.update.notes || t('upd_available_lead')}
+              stacked
+            >
+              {state.kind === 'installing' ? (
+                <div className="grid gap-1.5" role="status" aria-live="polite">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-200"
+                      style={{ width: `${Math.round(state.progress * 100)}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t('upd_installing', { n: Math.round(state.progress * 100) })}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <Button size="sm" onClick={() => void install(state.update)}>
+                    {t('upd_install')}
+                  </Button>
+                </div>
+              )}
+            </SettingsRow>
+          ) : null}
+          {state.kind === 'error' ? (
+            <p className="px-4 pb-3 text-xs text-destructive" dir="ltr">
+              {state.message}
+            </p>
+          ) : null}
+          <SettingsRow label={t('upd_auto')} description={t('upd_auto_lead')}>
+            <Switch
+              checked={auto}
+              aria-label={t('upd_auto')}
+              onCheckedChange={(v) => {
+                setAuto(v);
+                setAutoUpdateCheck(v);
+              }}
+            />
+          </SettingsRow>
+        </>
+      ) : (
+        <SettingsRow label={t('upd_browser')} description={t('upd_browser_lead')} stacked>
+          <code dir="ltr" className="block rounded-md bg-muted px-3 py-2 font-mono text-xs">
+            git pull && npm install && npm run build
+          </code>
+        </SettingsRow>
+      )}
+    </SettingsGroup>
+  );
+}
+
+/** In the desktop app, once at launch: says when a newer version is out (Settings → Updates installs it). */
+export function LaunchUpdateCheck({ onOpen }: { onOpen(): void }) {
+  const { t } = useI18n();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !inDesktop() || !autoUpdateCheck()) return;
+    done.current = true;
+    checkUpdate()
+      .then((u) => {
+        if (u)
+          toast(t('upd_toast', { version: u.version }), { action: { label: t('upd_toast_open'), onClick: onOpen } });
+      })
+      .catch(() => {
+        // offline, or no release yet: nothing to say at launch
+      });
+  }, [t, onOpen]);
+  return null;
+}
+
+type Tool = { name: string; version: string | null; need: 'required' | 'spring' | 'optional'; ok: boolean };
+
+const os = (): 'windows' | 'mac' | 'linux' =>
+  /Windows/i.test(navigator.userAgent) ? 'windows' : /Mac/i.test(navigator.userAgent) ? 'mac' : 'linux';
+
+const INSTALL: Record<string, Record<'windows' | 'mac' | 'linux', string>> = {
+  node: {
+    windows: 'winget install OpenJS.NodeJS.LTS',
+    mac: 'brew install node',
+    linux: 'curl -fsSL https://fnm.vercel.app/install | bash && fnm install --lts',
+  },
+  npm: { windows: 'winget install OpenJS.NodeJS.LTS', mac: 'brew install node', linux: 'fnm install --lts' },
+  git: { windows: 'winget install Git.Git', mac: 'brew install git', linux: 'sudo apt install git' },
+  java: {
+    windows: 'winget install EclipseAdoptium.Temurin.21.JDK',
+    mac: 'brew install --cask temurin@21',
+    linux: 'sudo apt install openjdk-21-jdk',
+  },
+  claude: {
+    windows: 'npm install -g @anthropic-ai/claude-code',
+    mac: 'npm install -g @anthropic-ai/claude-code',
+    linux: 'npm install -g @anthropic-ai/claude-code',
+  },
+  codex: {
+    windows: 'npm install -g @openai/codex',
+    mac: 'npm install -g @openai/codex',
+    linux: 'npm install -g @openai/codex',
+  },
+};
+
+export const useSystemTools = (refresh = false) =>
+  useQuery({
+    queryKey: ['system', refresh],
+    queryFn: () => api<Tool[]>(`/api/system${refresh ? '?refresh=1' : ''}`),
+    staleTime: 30_000,
+  });
+
+export function SystemSettings() {
+  const { t } = useI18n();
+  const [fresh, setFresh] = useState(false);
+  const tools = useSystemTools(fresh);
+  const where = os();
+  return (
+    <SettingsGroup>
+      {(tools.data ?? []).map((tool) => (
+        <SettingsRow
+          key={tool.name}
+          label={
+            <span className="flex items-center gap-2">
+              {tool.ok ? (
+                <Check
+                  aria-hidden
+                  className="size-3.5 text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success"
+                />
+              ) : (
+                <WarningCircle
+                  aria-hidden
+                  className={cn('size-3.5', tool.need === 'required' ? 'text-destructive' : 'text-foreground-subtle')}
+                />
+              )}
+              {t(`sys_${tool.name}` as MessageKey)}
+            </span>
+          }
+          description={t(`sys_need_${tool.need}` as MessageKey)}
+          stacked={!tool.ok}
+        >
+          {tool.ok ? (
+            <span className="font-mono text-xs text-muted-foreground" dir="ltr">
+              {tool.version}
+            </span>
+          ) : (
+            <div className="grid gap-1">
+              <p className="text-xs text-muted-foreground">
+                {tool.version ? t('sys_too_old', { version: tool.version }) : t('sys_missing')}
+              </p>
+              <code dir="ltr" className="block rounded-md bg-muted px-3 py-2 font-mono text-xs">
+                {INSTALL[tool.name]?.[where]}
+              </code>
+            </div>
+          )}
+        </SettingsRow>
+      ))}
+      <div className="flex justify-end px-4 py-3">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={tools.isFetching}
+          onClick={() => {
+            setFresh(true);
+            void tools.refetch();
+          }}
+        >
+          {tools.isFetching ? <Spinner size={14} className="text-current" /> : <ArrowsClockwise />}
+          {t('sys_check_again')}
+        </Button>
+      </div>
+    </SettingsGroup>
+  );
+}

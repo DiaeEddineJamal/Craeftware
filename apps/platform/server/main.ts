@@ -12,7 +12,14 @@ import { createHome, defaultHome } from './home.js';
 const port = Number(process.env.PLATFORM_PORT || 4400);
 const token = crypto.randomBytes(24).toString('base64url');
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
-const app = createPlatform({ home: createHome(defaultHome()), token, uiDir });
+// the desktop app (D111) starts this server with FRESCOKIT_DESKTOP=1 and stops it through /api/quit
+const desktop = process.env.FRESCOKIT_DESKTOP === '1';
+const app = createPlatform({
+  home: createHome(defaultHome()),
+  token,
+  uiDir,
+  ...(desktop ? { quit: () => void closeAllRuns().finally(() => process.exit(0)) } : {}),
+});
 
 app.listen(port, '127.0.0.1', () => {
   console.log(`FrescoKit platform: http://localhost:${port}/?token=${token}`);
