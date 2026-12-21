@@ -31,6 +31,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Back office credentials on scratch cards:** in the back office panel, Reveal credentials opens three metal scratch cards in the project's own colour, one each for the e-mail, the password and the sign-in code. Scratch each one, or use Show without scratching, then copy the value.
 - **Projects as folders** in the Atelier, each with its own conversations.
 - **A database choice** for new projects: the built-in PostgreSQL, Supabase or Neon, with a connection test.
+- **Projects from scratch:** New project now asks how to start: from the FrescoKit template, as before, or from scratch with any folder you pick or a new one. A project from scratch opens straight in Forge, where Claude Code and Codex work on it with the terminal, the browser on a local address, review and apply, without the template's canvas, modules, upgrades or back office.
 
 ### Changed
 

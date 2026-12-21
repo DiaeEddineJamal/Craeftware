@@ -99,6 +99,8 @@ If a change really needs the core, it's a **module upgrade** done in FrescoKit, 
 
 Later, not now. For now FrescoKit only works with projects it created.
 
+Projects from scratch are folders Forge works on, with no template features (D126). Importing a project into the template stays later.
+
 ---
 
 ## 3. Modules

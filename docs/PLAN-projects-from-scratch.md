@@ -1,6 +1,6 @@
 # Plan: projects from scratch (no template)
 
-Status: proposed, not started. This is HANDOVER §6.1. Once Luzi answers the questions below, it is recorded as D126. The plan would live in `docs/PLAN-scratch.md`.
+Status: built on 2026-12-21 as D126, with every Recommended answer below (Luzi delegated the answers on 2026-12-20). This is HANDOVER §6.1.
 
 Luzi's ask (2026-12-20): creating a project starts with a choice.
 
