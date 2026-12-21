@@ -257,20 +257,19 @@ export function ImportStep({
                 const on = chosen.has(f.file);
                 const tooLong = !on && f.size > left;
                 return (
-                  <li key={f.file} className="flex items-start gap-2 px-2 py-1.5">
+                  <li key={f.file} className="px-2 py-1.5">
+                    {/* the file's name is the box's label: a path, so it reads left to right in Arabic too */}
                     <Checkbox
+                      className="[&_[id$=-label]]:font-mono"
                       checked={on}
                       disabled={tooLong}
                       onCheckedChange={(v) => setFiles(toggle(chosen, f.file, v))}
-                      aria-label={f.file}
+                      label={f.file}
                       description={[
                         tooLong ? t('ai_import_too_long', { n: f.size }) : t('ai_import_chars', { n: f.size }),
                         ...f.readBy.map((cli) => t('ai_import_reads_it', { cli: CLI_LABEL[cli] })),
                       ].join(' · ')}
                     />
-                    <span className="font-mono text-sm" dir="ltr">
-                      {f.file}
-                    </span>
                   </li>
                 );
               })}

@@ -159,6 +159,8 @@ const stamp = (file: string) => {
 const isWorktree = (root: string, cwd: string, win = process.platform === 'win32') =>
   samePlace(path.join(root, '.claude', 'worktrees'), cwd, win);
 
+// TODO(frescokit): Claude Code's own memory folder (<claudeHome>/projects/<folder>/memory/) as Forge memory, once
+// its format can be checked on real notes (D127, question 8).
 /** The project's Claude Code sessions: its folder, its subfolders and its desktop-app worktrees. */
 export async function claudeSessionsFor(root: string, env: NodeJS.ProcessEnv = process.env): Promise<FoundSession[]> {
   const dir = path.join(claudeHome(env), 'projects');
