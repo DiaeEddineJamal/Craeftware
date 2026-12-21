@@ -57,6 +57,44 @@ if (args[0] === '--version') {
         ['.venv', 'target', 'src'].filter((f) => fs.existsSync(path.join(process.cwd(), f))).join('+') || 'nothing',
       ].join(', ');
       say({ type: 'assistant', message: { content: [{ type: 'text', text: said }] } });
+      // which of the named paths its working copy holds (D135): "show files a,b/c"
+      const named = /show files (\S+)/.exec(request)?.[1];
+      if (named)
+        say({
+          type: 'assistant',
+          message: {
+            content: [
+              {
+                type: 'text',
+                text: `files: ${
+                  named
+                    .split(',')
+                    .filter((f) => fs.existsSync(path.join(process.cwd(), f)))
+                    .join(',') || 'none'
+                }`,
+              },
+            ],
+          },
+        });
+      // writes into a path the project's list leaves out (D135): "write into secret/new.txt"
+      const into = /write into (\S+)/.exec(request)?.[1];
+      if (into) {
+        fs.mkdirSync(path.dirname(path.join(process.cwd(), into)), { recursive: true });
+        fs.writeFileSync(path.join(process.cwd(), into), 'from the AI\n');
+      }
+      // what it was told of the project's checks and dev server (D135)
+      if (request.includes('show rules'))
+        say({
+          type: 'assistant',
+          message: {
+            content: [
+              {
+                type: 'text',
+                text: `checks: ${/The project's checks: `([^`]+)`/.exec(prompt)?.[1] ?? 'none'} | dev: ${/The project's dev server is `([^`]+)`, at (\S+):/.exec(prompt)?.slice(1).join(' @ ') ?? 'none'} | start from Forge: ${prompt.includes('Run the project')}`,
+              },
+            ],
+          },
+        });
       // a while at work, so two runs can overlap (D130)
       if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
       fs.mkdirSync(path.join(process.cwd(), 'core'), { recursive: true });

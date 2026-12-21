@@ -1,6 +1,15 @@
 /* Forge's settings (D134): what the run takes from them, and the environment variables that still win. */
 import { describe, expect, it } from 'vitest';
-import { applyValues, effectiveFor, FORGE_DEFAULTS, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
+import {
+  applyValues,
+  COMMAND_DEFAULTS,
+  devOf,
+  effectiveFor,
+  FORGE_DEFAULTS,
+  idleLimitFor,
+  maxRunsFor,
+  withHomes,
+} from './forge-settings.js';
 
 describe("Forge's settings", () => {
   it('take the limits from the settings, unless the environment fixes them (tests)', () => {
@@ -29,7 +38,13 @@ describe("Forge's settings", () => {
       forge: { permission: 'auto' as const, maxRuns: 5 },
     };
     const entry = { path: '/p/a', forge: { permission: 'read' as const, web: false, connectors: ['pinger'] } };
-    expect(effectiveFor(data)).toEqual({ ...FORGE_DEFAULTS, permission: 'auto', maxRuns: 5, connectors: null });
+    expect(effectiveFor(data)).toEqual({
+      ...FORGE_DEFAULTS,
+      ...COMMAND_DEFAULTS,
+      permission: 'auto',
+      maxRuns: 5,
+      connectors: null,
+    });
     expect(effectiveFor(data, entry)).toMatchObject({
       permission: 'read',
       web: false,
@@ -38,6 +53,21 @@ describe("Forge's settings", () => {
     });
     // a computer setting written into a project by hand is ignored
     expect(effectiveFor(data, { path: '/p/b', forge: { maxRuns: 8 } as never }).maxRuns).toBe(5);
+  });
+
+  it('give a project its own commands, none by default, and a dev server only with both its parts (D135)', () => {
+    const data = { projectsDir: '/p', projects: [] };
+    expect(effectiveFor(data)).toMatchObject({ exclude: [], setupCommand: '', devCommand: '', devUrl: '' });
+    const e = effectiveFor(data, {
+      path: '/p/a',
+      forge: { exclude: ['coverage/'], setupCommand: 'npm ci', devCommand: 'npm run dev' },
+    });
+    expect(e).toMatchObject({ exclude: ['coverage/'], setupCommand: 'npm ci', checkCommand: '' });
+    expect(devOf(e)).toBeNull();
+    expect(devOf({ ...e, devUrl: 'http://localhost:5173/' })).toEqual({
+      command: 'npm run dev',
+      url: 'http://localhost:5173/',
+    });
   });
 
   it('remove a value given as null, and the whole object once empty', () => {

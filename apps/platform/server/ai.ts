@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
+import { runCommand } from './commands.js';
 
 export const CLIS = ['claude', 'codex'] as const;
 export type CliName = (typeof CLIS)[number];
@@ -77,8 +78,10 @@ export const SCRATCH_RULES = `You are working on the project in this folder. Fol
 ${MEMORY_RULE}
 `;
 
-/** Extra folders a project from scratch leaves out of the working copy (D126): environments and builds. */
-// TODO(frescokit): read the folder's .gitignore instead, with care when it is not a git repository.
+/**
+ * Extra folders a project from scratch leaves out of the working copy (D126): environments and builds,
+ * even when its .gitignore forgets them. Its .gitignore is followed too, in a worktree and in a copy (D135).
+ */
 const SCRATCH_SKIP = new Set(['.venv', 'venv', '__pycache__', 'target', '.next', 'build', '.turbo', '.cache']);
 
 /** Whether a folder is a FrescoKit template project (its manifest), as isReadOnly decides it. */
@@ -140,9 +143,31 @@ function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
 export const BROWSER_RULE =
   "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
 
-/** The same rule for a project from scratch (D126): it has no back office, only local addresses. */
+/**
+ * The same rule for a project from scratch (D126): it has no back office, only local addresses. The
+ * person's dev server can be started from Forge once its dev command is set (D135).
+ */
 export const BROWSER_RULE_SCRATCH =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. This project has no back office.\n\n";
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. This project has no back office. The person can start the project's own dev server from Forge's browser (Run the project) once its dev command is set in Forge's settings.\n\n";
+
+/** A project from scratch with its dev server set (D135): where it runs, and that opening it starts it. */
+export const devRule = (dev: { command: string; url: string }) =>
+  `The project's dev server is \`${dev.command}\`, at ${dev.url}: browser_open "${dev.url}" starts it from Forge when it is not running. It serves the project as applied, not your copy.\n\n`;
+
+/** The project's checks (D135): run them in the copy when commands are allowed, else the person runs them. */
+export const checksRule = (command: string, commands: boolean) =>
+  commands
+    ? `The project's checks: \`${command}\`. Run them in this folder before you finish when your change can affect them, and say how they went.\n\n`
+    : `The project's checks: \`${command}\`. You cannot run commands here: the person runs them from the review before applying.\n\n`;
+
+/** How long a setup command may take in a new working copy (D135); FRESCOKIT_SETUP_MS changes it (tests). */
+export const SETUP_LIMIT = 10 * 60_000;
+
+/** A setup command that failed or ran out of time (D135): its copy is kept for the person to look at. */
+const SETUP_FAILED = ['ai_setup_failed', 'ai_setup_timeout'];
+
+/** A path as a gitignore pattern anchored at the top of the copy, its special characters escaped. */
+const anchored = (p: string) => `/${p.replace(/[\\*?[\]]/g, '\\$&').replace(/ $/, '\\ ')}`;
 
 /** The atelier-browser MCP server, as a connector both CLIs start like the person's own (D116). */
 function browserConnector(b: { url: string; token: string; projectId: string }, cli: CliName): Connector {
@@ -375,6 +400,17 @@ export function createAi(
     stalled?: boolean;
     /** A message for the AI while it works (D116): true when it got it, false when it cannot take one now. */
     steer?: (text: string) => boolean;
+    /**
+     * What stays out of its changes (D135), a gitignore file outside the copy: the person's own global
+     * excludes, the project's list, and what its setup command made.
+     */
+    ignore: string;
+    /** Its setup command failed here: the next turn in this copy runs it again (D135). */
+    setupFailed?: boolean;
+    /** Tracked files the setup command changed, with their content then (null: removed): not the AI's. */
+    touched?: Map<string, string | null>;
+    /** Stops the setup command while it runs (Stop, D135). */
+    stopSetup?: () => void;
   };
   const runs = new Map<string, Run>();
   /** What is running: one run per conversation (D130), or per project for a request outside one. */
@@ -453,6 +489,79 @@ export function createAi(
       spawnSync('git', ['worktree', 'prune'], { cwd: run.root, windowsHide: true });
     }
     fs.rmSync(run.copy, { recursive: true, force: true });
+    fs.rmSync(run.ignore, { force: true });
+  }
+
+  /**
+   * The patterns git already leaves out for the person (core.excludesFile, or git's default file): a run
+   * gives git its own excludes file, which replaces theirs, so theirs is copied in first (D135).
+   */
+  function personalExcludes(root: string): string {
+    const set = spawnSync('git', ['config', '--path', '--get', 'core.excludesFile'], {
+      cwd: root,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    const file =
+      set.status === 0 && set.stdout.trim()
+        ? set.stdout.trim()
+        : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'git', 'ignore');
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return '';
+    }
+  }
+
+  /** The run's excludes file (D135), outside its copy so a worktree's repository is never touched. */
+  function ignoreFile(root: string, id: string, patterns: string[]): string {
+    fs.mkdirSync(worktreeRoot, { recursive: true });
+    const file = path.join(worktreeRoot, `${id}.ignore`);
+    fs.writeFileSync(file, `${personalExcludes(root)}\n# Forge: the project's list (D135)\n${patterns.join('\n')}\n`);
+    return file;
+  }
+  const withIgnore = (run: Pick<Run, 'ignore'>) => ['-c', `core.excludesFile=${run.ignore}`];
+
+  /**
+   * The project's setup command in a new working copy, before the AI starts (D135): run by Forge, not the
+   * AI, through the project's shell, with the network, within a time limit. Its output shows in the turn
+   * as a command with its result. What it made (node_modules, .venv…) joins the run's excludes, and the
+   * tracked files it changed (a lockfile) are noted as they were, so neither shows among the AI's changes.
+   */
+  async function setUp(run: Run, command: string, log: Log) {
+    // a state for the turn ("Setting up the working copy…"), never something the AI said
+    log(`setup ${JSON.stringify({ command })}`);
+    const limit = Number(env.FRESCOKIT_SETUP_MS) || SETUP_LIMIT;
+    const r = await runCommand(command, run.copy, {
+      env: envNow(),
+      timeoutMs: limit,
+      started: (stop) => (run.stopSetup = stop),
+    });
+    run.stopSetup = undefined;
+    // shown in the turn like a command, marked as Forge's own
+    log(`tool ${JSON.stringify({ command, output: r.lines.join('\n').slice(-6000), exit: r.exit, setup: true })}`);
+    if (r.stopped) throw new AiError(499, 'ai_stopped');
+    if (r.exit !== 0) {
+      run.setupFailed = true;
+      throw new AiError(502, r.timedOut ? 'ai_setup_timeout' : 'ai_setup_failed', {
+        minutes: Math.round(limit / 60_000),
+      });
+    }
+    run.setupFailed = false;
+    const st = spawnSync('git', [...withIgnore(run), 'status', '--porcelain=v1', '-z', '--untracked-files=normal'], {
+      cwd: run.copy,
+      encoding: 'utf8',
+      windowsHide: true,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const made: string[] = [];
+    run.touched = new Map();
+    for (const entry of st.stdout.split('\0').filter(Boolean)) {
+      const file = entry.slice(3);
+      if (entry.startsWith('??')) made.push(anchored(file));
+      else run.touched.set(file, hashOf(path.join(run.copy, file)));
+    }
+    if (made.length) fs.appendFileSync(run.ignore, `# Forge: what the setup command made (D135)\n${made.join('\n')}\n`);
   }
 
   /**
@@ -461,7 +570,7 @@ export function createAi(
    * made through a temporary index, so the person's own index, branch and files are never touched:
    * what git would commit with `add -A` (so not what .gitignore leaves out), without any .env.
    */
-  function worktreeOf(root: string, id: string): string | null {
+  function worktreeOf(root: string, id: string, ignore: string, patterns: string[]): string | null {
     const git = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
       spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ...extra } });
     const top = git(['rev-parse', '--show-toplevel']);
@@ -482,9 +591,24 @@ export function createAi(
       // installs and builds (heavy environments too in a project from scratch, D126) and every .env
       const skip = [...SKIP, ...(isTemplate(root) ? [] : [...SCRATCH_SKIP])].filter((p) => p !== '.git');
       const out = [...skip.map((p) => `:(exclude,glob)**/${p}/**`), ':(exclude,glob)**/.env'];
-      if (git(['add', '-A', '--', '.', ...out], who).status !== 0) return null;
+      // the project's own list (D135) is read like a .gitignore: added to what git leaves out
+      if (git(['-c', `core.excludesFile=${ignore}`, 'add', '-A', '--', '.', ...out], who).status !== 0) return null;
       // secrets and installs stay out, as they stay out of a copy
       git(['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--', ...[...SKIP].filter((p) => p !== '.git')], who);
+      // files the project's list names stay out even when they are tracked (D135)
+      if (patterns.length) {
+        const list = `${index}.list`;
+        fs.writeFileSync(list, `${patterns.join('\n')}\n`);
+        try {
+          const named = git(['ls-files', '--cached', '--ignored', `--exclude-from=${list}`, '-z'], who)
+            .stdout.split('\0')
+            .filter(Boolean);
+          for (let i = 0; i < named.length; i += 200)
+            git(['rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...named.slice(i, i + 200)], who);
+        } finally {
+          fs.rmSync(list, { force: true });
+        }
+      }
       const envs = git(['ls-files', '--cached', '--', '.env', '*/.env'], who).stdout.split(/\r?\n/).filter(Boolean);
       if (envs.length) git(['rm', '--cached', '--quiet', '--', ...envs], who);
       const tree = git(['write-tree'], who);
@@ -514,9 +638,14 @@ export function createAi(
    * project's files copied into a new folder made a git repository. Either way the starting point is
    * its index: changes are listed against it, and Apply compares with it (D129).
    */
-  function workingCopy(root: string, id: string): { copy: string; worktree: boolean } {
-    const tree = worktreeOf(root, id);
-    const copy = tree ?? copyProject(root);
+  function workingCopy(
+    root: string,
+    id: string,
+    patterns: string[] = [],
+  ): { copy: string; worktree: boolean; ignore: string } {
+    const ignore = ignoreFile(root, id, patterns);
+    const tree = worktreeOf(root, id, ignore, patterns);
+    const copy = tree ?? copyProject(root, ignore);
     if (isTemplate(root)) {
       // the module format the rules point at lives in node_modules, never in the copy (D129): it goes into
       // .atelier/, which changes() leaves out like the attachments
@@ -526,21 +655,60 @@ export function createAi(
         fs.copyFileSync(types, path.join(copy, '.atelier', 'modules.d.ts'));
       }
     }
-    return { copy, worktree: !!tree };
+    return { copy, worktree: !!tree, ignore };
   }
 
-  /** The project's files, without what it builds or installs, in a new folder made a git repository. */
-  function copyProject(root: string): string {
+  /**
+   * What a folder's .gitignore files, the person's excludes and the project's list leave out (D135), as
+   * git lists them: through a scratch repository outside the folder, so nothing is written into it.
+   * Ignored folders come whole ("dist/"). Empty when git cannot tell.
+   */
+  function ignoredIn(root: string, ignore: string, skip: string[]): Set<string> {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ignored-'));
+    try {
+      // installs and builds are listed as ignored too, so git never walks into them
+      const file = path.join(scratch, 'exclude');
+      fs.writeFileSync(file, `${fs.readFileSync(ignore, 'utf8')}\n${skip.map((p) => `${p}/`).join('\n')}\n`);
+      const git = (args: string[]) =>
+        spawnSync('git', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+      if (git(['init', '--quiet', path.join(scratch, 'repo')]).status !== 0) return new Set();
+      const r = git([
+        `--git-dir=${path.join(scratch, 'repo', '.git')}`,
+        `--work-tree=${root}`,
+        '-c',
+        `core.excludesFile=${file}`,
+        'ls-files',
+        '--others',
+        '--ignored',
+        '--exclude-standard',
+        '--directory',
+        '-z',
+      ]);
+      return r.status === 0 ? new Set(r.stdout.split('\0').filter(Boolean)) : new Set();
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * The project's files, without what it builds or installs, what its .gitignore leaves out and what its
+   * list names (D135), in a new folder made a git repository.
+   */
+  function copyProject(root: string, ignore: string): string {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ai-'));
     // a project from scratch can hold heavy environments and builds, copied on every run otherwise (D126)
     const scratch = !isTemplate(root);
+    const skip = [...SKIP, ...(scratch ? SCRATCH_SKIP : [])];
+    const ignored = ignoredIn(root, ignore, skip);
     fs.cpSync(root, copy, {
       recursive: true,
       filter: (src) => {
         const rel = path.relative(root, src);
         if (!rel) return true;
         const parts = rel.split(path.sep);
-        return !parts.some((p) => SKIP.has(p) || (scratch && SCRATCH_SKIP.has(p))) && path.basename(src) !== '.env';
+        if (parts.some((p) => skip.includes(p)) || path.basename(src) === '.env') return false;
+        const posix = parts.join('/');
+        return !ignored.has(posix) && !ignored.has(`${posix}/`);
       },
     });
     const git = (...args: string[]) => spawnSync('git', args, { cwd: copy, encoding: 'utf8' });
@@ -694,15 +862,33 @@ export function createAi(
     return out;
   }
 
-  /** The copy's changes against its start, each with its diff and whether Apply may write it. */
-  function changes(root: string, copy: string): Change[] {
+  /** The content of a file in a copy, to tell whether it is as the setup command left it (D135). */
+  const hashOf = (file: string): string | null => {
+    try {
+      return sha1(fs.readFileSync(file));
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * The copy's changes against its start, each with its diff and whether Apply may write it. What the
+   * project's list names and what its setup command made stay out (D135): git reads the run's excludes
+   * file, and a tracked file the setup changed counts only once the AI changed it again.
+   */
+  function changes(run: Pick<Run, 'root' | 'copy' | 'ignore' | 'touched'>): Change[] {
+    const { root, copy } = run;
     const git = (...args: string[]) =>
-      spawnSync('git', args, { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      spawnSync('git', [...withIgnore(run), ...args], { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     git('add', '-A', '--intent-to-add');
     // .atelier/ holds the attachments and the module format, never part of the changes (D116, D129, D130)
     const names = git('diff', '--name-status', '--no-renames')
       .stdout.split(/\r?\n/)
-      .filter((l) => l && !l.split('\t')[1]?.startsWith('.atelier/'));
+      .filter((l) => l && !l.split('\t')[1]?.startsWith('.atelier/'))
+      .filter((l) => {
+        const file = l.split('\t')[1]!;
+        return !run.touched?.has(file) || run.touched.get(file) !== hashOf(path.join(copy, file));
+      });
     return names.map((l) => {
       const [status, file] = l.split('\t') as [string, string];
       const kind = status === 'D' ? 'deleted' : fs.existsSync(path.join(root, file)) ? 'changed' : 'added';
@@ -1040,6 +1226,14 @@ export function createAi(
         lane?: string;
         /** Files attached to the message (D116): put in the copy's .atelier/, never part of its changes. */
         files?: { path: string; name: string; image: boolean }[];
+        /** The project's list of what stays out of its working copies (D135), checked by forge-settings.ts. */
+        exclude?: string[];
+        /** The project's setup command, run in a new working copy before the AI starts (D135). */
+        setup?: string;
+        /** The project's check command, which the AI is told about (D135). */
+        checks?: string;
+        /** A project from scratch's dev server (D135): the AI is told where it runs. */
+        dev?: { command: string; url: string } | null;
       } = {},
     ): Promise<{ run: string; changes: Change[] }> {
       const exec =
@@ -1064,7 +1258,7 @@ export function createAi(
         ? earlier!
         : (() => {
             const id = crypto.randomBytes(8).toString('hex');
-            return { id, root, ...workingCopy(root, id), child: null, changes: null };
+            return { id, root, ...workingCopy(root, id, opts.exclude), child: null, changes: null };
           })();
       run.changes = null;
       runs.set(run.id, run);
@@ -1074,6 +1268,8 @@ export function createAi(
       const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
       const mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
       try {
+        // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
+        if (opts.setup && (!carried || run.setupFailed)) await setUp(run, opts.setup, log);
         await new Promise<void>((resolve, reject) => {
           const child = start(
             exec,
@@ -1160,7 +1356,12 @@ export function createAi(
             opts.skill,
             promptFor(
               prompt,
-              (opts.browser ? (template ? BROWSER_RULE : BROWSER_RULE_SCRATCH) : '') +
+              (opts.browser
+                ? template
+                  ? BROWSER_RULE
+                  : BROWSER_RULE_SCRATCH + (opts.dev ? devRule(opts.dev) : '')
+                : '') +
+                (opts.checks ? checksRule(opts.checks, opts.commands === true) : '') +
                 (opts.context ?? '') +
                 attached.text,
               opts.commands === true,
@@ -1183,7 +1384,7 @@ export function createAi(
         run.steer = undefined;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
         if (cli === 'codex') for (const f of codexImagesSince(startedAt, envNow())) log(`image ${f}`);
-        run.changes = changes(root, run.copy);
+        run.changes = changes(run);
         return { run: run.id, changes: run.changes };
       } catch (e) {
         // a run that stops or fails keeps what it did (D129): its copy stays for review, Apply or a follow-up;
@@ -1192,11 +1393,13 @@ export function createAi(
         run.steer = undefined;
         run.stalled = false;
         try {
-          run.changes = changes(root, run.copy);
+          run.changes = changes(run);
         } catch {
           run.changes = [];
         }
-        if (!carried && !run.changes.length) discard(run.id);
+        // a copy whose setup failed is kept, so the person can look at it in the terminal (D135)
+        if (!carried && !run.changes.length && !(e instanceof AiError && SETUP_FAILED.includes(e.code)))
+          discard(run.id);
         throw e;
       } finally {
         mcp.claude?.cleanup();
@@ -1208,7 +1411,7 @@ export function createAi(
     /** A run's changes, while its copy is kept (a conversation reopened, D105). */
     changesOf(id: string): Change[] | null {
       const run = runs.get(id);
-      return run && !run.child ? (run.changes ?? changes(run.root, run.copy)) : null;
+      return run && !run.child && !run.stopSetup ? (run.changes ?? changes(run)) : null;
     },
 
     /**
@@ -1256,6 +1459,8 @@ export function createAi(
       const child = run.child;
       run.child = null;
       if (child) kill(child);
+      // a setup command at work stops too (D135)
+      run.stopSetup?.();
     },
 
     /**

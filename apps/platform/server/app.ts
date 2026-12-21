@@ -62,6 +62,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
+import { CHECK_LIMIT, lacksDependencies, runCommand } from './commands.js';
 import {
   aiModels,
   aiSkills,
@@ -76,6 +77,7 @@ import { createUsage } from './usage.js';
 import {
   applyValues,
   checkedValues,
+  devOf,
   effectiveFor,
   FORGE_DEFAULTS,
   ForgeSettingsError,
@@ -187,6 +189,8 @@ export function createPlatform({
   const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
   const runner = track(createRunner(home.dir));
+  // the project's checks at work in a conversation's working copy (D135): a way to stop each
+  const checking = new Map<string, () => void>();
   app.disable('x-powered-by');
 
   app.use((req, res, next) => {
@@ -221,6 +225,20 @@ export function createPlatform({
   /** What only a FrescoKit template project has (D126): a project from scratch is refused with 409. */
   const templateOnly = (id: string) => {
     if (entry(id).kind === 'scratch') throw new PlatformError(409, 'template_only');
+  };
+  /**
+   * How a project runs here (D135): null for a template project (its FrescoKit run, D109); for a project
+   * from scratch, its dev command and address from Forge's settings, or 409 when it has none.
+   */
+  const devFor = (id: string) => {
+    const e = entry(id);
+    if (e.kind !== 'scratch') return null;
+    return (
+      devOf(effectiveFor(home.read(), e)) ??
+      (() => {
+        throw new PlatformError(409, 'template_only');
+      })()
+    );
   };
 
   api.get('/session', (_req, res) => {
@@ -539,16 +557,21 @@ export function createPlatform({
   });
   /** The whole project as a .zip (D101): what builds it, without node_modules, builds, git or .env. */
   // running a project here, to open its back office (D109): status, start, stop
+  // a project from scratch runs its own dev command here instead, once it has one (D135)
   api.get('/projects/:id/run', (req, res) => {
-    templateOnly(req.params.id!);
+    devFor(req.params.id!);
     const root = projectRoot(req.params.id!);
     res.json(runner.status(req.params.id!, path.basename(root)));
   });
   api.post('/projects/:id/run', (req, res) => {
-    templateOnly(req.params.id!);
+    const dev = devFor(req.params.id!);
     const root = projectRoot(req.params.id!);
     const name = path.basename(root);
     if (req.query.restart === '1') runner.stop(req.params.id!);
+    if (dev) {
+      void runner.startDev(req.params.id!, root, dev.command, dev.url);
+      return res.json(runner.status(req.params.id!, name));
+    }
     // the platform's own address, as the browser reaches it: the one origin allowed to frame /admin (D110)
     const db = entry(req.params.id!).database;
     void runner.start(
@@ -561,7 +584,7 @@ export function createPlatform({
     res.json(runner.status(req.params.id!, name));
   });
   api.post('/projects/:id/run/stop', (req, res) => {
-    templateOnly(req.params.id!);
+    devFor(req.params.id!);
     const root = projectRoot(req.params.id!);
     runner.stop(req.params.id!);
     res.json(runner.status(req.params.id!, path.basename(root)));
@@ -998,6 +1021,10 @@ export function createPlatform({
         context,
         connectors: connectors.pick(req.body?.connectors),
         commands: req.body?.commands === true && allowed.commands,
+        // the project's working copy, setup and checks (D135)
+        exclude: allowed.exclude,
+        setup: allowed.setupCommand || undefined,
+        checks: allowed.checkCommand || undefined,
       }),
     );
     res.json({ job: job.id });
@@ -1117,6 +1144,7 @@ export function createPlatform({
   });
   api.delete('/projects/:id/conversations/:cid', (req, res) => {
     projectRoot(req.params.id!);
+    checking.get(`${req.params.id!}:${req.params.cid!}`)?.();
     const c = conversations.remove(req.params.id!, req.params.cid!);
     if (c.run) ai.discard(c.run);
     if (c.undo) ai.dropUndo(c.undo.id);
@@ -1167,6 +1195,8 @@ export function createPlatform({
     const first = (lead ?? cli) as CliName;
     // one run per conversation (D130): others on the same project go side by side
     await ai.check(root, first, note + prompt, `${pid}:${cid}`);
+    // checks at work in this conversation's copy give way to the new request (D135)
+    checking.get(`${pid}:${cid}`)?.();
     const picks = (req.body?.choices ?? {}) as Partial<
       Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown; ultracode?: unknown }>
     >;
@@ -1254,6 +1284,11 @@ export function createPlatform({
             browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid },
             files: n === 0 ? uploads.pick(pid, req.body?.files) : [],
             lane: `${pid}:${cid}`,
+            // the project's working copy, setup, checks and dev server, from Forge's settings (D135)
+            exclude: allowed.exclude,
+            setup: allowed.setupCommand || undefined,
+            checks: allowed.checkCommand || undefined,
+            dev: entry(pid).kind === 'scratch' ? devOf(allowed) : null,
           });
           runFrom = r.run;
           result = r;
@@ -1335,6 +1370,8 @@ export function createPlatform({
     const c = conversations.get(pid, req.params.cid!);
     if (!c.run) throw new AiError(404, 'ai_run_unknown');
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
+    // checks still at work in the copy stop: it is about to go (D135)
+    checking.get(`${pid}:${c.id}`)?.();
     const out = ai.apply(root, c.run, files, req.body?.force === true);
     // a module the AI wrote reaches the back office through the modules index (D116)
     // only in a template project: a project from scratch may have its own custom/modules/ (D126)
@@ -1368,8 +1405,64 @@ export function createPlatform({
     const pid = req.params.id!;
     projectRoot(pid);
     const c = conversations.get(pid, req.params.cid!);
+    checking.get(`${pid}:${c.id}`)?.();
     if (c.run) ai.discard(c.run);
     settle(pid, c.id, 'discarded');
+    res.json({ ok: true });
+  });
+  /**
+   * The project's checks in the conversation's working copy (D135), from the review before Apply: its
+   * check command through the project's shell, within ten minutes, as a job whose lines are the output.
+   * The job ends with whether they passed, the last lines, and whether a failure looks like a copy without
+   * its dependencies (`missing`, said in the review when the project has no setup command).
+   */
+  api.post('/projects/:id/conversations/:cid/checks', (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    projectRoot(pid);
+    const settings = effectiveFor(home.read(), entry(pid));
+    const command = settings.checkCommand;
+    if (!command) throw new PlatformError(400, 'check_none');
+    const c = conversations.get(pid, cid);
+    const copy = c.run ? ai.copyOf(c.run) : null;
+    if (!copy) throw new AiError(404, 'ai_run_unknown');
+    const key = `${pid}:${cid}`;
+    // never while the AI works in the same copy, and one check at a time
+    if (running.has(key)) throw new AiError(409, 'ai_busy');
+    if (checking.has(key)) throw new PlatformError(409, 'check_running');
+    const env = aiEnv ?? process.env;
+    const limit = Number(env.FRESCOKIT_CHECK_MS) || CHECK_LIMIT;
+    checking.set(key, () => {});
+    const job = jobs.start('check', async (log) => {
+      try {
+        log(`$ ${command}`);
+        const r = await runCommand(command, copy, {
+          env,
+          timeoutMs: limit,
+          onLine: log,
+          started: (stop) => checking.set(key, stop),
+        });
+        const passed = r.exit === 0;
+        return {
+          command,
+          passed,
+          exit: r.exit,
+          timedOut: r.timedOut,
+          stopped: r.stopped,
+          lines: r.lines.slice(-40),
+          setup: !!settings.setupCommand,
+          missing: !passed && !r.stopped && !settings.setupCommand && lacksDependencies(copy, r.lines),
+        };
+      } finally {
+        checking.delete(key);
+      }
+    });
+    res.json({ job: job.id });
+  });
+  /** Stops the checks at work in the conversation's copy (D135). */
+  api.delete('/projects/:id/conversations/:cid/checks', (req, res) => {
+    projectRoot(req.params.id!);
+    checking.get(`${req.params.id!}:${req.params.cid!}`)?.();
     res.json({ ok: true });
   });
 

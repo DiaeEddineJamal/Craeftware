@@ -51,8 +51,24 @@ export type ForgeGlobal = ConversationDefaults & {
   migratedAt?: string;
 };
 
-/** A project's overrides, and the connectors switched on for its conversations (D115). */
-export type ForgeProject = ConversationDefaults & { connectors?: string[] };
+/**
+ * What only a project has (D135): its working copy and how it is set up, how it runs, how it is checked.
+ * Missing or '' is "none".
+ */
+export type ProjectCommands = {
+  /** Folders, files and globs (gitignore patterns) left out of every working copy, beyond SKIP and .env. */
+  exclude?: string[];
+  /** Run by Forge in each new working copy before the AI starts (`npm ci`, `uv sync`…). */
+  setupCommand?: string;
+  /** Starts the project's dev server (`npm run dev`), and the local address it serves. */
+  devCommand?: string;
+  devUrl?: string;
+  /** The project's checks (tests, lint, build): the AI is told, and the review can run them. */
+  checkCommand?: string;
+};
+
+/** A project's overrides, the connectors switched on for its conversations (D115), and its commands (D135). */
+export type ForgeProject = ConversationDefaults & { connectors?: string[] } & ProjectCommands;
 
 export const CONVERSATION_KEYS = [
   'cli',
@@ -79,7 +95,20 @@ export const GLOBAL_KEYS = [
   'maxRuns',
   'sounds',
 ] as const;
-export const PROJECT_KEYS = [...CONVERSATION_KEYS, 'connectors'] as const;
+/** The project-only settings of D135: no global value, "none" until a project sets one. */
+export const COMMAND_KEYS = ['exclude', 'setupCommand', 'devCommand', 'devUrl', 'checkCommand'] as const;
+export const PROJECT_KEYS = [...CONVERSATION_KEYS, 'connectors', ...COMMAND_KEYS] as const;
+export const COMMAND_DEFAULTS: Required<ProjectCommands> = {
+  exclude: [],
+  setupCommand: '',
+  devCommand: '',
+  devUrl: '',
+  checkCommand: '',
+};
+/** Patterns in a project's list at most, and characters in one. */
+export const MAX_EXCLUDES = 50;
+export const MAX_PATTERN = 200;
+export const MAX_COMMAND = 1000;
 
 export const FORGE_DEFAULTS: Required<Omit<ForgeGlobal, 'migratedAt'>> = {
   cli: 'claude',
@@ -103,10 +132,11 @@ export const FORGE_DEFAULTS: Required<Omit<ForgeGlobal, 'migratedAt'>> = {
   maxRuns: 3,
   sounds: true,
 };
-export type ForgeEffective = typeof FORGE_DEFAULTS & {
-  /** The connectors picked for the project, or null: those switched on for every project (D115). */
-  connectors: string[] | null;
-};
+export type ForgeEffective = typeof FORGE_DEFAULTS &
+  Required<ProjectCommands> & {
+    /** The connectors picked for the project, or null: those switched on for every project (D115). */
+    connectors: string[] | null;
+  };
 
 /** A setting refused: its code is translated by the page, the key names the field. */
 export class ForgeSettingsError extends Error {
@@ -128,9 +158,15 @@ export function effectiveFor(data: HomeData, entry?: ProjectEntry): ForgeEffecti
     ...FORGE_DEFAULTS,
     ...pick(data.forge, GLOBAL_KEYS),
     ...pick(entry?.forge, CONVERSATION_KEYS),
+    ...COMMAND_DEFAULTS,
+    ...pick(entry?.forge, COMMAND_KEYS),
     connectors: entry?.forge?.connectors ?? null,
   } as ForgeEffective;
 }
+
+/** A project's dev server, when both its command and its address are set (D135). */
+export const devOf = (e: Pick<ForgeEffective, 'devCommand' | 'devUrl'>) =>
+  e.devCommand && e.devUrl ? { command: e.devCommand, url: e.devUrl } : null;
 
 /** The environment the CLIs run with: their data folders from the settings, when set (D134). */
 export function withHomes(env: NodeJS.ProcessEnv, g: ForgeGlobal): NodeJS.ProcessEnv {
@@ -216,6 +252,59 @@ async function checked(key: string, v: unknown, c: Check): Promise<unknown> {
       const dir = path.resolve(v.trim());
       if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return bad(key, 'forge_folder');
       return dir;
+    }
+    case 'exclude': {
+      // gitignore patterns, relative to the project: never outside it, never one that brings a file back
+      if (!Array.isArray(v) || v.length > MAX_EXCLUDES) return bad(key, 'forge_exclude');
+      const out: string[] = [];
+      for (const raw of v) {
+        if (typeof raw !== 'string') return bad(key, 'forge_exclude');
+        const p = raw
+          .trim()
+          .replace(/\\/g, '/')
+          .replace(/^(\.\/)+/, '');
+        if (
+          !p ||
+          p.length > MAX_PATTERN ||
+          [...p].some((ch) => ch < ' ') ||
+          /^[/!#~]/.test(p) ||
+          /^[A-Za-z]:/.test(p) ||
+          p.split('/').some((part) => part === '..')
+        )
+          throw new ForgeSettingsError('forge_exclude', { key, pattern: String(raw).slice(0, MAX_PATTERN) });
+        if (!out.includes(p)) out.push(p);
+      }
+      return out;
+    }
+    case 'setupCommand':
+    case 'devCommand':
+    case 'checkCommand': {
+      // one line typed by the person, run by Forge through the project's shell (commands.ts)
+      if (v === '') return v;
+      if (typeof v !== 'string') return bad(key, 'forge_command');
+      const line = v.trim();
+      if (!line || line.length > MAX_COMMAND || [...line].some((ch) => ch < ' ')) return bad(key, 'forge_command');
+      return line;
+    }
+    case 'devUrl': {
+      if (v === '') return v;
+      if (typeof v !== 'string' || v.length > 500) return bad(key, 'forge_dev_url');
+      let u: URL;
+      try {
+        u = new URL(v.trim());
+      } catch {
+        return bad(key, 'forge_dev_url');
+      }
+      // a local address with its port, as Forge's browser opens them (D115)
+      if (
+        !/^https?:$/.test(u.protocol) ||
+        !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ||
+        !u.port ||
+        u.username ||
+        u.password
+      )
+        return bad(key, 'forge_dev_url');
+      return `${u.protocol}//${u.host}${u.pathname}${u.search}`;
     }
     case 'connectors': {
       // names only: the run takes the saved connectors among them, and the account's connected ones (D115, D116)

@@ -6,12 +6,15 @@
  * (`node dist/core/server.js`: Nest and Spring Boot cores start their second process themselves) on a
  * free port, and waits for /api/health. Its sign-in codes go to a mail catcher the platform reads.
  * Everything stops with the platform (closeAllRuns).
+ * A project from scratch runs its own dev command instead (D135, `startDev`): no database, no build, just
+ * the command in its folder until its address answers, with the same status, Stop and log.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { killCommand, lineReader, startCommand } from './commands.js';
 import { run as shell } from './jobs.js';
 import { startMailSink, type CaughtMail } from './mailsink.js';
 
@@ -36,6 +39,8 @@ export type RunStatus = {
   error: string | null;
   /** Whether its back office lets the platform show it in a frame (an older core does not, D110). */
   embeddable: boolean;
+  /** A project from scratch's dev server (D135), not a FrescoKit run: no back office, no administrator. */
+  dev?: boolean;
 };
 
 type Saved = { db: string; jwtSecret: string; admin: { email: string; password: string } };
@@ -47,13 +52,14 @@ type Live = {
   mails: CaughtMail[];
   error: string | null;
   embeddable: boolean;
+  /** The address of a dev server (D135), for a project from scratch. */
+  dev?: string;
 };
 
 type Pg = { port: number; password: string; stop(): Promise<void> };
 
 const MAX_LOG = 400;
 const MAX_MAILS = 20;
-const win = process.platform === 'win32';
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -65,11 +71,20 @@ const freePort = () =>
     });
   });
 
-/** Stop a process and what it started (on Windows, its whole tree). */
-function killTree(child: ChildProcess) {
-  if (!child.pid || child.exitCode !== null) return;
-  if (win) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
-  else child.kill('SIGTERM');
+/** Stop a process and what it started (on Windows, its whole tree; elsewhere its group when it has one). */
+const killTree = (child: ChildProcess) => killCommand(child);
+
+/** How long a dev server may take to answer at its address (D135). */
+const DEV_LIMIT = 3 * 60_000;
+
+/** Whether something answers at an address, whatever its status. */
+async function answers(url: string) {
+  try {
+    await fetch(url, { signal: AbortSignal.timeout(2000), redirect: 'manual' });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const runners = new Set<{ closeAll(): Promise<void> }>();
@@ -247,13 +262,63 @@ export function createRunner(homeDir: string) {
       return {
         state: l.state,
         port: l.port,
-        url: l.port && l.state === 'running' ? `http://localhost:${l.port}` : null,
-        admin: s?.admin ?? null,
+        url: l.port && l.state === 'running' ? (l.dev ?? `http://localhost:${l.port}`) : null,
+        admin: l.dev ? null : (s?.admin ?? null),
         log: l.log.slice(-200),
         mails: l.mails,
         error: l.error,
         embeddable: l.state === 'running' && l.embeddable,
+        ...(l.dev ? { dev: true } : {}),
       };
+    },
+
+    /**
+     * A project from scratch's dev server (D135): its dev command, run in the project's folder through the
+     * project's shell (commands.ts), until its address answers; failed when the command ends first or
+     * nothing answers within three minutes. Something already answering there (a server the person
+     * started in the terminal) counts as running. `error` is a catalogue code: dev_exited, dev_no_answer.
+     */
+    async startDev(id: string, root: string, command: string, url: string, env: NodeJS.ProcessEnv = process.env) {
+      const l = liveOf(id);
+      if (l.state === 'running' || l.state === 'starting') return;
+      Object.assign(l, { state: 'starting', error: null, log: [], dev: url, port: Number(new URL(url).port) });
+      const log = (line: string) => say(l, line);
+      if (await answers(url)) {
+        l.state = 'running';
+        return;
+      }
+      log(`$ ${command}`);
+      let child: ChildProcess;
+      try {
+        child = startCommand(command, root, env);
+      } catch {
+        Object.assign(l, { state: 'failed', error: 'dev_exited' });
+        return;
+      }
+      l.child = child;
+      for (const stream of [child.stdout, child.stderr]) stream?.on('data', lineReader(log).take);
+      child.stdin?.end();
+      child.on('error', () => void 0);
+      child.on('close', (code) => {
+        if (l.child !== child) return;
+        l.child = null;
+        if (l.state !== 'stopped') Object.assign(l, { state: 'failed', error: 'dev_exited' });
+        log(`[exit ${code ?? 0}]`);
+      });
+      const deadline = Date.now() + (Number(env.FRESCOKIT_DEV_MS) || DEV_LIMIT);
+      while (Date.now() < deadline) {
+        if (l.child !== child) return;
+        if (await answers(url)) {
+          if (l.child === child) l.state = 'running';
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      if (l.child === child) {
+        l.child = null;
+        killTree(child);
+        Object.assign(l, { state: 'failed', error: 'dev_no_answer' });
+      }
     },
 
     /** Start the project (install and build first when needed); returns once it answers, or fails. */
@@ -264,6 +329,7 @@ export function createRunner(homeDir: string) {
       l.state = 'starting';
       l.error = null;
       l.log = [];
+      l.dev = undefined;
       const log = (line: string) => say(l, line);
       try {
         const s = saved(id, name);

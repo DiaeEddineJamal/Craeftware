@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
@@ -1096,5 +1096,290 @@ describe("Forge's settings (D134)", () => {
     expect(a.end.type).toBe('done');
     expect(b.end.type).toBe('done');
     expect([...a.lines, ...b.lines].filter((l) => l === 'queued')).toHaveLength(1);
+  }, 60_000);
+});
+
+describe('the working copy, setup, dev and check commands (D135)', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  let plain: string;
+  let plainId: string;
+  const put = (scope: string, values: Record<string, unknown>) =>
+    p.api('/api/forge/settings', { method: 'PUT', body: { scope, values } });
+  const write = (folder: string, files: Record<string, string>) => {
+    for (const [f, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(folder, f)), { recursive: true });
+      fs.writeFileSync(path.join(folder, f), text);
+    }
+  };
+  /** What a project holds besides its code: ignored, listed to leave out, and kept. */
+  const SAMPLE = {
+    '.gitignore': 'ignored-dir/\n*.log\n',
+    'ignored-dir/a.txt': 'ignored\n',
+    'x.log': 'log\n',
+    'keep.txt': 'kept\n',
+    'secret/s.txt': 'secret\n',
+    'docs/guide.md': '# guide\n',
+    'docs/keep.txt': 'kept too\n',
+    'lock.txt': 'v1\n',
+    // the setup command: an install folder and a tracked lockfile rewritten, as npm ci or uv sync do
+    'setup.js':
+      "const fs = require('fs');\nfs.mkdirSync('deps', { recursive: true });\nfs.writeFileSync('deps/lib.js', 'x');\nfs.writeFileSync('lock.txt', 'v2\\n');\nconsole.log('set up');\n",
+    // the checks: pass only where the AI's core/x.ts is, so only in its working copy
+    'check.js':
+      "if (!require('fs').existsSync('core/x.ts')) {\n  console.error('core/x.ts is missing');\n  process.exit(1);\n}\nconsole.log('checks passed');\n",
+  };
+  const conversation = async (id: string) =>
+    (await p.api(`/api/projects/${id}/conversations`, { method: 'POST', body: {} })).body.id as string;
+  const turn = async (id: string, cid: string, prompt: string) => {
+    const r = await p.api(`/api/projects/${id}/conversations/${cid}/turns`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt },
+    });
+    expect(r.status).toBe(200);
+    const events = await p.follow(r.body.job);
+    return {
+      lines: events.filter((e: any) => e.type === 'line').map((e: any) => e.text) as string[],
+      end: events.at(-1),
+    };
+  };
+  const checks = async (id: string, cid: string) => {
+    const r = await p.api(`/api/projects/${id}/conversations/${cid}/checks`, { method: 'POST', body: {} });
+    expect(r.status).toBe(200);
+    return (await p.follow(r.body.job)).at(-1);
+  };
+  beforeAll(async () => {
+    p = await platform(fakeAiEnv().env);
+    plain = path.join(dir, 'd135-plain');
+    write(plain, SAMPLE);
+    const r = await p.api('/api/projects/scratch', { method: 'POST', body: { name: 'D135 plain', path: plain } });
+    plainId = r.body.id;
+    plain = r.body.path;
+  });
+
+  it('checks the project’s commands, its list and its dev address, and keeps them per project', async () => {
+    const refused = async (values: Record<string, unknown>, error: string, scope = plainId) =>
+      expect(await put(scope, values)).toMatchObject({ status: 400, body: { error } });
+    await refused({ exclude: ['../outside'] }, 'forge_exclude');
+    await refused({ exclude: ['a/../../b'] }, 'forge_exclude');
+    await refused({ exclude: ['/abs'] }, 'forge_exclude');
+    await refused({ exclude: ['C:/Windows'] }, 'forge_exclude');
+    await refused({ exclude: ['!.env'] }, 'forge_exclude');
+    await refused({ exclude: ['x'.repeat(201)] }, 'forge_exclude');
+    await refused({ exclude: Array.from({ length: 51 }, (_, i) => `f${i}`) }, 'forge_exclude');
+    await refused({ exclude: 'secret' }, 'forge_exclude');
+    await refused({ setupCommand: 'npm ci\nrm -rf /' }, 'forge_command');
+    await refused({ checkCommand: 'x'.repeat(1001) }, 'forge_command');
+    await refused({ devUrl: 'http://example.com:3000' }, 'forge_dev_url');
+    await refused({ devUrl: 'http://localhost' }, 'forge_dev_url');
+    await refused({ devUrl: 'file:///C:/x' }, 'forge_dev_url');
+    // set per project only
+    await refused({ setupCommand: 'npm ci' }, 'forge_setting', 'global');
+    expect(
+      JSON.parse(fs.readFileSync(path.join(p.home.dir, 'platform.json'), 'utf8')).projects[0].forge,
+    ).toBeUndefined();
+    const ok = await put(plainId, {
+      exclude: [' secret ', 'docs\\*.md', './secret'],
+      devUrl: 'http://127.0.0.1:5173/',
+    });
+    expect(ok.body.project).toEqual({ exclude: ['secret', 'docs/*.md'], devUrl: 'http://127.0.0.1:5173/' });
+    expect(ok.body.effective).toMatchObject({ exclude: ['secret', 'docs/*.md'], setupCommand: '', checkCommand: '' });
+    // another project, and all projects, keep none
+    expect((await p.api(`/api/forge/settings?project=${p.id}`)).body.effective.exclude).toEqual([]);
+    await put(plainId, { devUrl: null });
+  });
+
+  it('leaves out of a copy what .gitignore and the project’s list name, and keeps them out of the changes', async () => {
+    const cid = await conversation(plainId);
+    const { lines, end } = await turn(
+      plainId,
+      cid,
+      'show files ignored-dir,x.log,keep.txt,secret,docs/guide.md,docs/keep.txt,.gitignore write into secret/new.txt',
+    );
+    expect(end.type).toBe('done');
+    expect(lines).toContain('files: keep.txt,docs/keep.txt,.gitignore');
+    expect(end.result.changes.map((c: any) => c.path)).toEqual(['core/x.ts']);
+    await p.api(`/api/projects/${plainId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+  });
+
+  it('leaves the same out of a git worktree, tracked files the list names included', async () => {
+    const folder = path.join(dir, 'd135-git');
+    write(folder, SAMPLE);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim();
+    git('init', '--quiet');
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'start');
+    expect(git('ls-files')).toContain('secret/s.txt');
+    const id = (await p.api('/api/projects/scratch', { method: 'POST', body: { name: 'D135 git', path: folder } })).body
+      .id as string;
+    await put(id, { exclude: ['secret/', 'docs/*.md'] });
+    const cid = await conversation(id);
+    const { lines, end } = await turn(
+      id,
+      cid,
+      'show files ignored-dir,x.log,keep.txt,secret,docs/guide.md,docs/keep.txt show copy write into secret/new.txt',
+    );
+    expect(end.type).toBe('done');
+    expect(lines).toContain('copy: env=false draft=none worktree=true');
+    expect(lines).toContain('files: keep.txt,docs/keep.txt');
+    expect(end.result.changes.map((c: any) => c.path)).toEqual(['core/x.ts']);
+    // the person's repository is as it was
+    expect(git('status', '--porcelain')).toBe('');
+    await p.api(`/api/projects/${id}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+    expect(git('worktree', 'list').split('\n')).toHaveLength(1);
+  }, 60_000);
+
+  it('runs the setup command once in a new copy, before the AI, and keeps what it made out of the changes', async () => {
+    await put(plainId, { setupCommand: 'node setup.js', exclude: null });
+    const cid = await conversation(plainId);
+    const first = await turn(plainId, cid, 'show files deps/lib.js');
+    expect(first.end.type).toBe('done');
+    expect(first.lines).toContain('setup {"command":"node setup.js"}');
+    const ran = first.lines.find((l) => l.startsWith('tool {') && l.includes('"setup":true'));
+    expect(JSON.parse(ran!.slice(5))).toMatchObject({ command: 'node setup.js', exit: 0, setup: true });
+    expect(JSON.parse(ran!.slice(5)).output).toContain('set up');
+    // before the AI: its copy already had what the setup made
+    expect(first.lines).toContain('files: deps/lib.js');
+    // deps/ and the rewritten lock.txt are the setup's, not the AI's
+    expect(first.end.result.changes.map((c: any) => c.path)).toEqual(['core/x.ts']);
+    // a follow-up in the same copy does not set it up again
+    const next = await turn(plainId, cid, 'show files deps/lib.js');
+    expect(next.lines.some((l) => l.startsWith('setup {'))).toBe(false);
+    expect(next.lines).toContain('files: deps/lib.js');
+    expect(next.end.result.changes.map((c: any) => c.path)).toEqual(['core/x.ts']);
+    // the saved turn shows the setup as Forge's command, never as something the AI said
+    const saved = (await p.api(`/api/projects/${plainId}/conversations/${cid}`)).body;
+    expect(saved.turns[0].tools[0]).toMatchObject({ command: 'node setup.js', exit: 0, setup: true });
+    expect(saved.turns[0].said.join('\n')).not.toContain('setup');
+    expect(fs.existsSync(path.join(plain, 'deps'))).toBe(false);
+    await p.api(`/api/projects/${plainId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+  }, 60_000);
+
+  it('stops the run when the setup fails, keeps the copy, and sets it up again on the next message', async () => {
+    await put(plainId, { setupCommand: `node -e "console.log('about to fail'); process.exit(3)"` });
+    const cid = await conversation(plainId);
+    const failed = await turn(plainId, cid, 'show files deps/lib.js');
+    expect(failed.end).toMatchObject({ type: 'failed', error: 'ai_setup_failed' });
+    // the AI never started
+    expect(failed.lines.some((l) => l.startsWith('files:'))).toBe(false);
+    const c = (await p.api(`/api/projects/${plainId}/conversations/${cid}`)).body;
+    expect(c.turns[0].outcome).toBe('failed');
+    expect(c.turns[0].tools[0]).toMatchObject({ exit: 3, setup: true });
+    expect(c.turns[0].tools[0].output).toContain('about to fail');
+    // the copy is kept for the person to look at (the terminal opens there)
+    expect(c.review).toMatchObject({ changes: [] });
+    const kept = c.review.run;
+    await put(plainId, { setupCommand: 'node setup.js' });
+    const again = await turn(plainId, cid, 'show files deps/lib.js');
+    expect(again.end.type).toBe('done');
+    expect(again.end.result.run).toBe(kept);
+    expect(again.lines).toContain('setup {"command":"node setup.js"}');
+    expect(again.lines).toContain('files: deps/lib.js');
+    expect(again.end.result.changes.map((c: any) => c.path)).toEqual(['core/x.ts']);
+    await p.api(`/api/projects/${plainId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+    await put(plainId, { setupCommand: null });
+  }, 60_000);
+
+  it('tells the AI about the project’s checks and dev server', async () => {
+    await put(plainId, { checkCommand: 'node check.js', devCommand: 'node dev.js', devUrl: 'http://127.0.0.1:5999/' });
+    const cid = await conversation(plainId);
+    const { lines } = await turn(plainId, cid, 'show rules');
+    expect(lines).toContain(
+      'checks: node check.js | dev: node dev.js @ http://127.0.0.1:5999/ | start from Forge: true',
+    );
+    await p.api(`/api/projects/${plainId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+    await put(plainId, { checkCommand: null, devCommand: null, devUrl: null });
+  });
+
+  it('runs the checks in the run’s working copy from the review: pass, fail, stop', async () => {
+    const cid = await conversation(plainId);
+    // none set, or no copy yet
+    expect(
+      await p.api(`/api/projects/${plainId}/conversations/${cid}/checks`, { method: 'POST', body: {} }),
+    ).toMatchObject({ status: 400, body: { error: 'check_none' } });
+    await put(plainId, { checkCommand: 'node check.js' });
+    expect(
+      await p.api(`/api/projects/${plainId}/conversations/${cid}/checks`, { method: 'POST', body: {} }),
+    ).toMatchObject({ status: 404, body: { error: 'ai_run_unknown' } });
+    expect((await turn(plainId, cid, 'a change')).end.type).toBe('done');
+    // the AI's core/x.ts is in its copy only: the checks pass there
+    expect(fs.existsSync(path.join(plain, 'core', 'x.ts'))).toBe(false);
+    const passed = await checks(plainId, cid);
+    expect(passed.type).toBe('done');
+    expect(passed.result).toMatchObject({
+      command: 'node check.js',
+      passed: true,
+      exit: 0,
+      setup: false,
+      missing: false,
+    });
+    expect(passed.result.lines).toContain('checks passed');
+    await put(plainId, { checkCommand: `node -e "console.error('2 tests failed'); process.exit(2)"` });
+    const failed = await checks(plainId, cid);
+    expect(failed.result).toMatchObject({ passed: false, exit: 2, missing: false });
+    expect(failed.result.lines).toContain('2 tests failed');
+    // a module the output says is not there, and no setup command: said to lack its dependencies
+    await put(plainId, { checkCommand: `node -e "console.error('Cannot find module vitest'); process.exit(1)"` });
+    expect((await checks(plainId, cid)).result).toMatchObject({ passed: false, missing: true });
+    // a long one, stopped
+    await put(plainId, { checkCommand: 'node -e "setTimeout(() => {}, 60000)"' });
+    const long = await p.api(`/api/projects/${plainId}/conversations/${cid}/checks`, { method: 'POST', body: {} });
+    expect(
+      await p.api(`/api/projects/${plainId}/conversations/${cid}/checks`, { method: 'POST', body: {} }),
+    ).toMatchObject({ status: 409, body: { error: 'check_running' } });
+    await new Promise((r) => setTimeout(r, 1500));
+    await p.api(`/api/projects/${plainId}/conversations/${cid}/checks`, { method: 'DELETE' });
+    const stopped = (await p.follow(long.body.job)).at(-1);
+    expect(stopped.result).toMatchObject({ passed: false, stopped: true, exit: null });
+    await p.api(`/api/projects/${plainId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+    await put(plainId, { checkCommand: null });
+  }, 60_000);
+
+  it('runs and stops a project from scratch with its dev command, like a template’s run', async () => {
+    expect(await p.api(`/api/projects/${plainId}/run`)).toMatchObject({
+      status: 409,
+      body: { error: 'template_only' },
+    });
+    const port = await new Promise<number>((resolve) => {
+      const s = net.createServer();
+      s.listen(0, '127.0.0.1', () => {
+        const n = (s.address() as AddressInfo).port;
+        s.close(() => resolve(n));
+      });
+    });
+    write(plain, {
+      'dev.js': `require('http').createServer((q, s) => s.end('dev page')).listen(${port}, '127.0.0.1');\nconsole.log('listening');\n`,
+    });
+    const url = `http://127.0.0.1:${port}/`;
+    await put(plainId, { devCommand: 'node dev.js', devUrl: url });
+    expect((await p.api(`/api/projects/${plainId}/run`)).body).toMatchObject({ state: 'stopped', url: null });
+    const started = await p.api(`/api/projects/${plainId}/run`, { method: 'POST', body: {} });
+    expect(started.body.state).toBe('starting');
+    let status = started.body;
+    for (let i = 0; i < 60 && status.state !== 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      status = (await p.api(`/api/projects/${plainId}/run`)).body;
+    }
+    expect(status).toMatchObject({ state: 'running', port, url, dev: true, admin: null });
+    expect(await (await fetch(url)).text()).toBe('dev page');
+    const stopped = await p.api(`/api/projects/${plainId}/run/stop`, { method: 'POST', body: {} });
+    expect(stopped.body.state).toBe('stopped');
+    let down = false;
+    for (let i = 0; i < 20 && !down; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      down = await fetch(url).then(
+        () => false,
+        () => true,
+      );
+    }
+    expect(down).toBe(true);
+    // a command that ends before its address answers fails, with a catalogue code
+    await put(plainId, { devCommand: 'node -e "process.exit(1)"' });
+    await p.api(`/api/projects/${plainId}/run`, { method: 'POST', body: {} });
+    for (let i = 0; i < 40 && status.state !== 'failed'; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      status = (await p.api(`/api/projects/${plainId}/run`)).body;
+    }
+    expect(status).toMatchObject({ state: 'failed', error: 'dev_exited' });
+    await put(plainId, { devCommand: null, devUrl: null });
   }, 60_000);
 });
