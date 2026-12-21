@@ -29,8 +29,8 @@ const CLAUDE_MODELS: ModelChoice[] = [
 const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 const CLAUDE_FAMILIES = CLAUDE_MODELS.map((m) => m.id);
 
-const codexHome = (env: NodeJS.ProcessEnv) => env.CODEX_HOME || path.join(os.homedir(), '.codex');
-const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+export const codexHome = (env: NodeJS.ProcessEnv) => env.CODEX_HOME || path.join(os.homedir(), '.codex');
+export const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 /** Claude Code's own state file: beside its folder when CLAUDE_CONFIG_DIR is set, else in the home folder. */
 const claudeJson = (env: NodeJS.ProcessEnv) =>
   env.CLAUDE_CONFIG_DIR ? path.join(env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json');
@@ -222,7 +222,7 @@ function readSkill(file: string): Skill | null {
 }
 
 /** SKILL.md files under a folder, a few levels down at most. */
-function skillsUnder(dir: string, depth = 3): Skill[] {
+export function skillsUnder(dir: string, depth = 3): Skill[] {
   const out: Skill[] = [];
   const walk = (d: string, left: number) => {
     let entries: fs.Dirent[];

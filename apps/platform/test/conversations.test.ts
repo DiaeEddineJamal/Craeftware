@@ -1,6 +1,10 @@
 /* The shared context written into each request (DECISIONS.md D105), and titles from a first request. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contextFor, titleFrom, type Turn } from '../server/conversations.js';
+import { asConversation } from '../server/ai-import.js';
+import { contextFor, createConversations, titleFrom, type Turn } from '../server/conversations.js';
 
 const turn = (over: Partial<Turn>): Turn => ({
   id: 'x',
@@ -55,5 +59,29 @@ describe('a title', () => {
     const long = titleFrom('a hook that sends an e-mail to the dealer every time a new test drive is booked online');
     expect(long.endsWith('…')).toBe(true);
     expect(long.length).toBeLessThanOrEqual(61);
+  });
+});
+
+describe('conversations brought in from a CLI (D127)', () => {
+  it('tells the CLIs those turns were done outside Forge, never that they failed', () => {
+    const text = contextFor([turn({ outcome: 'imported', files: [{ path: 'src/a.ts', kind: 'changed' }] })]);
+    expect(text).toContain('done outside Forge');
+    expect(text).not.toContain('failed');
+  });
+
+  it('keeps one file per session, and lists which CLI it came from', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-conv-import-'));
+    try {
+      const convs = createConversations(home);
+      const c = asConversation({ cli: 'codex', id: 's1', title: 'From Codex', at: '2026-12-01T00:00:00.000Z' }, [
+        turn({ cli: 'codex', outcome: 'imported' }),
+      ]);
+      convs.importConversation('p1', c);
+      convs.importConversation('p1', c);
+      expect(convs.has('p1', c.id)).toBe(true);
+      expect(convs.list('p1')).toEqual([expect.objectContaining({ id: c.id, imported: 'codex', turns: 1 })]);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });

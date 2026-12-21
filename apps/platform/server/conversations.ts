@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName } from './ai.js';
 
-export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped';
+/** 'imported': done outside Forge, in a Claude Code or Codex session brought in (D127). */
+export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
 
 export type Turn = {
   id: string;
@@ -59,11 +60,15 @@ export type Conversation = {
   summary?: string;
   summaryUpTo?: number;
   compactedAt?: string;
+  /** Brought in from a CLI's own session on this computer (D127): which one, and when. */
+  imported?: { cli: CliName; session: string; at: string };
 };
 
 export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt' | 'updatedAt'> & {
   turns: number;
   clis: CliName[];
+  /** The CLI whose session it was brought in from (D127). */
+  imported?: CliName;
 };
 
 export class ConversationError extends Error {
@@ -114,7 +119,9 @@ export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
           ? 'on the working copy you are in now, not applied yet'
           : t.outcome === 'stopped'
             ? 'stopped before it finished'
-            : 'failed';
+            : t.outcome === 'imported'
+              ? 'done outside Forge, in its own session; may or may not still be in the project'
+              : 'failed';
   const block = (t: Turn, n: number, whole: boolean) => {
     const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${t.prompt}`];
     if (whole && t.said.length) lines.push(`   Answer: ${t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
@@ -188,6 +195,7 @@ export function createConversations(homeDir: string) {
               updatedAt: c.updatedAt,
               turns: c.turns.length,
               clis: [...new Set(c.turns.map((t) => t.cli))],
+              ...(c.imported ? { imported: c.imported.cli } : {}),
             };
           } catch {
             return null;
@@ -198,6 +206,16 @@ export function createConversations(homeDir: string) {
     },
 
     get,
+
+    /** Whether a conversation exists (an imported session's, D127). */
+    has(projectId: string, id: string) {
+      return fs.existsSync(fileOf(projectId, id));
+    },
+
+    /** Save a conversation brought in from a CLI's session (D127), whole; its id says which session it was. */
+    importConversation(projectId: string, c: Conversation): Conversation {
+      return write(projectId, c);
+    },
 
     create(projectId: string, title = ''): Conversation {
       const at = now();
