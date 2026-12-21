@@ -2,6 +2,20 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.9.0
+
+The back office's security, after an audit that attacked a generated project.
+
+- **Migration 4** (`sessions`): sessions can be ended. Signing out ends that session, a password change ends the person's others, an administrator's reset or a deleted account ends all of them, and `POST /api/auth/logout-everywhere` does it on request. **Everyone signs in once more after the upgrade**, scripts holding a bearer token too; accounts and passwords stay.
+- **CORS is for the public API only, without credentials**: `/api/public`, `/api/custom`, `/api/health` and the files. The session cookie is accepted from the API's own address only, for reads and writes: `corsOrigins` no longer lets the site (or a back office on another address) use it. Bearer tokens work as before from scripts and servers, but no longer from a browser on another origin to `/api/admin` or `/api/auth`.
+- **Unsafe addresses are refused**: links, menus, images, videos and builder blocks accept http, https, mailto, tel, paths of the site and `#`. Any other is refused when saved, with the field named (400, `code: 'address_refused'`). One stored before stays visible in the back office and is no longer published; the first start after the upgrade lists them in the log. A hook that returns one is refused too.
+- **Sign-in limits hold under parallel requests**, and there is a new one per address: 30 failed sign-ins per 15 minutes (`signIn`, env `LOGIN_MAX_PER_ADDRESS`), which doesn't stop people who signed in from that address in the last 30 days.
+- **New passwords**: 12 characters, not a common one, nor the person's name or e-mail. The ones in use keep working. `ADMIN_PASSWORD` must follow the rule when it creates the first administrator (an empty database only).
+- One warning in the log when forwarded headers arrive and `TRUST_PROXY` is not set.
+- Malformed input answers 400 instead of 500, a malformed cookie counts as signed out, and unknown addresses under `/api` answer 404 in JSON.
+- `GET /api/admin/collections/<name>` without the collection's permission gives the ID, slug and title of its published items only.
+- To do: behind HTTPS, set `TRUST_PROXY` (usually 1). Read the log of the first start for addresses to correct. If `custom/routes.ts` has routes the site calls **with cookies** from another origin, set their CORS headers there. An app that adds routes under `/api` to `api.app` after `createApi` must use `routes` (`/api/custom`) instead: `/api` now ends with a 404.
+
 ## 0.8.0
 
 - **The back office can be shown in a frame by the FrescoKit platform on the same machine** (D110): `adminFrameAncestors` (env `ADMIN_FRAME_ANCESTORS`, comma-separated) names local origins (`http://localhost:…`, `127.0.0.1`, `[::1]`) that may frame /admin; anything else is ignored, and without it the back office still refuses every frame (`frame-ancestors 'none'`, `X-Frame-Options: DENY`). Only the platform sets it, when it runs a project here.

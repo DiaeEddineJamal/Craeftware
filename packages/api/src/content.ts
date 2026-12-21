@@ -3,6 +3,7 @@
  * Saved content is merged over the site definition's defaults, so new fields always have a value.
  */
 import {
+  cleanAddresses,
   fieldsForLocale,
   mergeLocale,
   normalizeFields,
@@ -61,8 +62,9 @@ export function contentStore(site: Site, db: Db) {
   const prepareSettings = (fields: readonly Field[], data: any) =>
     cleanSettings(normalizeFields(fields, data ?? {}, ctx));
 
-  /** Content in one language, for the public site. */
-  const resolve = (fields: readonly Field[], data: any, locale: string) => resolveFields(fields, data, locale, ctx);
+  /** Content in one language, for the public site: an unsafe address stored before is left out. */
+  const resolve = (fields: readonly Field[], data: any, locale: string) =>
+    cleanAddresses(fields, resolveFields(fields, data, locale, ctx));
 
   /** Content for an editor working in one language, and that editor's changes merged back (D17). */
   const forLocale = (fields: readonly Field[], data: any, locale: string | undefined) =>

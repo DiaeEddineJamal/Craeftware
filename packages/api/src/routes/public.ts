@@ -3,7 +3,15 @@
  * language: `?locale=`, else the Accept-Language header, else the site's default language
  * (each value falls back to the default language when it has no translation).
  */
-import { labelText, plainText, searchNorm, withDefaults, type CollectionDef, type Site } from '@frescokit/schema';
+import {
+  isSafeAddress,
+  labelText,
+  plainText,
+  searchNorm,
+  withDefaults,
+  type CollectionDef,
+  type Site,
+} from '@frescokit/schema';
 import { Router, type Request, type Response } from 'express';
 import type { ContentStore } from '../content.js';
 import { contentLocale, fail, param, type Ctx } from '../http.js';
@@ -164,5 +172,5 @@ function safeHref(value: unknown): string | undefined {
   const href = typeof value === 'string' ? value : (value as { href?: unknown } | null)?.href;
   if (typeof href !== 'string') return undefined;
   const h = href.trim();
-  return /^(\/(?!\/)|#|https?:\/\/|mailto:)/i.test(h) ? h : undefined;
+  return isSafeAddress(h) && /^(\/|#|https?:\/\/|mailto:)/i.test(h) ? h : undefined;
 }

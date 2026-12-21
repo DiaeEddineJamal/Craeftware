@@ -125,6 +125,13 @@ const catalogue = {
     ar: 'إذا لم تكن صاحب هذا الطلب، فتجاهل هذه الرسالة وأبلغ المسؤول.',
   },
 
+  // ---- content
+  address_refused: {
+    fr: 'L’adresse « {value} » ({label}) n’est pas acceptée. Utilisez https://…, http://…, mailto:…, tel:…, une page du site (/contact) ou une ancre (#…).',
+    en: 'The address “{value}” ({label}) is not accepted. Use https://…, http://…, mailto:…, tel:…, a page of the site (/contact) or an anchor (#…).',
+    ar: 'العنوان «{value}» ({label}) غير مقبول. استخدم https://… أو http://… أو mailto:… أو tel:… أو صفحة من الموقع (/contact) أو علامة (#…).',
+  },
+
   // ---- team
   email_invalid: {
     fr: 'Adresse e-mail invalide.',

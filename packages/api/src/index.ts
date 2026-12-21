@@ -35,6 +35,7 @@ import { teamRoutes } from './routes/team.js';
 import { createAudit } from './security/audit.js';
 import { createLockout } from './security/lockout.js';
 import { purge, type PurgeResult } from './purge.js';
+import { reportDefaults, reportStored } from './security/addresses.js';
 import { createOtp } from './security/otp.js';
 import { passwordProblem } from './security/passwords.js';
 import { RateLimiter } from './security/rate-limit.js';
@@ -84,6 +85,8 @@ export type Api = {
 };
 
 const FORWARDED = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', 'forwarded'];
+/** The migration that came with the check of addresses: what is already stored is reported then, once. */
+const ADDRESS_CHECK = 4;
 
 export function createApi(site: Site, options: ApiOptions): Api {
   const opts = resolveOptions(options);
@@ -96,6 +99,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
     : Db.connect(options.databaseUrl!, (err) => log.error('database connection lost:', err.message));
   const permissions = sitePermissions(site);
   const audit = createAudit(db, log);
+  reportDefaults(site, log);
 
   const ctx: Ctx = {
     site,
@@ -246,6 +250,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
     async migrate() {
       const applied = await migrate(db, MIGRATIONS);
       await ensureRoles(db, ctx.permissionKeys, site.defaultLocale, (m) => log.log(m), notForEditors(site));
+      if (applied.includes(ADDRESS_CHECK)) await reportStored(site, db, log);
       return applied;
     },
     async seed(input = {}) {

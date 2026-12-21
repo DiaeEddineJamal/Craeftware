@@ -4,13 +4,16 @@
  * The engine has already checked the session; it sends the request on to the upstream with the
  * signed-in user, the language for messages and the client's address in headers, and a shared
  * secret the upstream checks, so the upstream trusts nothing else (it listens on localhost only).
- * Rich text is sanitised here, by the engine's own rules, before it leaves. The upstream answers
+ * Rich text is sanitised and unsafe addresses are refused here, by the engine's own rules, before it
+ * leaves. The upstream answers
  * errors with a catalogue key (`{ key, params?, ...extra }`), which the engine translates, or with
  * a ready message (`{ error }`, a client's refusal), which it passes on.
  */
+import { addressProblems } from '@frescokit/schema';
 import type { Request, Response } from 'express';
-import { body, messageLocale, sendError, type Ctx } from './http.js';
+import { body, messageLocale, param, sendError, type Ctx } from './http.js';
 import type { MessageKey } from './messages.js';
+import { refuse } from './security/addresses.js';
 import { clientIp } from './security/audit.js';
 import { cleanContent } from './security/sanitize.js';
 
@@ -43,6 +46,7 @@ export function forwarder(ctx: Ctx, upstream: Upstream) {
   const base = upstream.url.replace(/\/+$/, '');
   return async (req: Request, res: Response) => {
     const user = req.admin!;
+    refuse(ctx.site, req, addressProblems(ctx.site.collection(param(req, 'name'))?.fields ?? [], body(req)));
     const headers: Record<string, string> = {
       [UPSTREAM_HEADERS.secret]: upstream.secret,
       [UPSTREAM_HEADERS.user]: Buffer.from(

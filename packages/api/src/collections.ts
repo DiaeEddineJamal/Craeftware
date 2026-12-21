@@ -6,10 +6,11 @@
  * `collection:<name>`).
  */
 import type { Request } from 'express';
-import { fieldLabels } from '@frescokit/schema';
+import { addressProblems, fieldLabels } from '@frescokit/schema';
 import type { ContentStore } from './content.js';
 import { body, fail, label, runBefore, type Ctx } from './http.js';
 import { t } from './messages.js';
+import { refuse } from './security/addresses.js';
 import { changedKeys, plain } from './security/audit.js';
 import { can } from './security/rbac.js';
 
@@ -68,6 +69,7 @@ export function collectionActions(ctx: Ctx, store: ContentStore) {
     const { id: _id, _published, _sort, _updatedAt, ...raw } = body(req);
     const published = _published !== false;
     const merged = store.prepare(def.fields, store.merge(def.fields, raw, stored?.data, editLocale(req)));
+    refuse(site, req, addressProblems(def.fields, merged));
     withSlug(def, merged);
     const user = req.admin ?? null;
     const target = {
@@ -84,6 +86,7 @@ export function collectionActions(ctx: Ctx, store: ContentStore) {
     );
     const { data, slug } =
       hooked === merged || !hooked ? withSlug(def, merged) : withSlug(def, store.prepare(def.fields, hooked));
+    if (data !== merged) refuse(site, req, addressProblems(def.fields, data));
     if (published && !stored?.published)
       await runBefore(ctx, req, 'entry.beforePublish', { collection: def.name, id, data, user }, target);
     return { def, data, slug, published };

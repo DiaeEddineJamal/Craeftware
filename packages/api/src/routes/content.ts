@@ -9,9 +9,10 @@ import { collectionActions } from '../collections.js';
 import { forwarder, type Upstream } from '../forward.js';
 import type { ContentStore } from '../content.js';
 import { body, fail, label, messageLocale, need, param, runBefore, type Ctx } from '../http.js';
+import { refuse } from '../security/addresses.js';
 import { changedKeys } from '../security/audit.js';
 import { can } from '../security/rbac.js';
-import { fieldLabels, labelText, type Field } from '@frescokit/schema';
+import { addressProblems, fieldLabels, labelText, type Field } from '@frescokit/schema';
 
 export function contentRoutes(
   ctx: Ctx,
@@ -108,6 +109,7 @@ export function contentRoutes(
     const locale = editLocale(req);
     const before = await store.readSettings(def.key);
     const merged = store.prepareSettings(def.fields, store.merge(def.fields, body(req).data, before, locale));
+    refuse(site, req, addressProblems(def.fields, merged));
     const hooked = await runBefore(
       ctx,
       req,
@@ -116,6 +118,7 @@ export function contentRoutes(
       { section: `settings:${def.key}`, targetId: def.key, targetLabel: label(site, def.label) },
     );
     const data = hooked === merged || !hooked ? merged : store.prepareSettings(def.fields, hooked);
+    if (data !== merged) refuse(site, req, addressProblems(def.fields, data));
     const prev = await db.one<any>('SELECT data FROM settings WHERE key = $1', [def.key]);
     if (prev) await store.saveRevision('settings', def.key, prev.data, by(req));
     await db.q(
@@ -169,6 +172,11 @@ export function contentRoutes(
     const fields = site.pageFields(def.slug);
     const merged = store.prepare(fields, store.merge(fields, b.data, before.data, locale));
     const seo = store.prepare(site.builder.seoFields, store.merge(site.builder.seoFields, b.seo, before.seo, locale));
+    const seoProblems = addressProblems(site.builder.seoFields, seo).map((p) => ({
+      ...p,
+      labels: ['SEO', ...p.labels],
+    }));
+    refuse(site, req, [...addressProblems(fields, merged), ...seoProblems]);
     const hooked = await runBefore(
       ctx,
       req,
@@ -177,6 +185,7 @@ export function contentRoutes(
       { section: 'pages', targetId: def.slug, targetLabel: label(site, def.label) },
     );
     const data = hooked === merged || !hooked ? merged : store.prepare(fields, hooked);
+    if (data !== merged) refuse(site, req, addressProblems(fields, data));
     const prev = await db.one<any>('SELECT data FROM pages WHERE slug = $1', [def.slug]);
     if (prev) await store.saveRevision('page', def.slug, prev.data, by(req));
     await db.q(
@@ -295,8 +304,8 @@ export function contentRoutes(
   });
 
   /* ---------- collections (collections.ts)
-     Listing a collection is open to every signed-in user: reference fields in other forms (a page
-     picking articles) need it. Everything else needs the collection's permission. A collection
+     Listing a collection is open to every signed-in user, published titles only without its
+     permission: reference fields in other forms (a page picking articles) need it. Everything else needs the collection's permission. A collection
      another layer serves (a Nest project's modules, D59) passes on to it, or is forwarded to the
      process that serves it (a Spring Boot project's modules, D72). */
   const actions = collectionActions(ctx, store);

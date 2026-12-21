@@ -29,6 +29,13 @@ import type { ContentStore } from '../content.js';
 import { body, fail, label, messageLocale, need, param, sendError, type Ctx, runBefore } from '../http.js';
 import { builderFormWarnings } from '../privacy.js';
 import { t } from '../messages.js';
+import {
+  cleanDocAddresses,
+  cleanSectionAddresses,
+  docProblems,
+  refuse,
+  sectionProblems,
+} from '../security/addresses.js';
 import { can } from '../security/rbac.js';
 import { cleanContent } from '../security/sanitize.js';
 
@@ -56,6 +63,12 @@ export function blockStore(ctx: Ctx) {
     updatedBy: r.updated_by,
   });
 
+  /** What the public gets: an unsafe address stored before is left out. */
+  const publicOut = (r: any): CustomPage => {
+    const p = out(r);
+    return { ...p, doc: cleanDocAddresses(b, p.doc) };
+  };
+
   /** Published custom pages (of one language), for the site's links and search. */
   const publishedPages = async (locale?: string) =>
     (
@@ -65,11 +78,11 @@ export function blockStore(ctx: Ctx) {
           : 'SELECT * FROM custom_pages WHERE published = true ORDER BY id',
         locale ? [locale] : [],
       )
-    ).map(out);
+    ).map(publicOut);
 
   const publishedPage = async (route: string) => {
     const r = await db.one('SELECT * FROM custom_pages WHERE route = $1 AND published = true', [route]);
-    return r ? out(r) : null;
+    return r ? publicOut(r) : null;
   };
 
   /** Sections added to a site page in one language ([] when none, or when the page cannot have any). */
@@ -80,7 +93,7 @@ export function blockStore(ctx: Ctx) {
       slug,
       locale,
     ]);
-    return b.cleanSections(r?.sections);
+    return cleanSectionAddresses(b, b.cleanSections(r?.sections));
   };
 
   /** Text of the visible added blocks of every page in one language, by slug, for the site search. */
@@ -356,6 +369,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     const problem = await routeError(req, route, id);
     if (problem) routeFail(problem);
     const doc = cleanContent(b.cleanDoc(x.doc ?? prev.doc));
+    refuse(site, req, docProblems(b, doc));
     const placements = cleanContent(cleanPlacements(x.placements ?? prev.placements));
     const published = typeof x.published === 'boolean' ? x.published : prev.published;
     if (published && !prev.published)
@@ -493,6 +507,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
   r.put('/page-blocks/:slug', async (req, res) => {
     const { def, locale } = blockTarget(req);
     const sections = cleanContent(b.cleanSections(body(req).sections));
+    refuse(site, req, sectionProblems(b, sections));
     const prev = await readBlocks(def.slug, locale);
     const before = b.cleanSections(prev?.sections);
     if (JSON.stringify(before) === JSON.stringify(sections)) return res.json(blocksOut(def, locale, prev));
@@ -546,7 +561,7 @@ export function publicCustomPageRoutes(ctx: Ctx, blocks: BlockStore): Router {
     if (row?.data?.kind !== 'cpage') return sendError(ctx, req, res, 404, 'preview_expired');
     res.json({
       ...row.data,
-      doc: b.cleanDoc(row.data.doc),
+      doc: cleanDocAddresses(b, b.cleanDoc(row.data.doc)),
       placements: [],
       dir: site.locale(row.data.locale)?.dir ?? 'ltr',
     });
