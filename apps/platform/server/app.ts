@@ -417,7 +417,7 @@ export function createPlatform({
     const template = summary.found && summary.kind === 'template';
     res.json({
       ...summary,
-      site: template ? describeSite(summary.path) : null,
+      site: template ? await describeSite(summary.path) : null,
       hooks: template ? hookNames(summary.path) : [],
       canvas: e.canvas ?? {},
     });
@@ -485,9 +485,9 @@ export function createPlatform({
     res.json(runner.status(req.params.id!, path.basename(root)));
   });
   /** The project's own colour from its site definition, for the back office credentials card (D125). */
-  api.get('/projects/:id/brand', (req, res) => {
+  api.get('/projects/:id/brand', async (req, res) => {
     templateOnly(req.params.id!);
-    res.json(siteBrand(projectRoot(req.params.id!)));
+    res.json(await siteBrand(projectRoot(req.params.id!)));
   });
   /** The project's commits over the last year, from its git history (D108). */
   api.get('/projects/:id/activity', (req, res) => {
@@ -562,8 +562,8 @@ export function createPlatform({
    * code slot; FrescoKit's shared modules, promoting one and adding one to a project.
    */
   /** The site's own collections (not its modules'), when the project can be read. */
-  const siteCollections = (root: string) => {
-    const d = describeSite(root);
+  const siteCollections = async (root: string) => {
+    const d = await describeSite(root);
     return d.ok ? d.site.collections.filter((c) => !c.module).map((c) => c.name) : undefined;
   };
   api.get('/projects/:id/modules', (req, res) => {
@@ -571,9 +571,9 @@ export function createPlatform({
     res.json(listModules(projectRoot(req.params.id!)));
   });
   /** What the project came with (D116): its own collections and forms, and the platform's sections. */
-  api.get('/projects/:id/modules/included', (req, res) => {
+  api.get('/projects/:id/modules/included', async (req, res) => {
     templateOnly(req.params.id!);
-    const d = describeSite(projectRoot(req.params.id!));
+    const d = await describeSite(projectRoot(req.params.id!));
     const site = d.ok ? d.site : null;
     res.json({
       collections: (site?.collections ?? [])
@@ -940,21 +940,32 @@ export function createPlatform({
       // the platform restarted and its copies went: what was left pending can no longer be applied
       c = conversations.update(pid, c.id, (x) => {
         x.run = null;
-        for (const t of x.turns) if (t.outcome === 'pending') t.outcome = 'discarded';
+        for (const t of x.turns) {
+          if (t.outcome === 'pending') t.outcome = 'discarded';
+          t.kept = false;
+        }
       });
+    // an Apply whose undo is gone (its files cleared away) can no longer be undone
+    if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     const changes = c.run ? ai.changesOf(c.run) : null;
     return { ...c, review: c.run && changes ? { run: c.run, changes } : null };
   };
   /** Settles the pending turns once the working copy is applied or discarded. */
-  const settle = (pid: string, cid: string, outcome: 'applied' | 'discarded', applied: string[] = []) =>
-    conversations.update(pid, cid, (x) => {
+  const settle = (pid: string, cid: string, outcome: 'applied' | 'discarded', applied: string[] = []) => {
+    const settled: string[] = [];
+    const c = conversations.update(pid, cid, (x) => {
       x.run = null;
       for (const t of x.turns)
-        if (t.outcome === 'pending') {
-          t.outcome = outcome;
+        if (t.outcome === 'pending' || t.kept) {
+          settled.push(t.id);
+          // a stopped or failed turn whose work was kept keeps its outcome (D129); it records what was applied
+          if (t.outcome === 'pending') t.outcome = outcome;
+          t.kept = false;
           if (outcome === 'applied') t.applied = applied.filter((f) => t.files.some((g) => g.path === f));
         }
     });
+    return { c, settled };
+  };
 
   api.get('/projects/:id/conversations', (req, res) => {
     projectRoot(req.params.id!);
@@ -976,6 +987,7 @@ export function createPlatform({
     projectRoot(req.params.id!);
     const c = conversations.remove(req.params.id!, req.params.cid!);
     if (c.run) ai.discard(c.run);
+    if (c.undo) ai.dropUndo(c.undo.id);
     res.json({ ok: true });
   });
   api.post('/projects/:id/conversations/:cid/turns', async (req, res) => {
@@ -1137,14 +1149,19 @@ export function createPlatform({
                 prompt: `${prompt}\n\n(You are mentioned too: do your part, building on the turn just before.)`,
               });
         } catch (e) {
+          // a run that stops or fails keeps what it did (D129): its copy, with this turn's changes, waits for review
+          const kept = [live.runId, runFrom].find((id) => id && ai.changesOf(id)) ?? null;
+          const keptChanges = kept ? (ai.changesOf(kept) ?? []) : [];
           record((c) => {
             const t = c.turns.find((x) => x.id === turn.id);
             if (t)
               Object.assign(t, conversations.split(lines), {
-                outcome: e instanceof AiError && e.code === 'ai_stopped' ? 'stopped' : 'failed',
+                outcome:
+                  e instanceof AiError && (e.code === 'ai_stopped' || e.code === 'ai_stalled') ? 'stopped' : 'failed',
+                files: keptChanges.map(({ path: p, kind }) => ({ path: p, kind })),
+                ...(keptChanges.length ? { kept: true } : {}),
               });
-            // a follow-up keeps its copy (and its earlier changes); a first turn's copy is gone
-            c.run = runFrom && ai.changesOf(runFrom) ? runFrom : null;
+            c.run = kept;
           });
           running.delete(`${pid}:${cid}`);
           throw e;
@@ -1181,12 +1198,33 @@ export function createPlatform({
     const c = conversations.get(pid, req.params.cid!);
     if (!c.run) throw new AiError(404, 'ai_run_unknown');
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
-    const out = ai.apply(root, c.run, files);
+    const out = ai.apply(root, c.run, files, req.body?.force === true);
     // a module the AI wrote reaches the back office through the modules index (D116)
     // only in a template project: a project from scratch may have its own custom/modules/ (D126)
     if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
       writeIndex(root);
-    settle(pid, c.id, 'applied', out.applied);
+    // this Apply can be undone; an earlier one no longer can (D129)
+    if (c.undo) ai.dropUndo(c.undo.id);
+    const { settled } = settle(pid, c.id, 'applied', out.applied);
+    conversations.update(pid, c.id, (x) => {
+      x.undo = { id: out.undo, at: new Date().toISOString(), files: out.applied, turns: settled };
+    });
+    res.json(out);
+  });
+  /** Undo the conversation's last Apply (D129): its files back as they were, if nothing changed them since. */
+  api.post('/projects/:id/conversations/:cid/undo', (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    const c = conversations.get(pid, req.params.cid!);
+    if (!c.undo) throw new AiError(404, 'ai_undo_none');
+    const out = ai.undo(root, c.undo.id);
+    const turns = c.undo.turns;
+    conversations.update(pid, c.id, (x) => {
+      x.undo = null;
+      for (const t of x.turns) if (turns.includes(t.id)) t.undone = true;
+    });
+    if (entry(pid).kind !== 'scratch' && out.restored.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
+      writeIndex(root);
     res.json(out);
   });
   api.post('/projects/:id/conversations/:cid/discard', (req, res) => {
@@ -1203,7 +1241,10 @@ export function createPlatform({
     templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     const spec = { ...(req.body?.spec ?? {}), name: req.params.name };
-    const saved = saveModule(root, spec, { slot: req.body?.slot === true, siteCollections: siteCollections(root) });
+    const saved = saveModule(root, spec, {
+      slot: req.body?.slot === true,
+      siteCollections: await siteCollections(root),
+    });
     await generate(root);
     res.json(saved);
   });
@@ -1225,7 +1266,7 @@ export function createPlatform({
   api.post('/projects/:id/modules/from-library', async (req, res) => {
     templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
-    const added = addShared(root, String(req.body?.name ?? ''), libraryDir, siteCollections(root));
+    const added = addShared(root, String(req.body?.name ?? ''), libraryDir, await siteCollections(root));
     await generate(root);
     res.json(added);
   });
@@ -1335,10 +1376,10 @@ export function createPlatform({
   }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof PlatformError) return res.status(err.status).json({ error: err.code, ...err.details });
+    if (err instanceof PlatformError || err instanceof AiError)
+      return res.status(err.status).json({ error: err.code, ...err.details });
     if (
       err instanceof FileError ||
-      err instanceof AiError ||
       err instanceof ConversationError ||
       err instanceof MemoryError ||
       err instanceof ConnectorError ||

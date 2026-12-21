@@ -7,6 +7,7 @@
  * applied (only the files ticked and allowed) or discarded.
  */
 import {
+  ArrowCounterClockwise,
   Brain,
   DownloadSimple,
   FloppyDisk,
@@ -57,6 +58,16 @@ import {
 } from './Choices';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@frescokit/ui/dialog';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
@@ -103,6 +114,10 @@ type Turn = {
   files: { path: string; kind: Change['kind'] }[];
   outcome: Outcome;
   applied?: string[];
+  /** Stopped or failed with its work kept for review (D129). */
+  kept?: boolean;
+  /** Its Apply was undone (D129). */
+  undone?: boolean;
   model?: string;
   effort?: string;
   skill?: string;
@@ -121,6 +136,8 @@ type Conversation = {
   turns: Turn[];
   run: string | null;
   review: { run: string; changes: Change[] } | null;
+  /** The last Apply, while it can be undone (D129). */
+  undo?: { id: string; at: string; files: string[]; turns: string[] } | null;
   compactedAt?: string;
   /** Brought in from a CLI's own session (D127). */
   imported?: { cli: CliName; session: string; at: string };
@@ -906,11 +923,19 @@ function SavedTurn({
       tone: 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success',
     },
     discarded: { label: t('ai_out_discarded'), tone: 'text-foreground-subtle' },
-    failed: { label: t('ai_st_error_short'), tone: 'text-destructive' },
-    stopped: { label: t('ai_out_stopped'), tone: 'text-foreground-subtle' },
+    failed: {
+      label: turn.kept ? t('ai_out_failed_kept', { n: turn.files.length }) : t('ai_st_error_short'),
+      tone: 'text-destructive',
+    },
+    stopped: {
+      label: turn.kept ? t('ai_out_stopped_kept', { n: turn.files.length }) : t('ai_out_stopped'),
+      tone: turn.kept ? 'text-primary' : 'text-foreground-subtle',
+    },
     imported: { label: t('ai_out_imported'), tone: 'text-foreground-subtle' },
   };
-  const end = turn.outcome === 'working' ? null : ended[turn.outcome];
+  const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
+  // an Apply undone says so beside what it wrote (D129)
+  const end = settled && turn.undone ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` } : settled;
   return (
     <article className="grid min-w-0 gap-4" aria-label={turn.prompt}>
       {turn.attached?.length ? <SentFiles files={turn.attached} projectId={projectId} /> : null}
@@ -1075,6 +1100,8 @@ function Session({
   const [failed, setFailed] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [chosen, setChosen] = useState<Set<string> | null>(null);
+  // files the project changed since the copy was made, where the AI's changes clash with them (D129)
+  const [conflicts, setConflicts] = useState<string[] | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -1230,12 +1257,15 @@ function Session({
   // a core change waits for a deliberate tick (D116): it is allowed, but an upgrade replaces it
   const picked =
     chosen ?? new Set(review?.changes.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path));
-  const apply = () =>
-    void api<{ applied: string[] }>(`/api/projects/${projectId}/conversations/${cid}/apply`, {
-      body: { files: [...picked] },
+  const apply = (force = false) =>
+    void api<{ applied: string[]; merged: string[] }>(`/api/projects/${projectId}/conversations/${cid}/apply`, {
+      body: { files: [...picked], force },
     })
       .then((r) => {
-        toast.success(t('ai_applied', { n: r.applied.length }));
+        setConflicts(null);
+        toast.success(t('ai_applied', { n: r.applied.length }), {
+          description: r.merged.length ? t('ai_applied_merged', { n: r.merged.length }) : undefined,
+        });
         onApplied?.();
         for (const key of ['files', 'file', 'project', 'modules'])
           void qc.invalidateQueries({ queryKey: [key, projectId] });
@@ -1243,7 +1273,48 @@ function Session({
         setChosen(null);
         refresh();
       })
-      .catch((e) => toast.error(t(errorKey(e))));
+      .catch((e) => {
+        if (e instanceof PlatformError && e.code === 'ai_apply_conflict') setConflicts(e.details.files ?? []);
+        else toast.error(t(errorKey(e)));
+      });
+  // the last Apply put back as it was (D129), when nothing changed its files since
+  const undo = () =>
+    void api<{ restored: string[] }>(`/api/projects/${projectId}/conversations/${cid}/undo`, { body: {} })
+      .then((r) => {
+        toast.success(t('ai_undone', { n: r.restored.length }));
+        onApplied?.();
+        for (const key of ['files', 'file', 'project', 'modules'])
+          void qc.invalidateQueries({ queryKey: [key, projectId] });
+        refresh();
+      })
+      .catch((e) => {
+        if (e instanceof PlatformError && e.code === 'ai_undo_changed')
+          toast.error(t('error_ai_undo_changed'), { description: (e.details.files ?? []).join(', ') });
+        else toast.error(t(errorKey(e)));
+      });
+  const conflictDialog = (
+    <AlertDialog open={!!conflicts} onOpenChange={(o) => !o && setConflicts(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('ai_conflict_title', { n: conflicts?.length ?? 0 })}</AlertDialogTitle>
+          <AlertDialogDescription>{t('ai_conflict_lead')}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul className="grid max-h-48 gap-1 overflow-y-auto rounded-lg border bg-muted/40 p-2">
+          {(conflicts ?? []).map((f) => (
+            <li key={f} dir="ltr" className="truncate text-start font-mono text-xs">
+              {f}
+            </li>
+          ))}
+        </ul>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('ai_conflict_keep')}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => apply(true)}>
+            {t('ai_conflict_force')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 
   // review: the files on one side, the chosen file's diff on the other
   if (review && reviewing) {
@@ -1254,6 +1325,7 @@ function Session({
     const diff = review.changes.find((x) => x.path === file)?.diff ?? '';
     return (
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {conflictDialog}
         <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
           <Button variant="ghost" size="sm" onClick={() => setReviewing(false)}>
             {t('ai_back_to_conv')}
@@ -1265,7 +1337,7 @@ function Session({
           <Button variant="outline" onClick={discard}>
             {t('ai_discard')}
           </Button>
-          <Button onClick={apply} disabled={!picked.size}>
+          <Button onClick={() => apply()} disabled={!picked.size}>
             {t('ai_apply', { n: picked.size })}
           </Button>
         </div>
@@ -1477,6 +1549,19 @@ function Session({
                 {t('ai_discard')}
               </Button>
             )}
+          </div>
+        ) : null}
+        {/* the last Apply can be undone while nothing changed its files since (D129) */}
+        {c?.undo && !review && !live ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm">
+              {t('ai_undo_lead', { n: c.undo.files.length })}
+              <span className="block text-xs text-muted-foreground">{t('ai_undo_hint')}</span>
+            </p>
+            <Button size="sm" variant="outline" onClick={undo}>
+              <ArrowCounterClockwise />
+              {t('ai_undo')}
+            </Button>
           </div>
         ) : null}
         <div ref={bottom} />

@@ -681,3 +681,139 @@ describe('projects from scratch (D126)', () => {
     expect(lines).toContain('backoffice');
   });
 });
+
+describe('protecting the work (D129)', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  beforeAll(async () => {
+    // a short silence limit, so a stalled run can be seen in a test
+    p = await platform({ ...fakeAiEnv().env, FRESCOKIT_AI_IDLE_MS: '2500' });
+  });
+  const conversation = async () =>
+    (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body.id as string;
+  const turn = async (cid: string, prompt: string) => {
+    const r = await p.api(`/api/projects/${p.id}/conversations/${cid}/turns`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt },
+    });
+    return { job: r.body.job as string };
+  };
+  const saved = async (cid: string) => (await p.api(`/api/projects/${p.id}/conversations/${cid}`)).body;
+  const hooks = () => path.join(root, 'custom/hooks.ts');
+  /** Waits until the running job has said this line, and returns its run. */
+  const until = async (job: string, line: string) => {
+    for (let i = 0; i < 80; i++) {
+      const events = (await eventsSoFar(job)) as any[];
+      const run = events.find((e) => e.type === 'line' && e.text.startsWith('run '))?.text.slice(4);
+      if (run && events.some((e) => e.type === 'line' && e.text === line)) return run as string;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(`never said: ${line}`);
+  };
+
+  it('keeps what a stopped first turn did, for review and Apply', async () => {
+    const cid = await conversation();
+    const { job } = await turn(cid, 'edit then wait');
+    const run = await until(job, 'Started on the hooks.');
+    await p.api(`/api/projects/${p.id}/ai/${run}/cancel`, { method: 'POST' });
+    expect((await p.follow(job)).at(-1)).toMatchObject({ type: 'failed', error: 'ai_stopped' });
+    const c = await saved(cid);
+    expect(c.turns[0]).toMatchObject({ outcome: 'stopped', kept: true });
+    expect(c.turns[0].files.map((f: any) => f.path)).toContain('custom/hooks.ts');
+    expect(c.review.changes.find((x: any) => x.path === 'custom/hooks.ts').diff).toContain('half-done');
+    const applied = await p.api(`/api/projects/${p.id}/conversations/${cid}/apply`, {
+      method: 'POST',
+      body: { files: ['custom/hooks.ts'] },
+    });
+    expect(applied.body.applied).toEqual(['custom/hooks.ts']);
+    expect(fs.readFileSync(hooks(), 'utf8')).toContain('half-done by the fake Claude Code');
+    const after = await saved(cid);
+    expect(after.turns[0]).toMatchObject({ outcome: 'stopped', kept: false, applied: ['custom/hooks.ts'] });
+  }, 30_000);
+
+  it('stops a run that stays silent, and keeps its work too', async () => {
+    const cid = await conversation();
+    const { job } = await turn(cid, 'edit then wait');
+    expect((await p.follow(job)).at(-1)).toMatchObject({ type: 'failed', error: 'ai_stalled' });
+    const c = await saved(cid);
+    expect(c.turns[0]).toMatchObject({ outcome: 'stopped', kept: true });
+    expect(c.review.changes.map((x: any) => x.path)).toContain('custom/hooks.ts');
+    await p.api(`/api/projects/${p.id}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+    expect((await saved(cid)).turns[0].kept).toBe(false);
+  }, 30_000);
+
+  it('merges a file the project changed meanwhile, and names the ones that clash', async () => {
+    // the person changes the top of the file while the AI adds at its end: both are kept
+    const cid = await conversation();
+    await p.follow((await turn(cid, 'a merge test')).job);
+    fs.writeFileSync(hooks(), `// edited by the person\n${fs.readFileSync(hooks(), 'utf8')}`);
+    const merged = await p.api(`/api/projects/${p.id}/conversations/${cid}/apply`, {
+      method: 'POST',
+      body: { files: ['custom/hooks.ts'] },
+    });
+    expect(merged.body).toMatchObject({ applied: ['custom/hooks.ts'], merged: ['custom/hooks.ts'] });
+    const text = fs.readFileSync(hooks(), 'utf8');
+    expect(text).toContain('// edited by the person');
+    expect(text).toContain('written by the fake Claude Code: a merge test');
+
+    // the person adds at the same place, and makes AI.md the AI also makes: nothing is written
+    const other = await conversation();
+    await p.follow((await turn(other, 'a clash test')).job);
+    fs.appendFileSync(hooks(), '\n// the person’s own last line\n');
+    fs.writeFileSync(path.join(root, 'AI.md'), '# the person’s own\n');
+    const before = fs.readFileSync(hooks(), 'utf8');
+    const refused = await p.api(`/api/projects/${p.id}/conversations/${other}/apply`, {
+      method: 'POST',
+      body: { files: ['custom/hooks.ts', 'AI.md'] },
+    });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toBe('ai_apply_conflict');
+    expect(refused.body.files.sort()).toEqual(['AI.md', 'custom/hooks.ts']);
+    expect(fs.readFileSync(hooks(), 'utf8')).toBe(before);
+    expect(fs.readFileSync(path.join(root, 'AI.md'), 'utf8')).toBe('# the person’s own\n');
+
+    // written over when the person says so, and then undone: both files back as the person left them
+    const forced = await p.api(`/api/projects/${p.id}/conversations/${other}/apply`, {
+      method: 'POST',
+      body: { files: ['custom/hooks.ts', 'AI.md'], force: true },
+    });
+    expect(forced.body.applied.sort()).toEqual(['AI.md', 'custom/hooks.ts']);
+    expect(fs.readFileSync(hooks(), 'utf8')).toContain('a clash test');
+    expect(fs.readFileSync(hooks(), 'utf8')).not.toContain('the person’s own last line');
+    expect((await saved(other)).undo.files.sort()).toEqual(['AI.md', 'custom/hooks.ts']);
+    const undone = await p.api(`/api/projects/${p.id}/conversations/${other}/undo`, { method: 'POST', body: {} });
+    expect(undone.body.restored.sort()).toEqual(['AI.md', 'custom/hooks.ts']);
+    expect(fs.readFileSync(hooks(), 'utf8')).toBe(before);
+    expect(fs.readFileSync(path.join(root, 'AI.md'), 'utf8')).toBe('# the person’s own\n');
+    const after = await saved(other);
+    expect(after.undo).toBeNull();
+    expect(after.turns[0]).toMatchObject({ outcome: 'applied', undone: true });
+    expect(
+      (await p.api(`/api/projects/${p.id}/conversations/${other}/undo`, { method: 'POST', body: {} })).body.error,
+    ).toBe('ai_undo_none');
+    fs.rmSync(path.join(root, 'AI.md'));
+  }, 60_000);
+
+  it('removes a file Apply added, and refuses to undo over a file changed since', async () => {
+    const cid = await conversation();
+    await p.follow((await turn(cid, 'an undo test')).job);
+    await p.api(`/api/projects/${p.id}/conversations/${cid}/apply`, {
+      method: 'POST',
+      body: { files: ['custom/hooks.ts', 'AI.md'] },
+    });
+    expect(fs.existsSync(path.join(root, 'AI.md'))).toBe(true);
+    fs.appendFileSync(hooks(), '\n// changed after the Apply\n');
+    const refused = await p.api(`/api/projects/${p.id}/conversations/${cid}/undo`, { method: 'POST', body: {} });
+    expect(refused).toMatchObject({ status: 409, body: { error: 'ai_undo_changed', files: ['custom/hooks.ts'] } });
+    // nothing was undone: the added file is still there
+    expect(fs.existsSync(path.join(root, 'AI.md'))).toBe(true);
+    fs.rmSync(path.join(root, 'AI.md'));
+  }, 60_000);
+
+  it('gives the AI the module format the rules point at, outside its changes', async () => {
+    const cid = await conversation();
+    const events = await p.follow((await turn(cid, 'show atelier')).job);
+    expect(events.filter((e: any) => e.type === 'line').map((e: any) => e.text)).toContain('module types: true');
+    expect(events.at(-1).result.changes.some((x: any) => x.path.startsWith('.atelier'))).toBe(false);
+    await p.api(`/api/projects/${p.id}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+  });
+});

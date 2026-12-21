@@ -46,6 +46,10 @@ export type Turn = {
   tools?: { command: string; output: string; exit: number | null }[];
   /** The files Apply wrote, once applied. */
   applied?: string[];
+  /** Stopped or failed with its work kept for review (D129), until Apply or Discard. */
+  kept?: boolean;
+  /** Its Apply was undone (D129). */
+  undone?: boolean;
 };
 
 export type Conversation = {
@@ -56,6 +60,8 @@ export type Conversation = {
   turns: Turn[];
   /** The working copy follow-ups build on, until Apply or Discard. */
   run: string | null;
+  /** The last Apply, while it can be undone (D129): its id, when, and the turns it settled. */
+  undo?: { id: string; at: string; files: string[]; turns: string[] } | null;
   /** After Compact (D116): the summary of the turns before summaryUpTo, which later requests carry instead. */
   summary?: string;
   summaryUpTo?: number;

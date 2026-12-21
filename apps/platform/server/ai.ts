@@ -21,6 +21,8 @@ export type CliName = (typeof CLIS)[number];
 export type CliInfo = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
 
 export type Change = {
+  /** The file did not exist when the copy was made: Apply adds it (D129). */
+  isNew?: boolean;
   path: string;
   kind: 'added' | 'changed' | 'deleted';
   /** Whether Apply may write it (the code tab's rules); else why not. */
@@ -33,6 +35,8 @@ export class AiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** More for the page: the files in conflict at Apply or Undo, for example. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(code);
   }
@@ -40,14 +44,19 @@ export class AiError extends Error {
 
 const SKIP = new Set(['node_modules', 'dist', '.git', 'uploads']);
 const MAX_PROMPT = 4000;
-const TIME_LIMIT = 10 * 60_000;
+/**
+ * A run is stopped after this long with no word from the CLI (D129), not after a fixed time: an ultracode
+ * run can work well past ten minutes. Its work so far is kept. The hard limit only catches a runaway.
+ */
+const IDLE_LIMIT = 15 * 60_000;
+const HARD_LIMIT = 4 * 60 * 60_000;
 
 /** The rules every run gets first: Codex doesn't read CLAUDE.md, and both get them the same way. */
 export const RULES = `You are changing a FrescoKit client project. Its rules (CLAUDE.md says the same):
 - You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a FrescoKit upgrade replaces core/.
 - The back office ships as a built package in core/vendor (no source in this project): change its look and texts through the site's settings in custom/, and say so when a request needs its source.
 - You may create new parts, such as a public front end, in their own folder.
-- A new back-office module (a collection with its own screen) is a file custom/modules/<key>.module.json in the format the module builder writes (the ModuleSpec type in node_modules/@frescokit/schema/dist/modules.d.ts); FrescoKit adds it to custom/modules/index.ts when it is applied.
+- A new back-office module (a collection with its own screen) is a file custom/modules/<key>.module.json in the format the module builder writes (the ModuleSpec type, copied for you into .atelier/modules.d.ts); FrescoKit adds it to custom/modules/index.ts when it is applied.
 - Every user-facing text has French, English and Arabic versions.
 - Only edit files; don't run commands.
 - When asked for an image, generate it but do not write it into the project: the person sees it in the conversation and saves it where they want. Put an image in the project only when they ask you to.
@@ -169,6 +178,16 @@ function attachFiles(copy: string, files: { path: string; name: string; image: b
     text: `The person attached these files to the request (read them): ${names.join(', ')}.\n\n`,
     images: files.filter((f) => f.image).map((f) => `.atelier/${f.name}`),
   };
+}
+
+/** The ModuleSpec type file (D129): the project's own install, or else the platform's, found up from here. */
+function moduleTypes(root: string): string | null {
+  const at = (dir: string) => path.join(dir, 'node_modules', '@frescokit', 'schema', 'dist', 'modules.d.ts');
+  if (fs.existsSync(at(root))) return at(root);
+  for (let dir = path.dirname(fileURLToPath(import.meta.url)); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(at(dir))) return at(dir);
+    if (path.dirname(dir) === dir) return null;
+  }
 }
 
 type Exec = { file: string; shell: boolean };
@@ -325,11 +344,42 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     copy: string;
     child: ChildProcess | null;
     changes: Change[] | null;
+    /** Stopped by the platform after a long silence (D129), not by the person. */
+    stalled?: boolean;
     /** A message for the AI while it works (D116): true when it got it, false when it cannot take one now. */
     steer?: (text: string) => boolean;
   };
   const runs = new Map<string, Run>();
   const busy = new Set<string>();
+  // the silence that stops a run (D129); tests shorten it
+  const idleLimit = Number(env.FRESCOKIT_AI_IDLE_MS) || IDLE_LIMIT;
+  /** What each Apply replaced, to undo it (D129): in the platform's home, so it outlives a restart. */
+  const undoRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'apply-undo' : 'frescokit-apply-undo');
+
+  const sha1 = (b: Buffer) => crypto.createHash('sha1').update(b).digest('hex');
+  /** A file as it was when the copy was made: the copy's index holds every file's starting version. */
+  const startOf = (copy: string, file: string): Buffer | null => {
+    const r = spawnSync('git', ['show', `:${file}`], { cwd: copy, maxBuffer: 256 * 1024 * 1024 });
+    return r.status === 0 ? (r.stdout as Buffer) : null;
+  };
+  /**
+   * The project's version and the AI's merged against where both started (git merge-file); null when
+   * they clash, or for a file that is not text.
+   */
+  const mergeThree = (now: Buffer, base: Buffer, mine: Buffer): Buffer | null => {
+    if ([now, base, mine].some((b) => b.includes(0))) return null;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-merge-'));
+    try {
+      const [a, o, b] = ['current', 'base', 'mine'].map((n) => path.join(dir, n));
+      fs.writeFileSync(a!, now);
+      fs.writeFileSync(o!, base);
+      fs.writeFileSync(b!, mine);
+      const r = spawnSync('git', ['merge-file', '-p', a!, o!, b!], { maxBuffer: 256 * 1024 * 1024 });
+      return r.status === 0 ? (r.stdout as Buffer) : null;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
 
   /** Stop a CLI and what it started (on Windows a shim's shell has the CLI as its child). */
   function kill(child: ChildProcess) {
@@ -362,6 +412,16 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     git('init', '--quiet');
     // the copy's starting point is the index: changes are listed against it, nothing is committed
     git('add', '-A');
+    // the module format the rules point at lives in node_modules, which is not copied (D129): a copy of
+    // it goes into .atelier/, kept out of the changes like the attachments
+    if (!scratch) {
+      const types = moduleTypes(root);
+      if (types) {
+        fs.mkdirSync(path.join(copy, '.atelier'), { recursive: true });
+        fs.copyFileSync(types, path.join(copy, '.atelier', 'modules.d.ts'));
+        fs.appendFileSync(path.join(copy, '.git', 'info', 'exclude'), '\n.atelier/\n');
+      }
+    }
     return copy;
   }
 
@@ -527,6 +587,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
       return {
         path: file,
         kind,
+        // added since the copy was made ('A' with --intent-to-add), so it has no starting version (D129)
+        ...(status === 'A' ? { isNew: true } : {}),
         allowed: !reason,
         ...(reason ? { reason } : core ? { reason: 'file_core' as const } : {}),
         diff,
@@ -884,7 +946,17 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
           let pending = 1;
           let rest = '';
           let failure: unknown = null;
+          // stopped after a long silence (D129); any word from the CLI starts the wait again
+          const stall = () => {
+            run.stalled = true;
+            run.child = null;
+            kill(child);
+          };
+          let idle = setTimeout(stall, idleLimit);
+          const hard = setTimeout(stall, HARD_LIMIT);
           const take = (chunk: Buffer) => {
+            clearTimeout(idle);
+            idle = setTimeout(stall, idleLimit);
             const lines = (rest + chunk.toString('utf8')).split(/\r?\n/);
             rest = lines.pop() ?? '';
             for (const l of lines) {
@@ -912,20 +984,17 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
             ),
           );
           const failed = () => stderr.slice(-12).forEach((l) => log(l));
-          const timer = setTimeout(() => {
-            run.child = null;
-            kill(child);
-          }, TIME_LIMIT);
           child.on('error', (e) => reject(e));
           child.on('close', (code, signal) => {
-            clearTimeout(timer);
+            clearTimeout(idle);
+            clearTimeout(hard);
             if (rest.trim())
               try {
                 activity(rest, run.copy).forEach(log);
               } catch (e) {
                 failure = e;
               }
-            if (run.child === null) return reject(new AiError(499, 'ai_stopped'));
+            if (run.child === null) return reject(new AiError(499, run.stalled ? 'ai_stalled' : 'ai_stopped'));
             if (!signal && !failure && code === 0) return resolve();
             failed();
             reject(failure ?? new AiError(502, 'ai_failed'));
@@ -961,11 +1030,17 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
         run.changes = changes(root, run.copy);
         return { run: run.id, changes: run.changes };
       } catch (e) {
-        // a follow-up that fails keeps the copy: the earlier turns' changes are still on it
-        if (carried) {
-          run.child = null;
+        // a run that stops or fails keeps what it did (D129): its copy stays for review, Apply or a follow-up;
+        // only a first turn that changed nothing is cleared away
+        run.child = null;
+        run.steer = undefined;
+        run.stalled = false;
+        try {
           run.changes = changes(root, run.copy);
-        } else discard(run.id);
+        } catch {
+          run.changes = [];
+        }
+        if (!carried && !run.changes.length) discard(run.id);
         throw e;
       } finally {
         mcp.claude?.cleanup();
@@ -1026,21 +1101,99 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
       if (child) kill(child);
     },
 
-    /** Write the chosen files the rules allow into the project, then drop the copy. */
-    apply(root: string, id: string, files: string[]): { applied: string[] } {
+    /**
+     * Write the chosen files the rules allow into the project, then drop the copy (D129). Each file is
+     * checked against its version when the copy was made: unchanged in the project, the AI's version is
+     * written; changed meanwhile, the two are merged line by line (git merge-file); when they clash, or the
+     * project removed or added the file meanwhile, nothing is written and the files are named (409
+     * ai_apply_conflict) unless `force`, which writes the AI's version over them. What Apply replaces is
+     * kept, so `undo` can put it back.
+     */
+    apply(
+      root: string,
+      id: string,
+      files: string[],
+      force = false,
+    ): { applied: string[]; merged: string[]; undo: string } {
       const run = runs.get(id);
       if (!run || run.root !== root || !run.changes) throw new AiError(404, 'ai_run_unknown');
-      const applied: string[] = [];
-      for (const c of run.changes)
-        if (c.allowed && files.includes(c.path)) {
-          const target = path.join(root, inside(root, c.path));
-          fs.mkdirSync(path.dirname(target), { recursive: true });
-          fs.copyFileSync(path.join(run.copy, c.path), target);
-          applied.push(c.path);
+      const plans: { path: string; target: string; now: Buffer | null; write: Buffer | null; merged: boolean }[] = [];
+      const conflicts: string[] = [];
+      for (const c of run.changes) {
+        if (!c.allowed || !files.includes(c.path)) continue;
+        const target = path.join(root, inside(root, c.path));
+        const mine = fs.readFileSync(path.join(run.copy, c.path));
+        const now = fs.existsSync(target) ? fs.readFileSync(target) : null;
+        const base = c.isNew ? null : startOf(run.copy, c.path);
+        let write: Buffer | null = null;
+        let merged = false;
+        if (now && now.equals(mine))
+          write = null; // already there
+        else if (c.isNew ? !now : now && base && now.equals(base)) write = mine;
+        else if (now && base) {
+          const m = mergeThree(now, base, mine);
+          if (m) [write, merged] = [m, true];
+          else conflicts.push(c.path);
+        } else conflicts.push(c.path);
+        if (conflicts.at(-1) === c.path && force) write = mine;
+        plans.push({ path: c.path, target, now, write, merged });
+      }
+      if (conflicts.length && !force) throw new AiError(409, 'ai_apply_conflict', { files: conflicts });
+      // what Apply replaces, kept to undo it: the file as it was (or that it was not there), and what was written
+      const dir = path.join(undoRoot, id);
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const kept: { path: string; existed: boolean; hash: string }[] = [];
+      plans.forEach((p, i) => {
+        if (!p.write) return;
+        if (p.now) fs.writeFileSync(path.join(dir, String(i)), p.now);
+        kept.push({ path: p.path, existed: !!p.now, hash: sha1(p.write) });
+      });
+      fs.writeFileSync(
+        path.join(dir, 'undo.json'),
+        JSON.stringify({ root, at: new Date().toISOString(), files: kept, slots: plans.map((p) => p.path) }),
+      );
+      for (const p of plans)
+        if (p.write) {
+          fs.mkdirSync(path.dirname(p.target), { recursive: true });
+          fs.writeFileSync(p.target, p.write);
         }
       discard(id);
-      return { applied };
+      return { applied: plans.map((p) => p.path), merged: plans.filter((p) => p.merged).map((p) => p.path), undo: id };
     },
+
+    /**
+     * Put back what an Apply replaced (D129). Refused, naming the files, when any was changed since the
+     * Apply wrote it, so nothing done afterwards is lost.
+     */
+    undo(root: string, id: string): { restored: string[] } {
+      const dir = path.join(undoRoot, id);
+      const file = path.join(dir, 'undo.json');
+      if (!fs.existsSync(file)) throw new AiError(404, 'ai_undo_none');
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+        root: string;
+        files: { path: string; existed: boolean; hash: string }[];
+        slots: string[];
+      };
+      if (path.resolve(saved.root) !== path.resolve(root)) throw new AiError(404, 'ai_undo_none');
+      const target = (p: string) => path.join(root, inside(root, p));
+      const changed = saved.files
+        .filter((f) => !fs.existsSync(target(f.path)) || sha1(fs.readFileSync(target(f.path))) !== f.hash)
+        .map((f) => f.path);
+      if (changed.length) throw new AiError(409, 'ai_undo_changed', { files: changed });
+      for (const f of saved.files) {
+        if (f.existed)
+          fs.writeFileSync(target(f.path), fs.readFileSync(path.join(dir, String(saved.slots.indexOf(f.path)))));
+        else fs.rmSync(target(f.path), { force: true });
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+      return { restored: saved.files.map((f) => f.path) };
+    },
+
+    /** Whether an Apply can still be undone. */
+    canUndo: (id: string) => fs.existsSync(path.join(undoRoot, id, 'undo.json')),
+    /** Forget an Apply's undo (a newer Apply, or the conversation deleted). */
+    dropUndo: (id: string) => fs.rmSync(path.join(undoRoot, id), { recursive: true, force: true }),
 
     discard,
   };

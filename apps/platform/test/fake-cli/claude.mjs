@@ -142,6 +142,25 @@ if (args[0] === '--version') {
         },
       });
     }
+    // whether the module format the rules point at is in its copy (D129)
+    if (request.includes('show atelier'))
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: `module types: ${fs.existsSync(path.join(process.cwd(), '.atelier', 'modules.d.ts'))}`,
+            },
+          ],
+        },
+      });
+    // some work, then a long wait: stopped or stalled, its work is kept (D129)
+    if (request.includes('edit then wait')) {
+      fs.appendFileSync(path.join(process.cwd(), 'custom', 'hooks.ts'), '\n// half-done by the fake Claude Code\n');
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Started on the hooks.' }] } });
+      await new Promise((r) => setTimeout(r, 60_000));
+    }
     if (request.includes('slow')) await new Promise((r) => setTimeout(r, 60_000));
     if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
     if (request.includes('fail')) {

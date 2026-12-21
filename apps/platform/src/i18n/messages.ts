@@ -1790,6 +1790,50 @@ export const messages = {
   },
   ai_out_discarded: { fr: 'Abandonné', en: 'Discarded', ar: 'تم التجاهل' },
   ai_out_stopped: { fr: 'Arrêté', en: 'Stopped', ar: 'أُوقف' },
+  ai_out_stopped_kept: {
+    fr: 'Arrêté : {n, plural, one {# modification gardée} other {# modifications gardées}} pour relecture',
+    en: 'Stopped: {n, plural, one {# change kept} other {# changes kept}} for review',
+    ar: 'أُوقف: تعديلات محفوظة للمراجعة: {n}',
+  },
+  ai_out_failed_kept: {
+    fr: 'Échoué : {n, plural, one {# modification gardée} other {# modifications gardées}} pour relecture',
+    en: 'Failed: {n, plural, one {# change kept} other {# changes kept}} for review',
+    ar: 'فشل: تعديلات محفوظة للمراجعة: {n}',
+  },
+  ai_out_undone: { fr: 'annulé', en: 'undone', ar: 'أُلغي' },
+  ai_applied_merged: {
+    fr: '{n, plural, one {# fichier fusionné} other {# fichiers fusionnés}} avec les changements faits entre-temps.',
+    en: '{n, plural, one {# file} other {# files}} merged with changes made in the meantime.',
+    ar: 'ملفات دُمجت مع تغييرات أُجريت في الأثناء: {n}.',
+  },
+  ai_conflict_title: {
+    fr: '{n, plural, one {Un fichier a changé} other {# fichiers ont changé}} dans le projet entre-temps',
+    en: '{n, plural, one {A file changed} other {# files changed}} in the project in the meantime',
+    ar: 'تغيّرت ملفات في المشروع في الأثناء: {n}',
+  },
+  ai_conflict_lead: {
+    fr: 'Les modifications de l’IA et celles du projet se recouvrent ici. Rien n’a été écrit. Gardez la version du projet, ou écrivez celle de l’IA par-dessus.',
+    en: 'The AI’s changes and the project’s overlap here. Nothing was written. Keep the project’s version, or write the AI’s over it.',
+    ar: 'تتداخل هنا تعديلات الذكاء الاصطناعي مع تعديلات المشروع. لم يُكتب شيء. احتفظ بنسخة المشروع، أو اكتب نسخة الذكاء الاصطناعي فوقها.',
+  },
+  ai_conflict_keep: { fr: 'Garder celle du projet', en: 'Keep the project’s', ar: 'الاحتفاظ بنسخة المشروع' },
+  ai_conflict_force: { fr: 'Écrire celle de l’IA', en: 'Write the AI’s', ar: 'كتابة نسخة الذكاء الاصطناعي' },
+  ai_undo: { fr: 'Annuler l’application', en: 'Undo apply', ar: 'التراجع عن التطبيق' },
+  ai_undo_lead: {
+    fr: '{n, plural, one {# fichier écrit} other {# fichiers écrits}} dans le projet par la dernière application.',
+    en: '{n, plural, one {# file} other {# files}} written to the project by the last Apply.',
+    ar: 'ملفات كتبها آخر تطبيق في المشروع: {n}.',
+  },
+  ai_undo_hint: {
+    fr: 'Les remet comme avant, tant que rien ne les a modifiés depuis.',
+    en: 'Puts them back as they were, as long as nothing changed them since.',
+    ar: 'يعيدها كما كانت، ما دام لم يغيّرها شيء منذ ذلك الحين.',
+  },
+  ai_undone: {
+    fr: '{n, plural, one {# fichier remis} other {# fichiers remis}} comme avant.',
+    en: '{n, plural, one {# file} other {# files}} put back as they were.',
+    ar: 'ملفات أُعيدت كما كانت: {n}.',
+  },
   ai_back_to_conv: { fr: 'Retour à la conversation', en: 'Back to the conversation', ar: 'العودة إلى المحادثة' },
   ai_followup_hint: {
     fr: 'Une nouvelle demande continue sur la même copie.',
@@ -1881,6 +1925,26 @@ export const messages = {
     fr: 'L’IA s’est arrêtée sur une erreur. Le projet n’a pas changé.',
     en: 'The AI stopped on an error. The project didn’t change.',
     ar: 'توقف الذكاء الاصطناعي بسبب خطأ. لم يتغير المشروع.',
+  },
+  error_ai_stalled: {
+    fr: 'L’IA ne donnait plus signe de vie depuis 15 minutes : elle a été arrêtée. Son travail est gardé pour relecture.',
+    en: 'The AI had been silent for 15 minutes, so it was stopped. Its work is kept for review.',
+    ar: 'توقّف الذكاء الاصطناعي عن الاستجابة لمدة 15 دقيقة فأُوقف. عمله محفوظ للمراجعة.',
+  },
+  error_ai_apply_conflict: {
+    fr: 'Des fichiers ont changé dans le projet entre-temps : rien n’a été écrit.',
+    en: 'Some files changed in the project in the meantime: nothing was written.',
+    ar: 'تغيّرت ملفات في المشروع في الأثناء: لم يُكتب شيء.',
+  },
+  error_ai_undo_changed: {
+    fr: 'Ces fichiers ont changé depuis l’application : rien n’a été annulé.',
+    en: 'These files changed since the Apply: nothing was undone.',
+    ar: 'تغيّرت هذه الملفات منذ التطبيق: لم يُلغَ شيء.',
+  },
+  error_ai_undo_none: {
+    fr: 'Il n’y a plus d’application à annuler.',
+    en: 'There is no Apply left to undo.',
+    ar: 'لم يعد هناك تطبيق للتراجع عنه.',
   },
   error_ai_stopped: {
     fr: 'Arrêté. Le projet n’a pas changé.',

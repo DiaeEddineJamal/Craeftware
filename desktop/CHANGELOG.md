@@ -6,6 +6,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Added
 
+- **Undo apply:** after applying an AI’s changes in Forge, Undo apply puts the files back as they were, as long as nothing changed them since.
 - **The Atelier,** the new home of Write with AI: its own place in the sidebar, a project switcher, and one context per project shared by Claude Code and Codex.
 - **Model and effort** for each AI, in one menu.
 - **Skills:** type / in the message box to use any skill installed for Claude Code or Codex.
@@ -36,6 +37,8 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Changed
 
+- **No more 10-minute cut-off in Forge:** an AI run now stops only after 15 minutes without any activity, so long ultracode runs can finish.
+- **A safer Apply in Forge:** a file you changed while the AI worked is merged with the AI’s change instead of being overwritten. Where both changed the same lines, nothing is written until you choose whose version to keep.
 - Write with AI is now called the Atelier everywhere.
 - The Atelier can change any part of a project, FrescoKit's core included (with a warning: an upgrade replaces those changes).
 - The terminal sits in the right panel with the browser.
@@ -68,6 +71,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Fixed
 
+- **Stopping or a failed run no longer throws work away:** the files the AI changed before it stopped are kept for review, ready to apply or to carry on.
 - Project names in Forge’s list are no longer cut off on laptops with a touch screen: the + and menu buttons appear when you point at a project.
 - When a message mentions both Claude and Codex, or names only the other AI ("give @Codex a prompt for ..."), the second now waits for the first: it runs the whole prompt the first hands it, even over several lines or with the marker in bold, or your message if nothing is handed over, and no longer starts at once with your message.
 - Opening or closing the browser no longer restarts the terminal, and opening the terminal no longer reloads the browser.
