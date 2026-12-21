@@ -50,6 +50,7 @@ import { Asks, type Ask } from './Asks';
 import { ComposerMenu } from './ComposerMenu';
 import { useActiveConnectors } from './Connectors';
 import { useForgeMigration, useForgeSettings } from './forge-settings';
+import { notify } from './notify';
 import {
   AgentMenu,
   SkillMenu,
@@ -188,8 +189,14 @@ export function AiPage() {
   // the picks a browser kept before D134 go to the platform's settings, once
   useForgeMigration();
   // Chat App's sounds, on unless Forge's settings turn them off (D134; Luzi: on)
-  const sounds = useForgeSettings().effective.sounds;
+  const forge = useForgeSettings().effective;
+  const sounds = forge.sounds;
   useEffect(() => setSoundsMuted(!sounds), [sounds]);
+  // system notifications (D136), read by the commands' stream without restarting it
+  const notifyRef = useRef<{ on: boolean; t: typeof t }>({ on: false, t });
+  useEffect(() => {
+    notifyRef.current = { on: forge.notifications, t };
+  });
   // the column folds away for a wider thread (D108); the choice is kept for next time
   const [listOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
   const keepListOpen = useCallback((o: boolean) => localStorage.setItem(LIST_KEY, o ? 'open' : 'closed'), []);
@@ -212,6 +219,14 @@ export function AiPage() {
       const c = JSON.parse(m.data) as BrowserCommand;
       if (c.action === 'ask' || c.action === 'approve') {
         setAsks((all) => [...all, c as Ask]);
+        // with Forge in the background, a system notification when the person is turned on to it (D136)
+        const n = notifyRef.current;
+        if (n.on)
+          void notify({
+            title: n.t(c.action === 'ask' ? 'forge_notify_ask' : 'forge_notify_approve', { name: c.agent }),
+            body: c.action === 'ask' ? String(c.args.question ?? '').slice(0, 200) : undefined,
+            tag: `forge-ask-${c.id}`,
+          });
         return;
       }
       setCommands((all) => [...all, c]);

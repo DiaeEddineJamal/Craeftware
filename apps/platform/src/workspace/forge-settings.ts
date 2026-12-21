@@ -32,6 +32,8 @@ export type ForgeValues = {
   idleMinutes: number;
   maxRuns: number;
   sounds: boolean;
+  wholeEnv: boolean;
+  notifications: boolean;
 };
 /** What only a project has (D135): its working copy, how it is set up, run and checked; '' or [] is none. */
 export type ProjectCommands = {
@@ -40,6 +42,8 @@ export type ProjectCommands = {
   devCommand: string;
   devUrl: string;
   checkCommand: string;
+  /** The commands Claude Code may run by itself (D136): none is any command. */
+  allowedCommands: string[];
 };
 export type ForgeEffective = ForgeValues & ProjectCommands & { connectors: string[] | null };
 export type ForgeKey = keyof ForgeValues | keyof ProjectCommands | 'connectors';
@@ -47,6 +51,8 @@ export type ForgeSettings = {
   global: Partial<ForgeValues>;
   /** The project's overrides, when the settings were read for one. */
   project?: Partial<ForgeValues> & Partial<ProjectCommands> & { connectors?: string[] };
+  /** The names of the project's variables for the AI (D136): never their values. */
+  vars?: string[];
   /** What a project inherits: the defaults and the global values. */
   inherited: ForgeEffective;
   effective: ForgeEffective;
@@ -80,11 +86,14 @@ export const FORGE_DEFAULTS: ForgeEffective = {
   idleMinutes: 15,
   maxRuns: 3,
   sounds: true,
+  wholeEnv: false,
+  notifications: false,
   exclude: [],
   setupCommand: '',
   devCommand: '',
   devUrl: '',
   checkCommand: '',
+  allowedCommands: [],
   connectors: null,
 };
 

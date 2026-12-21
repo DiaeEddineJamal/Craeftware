@@ -54,7 +54,9 @@ import { PageHeader } from '@frescokit/ui/page-header';
 import { api, errorKey, PlatformError, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
+import { useForgeSettings } from './forge-settings';
 import { ImportHistoryDialog } from './ImportHistory';
+import { notify } from './notify';
 import { ProviderIcon } from './ProviderIcons';
 import type { CliName } from './Choices';
 import { Monogram } from '@/Monogram';
@@ -294,7 +296,9 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
   const [renameId, setRenameId] = useState<string | null>(null);
   // a conversation that ends while another one is open says so (D130): several can run at once
   const wasRunning = useRef<Set<string> | null>(null);
+  const notifications = useForgeSettings(null).effective.notifications;
   useEffect(() => {
+    const before = wasRunning.current;
     const now = new Set<string>();
     const ended: { pid: string; c: ConvSummary }[] = [];
     found.forEach((p, i) =>
@@ -305,6 +309,20 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
       }),
     );
     if (!convs.pending) wasRunning.current = now;
+    // and, with Forge in the background, a system notification for each, the open one included (D136)
+    if (notifications && !convs.pending)
+      found.forEach((p, i) =>
+        (convs.data[i] ?? []).forEach((c) => {
+          if (c.running || !before?.has(`${p.id}:${c.id}`)) return;
+          const title = c.title || t('ai_conv_untitled');
+          void notify({
+            title: t(c.review ? 'atelier_conv_done_review' : 'atelier_conv_done', { title }),
+            body: p.name,
+            tag: `forge-${p.id}-${c.id}`,
+            open: () => navigate(`/atelier/${p.id}/${c.id}`),
+          });
+        }),
+      );
     for (const { pid, c } of ended)
       toast.success(
         t(c.review ? 'atelier_conv_done_review' : 'atelier_conv_done', { title: c.title || t('ai_conv_untitled') }),

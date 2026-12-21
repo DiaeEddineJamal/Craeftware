@@ -1,6 +1,6 @@
 # Plan: Forge on beUI's Chat App, and Forge's own settings
 
-Status: approved by Luzi on 2026-12-21 with every recommended answer except question 2: Chat App’s sounds are **on** (beUI’s own, with a mute switch). Being built. Luzi asked for both: Forge's conversation screen built on beUI's **Chat App** (https://beui.dev/components/agents/chat-app), with the **full AI Sidebar** inside it, and a **settings page for the harness itself**, inspired by t3code's, with import of Claude Code and Codex conversations and more room for projects from scratch. Each question had a recommended answer.
+Status: approved by Luzi on 2026-12-21 with every recommended answer except question 2: Chat App’s sounds are **on** (beUI’s own, with a mute switch). **Built** (D131–D136). Luzi asked for both: Forge's conversation screen built on beUI's **Chat App** (https://beui.dev/components/agents/chat-app), with the **full AI Sidebar** inside it, and a **settings page for the harness itself**, inspired by t3code's, with import of Claude Code and Codex conversations and more room for projects from scratch. Each question had a recommended answer.
 
 ## What Chat App is
 

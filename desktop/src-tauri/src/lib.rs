@@ -84,7 +84,7 @@ fn plain_path(p: PathBuf) -> PathBuf {
     }
 }
 
-/// What the platform's own pages may ask of the app (updates, the folder picker, opening links,
+/// What the platform's own pages may ask of the app (updates, the folder picker, system notifications (D136), opening links,
 /// restarting, a window for a preview), granted to its address only once its port is known (D115):
 /// pages previewed in the Atelier's browser run on other local ports and get none of it.
 fn grant_platform(app: &tauri::AppHandle, port: u16) {
@@ -95,6 +95,7 @@ fn grant_platform(app: &tauri::AppHandle, port: u16) {
         .permission("core:default")
         .permission("updater:default")
         .permission("dialog:allow-open")
+        .permission("notification:default")
         .permission("process:allow-restart")
         .permission("opener:allow-open-url")
         .permission("core:webview:allow-create-webview-window")
@@ -216,6 +217,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Server::default())

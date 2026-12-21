@@ -219,7 +219,7 @@ describe('a project’s working copy, setup, dev and check commands (D135)', () 
     page();
     expect(
       await screen.findByText(
-        'The working copy, the setup command, running the project and the checks are set per project: choose a project above.',
+        'The working copy, the setup command, running the project, the checks, the variables for the AI, the allowed commands and the history import are set per project: choose a project above.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText('Setup command')).toBeNull();

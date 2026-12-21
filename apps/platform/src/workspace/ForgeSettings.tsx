@@ -28,6 +28,7 @@ import {
   type ForgeValues,
   type Permission,
 } from './forge-settings';
+import { EnvVarsRow, HistoryGroup, NotificationsGroup, StorageGroup } from './ForgeExtras';
 import { ProviderIcon } from './ProviderIcons';
 
 const CLIS: { name: CliName; label: string; home: string }[] = [
@@ -130,6 +131,21 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
       {project ? (
         <>
           <ProjectCommands key={project} values={e} scratch={scratch} set={set} />
+          <SettingsGroup title={t('forge_env_group')}>
+            <EnvVarsRow projectId={project} names={settings.data?.vars ?? []} />
+            <ListRow
+              k="allowedCommands"
+              label={t('forge_allowed')}
+              description={t('forge_allowed_lead')}
+              placeholder="npm test"
+              addLabel={t('forge_allowed_add_label')}
+              removeLabel={(command) => t('forge_allowed_remove', { command })}
+              addButtonLabel={t('forge_allowed_add_button')}
+              value={e.allowedCommands}
+              save={(v) => set({ allowedCommands: v }, true)}
+            />
+          </SettingsGroup>
+          <HistoryGroup projectId={project} />
           <p className="text-xs text-pretty text-muted-foreground">{t('forge_project_note')}</p>
         </>
       ) : (
@@ -171,6 +187,18 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
               />
             </SettingsRow>
           </SettingsGroup>
+          <SettingsGroup title={t('forge_env_group')}>
+            <SettingsRow label={t('forge_whole_env')} description={t('forge_whole_env_lead')}>
+              <Switch
+                checked={e.wholeEnv}
+                onCheckedChange={(v) => void set({ wholeEnv: v })}
+                aria-label={t('forge_whole_env')}
+              />
+            </SettingsRow>
+          </SettingsGroup>
+          <NotificationsGroup />
+          <StorageGroup />
+          <HistoryGroup projectId={null} />
           <p className="text-xs text-pretty text-muted-foreground" data-note="per-project">
             {t('forge_per_project_note')}
           </p>
@@ -297,6 +325,44 @@ function TextRow({
  */
 function ExcludeRow({ value, save }: { value: string[]; save(value: string[] | null): Promise<MessageKey | null> }) {
   const { t } = useI18n();
+  return (
+    <ListRow
+      k="exclude"
+      label={t('forge_exclude')}
+      description={t('forge_exclude_lead')}
+      placeholder="coverage/"
+      addLabel={t('forge_exclude_add_label')}
+      removeLabel={(pattern) => t('forge_exclude_remove', { pattern })}
+      value={value}
+      save={save}
+    />
+  );
+}
+
+/** A list of entries typed one by one (D135, D136): each removed with its ×, added with the field under them. */
+export function ListRow({
+  k,
+  label,
+  description,
+  placeholder,
+  addLabel,
+  removeLabel,
+  addButtonLabel,
+  value,
+  save,
+}: {
+  k: string;
+  label: string;
+  description: ReactNode;
+  placeholder: string;
+  addLabel: string;
+  removeLabel(entry: string): string;
+  /** The add button's accessible name, when "Add" alone would be ambiguous on the page. */
+  addButtonLabel?: string;
+  value: string[];
+  save(value: string[] | null): Promise<MessageKey | null>;
+}) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<MessageKey | null>(null);
   const add = async () => {
@@ -312,10 +378,10 @@ function ExcludeRow({ value, save }: { value: string[]; save(value: string[] | n
     setError(await save(next.length ? next : null));
   };
   return (
-    <SettingsRow label={t('forge_exclude')} description={t('forge_exclude_lead')} stacked>
+    <SettingsRow label={label} description={description} stacked>
       <div className="grid gap-2">
         {value.length ? (
-          <ul className="flex flex-wrap gap-1.5" aria-label={t('forge_exclude')}>
+          <ul className="flex flex-wrap gap-1.5" aria-label={label}>
             {value.map((p) => (
               <li
                 key={p}
@@ -326,7 +392,7 @@ function ExcludeRow({ value, save }: { value: string[]; save(value: string[] | n
                 <button
                   type="button"
                   onClick={() => void remove(p)}
-                  aria-label={t('forge_exclude_remove', { pattern: p })}
+                  aria-label={removeLabel(p)}
                   className="grid size-5 place-items-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X aria-hidden className="size-3" />
@@ -337,14 +403,14 @@ function ExcludeRow({ value, save }: { value: string[]; save(value: string[] | n
         ) : null}
         <div className="flex items-start gap-2">
           <Input
-            data-setting="exclude"
+            data-setting={k}
             value={draft}
             onChange={(x) => setDraft(x.target.value)}
             onKeyDown={(x) => {
               if (x.key === 'Enter') void add();
             }}
-            placeholder="coverage/"
-            aria-label={t('forge_exclude_add_label')}
+            placeholder={placeholder}
+            aria-label={addLabel}
             spellCheck={false}
             autoComplete="off"
             dir="ltr"
@@ -352,7 +418,13 @@ function ExcludeRow({ value, save }: { value: string[]; save(value: string[] | n
             className="flex-1"
             inputClassName="font-mono text-xs"
           />
-          <Button variant="outline" size="sm" onClick={() => void add()} disabled={!draft.trim()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void add()}
+            disabled={!draft.trim()}
+            aria-label={addButtonLabel}
+          >
             <Plus />
             {t('forge_exclude_add')}
           </Button>
