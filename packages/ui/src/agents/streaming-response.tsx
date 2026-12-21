@@ -3,7 +3,7 @@
 // https://beui.dev/r/streaming-response.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons (a chosen
 // rating fills in with Phosphor's fill weight), logical sides, our tokens; texts from the app's catalogue through
 // `labels`. Since D133 Forge's replies use it in place of Rare UI's streaming reply of D104
-// (rare/streaming-response.tsx, still used by the Write with AI page). FrescoKit (D133): `contentStyles` (off
+// (rare/streaming-response.tsx, deleted on 2026-12-21 once nothing used it). FrescoKit (D133): `contentStyles` (off
 // when the children bring their own Markdown renderer, whose tables, code blocks and highlighted paths beUI's
 // descendant styles would override) and `rating` (the thumbs only where the rating goes somewhere).
 
