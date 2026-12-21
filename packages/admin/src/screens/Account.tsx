@@ -3,10 +3,21 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
-import { useSession, type Admin } from '@/app/session';
+import { useSession, useSignOut, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
 import { PasswordInput } from '@frescokit/ui/rare/password-input';
 import { useCrumbs } from '@/app/crumbs';
+import { SignOut } from '@phosphor-icons/react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@frescokit/ui/dialog';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
@@ -22,6 +33,8 @@ export function Account() {
   const [next, setNext] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const signOut = useSignOut();
   if (!me) return null;
 
   async function saveName(e: FormEvent) {
@@ -117,10 +130,39 @@ export function Account() {
             {error}
           </p>
         ) : null}
-        <Button type="submit" variant="outline" className="self-start" disabled={busy || !current || next.length < 8}>
+        <Button type="submit" variant="outline" className="self-start" disabled={busy || !current || next.length < 12}>
           {t('password_change')}
         </Button>
       </form>
+      <section className="flex flex-col gap-4">
+        <h2 className="font-medium">{t('sessions')}</h2>
+        <p className="text-pretty text-muted-foreground">{t('sign_out_everywhere_text')}</p>
+        <Button type="button" variant="outline" className="self-start" onClick={() => setConfirm(true)}>
+          <SignOut data-icon="inline-start" className="rtl:-scale-x-100" />
+          {t('sign_out_everywhere')}
+        </Button>
+        <AlertDialog open={confirm} onOpenChange={setConfirm}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('sign_out_everywhere')}</AlertDialogTitle>
+              <AlertDialogDescription>{t('sign_out_everywhere_text')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() =>
+                  void signOut(true).catch((x) =>
+                    toast.error(x instanceof ApiError && x.message ? x.message : t('error_network')),
+                  )
+                }
+              >
+                {t('sign_out_everywhere')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </section>
     </div>
   );
 }

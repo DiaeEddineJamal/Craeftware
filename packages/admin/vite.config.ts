@@ -20,7 +20,10 @@ export default defineConfig({
   },
   server: {
     port: 3201,
-    proxy: { '/api': 'http://localhost:4100', '/uploads': 'http://localhost:4100' },
+    // the API sees this server's own address, as it does in a project (sessions answer one address only)
+    proxy: Object.fromEntries(
+      ['/api', '/uploads'].map((p) => [p, { target: 'http://localhost:4100', changeOrigin: false }]),
+    ),
   },
   build: {
     outDir: 'dist',

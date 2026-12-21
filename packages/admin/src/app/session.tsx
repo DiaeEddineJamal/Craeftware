@@ -37,11 +37,13 @@ export function useSession() {
   });
 }
 
+/** Signs out here, or (`everywhere`) ends every session of the person: that one must be known to have worked. */
 export function useSignOut() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  return async () => {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  return async (everywhere = false) => {
+    if (everywhere) await api('/api/auth/logout-everywhere', { method: 'POST' });
+    else await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
     qc.clear();
     qc.setQueryData(['me'], null);
     navigate('/sign-in', { replace: true });

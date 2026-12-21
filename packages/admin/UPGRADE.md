@@ -2,6 +2,12 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.8.0
+
+- "Sign out everywhere" in My account. Changing the password says the other sessions are signed out. New passwords take 12 characters.
+- Needs `@frescokit/api` 0.9.0.
+- In development (`npm run dev`), the proxy keeps the back office's own address, so `CORS_ORIGINS` no longer needs it.
+
 ## 0.7.1
 
 - A plain spinner instead of the thinking orbs while something loads, and the Arabic font served as files: no more font errors under the content security policy (DECISIONS.md D106).

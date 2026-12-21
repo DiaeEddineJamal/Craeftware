@@ -85,8 +85,27 @@ export const messages = {
   password_change: { fr: 'Changer le mot de passe', en: 'Change password', ar: 'تغيير كلمة المرور' },
   password_current: { fr: 'Mot de passe actuel', en: 'Current password', ar: 'كلمة المرور الحالية' },
   password_new: { fr: 'Nouveau mot de passe', en: 'New password', ar: 'كلمة المرور الجديدة' },
-  password_rule: { fr: '8 caractères minimum.', en: 'At least 8 characters.', ar: '8 أحرف على الأقل.' },
-  password_changed: { fr: 'Mot de passe changé.', en: 'Password changed.', ar: 'تم تغيير كلمة المرور.' },
+  password_rule: {
+    fr: '12 caractères minimum, sans mot de passe courant ni votre nom ou e-mail.',
+    en: 'At least 12 characters, not a common password, nor the name or e-mail.',
+    ar: '12 حرفا على الأقل، دون كلمة مرور شائعة أو الاسم أو البريد الإلكتروني.',
+  },
+  password_changed: {
+    fr: 'Mot de passe changé. Vos autres sessions sont fermées.',
+    en: 'Password changed. Your other sessions are signed out.',
+    ar: 'تم تغيير كلمة المرور. تم إنهاء جلساتك الأخرى.',
+  },
+  sessions: { fr: 'Sessions', en: 'Sessions', ar: 'الجلسات' },
+  sign_out_everywhere: {
+    fr: 'Se déconnecter partout',
+    en: 'Sign out everywhere',
+    ar: 'تسجيل الخروج من جميع الأجهزة',
+  },
+  sign_out_everywhere_text: {
+    fr: 'Ferme votre session sur tous les appareils et navigateurs, celui-ci compris. À faire si vous avez perdu un appareil ou oublié de vous déconnecter ailleurs.',
+    en: 'Ends your session on every device and browser, this one included. Do it if you lost a device or forgot to sign out somewhere.',
+    ar: 'ينهي جلستك على جميع الأجهزة والمتصفحات، بما فيها هذا الجهاز. استخدمه إذا فقدت جهازا أو نسيت تسجيل الخروج في مكان آخر.',
+  },
   // shell and navigation
   nav_dashboard: { fr: 'Tableau de bord', en: 'Dashboard', ar: 'لوحة القيادة' },
   nav_content: { fr: 'Contenu du site', en: 'Site content', ar: 'محتوى الموقع' },

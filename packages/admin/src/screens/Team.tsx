@@ -237,7 +237,7 @@ function UserDialog({
                 type="password"
                 autoComplete="new-password"
                 required={isNew}
-                minLength={8}
+                minLength={12}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
