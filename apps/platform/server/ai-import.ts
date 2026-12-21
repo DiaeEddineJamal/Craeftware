@@ -99,8 +99,11 @@ function lines(file: string): readline.Interface {
   return readline.createInterface({ input, crlfDelay: Infinity });
 }
 
-/** The parsed records of a session's first `HEAD` bytes (after decoding), each line once. */
-async function head(file: string, limit = HEAD): Promise<any[]> {
+/**
+ * The parsed records of a session's first `HEAD` bytes (after decoding), each line once; `enough` can stop
+ * the reading earlier, once the records so far say all that is needed.
+ */
+async function head(file: string, limit = HEAD, enough?: (records: any[]) => boolean): Promise<any[]> {
   const out: any[] = [];
   let size = 0;
   const rl = lines(file);
@@ -112,7 +115,7 @@ async function head(file: string, limit = HEAD): Promise<any[]> {
       } catch {
         /* a broken line is skipped */
       }
-      if (size > limit) break;
+      if (size > limit || enough?.(out)) break;
     }
   } finally {
     rl.close();
@@ -132,7 +135,8 @@ function claudeUserText(content: unknown): string | null {
 }
 
 const plainClaude = (r: any): string | null => {
-  if (r?.type !== 'user' || r.isSidechain || r.isMeta) return null;
+  // a compaction's summary is a user record too ("This session is being continued…"), not a request
+  if (r?.type !== 'user' || r.isSidechain || r.isMeta || r.isCompactSummary || r.isVisibleInTranscriptOnly) return null;
   const text = claudeUserText(r.message?.content);
   return text && text.trim() && !wrapper(text) ? text.trim() : null;
 };
@@ -204,7 +208,8 @@ export async function claudeSessionsFor(root: string, env: NodeJS.ProcessEnv = p
         out.push({
           cli: 'claude',
           id,
-          title: (title.trim() || titleFrom(first)).slice(0, 120),
+          // masked like the rest: a title reaches the page, the job's log and the conversation file
+          title: mask(title.trim() || titleFrom(first)).slice(0, 120),
           ...stamp(file),
           worktree: isWorktree(root, cwd),
           readable: true,
@@ -259,8 +264,12 @@ export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = pr
       continue;
     }
     try {
-      // the first line names the folder; it can be long (Codex's base instructions)
-      const records = await head(file, 1024 * 1024);
+      // the first line names the folder; it can be long (Codex's base instructions). Reading stops there when
+      // the session ran elsewhere, else at the first typed request (1 MB at most).
+      const records = await head(file, 1024 * 1024, (rs) => {
+        const meta = rs.find((r) => r?.type === 'session_meta');
+        return !!meta && (!samePlace(root, meta.payload?.cwd) || !!plainCodex(rs.at(-1)));
+      });
       const meta = records.find((r) => r?.type === 'session_meta')?.payload;
       if (!samePlace(root, meta?.cwd)) continue;
       const first = records.map(plainCodex).find((t) => t);
@@ -269,7 +278,7 @@ export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = pr
       out.push({
         cli: 'codex',
         id,
-        title: (names.get(id)?.trim() || titleFrom(first)).slice(0, 120),
+        title: mask(names.get(id)?.trim() || titleFrom(first)).slice(0, 120),
         ...stamp(file),
         worktree: false,
         readable: true,

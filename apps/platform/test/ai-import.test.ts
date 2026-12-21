@@ -226,12 +226,12 @@ describe('bringing it in', () => {
     expect(await end(again.body.job)).toMatchObject({ result: { conversations: 0, skipped: 1 } });
   });
 
-  it('refuses sessions and files the scan does not find, and more than 50 at once', async () => {
+  it('refuses malformed sessions and files the scan does not find, and more than 50 at once', async () => {
     const p = await scratch('refuse');
     claudeSession(p.root, 'c1', ['Hello']);
     const error = async (body: unknown) => (await json(await post(`/api/projects/${p.id}/atelier/import`, body))).body;
-    expect(await error({ sessions: [{ cli: 'claude', id: 'nope' }] })).toEqual({ error: 'ai_import_unknown' });
-    expect(await error({ sessions: [{ cli: 'codex', id: 'c1' }] })).toEqual({ error: 'ai_import_unknown' });
+    expect(await error({ sessions: [{ cli: 'gemini', id: 'c1' }] })).toEqual({ error: 'ai_import_unknown' });
+    expect(await error({ sessions: [{ cli: 'claude' }] })).toEqual({ error: 'ai_import_unknown' });
     expect(await error({ instructions: ['../secret.md'] })).toEqual({ error: 'ai_import_unknown' });
     expect(await error({ sessions: Array.from({ length: 51 }, () => ({ cli: 'claude', id: 'c1' })) })).toEqual({
       error: 'ai_import_too_many',
@@ -269,6 +269,22 @@ describe('bringing it in', () => {
     );
     fs.rmSync(small);
     expect(await end(r.body.job)).toMatchObject({ result: { conversations: 1, failed: 1 } });
+  });
+
+  it('counts a session gone before Bring in as failed, and brings in the others', async () => {
+    const p = await scratch('gone-before');
+    claudeSession(p.root, 'kept', ['Still here']);
+    const r = await json(
+      await post(`/api/projects/${p.id}/atelier/import`, {
+        sessions: [
+          { cli: 'claude', id: 'kept' },
+          { cli: 'claude', id: 'cleared-by-claude-code' },
+          { cli: 'codex', id: 'kept' },
+        ],
+      }),
+    );
+    expect(r.status).toBe(200);
+    expect(await end(r.body.job)).toMatchObject({ result: { conversations: 1, failed: 2 } });
   });
 
   it('adds a short summary to memory when asked, each CLI given only its own sessions', async () => {

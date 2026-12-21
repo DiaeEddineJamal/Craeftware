@@ -220,13 +220,14 @@ export function ImportStep({
                 return (
                   <li key={k} className="flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-accent/40">
                     <ProviderIcon cli={s.cli} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1" dir="auto">
+                    <div className="min-w-0 flex-1">
                       <Checkbox
                         className="w-full"
                         checked={s.imported || picked.has(k)}
                         disabled={off || (!picked.has(k) && picked.size >= MAX_PICK)}
                         onCheckedChange={(on) => setSessions(toggle(picked, k, on))}
-                        label={s.title}
+                        // only the title takes its own direction: the box and the line under it follow the page
+                        label={<bdi dir="auto">{s.title}</bdi>}
                         description={
                           s.imported
                             ? t('ai_import_already')
@@ -260,11 +261,14 @@ export function ImportStep({
                   <li key={f.file} className="px-2 py-1.5">
                     {/* the file's name is the box's label: a path, so it reads left to right in Arabic too */}
                     <Checkbox
-                      className="[&_[id$=-label]]:font-mono"
                       checked={on}
                       disabled={tooLong}
                       onCheckedChange={(v) => setFiles(toggle(chosen, f.file, v))}
-                      label={f.file}
+                      label={
+                        <bdi dir="ltr" className="font-mono">
+                          {f.file}
+                        </bdi>
+                      }
                       description={[
                         tooLong ? t('ai_import_too_long', { n: f.size }) : t('ai_import_chars', { n: f.size }),
                         ...f.readBy.map((cli) => t('ai_import_reads_it', { cli: CLI_LABEL[cli] })),

@@ -131,6 +131,19 @@ describe('the import step', () => {
     expect(checked(/Also add a short summary/)).toBe(false);
   });
 
+  it('gives only the title its own direction, and file names left to right', async () => {
+    mount(scan());
+    const title = await screen.findByText('Login page');
+    expect(title.tagName).toBe('BDI');
+    expect(title.getAttribute('dir')).toBe('auto');
+    // the row itself follows the page's direction
+    expect(box('Login page').closest('[dir="auto"]')).toBe(null);
+    const file = screen.getByText('.cursorrules');
+    expect(file.tagName).toBe('BDI');
+    expect(file.getAttribute('dir')).toBe('ltr');
+    expect(file.className).toContain('font-mono');
+  });
+
   it('sends only what is ticked, then reports what came in', async () => {
     const events = vi.fn();
     vi.stubGlobal(

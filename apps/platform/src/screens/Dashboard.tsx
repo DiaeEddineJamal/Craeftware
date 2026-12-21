@@ -488,14 +488,30 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
   const navigate = useNavigate();
   // after a folder is added: its earlier AI work, offered when some is found (D127)
   const [importing, setImporting] = useState<{ id: string; scan: ImportScan; then?: string } | null>(null);
-  const offerImport = (id: string, then?: string) =>
-    scanImport(id)
-      .then((scan) => (foundAnything(scan) ? setImporting({ id, scan, then }) : finish(then)))
-      .catch(() => finish(then));
+  // the scan under way, if any: closing the dialog meanwhile drops it (its result is then ignored)
+  const scanning = useRef<{ then?: string } | null>(null);
+  const offerImport = (id: string, then?: string) => {
+    const mine = { then };
+    scanning.current = mine;
+    const settle = (scan?: ImportScan) => {
+      if (scanning.current !== mine) return;
+      scanning.current = null;
+      if (scan && foundAnything(scan)) setImporting({ id, scan, then });
+      else finish(then);
+    };
+    return scanImport(id).then(settle, () => settle());
+  };
   const finish = (then?: string) => {
     setImporting(null);
     onClose();
     if (then) navigate(then);
+  };
+  const close = () => {
+    const waiting = scanning.current;
+    scanning.current = null;
+    // a project from scratch still opens when the dialog is closed while its folder is scanned
+    if (importing || waiting) finish(importing?.then ?? waiting?.then);
+    else onClose();
   };
   // a .zip dropped or browsed (D108): unpacked into the projects folder, then installed, as a job
   const [items, setItems] = useState<AttachmentUploadItem[]>([]);
@@ -547,7 +563,7 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
     },
   });
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && (importing ? finish(importing.then) : onClose())}>
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className={importing ? 'sm:max-w-xl' : undefined}>
         {importing ? (
           <ImportStep projectId={importing.id} scan={importing.scan} onDone={() => finish(importing.then)} />

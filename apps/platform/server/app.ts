@@ -616,14 +616,18 @@ export function createPlatform({
     const wanted: unknown[] = Array.isArray(req.body?.sessions) ? req.body.sessions : [];
     const files: unknown[] = Array.isArray(req.body?.instructions) ? req.body.instructions : [];
     if (wanted.length > MAX_IMPORT) throw new PlatformError(400, 'ai_import_too_many');
-    // only sessions a fresh scan finds, and only the folder's own instruction files
+    // only sessions a fresh scan finds, and only the folder's own instruction files. A session gone since the
+    // page's scan (Claude Code clears old ones) fails on its own and the others still come in.
     const found = wanted.length ? await sessionsFor(root, env) : [];
+    let gone = 0;
     const picked = [
       ...new Set(
-        wanted.map((w: any) => {
-          const s = found.find((x) => x.cli === w?.cli && x.id === String(w?.id ?? ''));
-          if (!s) throw new PlatformError(400, 'ai_import_unknown');
-          return s;
+        wanted.flatMap((w: any) => {
+          if ((w?.cli !== 'claude' && w?.cli !== 'codex') || typeof w?.id !== 'string' || !w.id)
+            throw new PlatformError(400, 'ai_import_unknown');
+          const s = found.find((x) => x.cli === w.cli && x.id === w.id);
+          if (!s) gone++;
+          return s ? [s] : [];
         }),
       ),
     ];
@@ -648,7 +652,7 @@ export function createPlatform({
       const result = {
         conversations: 0,
         skipped: 0,
-        failed: 0,
+        failed: gone,
         instructions: 0,
         notes: 0,
         unsummarized: [] as CliName[],

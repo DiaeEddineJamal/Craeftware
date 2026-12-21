@@ -72,6 +72,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - Opening or closing the browser no longer restarts the terminal, and opening the terminal no longer reloads the browser.
 - With Ultracode on, Claude now gets the tool it needs to run its agents in parallel; before, the switch showed as on but Claude could not start them.
 - A project from scratch can no longer be placed on a folder that holds your other projects or inside a FrescoKit project, and its new folder is now always the one the form shows, even when the name contains a slash.
+- Bringing in earlier AI work no longer turns Claude Code's compaction summaries into requests, hides keys in session titles too, still brings in the other sessions when one has been deleted meanwhile, shows file names correctly in Arabic, and no longer shows an old import step when Add project is opened again.
 
 ## 0.8.0
 

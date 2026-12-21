@@ -22,7 +22,7 @@ const project = (o: Partial<ProjectSummary> = {}): ProjectSummary => ({
   ...o,
 });
 
-function mount(routes: Record<string, (body: any) => [number, unknown]>) {
+function mount(routes: Record<string, (body: any) => [number, unknown] | Promise<[number, unknown]>>) {
   localStorage.setItem('fk-platform-locale', 'en');
   const calls: string[] = [];
   vi.stubGlobal(
@@ -31,7 +31,7 @@ function mount(routes: Record<string, (body: any) => [number, unknown]>) {
       const key = `${init.method ?? 'GET'} ${url}`;
       calls.push(key);
       const h = routes[key];
-      const [status, json] = h ? h(init.body ? JSON.parse(String(init.body)) : undefined) : [404, { error: 'x' }];
+      const [status, json] = h ? await h(init.body ? JSON.parse(String(init.body)) : undefined) : [404, { error: 'x' }];
       return new Response(JSON.stringify(json), { status, headers: { 'content-type': 'application/json' } });
     }),
   );
@@ -207,6 +207,46 @@ describe('the home dashboard', () => {
     expect(calls).toContain('GET /api/projects/a1/atelier/import');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     await waitFor(() => expect(screen.queryByText('Bring in what the AIs know')).toBeNull());
+  });
+
+  it('drops a scan that ends after the dialog was closed, so the next Add shows the form (D127)', async () => {
+    let answer: (v: [number, unknown]) => void = () => {};
+    const calls = mount({
+      'GET /api/projects': () => [200, []],
+      'POST /api/projects': () => [200, project({ id: 'a1' })],
+      'GET /api/projects/a1/atelier/import': () => new Promise((r) => (answer = r)),
+    });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(calls).toContain('GET /api/projects/a1/atelier/import'));
+    fireEvent.keyDown(screen.getByLabelText('Folder'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByLabelText('Folder')).toBeNull());
+    answer([
+      200,
+      {
+        sessions: [
+          {
+            cli: 'claude',
+            id: 'c1',
+            title: 'Login page',
+            at: new Date().toISOString(),
+            size: 900,
+            worktree: false,
+            readable: true,
+            imported: false,
+          },
+        ],
+        instructions: [],
+        room: 8000,
+        skills: { claude: [], codex: [] },
+        other: { cursor: false, windsurf: false },
+      },
+    ]);
+    await new Promise((r) => setTimeout(r, 20));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    expect(await screen.findByLabelText('Folder')).toBeTruthy();
+    expect(screen.queryByText('Bring in what the AIs know')).toBeNull();
   });
 
   it('closes as before when nothing is found', async () => {

@@ -191,6 +191,36 @@ describe('Claude Code sessions', () => {
   });
 });
 
+describe('what is not a request, and keys in titles', () => {
+  const place = path.join(dir, 'work', 'Compact');
+  const key = 'sk-proj-abcdefghijklmnopqrstuv';
+  // Claude Code writes a compaction's summary as a user record
+  const compacted = claudeSession(place, '88888888-8888-8888-8888-888888888888', [
+    user(place, 'This session is being continued from a previous conversation that ran out of context.', {
+      isCompactSummary: true,
+      isVisibleInTranscriptOnly: true,
+    }),
+    user(place, `Use ${key} for the API`),
+    assistant([{ type: 'text', text: 'Noted.' }]),
+    user(place, 'This session is being continued from a previous conversation, again.', { isCompactSummary: true }),
+    assistant([{ type: 'text', text: 'Carrying on.' }]),
+  ]);
+  codexSession(place, 'dddd-key', [codexUser(`Use ${key} now`)]);
+
+  it('never takes a compaction summary for a request, nor for the title', async () => {
+    const [found] = await claudeSessionsFor(place, env);
+    expect(found!.title).not.toMatch(/continued/);
+    const turns = await readSession({ cli: 'claude', file: compacted }, place);
+    expect(turns.map((t) => t.prompt)).toEqual(['Use [hidden] for the API']);
+    expect(turns[0]!.said).toEqual(['Noted.', 'Carrying on.']);
+  });
+
+  it('masks keys in the titles of both CLIs’ sessions', async () => {
+    expect((await claudeSessionsFor(place, env)).map((s) => s.title)).toEqual(['Use [hidden] for the API']);
+    expect((await codexSessionsFor(place, env)).map((s) => s.title)).toEqual(['Use [hidden] now']);
+  });
+});
+
 describe('Codex sessions', () => {
   const plain = codexSession(root, 'aaaa-plain', [
     { type: 'turn_context', payload: { cwd: root, model: 'gpt-5.5', effort: 'high' } },

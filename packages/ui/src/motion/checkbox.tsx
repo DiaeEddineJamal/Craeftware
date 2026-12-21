@@ -2,7 +2,7 @@
 // beui.dev/components/motion/checkbox
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { EASE_OUT, SPRING_PRESS } from '@frescokit/ui/lib/ease';
 import { useMessages } from '@frescokit/ui/lib/i18n';
 import { cn } from '@frescokit/ui/lib/utils';
@@ -27,8 +27,8 @@ export interface CheckboxProps {
   disabled?: boolean;
   /** Shows a dash for a partly selected group. Announced as mixed. */
   indeterminate?: boolean;
-  /** Visible text beside the box, also its accessible name. */
-  label?: string;
+  /** Visible text beside the box, also its accessible name (a node, e.g. a `<bdi>` for text in another direction). */
+  label?: ReactNode;
   /** Supporting text under the label, announced as the description rather than the name. */
   description?: string;
   /** Classes merged onto the root label element. */
