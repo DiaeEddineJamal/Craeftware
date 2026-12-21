@@ -26,6 +26,7 @@ import {
 import { MorphPopover, MorphPopoverContent, MorphPopoverTrigger } from '@frescokit/ui/motion/popover-morph';
 import { Tooltip } from '@frescokit/ui/motion/tooltip';
 import { EASE_OUT, SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
+import { useHoverCapable } from '@frescokit/ui/lib/hooks/use-hover-capable';
 import { useTouchCapable } from '@frescokit/ui/lib/hooks/use-touch-capable';
 import { cn } from '@frescokit/ui/lib/utils';
 import { MarqueeLabel } from './marquee-label';
@@ -104,7 +105,19 @@ export function ResourceRow({
   t,
 }: ResourceRowProps) {
   const reduce = useReducedMotion() ?? false;
+  // FrescoKit: the row's buttons stay on screen only where nothing hovers (a phone, a tablet). A laptop
+  // with a touch screen also has a mouse: there they come on hover, focus or an open menu, and take no
+  // room before, so the name has the whole row (beUI kept them for any touch-capable device).
   const canTouch = useTouchCapable();
+  const canHover = useHoverCapable();
+  const touchOnly = canTouch && !canHover;
+  const reveal = touchOnly
+    ? ''
+    : 'hidden group-hover/resource:flex group-focus-within/resource:flex group-data-[menu-open=true]/resource:flex';
+  // the menu button is a grid, so it comes back as one
+  const revealMenu = touchOnly
+    ? ''
+    : 'hidden group-hover/resource:grid group-focus-within/resource:grid group-data-[menu-open=true]/resource:grid';
   const [hovered, setHovered] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const skipRenameBlurRef = useRef(false);
@@ -268,10 +281,7 @@ export function ResourceRow({
       {!renaming && !row.item.disabled && renderActions ? (
         // FrescoKit (D116): the row's own buttons, beside its menu; a click stays theirs
         <span
-          className={cn(
-            'flex shrink-0 items-center transition-opacity group-focus-within/resource:opacity-100 group-hover/resource:opacity-100',
-            canTouch ? 'opacity-100' : 'opacity-0',
-          )}
+          className={cn('flex shrink-0 items-center', reveal)}
           onClick={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
         >
@@ -286,7 +296,7 @@ export function ResourceRow({
               className={cn(
                 // A finger never hovers, and this menu is the only path to
                 // rename and move without a drag - keep it on screen there.
-                canTouch ? 'opacity-100' : 'opacity-0',
+                revealMenu,
               )}
             />
           </Tooltip>

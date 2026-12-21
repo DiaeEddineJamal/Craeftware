@@ -68,6 +68,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Fixed
 
+- Project names in Forge’s list are no longer cut off on laptops with a touch screen: the + and menu buttons appear when you point at a project.
 - When a message mentions both Claude and Codex, or names only the other AI ("give @Codex a prompt for ..."), the second now waits for the first: it runs the whole prompt the first hands it, even over several lines or with the marker in bold, or your message if nothing is handed over, and no longer starts at once with your message.
 - Opening or closing the browser no longer restarts the terminal, and opening the terminal no longer reloads the browser.
 - With Ultracode on, Claude now gets the tool it needs to run its agents in parallel; before, the switch showed as on but Claude could not start them.
