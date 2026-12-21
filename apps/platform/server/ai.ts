@@ -729,7 +729,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     limits: () => ({ claude: limits.claude, codex: codexLimits(env) }),
 
     /** A short summary of a conversation by the CLI, for Compact (D116): no tools, a scratch folder. */
-    async summarize(cli: CliName, text: string): Promise<string> {
+    async summarize(cli: CliName, text: string, ask?: string): Promise<string> {
       const exec = which(cli);
       if (!exec) throw new AiError(400, 'ai_unavailable');
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-compact-'));
@@ -757,7 +757,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
               dir,
               '-',
             ];
-      const prompt = `Summarize this conversation so it can continue from the summary alone: what was asked, what was decided, what was changed (files) and what is still open. Short, factual, no preamble.\n\n${text}`;
+      // Compact's request by default; the history import asks for facts to remember instead (D127)
+      const prompt = `${ask ?? 'Summarize this conversation so it can continue from the summary alone: what was asked, what was decided, what was changed (files) and what is still open. Short, factual, no preamble.'}\n\n${text}`;
       try {
         return await new Promise<string>((resolve, reject) => {
           const child = start(exec, args, dir);

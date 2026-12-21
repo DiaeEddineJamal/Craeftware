@@ -25,7 +25,26 @@ import {
   type SiteOptions,
 } from '@frescokit/cli';
 import { AiError, createAi, type CliName } from './ai.js';
-import { contextOf, ConversationError, createConversations, type Conversation, type Turn } from './conversations.js';
+import {
+  contextFor,
+  contextOf,
+  ConversationError,
+  createConversations,
+  type Conversation,
+  type Turn,
+} from './conversations.js';
+import {
+  asConversation,
+  importedId,
+  instructionBlock,
+  instructionFiles,
+  mask,
+  otherApps,
+  projectSkills,
+  readSession,
+  sessionsFor,
+  SUMMARY_PROMPT,
+} from './ai-import.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
 import {
@@ -57,6 +76,12 @@ import type { Home, HomeData } from './home.js';
 import { isProject, projectId, summarize } from './projects.js';
 
 export const COOKIE = 'fk_platform';
+/** The project's instructions stay within this many characters (memory.ts). */
+const MAX_INSTRUCTIONS = 8000;
+/** Sessions brought in at once, at most (D127, question 2). */
+const MAX_IMPORT = 50;
+/** What the optional summary is given, per CLI, at most. */
+const MAX_CONTEXT_SUMMARY = 24_000;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
@@ -542,6 +567,120 @@ export function createPlatform({
   api.put('/projects/:id/atelier/instructions', (req, res) => {
     projectRoot(req.params.id!);
     res.json({ instructions: memory.setInstructions(req.params.id!, req.body?.instructions) });
+  });
+  /**
+   * Bringing in the project's earlier AI work (D127): the Claude Code and Codex sessions started in its
+   * folder on this computer, its instruction files, its own skills, and the apps that cannot be read.
+   * Session files stay on the server: the page names them by id only.
+   */
+  api.get('/projects/:id/atelier/import', async (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    const env = aiEnv ?? process.env;
+    const template = entry(pid).kind !== 'scratch';
+    res.json({
+      sessions: (await sessionsFor(root, env)).map(({ file: _file, ...s }) => ({
+        ...s,
+        imported: conversations.has(pid, importedId(s.cli, s.id)),
+      })),
+      // CLAUDE.md is not ticked in a template project: it says what Forge's rules say, and Claude Code reads it
+      instructions: instructionFiles(root).map(({ text: _text, ...f }) => ({
+        ...f,
+        suggested: !(template && f.file === 'CLAUDE.md'),
+      })),
+      room: MAX_INSTRUCTIONS - memory.instructions(pid).length,
+      skills: projectSkills(root),
+      other: otherApps(env),
+    });
+  });
+  api.post('/projects/:id/atelier/import', async (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    const env = aiEnv ?? process.env;
+    const wanted: unknown[] = Array.isArray(req.body?.sessions) ? req.body.sessions : [];
+    const files: unknown[] = Array.isArray(req.body?.instructions) ? req.body.instructions : [];
+    if (wanted.length > MAX_IMPORT) throw new PlatformError(400, 'ai_import_too_many');
+    // only sessions a fresh scan finds, and only the folder's own instruction files
+    const found = wanted.length ? await sessionsFor(root, env) : [];
+    const picked = [
+      ...new Set(
+        wanted.map((w: any) => {
+          const s = found.find((x) => x.cli === w?.cli && x.id === String(w?.id ?? ''));
+          if (!s) throw new PlatformError(400, 'ai_import_unknown');
+          return s;
+        }),
+      ),
+    ];
+    const available = instructionFiles(root);
+    const chosen = [
+      ...new Set(
+        files.map((name) => {
+          const f = available.find((x) => x.file === String(name));
+          if (!f) throw new PlatformError(400, 'ai_import_unknown');
+          return f;
+        }),
+      ),
+    ];
+    // the current instructions, then each file under its heading: all of it within the limit, or nothing
+    const merged = () =>
+      [memory.instructions(pid).trimEnd(), ...chosen.map((c) => instructionBlock(c.file, c.text))]
+        .filter(Boolean)
+        .join('\n\n');
+    if (chosen.length && merged().length > MAX_INSTRUCTIONS) throw new PlatformError(400, 'instructions_too_long');
+    const summary = req.body?.summary === true;
+    const job = jobs.start('ai-import', async (log) => {
+      const result = {
+        conversations: 0,
+        skipped: 0,
+        failed: 0,
+        instructions: 0,
+        notes: 0,
+        unsummarized: [] as CliName[],
+      };
+      const fresh: Record<CliName, Turn[][]> = { claude: [], codex: [] };
+      for (const s of picked) {
+        log(s.title);
+        // a session already brought in is its conversation, kept as it is (question 5)
+        if (conversations.has(pid, importedId(s.cli, s.id))) {
+          result.skipped++;
+          continue;
+        }
+        try {
+          const turns = await readSession(s, root);
+          if (!turns.length) throw new Error('no requests');
+          conversations.importConversation(pid, asConversation(s, turns));
+          fresh[s.cli].push(turns);
+          result.conversations++;
+        } catch {
+          // deleted since the scan, locked or unreadable: the others still come in
+          result.failed++;
+        }
+      }
+      if (chosen.length) {
+        memory.setInstructions(pid, merged());
+        result.instructions = chosen.length;
+      }
+      // the optional summary (question 7): each CLI only reads its own sessions
+      if (summary)
+        for (const cli of ['claude', 'codex'] as const) {
+          if (!fresh[cli].length) continue;
+          const text = fresh[cli].map((turns) => contextFor(turns)).join('\n');
+          try {
+            const said = await ai.summarize(cli, text.slice(-MAX_CONTEXT_SUMMARY), SUMMARY_PROMPT);
+            const facts = said
+              .split(/\r?\n/)
+              .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+              .filter(Boolean)
+              .slice(0, 8);
+            for (const fact of facts) if (memory.add(pid, mask(fact), 'ai')) result.notes++;
+          } catch {
+            // no CLI, signed out or a failed run: the conversations are in all the same
+            result.unsummarized.push(cli);
+          }
+        }
+      return result;
+    });
+    res.json({ job: job.id });
   });
   /** An image the AI generated (D116): shown, downloaded with ?download, or saved into the project. */
   api.get('/projects/:id/atelier/images/:img', (req, res) => {

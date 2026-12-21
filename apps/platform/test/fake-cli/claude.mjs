@@ -12,6 +12,22 @@ if (args[0] === '--version') {
   console.log(JSON.stringify({ loggedIn: !process.env.FAKE_AI_SIGNED_OUT, authMethod: 'claude.ai' }));
 } else if (args[0] === '-p') {
   const main = async (prompt) => {
+    // the history import's summary (D127): facts, and which CLI's sessions it was given
+    if (prompt.startsWith('List at most 8 one-line facts')) {
+      const saw = ['CLAUDE-SESSION', 'CODEX-SESSION'].filter((m) => prompt.includes(m)).join('+') || 'nothing';
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: `- claude saw ${saw}\n- The site uses Postgres` }] },
+      });
+      say({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'Done.',
+        usage: { input_tokens: 1, output_tokens: 1 },
+      });
+      return;
+    }
     const request = prompt.split('The request:\n')[1] ?? '';
     say({ type: 'system', subtype: 'init' });
     // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own

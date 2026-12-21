@@ -20,6 +20,13 @@ if (args[0] === '--version') {
   let prompt = '';
   process.stdin.on('data', (d) => (prompt += d));
   process.stdin.on('end', async () => {
+    // the history import's summary (D127): facts, and which CLI's sessions it was given
+    if (prompt.startsWith('List at most 8 one-line facts')) {
+      const saw = ['CLAUDE-SESSION', 'CODEX-SESSION'].filter((m) => prompt.includes(m)).join('+') || 'nothing';
+      say({ type: 'item.completed', item: { type: 'agent_message', text: `1. codex saw ${saw}` } });
+      say({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
+      return;
+    }
     // a project from scratch (D126): neutral rules; it writes one file of its own
     if (!fs.existsSync(path.join(cwd, 'core', 'manifest.json'))) {
       if (!prompt.includes('You are working on the project in this folder')) process.exit(3);
