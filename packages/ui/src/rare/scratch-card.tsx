@@ -7,6 +7,10 @@
  * and the light sweep once enough is cleared. Changes: Phosphor icons instead of Lucide, a logical
  * position for the copy button (`end-1.5` instead of `right-1.5`), and the copy and reveal buttons'
  * names passed in (`copyLabel`, `copiedLabel`, `revealLabel`) so they come from the app's catalogue.
+ * Review fixes (D128): an `ink` colour for the card's own text, so it stays readable on a light metal
+ * (white, as Rare UI's, when none is given); a reveal that a scratch did not make (the keyboard, or the
+ * `revealed` prop) shows the value at once, with no sweep, fade or cross-fade (BRIEF §4.3), while a
+ * scratch plays everything exactly as Rare UI wrote it; and the strip's fade honours reduced motion.
  *
  * Copyright (c) 2026 Swami Malode
  * MIT + Commons Clause License Condition v1.0 + Attribution. Permission is granted to use, copy,
@@ -165,6 +169,8 @@ export type ScratchCardProps = ComponentProps<'div'> & {
   copyLabel?: string;
   copiedLabel?: string;
   revealLabel?: string;
+  /** FrescoKit: the colour of the card's own text (brand, label); Rare UI's white when not given. */
+  ink?: string;
 };
 
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min), max);
@@ -440,6 +446,7 @@ export default function ScratchCard({
   copyLabel = 'Copy',
   copiedLabel = 'Copied',
   revealLabel = 'Reveal',
+  ink,
   className,
   children,
   onPointerMove,
@@ -450,6 +457,12 @@ export default function ScratchCard({
   const open = revealed ?? inner;
   const [cleared, setCleared] = useState(open);
   if (!open && cleared) setCleared(false);
+  // FrescoKit: whether a scratch made the reveal; any other reveal (the keyboard, the `revealed` prop)
+  // shows the value at once, with none of the motion below (BRIEF §4.3)
+  const [scratched, setScratched] = useState(false);
+  if (!open && scratched) setScratched(false);
+  const swift = open && !scratched;
+  if (swift && !cleared) setCleared(true);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
@@ -467,14 +480,27 @@ export default function ScratchCard({
     onReveal?.();
   };
 
+  const scratchedOpen = () => {
+    if (open) return;
+    setScratched(true);
+    reveal();
+  };
+
   const optionsRef = useRef<StripOptions>({
     brushSize,
     threshold,
-    onThreshold: reveal,
+    onThreshold: scratchedOpen,
   });
   useEffect(() => {
-    optionsRef.current = { brushSize, threshold, onThreshold: reveal };
+    optionsRef.current = { brushSize, threshold, onThreshold: scratchedOpen };
   });
+
+  // FrescoKit: a value shown at once from the keyboard takes the focus the fade would have given it
+  useEffect(() => {
+    if (!swift || !focusRef.current) return;
+    focusRef.current = false;
+    codeRef.current?.focus();
+  }, [swift]);
 
   useEffect(() => {
     if (!cardRef.current) return;
@@ -568,7 +594,12 @@ export default function ScratchCard({
     <div
       data-slot="scratch-card"
       data-revealed={open || undefined}
-      className={cn('relative aspect-[320/202] w-80 max-w-full font-sans', disabled && 'opacity-50', className)}
+      className={cn(
+        'relative aspect-[320/202] w-80 max-w-full font-sans',
+        disabled && 'opacity-50',
+        swift && '[&_*]:transition-none',
+        className,
+      )}
       onPointerMove={(e) => {
         onPointerMove?.(e);
         if (!disabled && (e.pointerType === 'mouse' || pressedRef.current)) moveLight(e);
@@ -597,7 +628,10 @@ export default function ScratchCard({
           <div className="absolute inset-0 rounded-[inherit]" style={EDGE} />
         </div>
 
-        <div className="absolute inset-0 flex flex-col justify-between p-5 text-white [text-shadow:0_0.5px_1px_rgba(0,0,0,0.5),0_0_7px_rgba(0,0,0,0.22)]">
+        <div
+          className="absolute inset-0 flex flex-col justify-between p-5 text-white [text-shadow:0_0.5px_1px_rgba(0,0,0,0.5),0_0_7px_rgba(0,0,0,0.22)]"
+          style={ink ? { color: ink } : undefined}
+        >
           <div className="min-h-0">{brand}</div>
           <div>
             {label && (
@@ -675,7 +709,8 @@ export default function ScratchCard({
                   style={{ backgroundColor: `rgb(${LATEX.join(',')})` }}
                   className={cn(
                     'group/strip absolute inset-0 cursor-grab touch-none outline-none select-none [-webkit-touch-callout:none] active:cursor-grabbing disabled:cursor-not-allowed',
-                    open && 'pointer-events-none opacity-0 transition-opacity duration-[400ms] ease-out',
+                    open &&
+                      'pointer-events-none opacity-0 transition-opacity duration-[400ms] ease-out motion-reduce:transition-none',
                   )}
                 >
                   <canvas

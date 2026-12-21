@@ -70,16 +70,55 @@ describe("Rare UI's Scratch Card", () => {
     expect(screen.getByText('Atlas')).toBeTruthy();
   });
 
-  it('opens from the keyboard (a click with no pointer press), then the strip goes after its fade', () => {
+  it('opens from the keyboard (a click with no pointer press) at once: no sweep or fade (D128)', () => {
     vi.useFakeTimers();
     const onReveal = vi.fn();
     const { container } = card({ onReveal });
     fireEvent.click(screen.getByRole('button', { name: 'Reveal: Code' }));
     expect(onReveal).toHaveBeenCalledOnce();
-    expect(container.querySelector<HTMLElement>('[data-slot="scratch-card"]')!.dataset.revealed).toBe('true');
+    const root = container.querySelector<HTMLElement>('[data-slot="scratch-card"]')!;
+    expect(root.dataset.revealed).toBe('true');
+    // the strip is gone straight away, and nothing on the card transitions
+    expect(screen.queryByRole('button', { name: 'Reveal: Code' })).toBeNull();
+    expect(root.className).toContain('[&_*]:transition-none');
+    expect(screen.getByRole('button', { name: 'Copy: Code' })).toBeTruthy();
+  });
+
+  it('opens once scratched past its threshold, not before, and then plays Rare UI’s fade (D128)', () => {
+    vi.useFakeTimers();
+    // what is left of the latex, read back from the canvas: all of it, then a third
+    let alpha = 255;
+    const ctx = new Proxy(
+      {},
+      {
+        get: (_t, k) =>
+          k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(64 * 16 * 4).fill(alpha) }) : () => undefined,
+        set: () => true,
+      },
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const onReveal = vi.fn();
+    const { container } = card({ onReveal });
+    const strip = screen.getByRole('button', { name: 'Reveal: Code' });
+    strip.setPointerCapture = () => {};
+    const rub = () => {
+      fireEvent.pointerDown(strip, { isPrimary: true, button: 0, pointerId: 1, pointerType: 'mouse' });
+      for (let x = 0; x < 12; x++)
+        fireEvent.pointerMove(strip, { isPrimary: true, pointerId: 1, pointerType: 'mouse', clientX: x * 20 });
+      fireEvent.pointerUp(strip, { isPrimary: true, pointerId: 1, pointerType: 'mouse' });
+    };
+    rub();
+    expect(onReveal).not.toHaveBeenCalled();
+    alpha = 80;
+    rub();
+    expect(onReveal).toHaveBeenCalledOnce();
+    const root = container.querySelector<HTMLElement>('[data-slot="scratch-card"]')!;
+    expect(root.dataset.revealed).toBe('true');
+    // a scratch keeps Rare UI's motion: the strip fades before it goes
+    expect(root.className).not.toContain('transition-none');
+    expect(screen.getByRole('button', { name: 'Reveal: Code' }).className).toContain('duration-[400ms]');
     act(() => vi.advanceTimersByTime(500));
     expect(screen.queryByRole('button', { name: 'Reveal: Code' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Copy: Code' })).toBeTruthy();
   });
 
   it('copies its value', async () => {

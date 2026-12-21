@@ -386,7 +386,6 @@ export const messages = {
     en: 'Sign in to {name}’s back office',
     ar: 'الدخول إلى لوحة إدارة {name}',
   },
-  bo_scratch_hint: { fr: 'Grattez pour révéler', en: 'Scratch to reveal', ar: 'اكشط للإظهار' },
   bo_scratch_email: {
     fr: 'Grattez pour voir l’e-mail',
     en: 'Scratch to see the e-mail',

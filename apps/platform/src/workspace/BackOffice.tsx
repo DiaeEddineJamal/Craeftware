@@ -8,7 +8,7 @@
  */
 import { ArrowSquareOut, Desktop, Globe, Key, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
 import { Spinner } from '@frescokit/ui/loader';
@@ -82,8 +82,16 @@ export function CredentialsCard({
   }
   const colour = primary ?? ACCENT;
   const all = revealed.email && revealed.password && (!code || revealed.code);
+  // "Show without scratching" goes away once all is shown: its focus goes to the first copy button (D128)
+  const cards = useRef<HTMLDivElement>(null);
+  const focusCopy = useRef(false);
+  useEffect(() => {
+    if (!focusCopy.current || !all) return;
+    focusCopy.current = false;
+    cards.current?.querySelector<HTMLButtonElement>('[data-slot="scratch-card"] button')?.focus();
+  }, [all]);
   const brand = (
-    // Rare UI's brand slot: FrescoKit's mark and the project's name, white on the metal
+    // Rare UI's brand slot: FrescoKit's mark and the project's name, in the ink that reads on the metal
     <span className="flex items-center gap-2 text-[15px] leading-5 font-semibold">
       <Logo mono className="size-5 shrink-0" />
       <span className="truncate">{name}</span>
@@ -94,6 +102,7 @@ export function CredentialsCard({
       key={key}
       brand={brand}
       color={colour}
+      ink={inkOn(colour)}
       label={hint}
       revealedLabel={label}
       copyValue={value}
@@ -116,7 +125,7 @@ export function CredentialsCard({
         showCloseButton={false}
         className="max-h-[92svh] w-auto max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto border-0 bg-transparent p-0 shadow-none"
       >
-        <div data-slot="credentials-card" className="grid justify-items-center gap-3 p-1">
+        <div ref={cards} data-slot="credentials-card" className="grid justify-items-center gap-3 p-1">
           <div className="flex w-80 items-center gap-2 rounded-xl border bg-popover/95 py-1.5 ps-3 pe-1.5 text-popover-foreground">
             <DialogTitle className="min-w-0 flex-1 truncate text-sm">{t('bo_card_title', { name })}</DialogTitle>
             <button
@@ -138,7 +147,10 @@ export function CredentialsCard({
             {all ? null : (
               <button
                 type="button"
-                onClick={() => setRevealed({ email: true, password: true, code: true })}
+                onClick={() => {
+                  setRevealed({ email: true, password: true, code: true });
+                  focusCopy.current = true;
+                }}
                 className="rounded-md px-2 py-1 text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t('bo_reveal_now')}

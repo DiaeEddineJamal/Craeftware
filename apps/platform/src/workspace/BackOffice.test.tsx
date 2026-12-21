@@ -21,6 +21,7 @@ const RUN = {
 };
 
 let asked: string[] = [];
+let brandColour = '#0f766e';
 function prefersReduced(on: boolean) {
   vi.stubGlobal(
     'matchMedia',
@@ -37,6 +38,7 @@ function prefersReduced(on: boolean) {
 
 beforeEach(() => {
   asked = [];
+  brandColour = '#0f766e';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -44,7 +46,7 @@ beforeEach(() => {
       const json = (body: unknown) =>
         new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
       if (url.endsWith('/api/projects/p1/run')) return json(RUN);
-      if (url.endsWith('/api/projects/p1/brand')) return json({ primary: '#0f766e' });
+      if (url.endsWith('/api/projects/p1/brand')) return json({ primary: brandColour });
       return json({});
     }),
   );
@@ -105,12 +107,27 @@ describe('the back office credentials card', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Show without scratching' }));
     await waitFor(() => expect(cards().every((c) => c.dataset.revealed)).toBe(true));
     expect(within(dialog).queryByRole('button', { name: 'Show without scratching' })).toBeNull();
+    // shown at once, nothing left to scratch, and the button's focus goes to the first copy button (D128)
+    expect(within(dialog).queryByRole('button', { name: /^Reveal: / })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Copy: E-mail' })),
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Copy: E-mail' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Copy: Password' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Copy: Code' }));
     await waitFor(() =>
       expect(writeText.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['admin@atlas.test', 'pw-123456', '482913']),
     );
+  });
+
+  it('writes its own text in the ink that reads on the project’s colour: near-black on a light one (D128)', async () => {
+    prefersReduced(false);
+    brandColour = '#fde047';
+    const dialog = await openCard();
+    const card = dialog.querySelector<HTMLElement>('[data-slot="scratch-card"]')!;
+    await waitFor(() => expect(card.firstElementChild!.getAttribute('style')).toContain('--metal: #fde047'));
+    const text = within(card).getByText('Scratch to see the e-mail').closest<HTMLElement>('[style*="color"]')!;
+    expect(text.style.color).toMatch(/#171717|rgb\(23, 23, 23\)/);
   });
 
   it('under reduced motion shows the values at once, with nothing to scratch', async () => {
