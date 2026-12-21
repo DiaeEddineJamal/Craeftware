@@ -37,6 +37,72 @@ describe('a unified diff', () => {
     expect(files[0]!.rows.map((r) => r.kind)).toEqual(['hunk', 'add']);
   });
 
+  it('reads a removed "-- …" or added "++ …" line inside a hunk as a line, not a new file (D122)', () => {
+    const sql = [
+      'diff --git a/db/seed.sql b/db/seed.sql',
+      'index 1111111..2222222 100644',
+      '--- a/db/seed.sql',
+      '+++ b/db/seed.sql',
+      '@@ -1,3 +1,3 @@',
+      ' select 1;',
+      '--- old comment',
+      '+++ new counter',
+      ' select 2;',
+      '--- a/next.ts',
+      '+++ b/next.ts',
+      '@@ -1 +1 @@',
+      '-a',
+      '+b',
+    ].join('\n');
+    const files = parseDiff(sql);
+    expect(files.map((f) => f.name)).toEqual(['db/seed.sql', 'next.ts']);
+    expect(files[0]!.rows.map((r) => [r.kind, r.text, r.oldNum, r.newNum])).toEqual([
+      ['hunk', '@@ -1,3 +1,3 @@', null, null],
+      ['ctx', 'select 1;', 1, 1],
+      ['del', '-- old comment', 2, null],
+      ['add', '++ new counter', null, 2],
+      ['ctx', 'select 2;', 3, 3],
+    ]);
+    expect(files[1]!.rows.map((r) => r.kind)).toEqual(['hunk', 'del', 'add']);
+  });
+
+  it('names a binary file from git’s note and gives it no rows, even after a text file (D122)', () => {
+    const diff = [
+      ...DIFF.split('\n'),
+      'diff --git a/hero.png b/hero.png',
+      'new file mode 100644',
+      'index 0000000..1b2c3d4',
+      'Binary files /dev/null and b/hero.png differ',
+      'diff --git a/old.woff2 b/old.woff2',
+      'deleted file mode 100644',
+      'index 1b2c3d4..0000000',
+      'Binary files a/old.woff2 and /dev/null differ',
+      '',
+    ].join('\n');
+    const files = parseDiff(diff);
+    expect(files.map((f) => [f.name, f.rows.length, !!f.binary])).toEqual([
+      ['core/server.ts', 4, false],
+      ['hero.png', 0, true],
+      ['old.woff2', 0, true],
+    ]);
+  });
+
+  it('shows a binary file by name with a note, not as an unnamed file of mangled text (D122)', () => {
+    const { container, getByText, queryByText } = render(
+      <I18nProvider>
+        <DiffView
+          diff={
+            'diff --git a/hero.png b/hero.png\nnew file mode 100644\nBinary files /dev/null and b/hero.png differ\n'
+          }
+        />
+      </I18nProvider>,
+    );
+    expect(container.querySelectorAll('[data-slot="file-diff"]')).toHaveLength(1);
+    expect(getByText('hero.png')).toBeTruthy();
+    expect(queryByText(/inary files/)).toBeNull();
+    expect(container.querySelector('[data-kind="hunk"]')!.textContent).toMatch(/\S/);
+  });
+
   it('gives File Diff both line numbers: the old file’s and the new one’s', () => {
     const [file] = parseDiff(DIFF);
     expect(diffLines(file!.rows).map((l) => [l.type, l.oldLine, l.newLine])).toEqual([

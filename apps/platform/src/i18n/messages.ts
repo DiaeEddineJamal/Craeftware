@@ -60,6 +60,11 @@ export const messages = {
   diff_copy: { fr: 'Copier le diff', en: 'Copy diff', ar: 'نسخ الفروقات' },
   diff_applying: { fr: 'Application en cours', en: 'Applying changes', ar: 'جارٍ تطبيق التغييرات' },
   diff_applied: { fr: 'Modifications appliquées', en: 'Changes applied', ar: 'تم تطبيق التغييرات' },
+  diff_binary: {
+    fr: 'Fichier binaire, contenu non affiché',
+    en: 'Binary file, contents not shown',
+    ar: 'ملف ثنائي، لا يُعرض محتواه',
+  },
   diff_untitled: { fr: 'Fichier sans nom', en: 'Unnamed file', ar: 'ملف بلا اسم' },
   ai_jump_latest: { fr: 'Aller au dernier message', en: 'Jump to latest', ar: 'الانتقال إلى آخر رسالة' },
   ai_rail_label: { fr: 'Navigation dans les messages', en: 'Message navigation', ar: 'التنقل بين الرسائل' },

@@ -2,7 +2,9 @@
 // beui.dev/components/motion/preview-rail (MIT, © 2026 Saurabh Chauhan; registry
 // https://beui.dev/r/message-scroller.json, which ships it for Message Scroller's rail). FrescoKit
 // (D122): left and right made logical (start/end, ms-auto) and the ticks grow from the inline start,
-// so the rail and its cards mirror in Arabic; everything else is beUI's.
+// so the rail and its cards mirror in Arabic; nothing the keyboard drives animates (BRIEF §4.3): the
+// ticks and the card change at once, and `onItemSelect` says whether a pointer chose the item, so the
+// caller can skip its own motion too. Everything else is beUI's.
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type MouseEvent, type PointerEvent, type ReactNode, useCallback, useId, useRef, useState } from 'react';
@@ -50,8 +52,8 @@ export interface PreviewRailProps {
   defaultActiveId?: string;
   /** Called with the item id when an item is selected. */
   onActiveChange?: (id: string) => void;
-  /** Called with the item when it is clicked or tapped. */
-  onItemSelect?: (item: PreviewRailItem) => void;
+  /** Called with the item when it is clicked or tapped; `pointer` is false for keyboard activation. */
+  onItemSelect?: (item: PreviewRailItem, via: { pointer: boolean }) => void;
   /** Custom content for the hover card. Default: the item's label and description. */
   renderPreview?: (item: PreviewRailItem) => ReactNode;
   /** Show a preview card beside the hovered or focused tick. Default: true */
@@ -122,6 +124,9 @@ export function PreviewRail({
   // not clear a tick the keyboard or a tap chose.
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  // FrescoKit: the keyboard moved the rail last, so it changes without motion (BRIEF §4.3)
+  const [viaKeys, setViaKeys] = useState(false);
+  const still = reduce || viaKeys;
   // A click carries no pointerType, so the pointerdown before it is what says
   // whether the activation was a tap. Keyboard activation has none at all.
   const tap = useTapGesture<boolean>();
@@ -190,7 +195,7 @@ export function PreviewRail({
                 data-slot="preview-rail-tick"
                 aria-hidden="true"
                 animate={isHorizontal ? { scaleY: scale } : { scaleX: scale }}
-                transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+                transition={still ? { duration: 0 } : SPRING_LAYOUT}
                 className={cn(
                   'block bg-current',
                   isHorizontal ? 'h-12 w-0.5 origin-bottom' : 'h-0.5 w-12 origin-left rtl:origin-right',
@@ -206,19 +211,28 @@ export function PreviewRail({
           );
           const sharedStyle = isHorizontal ? { width: itemSize } : { height: itemSize };
           const handlePointerEnter = (event: PointerEvent<HTMLElement>) => {
-            if (hover.enter(event)) setHoveredId(item.id);
+            if (hover.enter(event)) {
+              setHoveredId(item.id);
+              setViaKeys(false);
+            }
           };
           const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
             tap.start(event, pinnedId === item.id);
             setFocusedId(null);
+            setViaKeys(false);
           };
           // A gesture the platform takes away sends no click, and a key press
           // starts an activation that never had a pointer behind it: either
           // one leaves a record the next click would read as a tap of its own.
           const dropGesture = () => tap.drop();
+          const handleKeyDown = () => {
+            tap.drop();
+            setViaKeys(true);
+          };
           const handleFocus = (currentTarget: HTMLElement) => {
             if (currentTarget.matches(':focus-visible')) {
               setFocusedId(item.id);
+              setViaKeys(true);
             }
           };
           const handleSelect = (event: MouseEvent<HTMLElement>) => {
@@ -238,7 +252,7 @@ export function PreviewRail({
             }
 
             selectItem(item.id);
-            onItemSelect?.(item);
+            onItemSelect?.(item, { pointer: gesture !== null });
           };
 
           return item.href ? (
@@ -253,7 +267,7 @@ export function PreviewRail({
               onPointerEnter={handlePointerEnter}
               onPointerDown={handlePointerDown}
               onPointerCancel={dropGesture}
-              onKeyDown={dropGesture}
+              onKeyDown={handleKeyDown}
               onFocus={(event) => handleFocus(event.currentTarget)}
               onClick={handleSelect}
               style={sharedStyle}
@@ -271,7 +285,7 @@ export function PreviewRail({
               onPointerEnter={handlePointerEnter}
               onPointerDown={handlePointerDown}
               onPointerCancel={dropGesture}
-              onKeyDown={dropGesture}
+              onKeyDown={handleKeyDown}
               onFocus={(event) => handleFocus(event.currentTarget)}
               onClick={handleSelect}
               style={sharedStyle}
@@ -314,15 +328,15 @@ export function PreviewRail({
                 >
                   <motion.div
                     layoutId={`preview-rail-card-${uid}`}
-                    transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+                    transition={still ? { duration: 0 } : SPRING_LAYOUT}
                   >
                     <AnimatePresence mode="wait" initial={false}>
                       <motion.div
                         key={item.id}
-                        initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4, filter: 'blur(6px)' }}
-                        animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+                        initial={still ? { opacity: 0 } : { opacity: 0, y: 4, filter: 'blur(6px)' }}
+                        animate={still ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
                         exit={
-                          reduce
+                          still
                             ? { opacity: 0 }
                             : {
                                 opacity: 0,
@@ -335,7 +349,7 @@ export function PreviewRail({
                               }
                         }
                         transition={{
-                          duration: reduce ? 0 : 0.18,
+                          duration: still ? 0 : 0.18,
                           ease: EASE_OUT,
                         }}
                       >

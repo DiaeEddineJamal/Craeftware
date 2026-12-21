@@ -15,7 +15,8 @@ type Row = {
   oldNum: number | null;
   newNum: number | null;
 };
-type ParsedFile = { name: string; rows: Row[] };
+/** `binary`: git only says the file differs (an image, a font); it has no lines to show. */
+type ParsedFile = { name: string; rows: Row[]; binary?: boolean };
 
 /** git's own lines around a file's diff: its header, modes, renames, and the missing-newline note. */
 const GIT_HEADER =
@@ -27,15 +28,31 @@ export function parseDiff(diff: string): ParsedFile[] {
   let file: ParsedFile | null = null;
   let oldN = 0;
   let newN = 0;
+  // lines the current hunk still holds on each side (its @@ -a,b +c,d header): while some are left, a
+  // line starting "--- " or "+++ " is a removed "-- …" or added "++ …" line, not a new file's header
+  let oldLeft = 0;
+  let newLeft = 0;
   // the final newline ends the last line; it is not a line of its own
   for (const line of diff.replace(/\r?\n$/, '').split(/\r?\n/)) {
-    if (GIT_HEADER.test(line)) continue;
-    if (line.startsWith('--- ')) {
+    const inHunk = (oldLeft > 0 || newLeft > 0) && /^[-+ ]|^$/.test(line);
+    if (!inHunk && GIT_HEADER.test(line)) continue;
+    // a binary file has no ---/+++ lines: its name is in git's note, the b/ side unless it was deleted
+    const binary = /^Binary files (.+) and (.+) differ$/.exec(line);
+    if (binary) {
+      const [, from = '', to = ''] = binary;
+      const name = to === '/dev/null' ? from.replace(/^a\//, '') : to.replace(/^b\//, '');
+      // a --- line from the same file came first only if git printed one; otherwise start a new file
+      if (file && !file.rows.length && file.name === name) file.binary = true;
+      else files.push({ name, rows: [], binary: true });
+      file = null;
+      continue;
+    }
+    if (!inHunk && line.startsWith('--- ')) {
       file = { name: line.slice(4).replace(/^a\//, ''), rows: [] };
       files.push(file);
       continue;
     }
-    if (line.startsWith('+++ ')) {
+    if (!inHunk && line.startsWith('+++ ')) {
       const name = line.slice(4).replace(/^b\//, '');
       if (file && name !== '/dev/null') file.name = name;
       continue;
@@ -44,24 +61,30 @@ export function parseDiff(diff: string): ParsedFile[] {
       file = { name: '', rows: [] };
       files.push(file);
     }
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    const hunk = inHunk ? null : /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/.exec(line);
     if (hunk) {
       oldN = Number(hunk[1]);
-      newN = Number(hunk[2]);
+      newN = Number(hunk[3]);
+      oldLeft = hunk[2] === undefined ? 1 : Number(hunk[2]);
+      newLeft = hunk[4] === undefined ? 1 : Number(hunk[4]);
       file.rows.push({ kind: 'hunk', text: line, num: null, oldNum: null, newNum: null });
     } else if (line.startsWith('+')) {
       file.rows.push({ kind: 'add', text: line.slice(1), num: newN, oldNum: null, newNum: newN });
       newN++;
+      newLeft--;
     } else if (line.startsWith('-')) {
       file.rows.push({ kind: 'del', text: line.slice(1), num: oldN, oldNum: oldN, newNum: null });
       oldN++;
+      oldLeft--;
     } else if (line || file.rows.length) {
       file.rows.push({ kind: 'ctx', text: line.slice(1), num: newN, oldNum: oldN, newNum: newN });
       oldN++;
       newN++;
+      oldLeft--;
+      newLeft--;
     }
   }
-  return files.filter((f) => f.rows.length || f.name);
+  return files.filter((f) => f.rows.length || f.name || f.binary);
 }
 
 const TYPE = { ctx: 'context', add: 'added', del: 'removed', hunk: 'hunk' } as const;
@@ -104,13 +127,15 @@ export function DiffView({ diff }: { diff: string }) {
         <FileDiff
           key={i}
           file={f.name || t('diff_untitled')}
-          lines={diffLines(f.rows)}
+          lines={f.binary ? [{ id: 'binary', type: 'hunk', content: t('diff_binary') }] : diffLines(f.rows)}
           status="complete"
           showStatus={false}
           defaultOpen
           maxHeight={448}
           language={diffLanguage(f.name)}
-          copyText={f.rows.map((r) => (r.kind === 'hunk' ? r.text : `${MARK[r.kind]}${r.text}`)).join('\n')}
+          copyText={
+            f.binary ? f.name : f.rows.map((r) => (r.kind === 'hunk' ? r.text : `${MARK[r.kind]}${r.text}`)).join('\n')
+          }
           labels={labels}
         />
       ))}

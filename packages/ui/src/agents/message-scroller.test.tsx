@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MessageScroller } from './message-scroller';
+import { MessageScroller, railItemSizeFor } from './message-scroller';
 
 // happy-dom cancels motion's animations: skip them, as the platform's tests do
 MotionGlobalConfig.skipAnimations = true;
@@ -50,6 +50,29 @@ describe('the thread’s scroll area', () => {
     viewport.scrollTo = scrollTo as never;
     fireEvent.click(jump);
     expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'auto' });
+  });
+
+  it('takes a click there smoothly, but Enter or Space at once: no motion from the keyboard (BRIEF §4.3)', async () => {
+    render(
+      <MessageScroller label="The conversation" labels={{ jumpToLatest: 'Back to the end' }}>
+        <p>Hello</p>
+      </MessageScroller>,
+    );
+    const viewport = screen.getByRole('region', { name: 'The conversation' });
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    const scrollTo = vi.fn();
+    viewport.scrollTo = scrollTo as never;
+    const away = async () => {
+      sized(viewport, 100);
+      fireEvent.wheel(viewport);
+      fireEvent.scroll(viewport);
+      return screen.findByRole('button', { name: 'Back to the end' });
+    };
+    fireEvent.click(await away(), { detail: 1 });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1000, behavior: 'smooth' });
+    // a key press ends in a click whose detail is 0
+    fireEvent.click(await away(), { detail: 0 });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1000, behavior: 'auto' });
   });
 
   it('does not offer it while the reader is near the end', async () => {
@@ -185,6 +208,65 @@ describe('the thread’s navigation rail (beUI’s Preview Rail)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Your message 3 of 3' }));
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 1000, behavior: 'auto' });
     expect(onFollowChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('scrolls smoothly to a tick clicked, and at once to one chosen from the keyboard (BRIEF §4.3)', async () => {
+    render(
+      <MessageScroller label="The conversation" navigation="rail" labels={railLabels}>
+        <Thread />
+      </MessageScroller>,
+    );
+    const viewport = screen.getByRole('region', { name: 'The conversation' });
+    sized(viewport, 600);
+    await act(() => new Promise((r) => setTimeout(r, 40)));
+    const scrollTo = vi.fn();
+    viewport.scrollTo = scrollTo as never;
+    viewport.getBoundingClientRect = () => ({ top: 0, height: 400 }) as DOMRect;
+
+    const first = screen.getByRole('button', { name: 'Your message 1 of 3' });
+    fireEvent.pointerDown(first, { pointerType: 'mouse' });
+    fireEvent.click(first);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth' }));
+
+    const reply = screen.getByRole('button', { name: 'Reply 2 of 3' });
+    fireEvent.keyDown(reply, { key: 'Enter' });
+    fireEvent.click(reply);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'auto' }));
+
+    // the latest message from the keyboard: back to the end, at once too
+    const last = screen.getByRole('button', { name: 'Your message 3 of 3' });
+    fireEvent.keyDown(last, { key: ' ' });
+    fireEvent.click(last);
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1000, behavior: 'auto' });
+  });
+
+  it('shrinks its ticks so a long thread fits the rail, none clipped at either end', async () => {
+    // beUI's 14px while they fit; smaller once they do not; never under 4px
+    expect(railItemSizeFor(600, 3)).toBe(14);
+    expect(railItemSizeFor(600, 60)).toBe(9);
+    expect(railItemSizeFor(400, 500)).toBe(4);
+    expect(railItemSizeFor(0, 10)).toBe(14);
+
+    render(
+      <MessageScroller label="The conversation" navigation="rail" smooth={false} labels={railLabels}>
+        {Array.from({ length: 60 }, (_, i) => (
+          <p key={i} data-slot="message" data-from={i % 2 ? 'assistant' : 'user'}>
+            Message {i + 1}
+          </p>
+        ))}
+      </MessageScroller>,
+    );
+    sized(screen.getByRole('region', { name: 'The conversation' }), 600);
+    await act(() => new Promise((r) => setTimeout(r, 40)));
+    const rail = screen.getByRole('navigation', { name: 'Messages' });
+    const ticks = Array.from(rail.querySelectorAll<HTMLElement>('button'));
+    expect(ticks).toHaveLength(60);
+    // 60 ticks in a 400px window: (400 - 32) / 60 = 6px each, 360px in all
+    expect(rail.style.gridTemplateRows).toBe('repeat(60, 6px)');
+    expect(ticks.every((t) => t.style.height === '6px')).toBe(true);
+    // were they still too many, the rail scrolls from its first tick rather than clipping both ends
+    expect(rail.className).toContain('content-center-safe');
+    expect(rail.className).toContain('overflow-y-auto');
   });
 
   it('sits on the inline end and mirrors in Arabic: logical sides only', async () => {

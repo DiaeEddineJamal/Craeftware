@@ -2,11 +2,22 @@
 // beui.dev/components/agents/message-scroller (MIT, © 2026 Saurabh Chauhan; registry
 // https://beui.dev/r/message-scroller.json): Phosphor icons, logical positions (the rail sits on the
 // inline end and its cards open towards the start, so it mirrors in Arabic), our tokens, texts from
-// the app's catalogue. FrescoKit (D122): everything else, the navigation rail included, is beUI's.
+// the app's catalogue. FrescoKit (D122): what the keyboard starts (a rail tick, the jump button)
+// scrolls at once (BRIEF §4.3), and the rail's ticks shrink to fit its height so none is clipped in a
+// long thread. Everything else, the navigation rail included, is beUI's.
 
 import { ArrowDown } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { type ComponentPropsWithRef, type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ComponentPropsWithRef,
+  type MouseEvent,
+  type Ref,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { PreviewRail, type PreviewRailItem } from '@frescokit/ui/motion/preview-rail';
 import { Tooltip } from '@frescokit/ui/motion/tooltip';
 import { EASE_OUT } from '@frescokit/ui/lib/ease';
@@ -16,6 +27,18 @@ import { cn } from '@frescokit/ui/lib/utils';
 // The jump button rises in from the bottom edge and drops back out, faster.
 const JUMP_IN = { duration: 0.2, ease: EASE_OUT } as const;
 const JUMP_OUT = { duration: 0.14, ease: EASE_OUT } as const;
+
+// FrescoKit: the rail's tick slots, beUI's 14px at most and 4px at least (a tick must stay clickable).
+const RAIL_ITEM_MAX = 14;
+const RAIL_ITEM_MIN = 4;
+// the rail sits 12px in from the top and bottom (inset-y-3) and pads 4px more (py-1)
+const RAIL_INSET = 32;
+
+/** The largest tick slot that fits `count` ticks in a rail beside a window `height` px tall. */
+export function railItemSizeFor(height: number, count: number): number {
+  if (count < 1 || height <= RAIL_INSET) return RAIL_ITEM_MAX;
+  return Math.max(RAIL_ITEM_MIN, Math.min(RAIL_ITEM_MAX, Math.floor((height - RAIL_INSET) / count)));
+}
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const messageScrollerMessages = {
@@ -146,6 +169,8 @@ export function MessageScroller({
   const [railItems, setRailItems] = useState<PreviewRailItem[]>([]);
   const [activeRailId, setActiveRailId] = useState('');
   const [railOverflowing, setRailOverflowing] = useState(false);
+  // FrescoKit: each tick's slot, shrunk so every tick fits the rail's height (beUI's is a fixed 14px)
+  const [railItemSize, setRailItemSize] = useState(RAIL_ITEM_MAX);
   // Mirrors followingRef for rendering: the jump button shows while false.
   const [atLiveEdge, setAtLiveEdge] = useState(true);
   const {
@@ -263,6 +288,7 @@ export function MessageScroller({
       return unchanged ? current : nextItems;
     });
     setRailOverflowing(viewport.scrollHeight > viewport.clientHeight + 1 && messages.length > 1);
+    setRailItemSize(railItemSizeFor(viewport.clientHeight, messages.length));
   }, [navigation]);
 
   const scheduleRailSync = useCallback(() => {
@@ -393,7 +419,9 @@ export function MessageScroller({
   );
 
   const scrollToRailItem = useCallback(
-    (item: PreviewRailItem) => {
+    (item: PreviewRailItem, via?: { pointer: boolean }) => {
+      // FrescoKit: a tick chosen from the keyboard scrolls at once (BRIEF §4.3)
+      const behavior = reduce || !smooth || via?.pointer === false ? 'auto' : 'smooth';
       const viewport = viewportRef.current;
       const target = railTargetsRef.current.get(item.id);
       if (!viewport || !target) return;
@@ -402,7 +430,7 @@ export function MessageScroller({
       setActiveRailId(item.id);
       if (lastItem) {
         setFollowing(true);
-        scrollToEnd(reduce || !smooth ? 'auto' : 'smooth');
+        scrollToEnd(behavior);
         return;
       }
 
@@ -412,7 +440,6 @@ export function MessageScroller({
       const targetRect = target.getBoundingClientRect();
       const top =
         viewport.scrollTop + targetRect.top - viewportRect.top - (viewport.clientHeight - targetRect.height) / 2;
-      const behavior = reduce || !smooth ? 'auto' : 'smooth';
 
       if (typeof viewport.scrollTo === 'function') {
         // FrescoKit: as above, a returned Promise must not surface
@@ -472,9 +499,10 @@ export function MessageScroller({
     </section>
   );
 
-  const jumpToLatest = () => {
+  const jumpToLatest = (event: MouseEvent<HTMLButtonElement>) => {
     setFollowing(true);
-    scrollToEnd(reduce || !smooth ? 'auto' : 'smooth');
+    // FrescoKit: Enter or Space (a click with no pointer, detail 0) scrolls at once (BRIEF §4.3)
+    scrollToEnd(reduce || !smooth || event.detail === 0 ? 'auto' : 'smooth');
   };
   const showJump = jumpButton && followOutput && !atLiveEdge;
 
@@ -488,12 +516,12 @@ export function MessageScroller({
           onItemSelect={scrollToRailItem}
           previewSide="before"
           highlightActive
-          itemSize={14}
+          itemSize={railItemSize}
           className="h-full min-h-0 overflow-hidden"
           previewContainerClassName="end-8 start-3"
           previewClassName="me-1 w-64 max-w-full [&_[data-slot=preview-rail-card]]:h-20 [&_[data-slot=preview-rail-card]]:overflow-hidden [&_[data-slot=preview-rail-card]]:p-3 [&_[data-slot=preview-rail-title]]:line-clamp-1 [&_[data-slot=preview-rail-title]]:text-xs [&_[data-slot=preview-rail-title]]:leading-4 [&_[data-slot=preview-rail-description]]:line-clamp-2 [&_[data-slot=preview-rail-description]]:text-xs [&_[data-slot=preview-rail-description]]:leading-4"
           railClassName={cn(
-            'absolute inset-y-3 end-1 w-7 content-center py-1 [&_[data-slot=preview-rail-item]]:w-7 [&_[data-slot=preview-rail-item]]:justify-end [&_[data-slot=preview-rail-tick]]:h-px [&_[data-slot=preview-rail-tick]]:w-4 [&_[data-slot=preview-rail-tick]]:origin-right rtl:[&_[data-slot=preview-rail-tick]]:origin-left',
+            'absolute inset-y-3 end-1 w-7 content-center-safe overflow-y-auto py-1 [scrollbar-width:none] [&_[data-slot=preview-rail-item]]:w-7 [&_[data-slot=preview-rail-item]]:justify-end [&_[data-slot=preview-rail-tick]]:h-px [&_[data-slot=preview-rail-tick]]:w-4 [&_[data-slot=preview-rail-tick]]:origin-right rtl:[&_[data-slot=preview-rail-tick]]:origin-left',
             railOverflowing ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0',
             railClassName,
           )}
