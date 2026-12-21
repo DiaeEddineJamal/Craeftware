@@ -3,7 +3,16 @@
  * goes back to the last project worked on, or asks which one; a switcher in its breadcrumb changes
  * project. A project's page has one way in, its Atelier button.
  */
-import { CaretUpDown, FolderPlus, PaintBrushBroad, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
+import {
+  CaretUpDown,
+  CircleNotch,
+  FolderPlus,
+  PaintBrushBroad,
+  PencilSimple,
+  Plus,
+  Trash,
+} from '@phosphor-icons/react';
+import { useEffect, useRef } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { AISidebar, type SidebarResource } from '@frescokit/ui/agents/ai-sidebar';
 import { ResourceMenuAction } from '@frescokit/ui/agents/ai-sidebar/resource-menu-action';
@@ -112,7 +121,15 @@ export function AtelierHome() {
   );
 }
 
-type ConvSummary = { id: string; title: string; updatedAt: string; imported?: CliName };
+type ConvSummary = {
+  id: string;
+  title: string;
+  updatedAt: string;
+  imported?: CliName;
+  /** Running now, or with changes waiting for review (D130). */
+  running?: boolean;
+  review?: boolean;
+};
 
 /**
  * The Atelier's projects as folders, each with its own conversations inside, as in Claude's desktop
@@ -129,7 +146,32 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
     queries: found.map((p) => ({
       queryKey: ['conversations', p.id],
       queryFn: () => api<ConvSummary[]>(`/api/projects/${p.id}/conversations`),
+      // followed closely while one of them runs (D130), so its mark and its end show without a reload;
+      // and now and then otherwise, for a run started in another tab or window
+      refetchInterval: (q: { state: { data?: ConvSummary[] } }) =>
+        q.state.data?.some((c) => c.running) ? 2000 : 10_000,
     })),
+  });
+  // a conversation that ends while another one is open says so (D130): several can run at once
+  const wasRunning = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const now = new Set<string>();
+    const ended: { pid: string; c: ConvSummary }[] = [];
+    found.forEach((p, i) =>
+      (convs[i]?.data ?? []).forEach((c) => {
+        const key = `${p.id}:${c.id}`;
+        if (c.running) now.add(key);
+        else if (wasRunning.current?.has(key) && c.id !== cid) ended.push({ pid: p.id, c });
+      }),
+    );
+    if (convs.every((x) => !x.isPending)) wasRunning.current = now;
+    for (const { pid, c } of ended)
+      toast.success(
+        t(c.review ? 'atelier_conv_done_review' : 'atelier_conv_done', { title: c.title || t('ai_conv_untitled') }),
+        {
+          action: { label: t('atelier_conv_open'), onClick: () => navigate(`/atelier/${pid}/${c.id}`) },
+        },
+      );
   });
   const q = query.trim().toLowerCase();
   const items: SidebarResource[] = found.map((p, i) => ({
@@ -144,6 +186,11 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
   const importedFrom = new Map(
     found.flatMap((p, i) =>
       (convs[i]?.data ?? []).filter((c) => c.imported).map((c) => [`c:${p.id}:${c.id}`, c.imported!]),
+    ),
+  );
+  const stateOf = new Map(
+    found.flatMap((p, i) =>
+      (convs[i]?.data ?? []).map((c) => [`c:${p.id}:${c.id}`, c.running ? 'running' : c.review ? 'review' : null]),
     ),
   );
   const remove = (pid: string, id: string) =>
@@ -173,6 +220,22 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
         defaultExpandedIds={q ? items.map((x) => x.id) : [`p:${projectId}`]}
         ariaLabel={t('atelier_projects')}
         renderIcon={(item) => {
+          // running, or changes waiting for review (D130); then the CLI an imported one came from (D127)
+          const state = stateOf.get(item.id);
+          if (state === 'running')
+            return (
+              <CircleNotch
+                role="img"
+                aria-label={t('atelier_conv_running')}
+                className="size-4 text-primary motion-safe:animate-spin"
+              />
+            );
+          if (state === 'review')
+            return (
+              <span role="img" aria-label={t('atelier_conv_review')} className="grid size-4 place-items-center">
+                <span className="size-2 rounded-full bg-primary" />
+              </span>
+            );
           const cli = importedFrom.get(item.id);
           return cli ? <ProviderIcon cli={cli} className="size-4" /> : undefined;
         }}

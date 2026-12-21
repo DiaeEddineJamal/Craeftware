@@ -26,4 +26,12 @@ describe('the AI helper', () => {
     expect(readActivity(['$ npm test']).state).toBe('analyzing');
     expect(readActivity(['update custom/routes.ts']).state).toBe('writing');
   });
+
+  it('says a run waits for a free slot until it starts, and never shows the word itself (D130)', () => {
+    expect(readActivity(['queued'])).toMatchObject({ queued: true, text: '' });
+    expect(readActivity(['queued', 'run x', 'Looking at the hooks.'])).toMatchObject({
+      queued: false,
+      text: 'Looking at the hooks.',
+    });
+  });
 });

@@ -30,6 +30,22 @@ if (args[0] === '--version') {
     }
     const request = prompt.split('The request:\n')[1] ?? '';
     say({ type: 'system', subtype: 'init' });
+    // what its working folder holds (D130): where it is, a .env, an uncommitted draft
+    if (request.includes('show copy')) {
+      const cwd = process.cwd();
+      const draft = path.join(cwd, 'draft.md');
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: `copy: env=${fs.existsSync(path.join(cwd, '.env'))} draft=${fs.existsSync(draft) ? fs.readFileSync(draft, 'utf8').trim() : 'none'} worktree=${fs.statSync(path.join(cwd, '.git')).isFile()}`,
+            },
+          ],
+        },
+      });
+    }
     // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own
     if (!fs.existsSync(path.join(process.cwd(), 'core', 'manifest.json'))) {
       if (!prompt.includes('You are working on the project in this folder')) process.exit(3);
@@ -41,6 +57,8 @@ if (args[0] === '--version') {
         ['.venv', 'target', 'src'].filter((f) => fs.existsSync(path.join(process.cwd(), f))).join('+') || 'nothing',
       ].join(', ');
       say({ type: 'assistant', message: { content: [{ type: 'text', text: said }] } });
+      // a while at work, so two runs can overlap (D130)
+      if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
       fs.mkdirSync(path.join(process.cwd(), 'core'), { recursive: true });
       fs.writeFileSync(path.join(process.cwd(), 'core', 'x.ts'), 'export const x = 1;\n');
       say({

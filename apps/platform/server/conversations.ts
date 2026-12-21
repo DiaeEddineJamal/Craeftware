@@ -292,6 +292,8 @@ export function createConversations(homeDir: string) {
       const tools: NonNullable<Turn['tools']> = [];
       for (const raw of lines) {
         if (raw.startsWith('run ')) continue;
+        // waiting for a free slot (D130): a state, not something the AI said
+        if (raw === 'queued') continue;
         if (raw.startsWith('image ')) continue;
         if (raw.startsWith('tool {')) {
           try {

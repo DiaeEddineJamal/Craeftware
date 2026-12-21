@@ -145,6 +145,8 @@ export function createPlatform({
   const app = express();
   const jobs = createJobs();
   const ai = createAi(aiEnv, home.dir);
+  // worktrees a stopped platform left behind (D130), cleared once it is up, out of the way of its start
+  setTimeout(() => ai.sweep(home.read().projects.map((p) => p.path)), 0).unref?.();
   // the Atelier's instructions and memory per project, shared by both CLIs (D115)
   const memory = createMemory(home.dir);
   // what Claude Code and Codex used on this computer, from their session logs (D116)
@@ -968,8 +970,16 @@ export function createPlatform({
   };
 
   api.get('/projects/:id/conversations', (req, res) => {
-    projectRoot(req.params.id!);
-    res.json(conversations.list(req.params.id!));
+    const pid = req.params.id!;
+    projectRoot(pid);
+    // where each stands (D130): running now, or with changes waiting for review
+    res.json(
+      conversations.list(pid).map((c) => ({
+        ...c,
+        running: running.has(`${pid}:${c.id}`),
+        review: !!conversations.get(pid, c.id).run,
+      })),
+    );
   });
   api.post('/projects/:id/conversations', (req, res) => {
     projectRoot(req.params.id!);
@@ -1030,7 +1040,8 @@ export function createPlatform({
     ];
     const lead = /^\s*@(claude|codex)\b/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined;
     const first = (lead ?? cli) as CliName;
-    await ai.check(root, first, note + prompt);
+    // one run per conversation (D130): others on the same project go side by side
+    await ai.check(root, first, note + prompt, `${pid}:${cid}`);
     const picks = (req.body?.choices ?? {}) as Partial<
       Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown; ultracode?: unknown }>
     >;
@@ -1089,7 +1100,7 @@ export function createPlatform({
         if (n > 0) {
           log(`Handing over to ${step.cli === 'claude' ? 'Claude Code' : 'Codex'}.`);
           try {
-            await ai.check(root, step.cli, step.prompt);
+            await ai.check(root, step.cli, step.prompt, `${pid}:${cid}`);
           } catch (e) {
             record((c) => {
               const t = c.turns.find((x) => x.id === turn.id);
@@ -1117,6 +1128,7 @@ export function createPlatform({
             commands: req.body?.commands === true,
             browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid },
             files: n === 0 ? uploads.pick(pid, req.body?.files) : [],
+            lane: `${pid}:${cid}`,
           });
           runFrom = r.run;
           result = r;

@@ -169,6 +169,8 @@ export type Activity = {
   todos?: { text: string; status: string }[];
   /** The commands it ran, with their output (D116). */
   tools: { command: string; output: string; exit: number | null }[];
+  /** Waiting for a free slot, other runs being at the platform's cap (D130). */
+  queued: boolean;
 };
 
 /** Reads the activity lines into the thread's parts (D104). */
@@ -180,7 +182,14 @@ export function readActivity(lines: string[]): Activity {
   let detail: string | undefined;
   let todos: Activity['todos'];
   const tools: Activity['tools'] = [];
+  let queued = false;
   for (const line of lines) {
+    // waiting for a slot until its run starts (D130)
+    if (line === 'queued') {
+      queued = true;
+      continue;
+    }
+    if (line.startsWith('run ')) queued = false;
     if (line.startsWith('tool {')) {
       try {
         const x = JSON.parse(line.slice(5));
@@ -234,7 +243,7 @@ export function readActivity(lines: string[]): Activity {
     } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
     else state = 'writing';
   }
-  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools };
+  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools, queued };
 }
 
 /** Today, this week (the last 7 days) or older, for grouping the list. */
@@ -1495,7 +1504,10 @@ function Session({
                 formatTime={elapsed}
                 // libraries.dev's thinking orbs, in the accent, while the AI works (D114): its own sign
                 states={{
-                  thinking: { label: t('ai_st_thinking'), icon: <Orb state="working" /> },
+                  thinking: {
+                    label: activity.queued ? t('ai_st_queued') : t('ai_st_thinking'),
+                    icon: <Orb state="working" />,
+                  },
                   researching: { label: t('ai_st_researching'), icon: <Orb state="searching" /> },
                   analyzing: { label: t('ai_st_analyzing'), icon: <Orb state="solving" /> },
                   writing: { label: t('ai_st_writing'), icon: <Orb state="composing" /> },

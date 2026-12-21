@@ -1,6 +1,6 @@
 # Audit: what Forge can take from firstmate and t3code (2026-12-21)
 
-Status: recommendations 1 to 4 (“protect the work”) are built as D129. The rest waits for Luzi’s choice.
+Status: recommendations 1 to 4 (“protect the work”) are built as D129, 5 and 6 (worktrees, several runs at once) as D130. The rest waits for Luzi’s choice.
 
 Two open-source projects were read against Forge (the AI harness in `apps/platform`):
 

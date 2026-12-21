@@ -3,6 +3,7 @@
  * real one: detection, a run in a copy of the project with its activity, the changes with what the
  * rules refuse, applying only what is allowed and chosen, a failed and a cancelled run.
  */
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -816,4 +817,88 @@ describe('protecting the work (D129)', () => {
     expect(events.at(-1).result.changes.some((x: any) => x.path.startsWith('.atelier'))).toBe(false);
     await p.api(`/api/projects/${p.id}/conversations/${cid}/discard`, { method: 'POST', body: {} });
   });
+});
+
+describe('worktrees and several runs at once (D130)', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  let pid: string;
+  let folder: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim();
+  beforeAll(async () => {
+    // one run at a time across the platform, so the queue can be seen
+    p = await platform({ ...fakeAiEnv().env, FRESCOKIT_AI_MAX_RUNS: '1' });
+    folder = path.join(dir, 'git-app');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'README.md'), '# app\n');
+    fs.writeFileSync(path.join(folder, '.gitignore'), 'node_modules/\n');
+    git('init', '--quiet');
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'start');
+    // what the person has not committed yet: a draft (in the run's copy) and a .env (never in it)
+    fs.writeFileSync(path.join(folder, 'draft.md'), 'my draft\n');
+    fs.writeFileSync(path.join(folder, '.env'), 'SECRET=1\n');
+    // a heavy environment its .gitignore forgot: left out like a copy leaves it out (D126)
+    fs.mkdirSync(path.join(folder, '.venv', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(folder, '.venv', 'lib', 'big.py'), '# big\n');
+    pid = (await p.api('/api/projects/scratch', { method: 'POST', body: { name: 'Git app', path: folder } })).body.id;
+  });
+  const conversation = async () =>
+    (await p.api(`/api/projects/${pid}/conversations`, { method: 'POST', body: {} })).body.id as string;
+  const turn = (cid: string, prompt: string) =>
+    p.api(`/api/projects/${pid}/conversations/${cid}/turns`, { method: 'POST', body: { cli: 'claude', prompt } });
+
+  it('works in a git worktree of the project, uncommitted work in and .env out, the person’s git untouched', async () => {
+    const status = git('status', '--porcelain');
+    const head = git('rev-parse', 'HEAD');
+    const cid = await conversation();
+    const events = await p.follow((await turn(cid, 'show copy')).body.job);
+    const lines = events.filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('copy: env=false draft=my draft worktree=true');
+    expect(lines).toContain('scratch rules, no backoffice, no languages, nothing');
+    expect(events.at(-1).result.changes.map((x: any) => x.path)).toEqual(['core/x.ts']);
+    // registered as a worktree of the project's repository while its changes wait
+    expect(git('worktree', 'list').split('\n')).toHaveLength(2);
+    // the person's branch, index and files are as they were
+    expect(git('status', '--porcelain')).toBe(status);
+    expect(git('rev-parse', 'HEAD')).toBe(head);
+    expect(fs.existsSync(path.join(folder, 'core'))).toBe(false);
+    // applied like a copy's change; then the worktree is gone from the repository too
+    const applied = await p.api(`/api/projects/${pid}/conversations/${cid}/apply`, {
+      method: 'POST',
+      body: { files: ['core/x.ts'] },
+    });
+    expect(applied.body.applied).toEqual(['core/x.ts']);
+    expect(fs.readFileSync(path.join(folder, 'core', 'x.ts'), 'utf8')).toBe('export const x = 1;\n');
+    expect(git('worktree', 'list').split('\n')).toHaveLength(1);
+    fs.rmSync(path.join(folder, 'core'), { recursive: true });
+  }, 60_000);
+
+  it('runs two conversations on one project side by side, one request at a time in each', async () => {
+    const a = await conversation();
+    const b = await conversation();
+    const first = await turn(a, 'take a moment');
+    expect(first.status).toBe(200);
+    // the same conversation is busy; another one is not
+    expect(await turn(a, 'again')).toMatchObject({ status: 409, body: { error: 'ai_busy' } });
+    const second = await turn(b, 'take a moment');
+    expect(second.status).toBe(200);
+    // the list says which one runs
+    const list = (await p.api(`/api/projects/${pid}/conversations`)).body as any[];
+    expect(list.find((c) => c.id === a)).toMatchObject({ running: true });
+    const [ea, eb] = await Promise.all([p.follow(first.body.job), p.follow(second.body.job)]);
+    expect(ea.at(-1).type).toBe('done');
+    expect(eb.at(-1).type).toBe('done');
+    // with one run allowed at a time, the second waited for the first
+    expect(eb.filter((e: any) => e.type === 'line').map((e: any) => e.text)).toContain('queued');
+    expect(ea.at(-1).result.run).not.toBe(eb.at(-1).result.run);
+    const after = (await p.api(`/api/projects/${pid}/conversations`)).body as any[];
+    expect(after.find((c) => c.id === a)).toMatchObject({ running: false, review: true });
+    expect(after.find((c) => c.id === b)).toMatchObject({ running: false, review: true });
+    // the waiting line is a state, not something the AI said
+    const saved = (await p.api(`/api/projects/${pid}/conversations/${b}`)).body;
+    expect(saved.turns[0].said.join('\n')).not.toContain('queued');
+    for (const c of [a, b])
+      await p.api(`/api/projects/${pid}/conversations/${c}/discard`, { method: 'POST', body: {} });
+    expect(git('worktree', 'list').split('\n')).toHaveLength(1);
+  }, 60_000);
 });

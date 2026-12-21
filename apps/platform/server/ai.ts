@@ -342,6 +342,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     id: string;
     root: string;
     copy: string;
+    /** A git worktree of the project (D130), or a plain copy for a folder that is not a git repository. */
+    worktree?: boolean;
     child: ChildProcess | null;
     changes: Change[] | null;
     /** Stopped by the platform after a long silence (D129), not by the person. */
@@ -350,7 +352,29 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     steer?: (text: string) => boolean;
   };
   const runs = new Map<string, Run>();
+  /** What is running: one run per conversation (D130), or per project for a request outside one. */
   const busy = new Set<string>();
+  /**
+   * Runs at once across the platform (D130): each CLI takes a few hundred megabytes, so beyond this a
+   * run waits its turn rather than slowing every other one down. FRESCOKIT_AI_MAX_RUNS changes it.
+   */
+  const maxRuns = Math.max(1, Number(env.FRESCOKIT_AI_MAX_RUNS) || 3);
+  let started = 0;
+  const waiting: (() => void)[] = [];
+  const takeSlot = async (log: Log) => {
+    if (started >= maxRuns) {
+      log('queued');
+      await new Promise<void>((r) => waiting.push(r));
+    } else started += 1;
+  };
+  // a slot handed on goes straight to the next run waiting, so none jumps the queue
+  const giveSlot = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else started -= 1;
+  };
+  /** Worktrees in the platform's home (D130): outside the project, never in its folder. */
+  const worktreeRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'worktrees' : 'frescokit-worktrees');
   // the silence that stops a run (D129); tests shorten it
   const idleLimit = Number(env.FRESCOKIT_AI_IDLE_MS) || IDLE_LIMIT;
   /** What each Apply replaced, to undo it (D129): in the platform's home, so it outlives a restart. */
@@ -391,7 +415,86 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     const run = runs.get(id);
     if (!run) return;
     runs.delete(id);
+    // a worktree is unregistered from the project's repository too, so its git sees it gone (D130)
+    if (run.worktree) {
+      spawnSync('git', ['worktree', 'remove', '--force', run.copy], { cwd: run.root, windowsHide: true });
+      spawnSync('git', ['worktree', 'prune'], { cwd: run.root, windowsHide: true });
+    }
     fs.rmSync(run.copy, { recursive: true, force: true });
+  }
+
+  /**
+   * The project as it is now, uncommitted changes included, as a git worktree in the platform's home
+   * (D130); null when the folder is not the top of a git repository, or git refuses. The snapshot is
+   * made through a temporary index, so the person's own index, branch and files are never touched:
+   * what git would commit with `add -A` (so not what .gitignore leaves out), without any .env.
+   */
+  function worktreeOf(root: string, id: string): string | null {
+    const git = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
+      spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ...extra } });
+    const top = git(['rev-parse', '--show-toplevel']);
+    if (top.status !== 0 || path.resolve(top.stdout.trim()).toLowerCase() !== path.resolve(root).toLowerCase())
+      return null;
+    const index = path.join(os.tmpdir(), `frescokit-index-${id}`);
+    const who = {
+      GIT_INDEX_FILE: index,
+      GIT_AUTHOR_NAME: 'FrescoKit',
+      GIT_AUTHOR_EMAIL: 'forge@frescokit.local',
+      GIT_COMMITTER_NAME: 'FrescoKit',
+      GIT_COMMITTER_EMAIL: 'forge@frescokit.local',
+    };
+    try {
+      const head = git(['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.trim();
+      if (head && git(['read-tree', head], who).status !== 0) return null;
+      // what a copy leaves out stays out of the snapshot too, before anything is written to the repository:
+      // installs and builds (heavy environments too in a project from scratch, D126) and every .env
+      const skip = [...SKIP, ...(isTemplate(root) ? [] : [...SCRATCH_SKIP])].filter((p) => p !== '.git');
+      const out = [...skip.map((p) => `:(exclude,glob)**/${p}/**`), ':(exclude,glob)**/.env'];
+      if (git(['add', '-A', '--', '.', ...out], who).status !== 0) return null;
+      // secrets and installs stay out, as they stay out of a copy
+      git(['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--', ...[...SKIP].filter((p) => p !== '.git')], who);
+      const envs = git(['ls-files', '--cached', '--', '.env', '*/.env'], who).stdout.split(/\r?\n/).filter(Boolean);
+      if (envs.length) git(['rm', '--cached', '--quiet', '--', ...envs], who);
+      const tree = git(['write-tree'], who);
+      if (tree.status !== 0) return null;
+      const commit = git(
+        [
+          'commit-tree',
+          tree.stdout.trim(),
+          ...(head ? ['-p', head] : []),
+          '-m',
+          'FrescoKit Forge: the project as the run began',
+        ],
+        who,
+      );
+      if (commit.status !== 0) return null;
+      fs.mkdirSync(worktreeRoot, { recursive: true });
+      const dir = path.join(worktreeRoot, id);
+      if (git(['worktree', 'add', '--detach', '--quiet', dir, commit.stdout.trim()]).status !== 0) return null;
+      return dir;
+    } finally {
+      fs.rmSync(index, { force: true });
+    }
+  }
+
+  /**
+   * Where a run works (D130): a git worktree of the project when it is a git repository, else the
+   * project's files copied into a new folder made a git repository. Either way the starting point is
+   * its index: changes are listed against it, and Apply compares with it (D129).
+   */
+  function workingCopy(root: string, id: string): { copy: string; worktree: boolean } {
+    const tree = worktreeOf(root, id);
+    const copy = tree ?? copyProject(root);
+    if (isTemplate(root)) {
+      // the module format the rules point at lives in node_modules, never in the copy (D129): it goes into
+      // .atelier/, which changes() leaves out like the attachments
+      const types = moduleTypes(root);
+      if (types) {
+        fs.mkdirSync(path.join(copy, '.atelier'), { recursive: true });
+        fs.copyFileSync(types, path.join(copy, '.atelier', 'modules.d.ts'));
+      }
+    }
+    return { copy, worktree: !!tree };
   }
 
   /** The project's files, without what it builds or installs, in a new folder made a git repository. */
@@ -412,16 +515,6 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     git('init', '--quiet');
     // the copy's starting point is the index: changes are listed against it, nothing is committed
     git('add', '-A');
-    // the module format the rules point at lives in node_modules, which is not copied (D129): a copy of
-    // it goes into .atelier/, kept out of the changes like the attachments
-    if (!scratch) {
-      const types = moduleTypes(root);
-      if (types) {
-        fs.mkdirSync(path.join(copy, '.atelier'), { recursive: true });
-        fs.copyFileSync(types, path.join(copy, '.atelier', 'modules.d.ts'));
-        fs.appendFileSync(path.join(copy, '.git', 'info', 'exclude'), '\n.atelier/\n');
-      }
-    }
     return copy;
   }
 
@@ -574,7 +667,10 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     const git = (...args: string[]) =>
       spawnSync('git', args, { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     git('add', '-A', '--intent-to-add');
-    const names = git('diff', '--name-status', '--no-renames').stdout.split(/\r?\n/).filter(Boolean);
+    // .atelier/ holds the attachments and the module format, never part of the changes (D116, D129, D130)
+    const names = git('diff', '--name-status', '--no-renames')
+      .stdout.split(/\r?\n/)
+      .filter((l) => l && !l.split('\t')[1]?.startsWith('.atelier/'));
     return names.map((l) => {
       const [status, file] = l.split('\t') as [string, string];
       const kind = status === 'D' ? 'deleted' : fs.existsSync(path.join(root, file)) ? 'changed' : 'added';
@@ -856,12 +952,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     copyOf: (id: string) => runs.get(id)?.copy ?? null,
 
     /** Check a request before its job starts: the CLI is here and signed in, the prompt is sane, no run is going. */
-    async check(root: string, cli: string, prompt: string) {
+    /** `lane`: the conversation it runs in (D130); a request outside a conversation takes the project's. */
+    async check(root: string, cli: string, prompt: string, lane?: string) {
       if (!(CLIS as readonly string[]).includes(cli)) throw new AiError(400, 'ai_unknown');
       const info = (await detect()).find((c) => c.name === cli);
       if (!info?.signedIn) throw new AiError(400, 'ai_unavailable');
       if (!prompt.trim() || prompt.length > MAX_PROMPT) throw new AiError(400, 'ai_prompt');
-      if (busy.has(root)) throw new AiError(409, 'ai_busy');
+      if (busy.has(lane ?? root)) throw new AiError(409, 'ai_busy');
     },
 
     /** Run the CLI in a copy of the project; returns the run and its changes. */
@@ -894,6 +991,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
         commands?: boolean;
         /** The Atelier's browser, for the atelier-browser tools (D116): the platform's address and token. */
         browser?: { url: string; token: string; projectId: string };
+        /** The conversation it runs in (D130): runs in different conversations go side by side. */
+        lane?: string;
         /** Files attached to the message (D116): put in the copy's .atelier/, never part of its changes. */
         files?: { path: string; name: string; image: boolean }[];
       } = {},
@@ -903,14 +1002,25 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
         (() => {
           throw new AiError(400, 'ai_unavailable');
         })();
-      busy.add(root);
+      const lane = opts.lane ?? root;
+      busy.add(lane);
+      // beyond the platform's cap, a run waits for one to end (D130)
+      try {
+        await takeSlot(log);
+      } catch (e) {
+        busy.delete(lane);
+        throw e;
+      }
       // the rules follow the folder (D126): a template project's, or neutral ones for a project from scratch
       const template = isTemplate(root);
       const earlier = opts.continue ? runs.get(opts.continue) : undefined;
       const carried = !!earlier && earlier.root === root && !earlier.child;
       const run: Run = carried
         ? earlier!
-        : { id: crypto.randomBytes(8).toString('hex'), root, copy: copyProject(root), child: null, changes: null };
+        : (() => {
+            const id = crypto.randomBytes(8).toString('hex');
+            return { id, root, ...workingCopy(root, id), child: null, changes: null };
+          })();
       run.changes = null;
       runs.set(run.id, run);
       log(`run ${run.id}`);
@@ -1044,7 +1154,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
         throw e;
       } finally {
         mcp.claude?.cleanup();
-        busy.delete(root);
+        busy.delete(lane);
+        giveSlot();
       }
     },
 
@@ -1196,6 +1307,19 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     dropUndo: (id: string) => fs.rmSync(path.join(undoRoot, id), { recursive: true, force: true }),
 
     discard,
+
+    /**
+     * At start (D130): the worktrees left by a platform that stopped belong to no run any more. They are
+     * removed, and each project's repository forgets them (`git worktree prune`), so they never pile up
+     * in `git worktree list` there.
+     */
+    sweep(roots: string[]) {
+      if (runs.size) return;
+      fs.rmSync(worktreeRoot, { recursive: true, force: true });
+      for (const root of roots)
+        if (fs.existsSync(path.join(root, '.git')))
+          spawnSync('git', ['worktree', 'prune'], { cwd: root, windowsHide: true });
+    },
   };
 }
 export type Ai = ReturnType<typeof createAi>;
