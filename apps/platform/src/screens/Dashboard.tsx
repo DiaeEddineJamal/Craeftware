@@ -42,6 +42,7 @@ import { Monogram, pigmentOf } from '@/Monogram';
 import { Folder } from '@frescokit/ui/rare/folder';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
+import { foundAnything, ImportStep, scanImport, type ImportScan } from '@/workspace/ImportHistory';
 
 type View = 'cards' | 'list';
 
@@ -485,6 +486,17 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
   const qc = useQueryClient();
   const [path, setPath] = useState('');
   const navigate = useNavigate();
+  // after a folder is added: its earlier AI work, offered when some is found (D127)
+  const [importing, setImporting] = useState<{ id: string; scan: ImportScan; then?: string } | null>(null);
+  const offerImport = (id: string, then?: string) =>
+    scanImport(id)
+      .then((scan) => (foundAnything(scan) ? setImporting({ id, scan, then }) : finish(then)))
+      .catch(() => finish(then));
+  const finish = (then?: string) => {
+    setImporting(null);
+    onClose();
+    if (then) navigate(then);
+  };
   // a .zip dropped or browsed (D108): unpacked into the projects folder, then installed, as a job
   const [items, setItems] = useState<AttachmentUploadItem[]>([]);
   const mark = (status: AttachmentUploadItem['status'], error?: string) =>
@@ -511,7 +523,7 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
       void qc.invalidateQueries({ queryKey: ['projects'] });
       toast.success(t('project_added', { name: p.name }));
       setPath('');
-      onClose();
+      void offerImport(p.id);
     },
   });
   // a folder FrescoKit did not make can still be added as a project from scratch, opened in Forge (D126)
@@ -531,98 +543,101 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
       toast.success(t('scratch_created', { name: p.name }));
       setPath('');
       add.reset();
-      onClose();
-      navigate(projectHome(p));
+      void offerImport(p.id, projectHome(p));
     },
   });
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add.mutate();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{t('add_project')}</DialogTitle>
-            <DialogDescription>{t('add_project_lead')}</DialogDescription>
-          </DialogHeader>
-          {/* beUI's attachment upload (D108): a project's .zip, an export of FrescoKit or a plain one */}
-          <AttachmentUpload
-            accept=".zip,application/zip,application/x-zip-compressed"
-            multiple={false}
-            maxFiles={1}
-            maxFileSize={300 * 1024 * 1024}
-            title={t('upload_project')}
-            description={t('upload_project_lead')}
-            value={items}
-            onValueChange={setItems}
-            onFilesAdded={(_added, files) => files[0] && send(files[0])}
-            onRetry={(item) => item.file && send(item.file)}
-            onFilesRejected={(_files, reason) =>
-              toast.error(t(reason === 'too-large' ? 'upload_too_large' : 'upload_one'))
-            }
-            disabled={job.running}
-          />
-          {job.running ? (
-            <p className="truncate font-mono text-xs text-muted-foreground" dir="ltr" role="status">
-              {job.lines.at(-1) ?? ''}
-            </p>
-          ) : null}
-          <div className="flex items-center gap-3 text-xs text-foreground-subtle">
-            <span className="h-px flex-1 bg-border" />
-            {t('or_by_path')}
-            <span className="h-px flex-1 bg-border" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="project-path">{t('folder')}</Label>
-            <div className="flex items-start gap-2">
-              <Input
-                id="project-path"
-                dir="ltr"
-                className="flex-1"
-                value={path}
-                onChange={(e) => {
-                  setPath(e.target.value);
-                  add.reset();
-                  addScratch.reset();
-                }}
-                error={
-                  addScratch.error ? t(errorKey(addScratch.error)) : add.error ? t(errorKey(add.error)) : undefined
-                }
-              />
-              {/* the desktop app's own folder picker (D111); in a browser the path is typed */}
-              {inDesktop() ? (
+    <Dialog open={open} onOpenChange={(o) => !o && (importing ? finish(importing.then) : onClose())}>
+      <DialogContent className={importing ? 'sm:max-w-xl' : undefined}>
+        {importing ? (
+          <ImportStep projectId={importing.id} scan={importing.scan} onDone={() => finish(importing.then)} />
+        ) : (
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add.mutate();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{t('add_project')}</DialogTitle>
+              <DialogDescription>{t('add_project_lead')}</DialogDescription>
+            </DialogHeader>
+            {/* beUI's attachment upload (D108): a project's .zip, an export of FrescoKit or a plain one */}
+            <AttachmentUpload
+              accept=".zip,application/zip,application/x-zip-compressed"
+              multiple={false}
+              maxFiles={1}
+              maxFileSize={300 * 1024 * 1024}
+              title={t('upload_project')}
+              description={t('upload_project_lead')}
+              value={items}
+              onValueChange={setItems}
+              onFilesAdded={(_added, files) => files[0] && send(files[0])}
+              onRetry={(item) => item.file && send(item.file)}
+              onFilesRejected={(_files, reason) =>
+                toast.error(t(reason === 'too-large' ? 'upload_too_large' : 'upload_one'))
+              }
+              disabled={job.running}
+            />
+            {job.running ? (
+              <p className="truncate font-mono text-xs text-muted-foreground" dir="ltr" role="status">
+                {job.lines.at(-1) ?? ''}
+              </p>
+            ) : null}
+            <div className="flex items-center gap-3 text-xs text-foreground-subtle">
+              <span className="h-px flex-1 bg-border" />
+              {t('or_by_path')}
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="project-path">{t('folder')}</Label>
+              <div className="flex items-start gap-2">
+                <Input
+                  id="project-path"
+                  dir="ltr"
+                  className="flex-1"
+                  value={path}
+                  onChange={(e) => {
+                    setPath(e.target.value);
+                    add.reset();
+                    addScratch.reset();
+                  }}
+                  error={
+                    addScratch.error ? t(errorKey(addScratch.error)) : add.error ? t(errorKey(add.error)) : undefined
+                  }
+                />
+                {/* the desktop app's own folder picker (D111); in a browser the path is typed */}
+                {inDesktop() ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8"
+                    onClick={() => void pickFolder(t('add_project')).then((f) => f && setPath(f))}
+                  >
+                    {t('browse')}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <DialogFooter>
+              {notProject ? (
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  className="h-8"
-                  onClick={() => void pickFolder(t('add_project')).then((f) => f && setPath(f))}
+                  disabled={addScratch.isPending}
+                  onClick={() => addScratch.mutate()}
                 >
-                  {t('browse')}
+                  {t('add_as_scratch')}
                 </Button>
               ) : null}
-            </div>
-          </div>
-          <DialogFooter>
-            {notProject ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={addScratch.isPending}
-                onClick={() => addScratch.mutate()}
-              >
-                {t('add_as_scratch')}
+              <Button type="submit" disabled={add.isPending || !path.trim()}>
+                {t('add')}
               </Button>
-            ) : null}
-            <Button type="submit" disabled={add.isPending || !path.trim()}>
-              {t('add')}
-            </Button>
-          </DialogFooter>
-        </form>
+            </DialogFooter>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );

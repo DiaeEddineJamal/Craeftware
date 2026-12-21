@@ -16,6 +16,8 @@ import { Loader } from '@frescokit/ui/loader';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { api, errorKey, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { ProviderIcon } from './ProviderIcons';
+import type { CliName } from './Choices';
 import { Monogram } from '@/Monogram';
 
 const LAST = 'fk-atelier-project';
@@ -110,7 +112,7 @@ export function AtelierHome() {
   );
 }
 
-type ConvSummary = { id: string; title: string; updatedAt: string };
+type ConvSummary = { id: string; title: string; updatedAt: string; imported?: CliName };
 
 /**
  * The Atelier's projects as folders, each with its own conversations inside, as in Claude's desktop
@@ -138,6 +140,12 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
       .filter((c) => !q || (c.title || t('ai_conv_untitled')).toLowerCase().includes(q))
       .map((c) => ({ id: `c:${p.id}:${c.id}`, label: c.title || t('ai_conv_untitled'), kind: 'file' as const })),
   }));
+  // an imported conversation shows the mark of the CLI it came from (D127)
+  const importedFrom = new Map(
+    found.flatMap((p, i) =>
+      (convs[i]?.data ?? []).filter((c) => c.imported).map((c) => [`c:${p.id}:${c.id}`, c.imported!]),
+    ),
+  );
   const remove = (pid: string, id: string) =>
     void api(`/api/projects/${pid}/conversations/${id}`, { method: 'DELETE' })
       .then(() => {
@@ -164,6 +172,10 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
         activeId={cid ? `c:${projectId}:${cid}` : `p:${projectId}`}
         defaultExpandedIds={q ? items.map((x) => x.id) : [`p:${projectId}`]}
         ariaLabel={t('atelier_projects')}
+        renderIcon={(item) => {
+          const cli = importedFrom.get(item.id);
+          return cli ? <ProviderIcon cli={cli} className="size-4" /> : undefined;
+        }}
         onActiveChange={(id) => {
           const [kind, pid, conv] = id.split(':');
           navigate(kind === 'c' ? `/atelier/${pid}/${conv}` : `/atelier/${pid}`);

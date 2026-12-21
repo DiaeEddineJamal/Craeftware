@@ -16,6 +16,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError, projectHome, useSession, type ProjectSummary } from '@/api';
 import { browseFolder } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
+import { foundAnything, ImportHistoryDialog, scanImport, type ImportScan } from '@/workspace/ImportHistory';
 import type { MessageKey } from '@/i18n/messages';
 import { slug } from './NewClient';
 
@@ -76,6 +77,8 @@ export function ScratchForm() {
   const [folder, setFolder] = useState('');
   const [browsing, setBrowsing] = useState(false);
   const folderInput = useRef<HTMLInputElement>(null);
+  // an existing folder's earlier AI work, offered before Forge opens (D127)
+  const [offer, setOffer] = useState<{ id: string; scan: ImportScan; to: string } | null>(null);
   const sep = session.data?.platform === 'win32' ? '\\' : '/';
   const projectsDir = (session.data?.projectsDir ?? '').replace(/[\\/]+$/, '');
 
@@ -87,7 +90,13 @@ export function ScratchForm() {
     onSuccess: (p) => {
       void qc.invalidateQueries({ queryKey: ['projects'] });
       toast.success(t('scratch_created', { name: p.name }));
-      navigate(projectHome(p));
+      // a new folder has no history; an existing one may
+      if (!folder.trim()) return navigate(projectHome(p));
+      scanImport(p.id)
+        .then((scan) =>
+          foundAnything(scan) ? setOffer({ id: p.id, scan, to: projectHome(p) }) : navigate(projectHome(p)),
+        )
+        .catch(() => navigate(projectHome(p)));
     },
   });
   // the error under the field it is about
@@ -195,6 +204,17 @@ export function ScratchForm() {
           </div>
         </form>
       </main>
+      {offer ? (
+        <ImportHistoryDialog
+          projectId={offer.id}
+          scan={offer.scan}
+          open
+          onClose={() => {
+            setOffer(null);
+            navigate(offer.to);
+          }}
+        />
+      ) : null}
     </>
   );
 }

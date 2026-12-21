@@ -172,4 +172,63 @@ describe('the home dashboard', () => {
     await waitFor(() => expect(calls).toContain('POST /api/projects/scratch'));
     expect(sent).toEqual({ name: 'my-repo', path: '/work/my-repo/' });
   });
+
+  it('offers the folder’s earlier AI work after adding it, when some is found (D127)', async () => {
+    const calls = mount({
+      'GET /api/projects': () => [200, []],
+      'POST /api/projects': () => [200, project({ id: 'a1' })],
+      'GET /api/projects/a1/atelier/import': () => [
+        200,
+        {
+          sessions: [
+            {
+              cli: 'claude',
+              id: 'c1',
+              title: 'Login page',
+              at: new Date().toISOString(),
+              size: 900,
+              worktree: false,
+              readable: true,
+              imported: false,
+            },
+          ],
+          instructions: [],
+          room: 8000,
+          skills: { claude: [], codex: [] },
+          other: { cursor: false, windsurf: false },
+        },
+      ],
+    });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('Bring in what the AIs know')).toBeTruthy();
+    expect(screen.getByText('Login page')).toBeTruthy();
+    expect(calls).toContain('GET /api/projects/a1/atelier/import');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(screen.queryByText('Bring in what the AIs know')).toBeNull());
+  });
+
+  it('closes as before when nothing is found', async () => {
+    const calls = mount({
+      'GET /api/projects': () => [200, []],
+      'POST /api/projects': () => [200, project({ id: 'a1' })],
+      'GET /api/projects/a1/atelier/import': () => [
+        200,
+        {
+          sessions: [],
+          instructions: [],
+          room: 8000,
+          skills: { claude: [], codex: [] },
+          other: { cursor: false, windsurf: false },
+        },
+      ],
+    });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(calls).toContain('GET /api/projects/a1/atelier/import'));
+    await waitFor(() => expect(screen.queryByLabelText('Folder')).toBeNull());
+    expect(screen.queryByText('Bring in what the AIs know')).toBeNull();
+  });
 });

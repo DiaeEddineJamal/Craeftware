@@ -23,6 +23,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { SIDEBAR_MORPH_TRANSITION } from '@frescokit/ui/motion/animated-sidebar/motion';
 import { ProjectSwitcher, ProjectTree, rememberAtelierProject } from './Atelier';
 import { ContextPanel } from './Context';
+import { ProviderIcon } from './ProviderIcons';
 import {
   AttachmentCards,
   DropOverlay,
@@ -88,7 +89,8 @@ import { DiffView } from '@/workspace/DiffView';
 type CliName = 'claude' | 'codex';
 export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
 type Change = { path: string; kind: 'added' | 'changed' | 'deleted'; allowed: boolean; reason?: string; diff: string };
-type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped';
+/** 'imported': done outside Forge, in a CLI session brought in (D127); no Apply or Discard. */
+type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
 type Turn = {
   id: string;
   at: string;
@@ -120,6 +122,8 @@ type Conversation = {
   run: string | null;
   review: { run: string; changes: Change[] } | null;
   compactedAt?: string;
+  /** Brought in from a CLI's own session (D127). */
+  imported?: { cli: CliName; session: string; at: string };
 };
 
 const LIST_KEY = 'fk-platform-ai-list';
@@ -889,6 +893,7 @@ function SavedTurn({
     discarded: { label: t('ai_out_discarded'), tone: 'text-foreground-subtle' },
     failed: { label: t('ai_st_error_short'), tone: 'text-destructive' },
     stopped: { label: t('ai_out_stopped'), tone: 'text-foreground-subtle' },
+    imported: { label: t('ai_out_imported'), tone: 'text-foreground-subtle' },
   };
   const end = turn.outcome === 'working' ? null : ended[turn.outcome];
   return (
@@ -1333,6 +1338,16 @@ function Session({
               </p>
             </div>
           </div>
+        ) : null}
+        {c?.imported ? (
+          // where an imported conversation came from (D127)
+          <p className="flex items-center justify-center gap-1.5 text-xs text-foreground-subtle">
+            <ProviderIcon cli={c.imported.cli} className="size-3.5" />
+            {t('ai_import_from', {
+              cli: CLI_LABEL[c.imported.cli],
+              date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(c.imported.at)),
+            })}
+          </p>
         ) : null}
         {saved.map((x) => (
           <SavedTurn
