@@ -1,13 +1,10 @@
 /*
- * What the person attaches to a message in the Atelier (DECISIONS.md D115, D116): an element picked
- * or a region marked in the browser, each with an optional note, and images or files from this
- * computer. Shown as cards above the message box, as in Claude's desktop app; elements and regions
- * are sent as context the AI reads first, files are put beside the AI's working copy. A page annotated in
- * the browser (D124) is both: its picture goes as a file, the elements picked and notes written as context.
+ * What the person attaches to a message in the Atelier (DECISIONS.md D115, D116): images or files from
+ * this computer, and pages annotated in the browser (D124). Shown as cards above the message box, as in
+ * Claude's desktop app; files are put beside the AI's working copy. An annotated page is both: its picture
+ * goes as a file, the elements picked and notes written as context the AI reads first (the request's note).
  */
 import {
-  BoundingBox,
-  CursorClick,
   File,
   FileCode,
   FileCsv,
@@ -39,11 +36,7 @@ type Annotation = {
   size: number;
   preview?: string;
 };
-export type NewAttachment =
-  | { kind: 'element'; page: string; note: string; element: Element }
-  | { kind: 'region'; page: string; note: string; elements: Element[] }
-  | { kind: 'file'; name: string; upload: string; size: number; preview?: string }
-  | Annotation;
+export type NewAttachment = { kind: 'file'; name: string; upload: string; size: number; preview?: string } | Annotation;
 export type Attachment = NewAttachment & { id: string };
 
 type Store = {
@@ -77,27 +70,19 @@ export function attachmentsText(items: NewAttachment[]): string {
   const block = (e: Element) =>
     `  ${e.selector} (<${e.tag}>${e.text ? `, text: "${e.text.slice(0, 120)}"` : ''})\n  ${e.html.slice(0, 600)}`;
   const parts = items.flatMap((a) =>
-    a.kind === 'element'
+    a.kind === 'annotation'
       ? [
-          `The person picked this element on the page ${a.page}${a.note ? `, noting: "${a.note}"` : ''}:\n${block(a.element)}`,
+          `The person annotated the page ${a.page} in the browser: the attached picture ${a.name} shows ${
+            a.whole
+              ? 'what they saw, with their drawing on it'
+              : 'their drawing only (the page under it could not be captured)'
+          }.${a.notes.length ? ` Notes written on it: ${a.notes.map((n) => `"${n}"`).join(', ')}.` : ''}${
+            a.elements.length
+              ? `\nThe elements they picked, numbered as on the picture:\n${a.elements.map((e, i) => `${i + 1}.${block(e).slice(1)}`).join('\n')}`
+              : ''
+          }`,
         ]
-      : a.kind === 'region'
-        ? [
-            `The person marked a region on the page ${a.page}${a.note ? `, noting: "${a.note}"` : ''}. It holds:\n${a.elements.map(block).join('\n')}`,
-          ]
-        : a.kind === 'annotation'
-          ? [
-              `The person annotated the page ${a.page} in the browser: the attached picture ${a.name} shows ${
-                a.whole
-                  ? 'what they saw, with their drawing on it'
-                  : 'their drawing only (the page under it could not be captured)'
-              }.${a.notes.length ? ` Notes written on it: ${a.notes.map((n) => `"${n}"`).join(', ')}.` : ''}${
-                a.elements.length
-                  ? `\nThe elements they picked, numbered as on the picture:\n${a.elements.map((e, i) => `${i + 1}.${block(e).slice(1)}`).join('\n')}`
-                  : ''
-              }`,
-            ]
-          : [],
+      : [],
   );
   return parts.length ? `${parts.join('\n\n')}\n\n` : '';
 }
@@ -176,9 +161,9 @@ export function AttachmentCards() {
   );
   return (
     <div className="flex gap-2 overflow-x-auto px-0.5 pb-1.5 pt-1.5 [scrollbar-width:thin]">
-      {store.items.map((a, i) => {
+      {store.items.map((a) => {
         // an image: its thumbnail, as Claude shows one
-        if ((a.kind === 'file' || a.kind === 'annotation') && a.preview) {
+        if (a.preview) {
           return (
             <div key={a.id} className="group relative shrink-0" title={a.name}>
               <img src={a.preview} alt={a.name} className="size-16 rounded-xl object-cover" />
@@ -186,47 +171,24 @@ export function AttachmentCards() {
             </div>
           );
         }
-        const title =
-          a.kind === 'file' || a.kind === 'annotation'
-            ? a.name
-            : a.note || (a.kind === 'element' ? a.element.text || `<${a.element.tag}>` : t('br_region'));
-        const subtitle =
-          a.kind === 'file' || a.kind === 'annotation'
-            ? size(a.size, locale)
-            : a.kind === 'element'
-              ? t('br_card_element')
-              : t('br_card_region');
-        const kind = a.kind === 'file' || a.kind === 'annotation' ? fileKind(a.name) : null;
+        const kind = fileKind(a.name);
         return (
           <div
             key={a.id}
             className="group relative flex h-16 w-60 shrink-0 items-center gap-3 rounded-xl bg-muted/70 px-2.5"
           >
-            {kind ? (
-              // the file's tile: its type's icon, its extension under it
-              <span className="relative flex h-11 w-9 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border bg-background">
-                <kind.icon aria-hidden className="size-4 text-muted-foreground" />
-                <span className="font-mono text-[8.5px] leading-none font-semibold text-foreground-subtle">
-                  {kind.label}
-                </span>
+            {/* the file's tile: its type's icon, its extension under it */}
+            <span className="relative flex h-11 w-9 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border bg-background">
+              <kind.icon aria-hidden className="size-4 text-muted-foreground" />
+              <span className="font-mono text-[8.5px] leading-none font-semibold text-foreground-subtle">
+                {kind.label}
               </span>
-            ) : (
-              <span className="relative grid size-10 shrink-0 place-items-center rounded-lg border bg-background">
-                {a.kind === 'element' ? (
-                  <CursorClick aria-hidden className="size-4 text-primary" />
-                ) : (
-                  <BoundingBox aria-hidden className="size-4 text-primary" />
-                )}
-                <span className="absolute -end-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-primary font-mono text-[10px] text-primary-foreground">
-                  {i + 1}
-                </span>
-              </span>
-            )}
+            </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium" title={title}>
-                {title}
+              <span className="block truncate text-sm font-medium" title={a.name}>
+                {a.name}
               </span>
-              <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
+              <span className="block truncate text-xs text-muted-foreground">{size(a.size, locale)}</span>
             </span>
             {remove(a.id)}
           </div>
@@ -241,11 +203,9 @@ export type SentFile = { upload: string; name: string; size: number; preview?: s
 
 /** The files of the attachments, to keep with the request. */
 export const sentAttachments = (items: NewAttachment[]): SentFile[] =>
-  items.flatMap((a) =>
-    a.kind === 'file' || a.kind === 'annotation'
-      ? [{ upload: a.upload, name: a.name, size: a.size, ...(a.preview ? { preview: a.preview } : {}) }]
-      : [],
-  );
+  items.flatMap((a) => [
+    { upload: a.upload, name: a.name, size: a.size, ...(a.preview ? { preview: a.preview } : {}) },
+  ]);
 
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 

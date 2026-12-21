@@ -1062,7 +1062,6 @@ export const messages = {
     en: 'The page could not be captured; try again',
     ar: 'تعذّر التقاط الصفحة، حاول مرة أخرى',
   },
-  br_region: { fr: 'Zone marquée', en: 'Marked region', ar: 'منطقة محددة' },
   br_attachment_remove: { fr: 'Retirer du message', en: 'Remove from the message', ar: 'إزالة من الرسالة' },
   ai_commands: { fr: 'Commandes', en: 'Commands', ar: 'الأوامر' },
   ai_commands_on: {
@@ -1080,8 +1079,6 @@ export const messages = {
   ai_thread: { fr: 'La conversation', en: 'The conversation', ar: 'المحادثة' },
   term_output: { fr: 'Sortie du terminal', en: 'Terminal output', ar: 'مخرجات الطرفية' },
   br_agent: { fr: '{name} utilise le navigateur', en: '{name} is using the browser', ar: '{name} يستخدم المتصفح' },
-  br_card_element: { fr: 'Élément de la page', en: 'Page element', ar: 'عنصر من الصفحة' },
-  br_card_region: { fr: 'Zone de la page', en: 'Page region', ar: 'منطقة من الصفحة' },
   ai_attach: { fr: 'Ajouter des fichiers ou des photos', en: 'Add files or photos', ar: 'إضافة ملفات أو صور' },
   ai_provider: { fr: 'Fournisseur', en: 'Provider', ar: 'المزوّد' },
   ai_in_use: { fr: 'Utilisé pour ce message', en: 'In use for this message', ar: 'مستخدم لهذه الرسالة' },

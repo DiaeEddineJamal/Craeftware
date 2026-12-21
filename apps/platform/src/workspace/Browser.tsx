@@ -59,7 +59,10 @@ export type BrowserCommand = { id: string; action: string; args: Record<string, 
 type RunStatus = { state: 'stopped' | 'starting' | 'running' | 'failed'; port: number | null; url: string | null };
 const WIDTHS = { desktop: '100%', tablet: '768px', phone: '390px' } as const;
 
-/** The annotation toolbar's tools, colours and widths (D124); the overlay accepts exactly these. */
+/**
+ * The annotation toolbar's tools, colours and widths (D124). The overlay accepts exactly these tools and
+ * widths; for a colour it takes any `#rrggbb`, which is all it needs to put one safely in an attribute.
+ */
 export type AnnotationTool = 'select' | 'pen' | 'rect' | 'ellipse' | 'arrow' | 'text';
 const TOOLS: { tool: AnnotationTool; label: MessageKey; icon: typeof Cursor }[] = [
   { tool: 'select', label: 'br_ann_select', icon: Cursor },

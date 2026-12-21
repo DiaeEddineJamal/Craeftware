@@ -154,6 +154,128 @@ describe('the annotation layer', () => {
     expect(last('annotation')?.data).toMatchObject({ count: 0, canUndo: false });
   });
 
+  it('lets a selected mark go on Escape before closing, and the keys never clear everything (D128)', () => {
+    tell({ type: 'tool', tool: 'arrow' });
+    drag(10, 10, 80, 80);
+    tell({ type: 'tool', tool: 'select' });
+    pointer('pointerdown', 40, 40, svg().querySelector('path[data-hit]')!);
+    pointer('pointerup', 40, 40);
+    expect(last('annotation')?.data).toMatchObject({ selected: true });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(last('close')).toBeUndefined();
+    expect(last('annotation')?.data).toMatchObject({ selected: false, count: 1 });
+    // nothing selected: Backspace and Delete leave the drawing alone
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(last('annotation')?.data).toMatchObject({ count: 1 });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(last('close')).toBeTruthy();
+  });
+
+  it('undoes with Ctrl+Z and redoes with Ctrl+Shift+Z or Ctrl+Y', () => {
+    tell({ type: 'tool', tool: 'rect' });
+    drag(0, 0, 50, 50);
+    const key = (init: KeyboardEventInit) =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+    key({ key: 'z', ctrlKey: true });
+    expect(last('annotation')?.data).toMatchObject({ count: 0, canRedo: true });
+    key({ key: 'Z', ctrlKey: true, shiftKey: true });
+    expect(last('annotation')?.data).toMatchObject({ count: 1, canRedo: false });
+    key({ key: 'z', metaKey: true });
+    key({ key: 'y', ctrlKey: true });
+    expect(last('annotation')?.data).toMatchObject({ count: 1, canUndo: true });
+  });
+
+  it('moves a selected mark when it is dragged, in one step undone at once', () => {
+    tell({ type: 'tool', tool: 'rect' });
+    drag(10, 10, 60, 40);
+    tell({ type: 'tool', tool: 'select' });
+    drag(10, 10, 110, 60, svg().querySelector('rect[data-hit]')!);
+    const rect = svg().querySelector('rect:not([data-hit]):not([opacity])')!;
+    expect([rect.getAttribute('x'), rect.getAttribute('y')]).toEqual(['110', '60']);
+    tell({ type: 'edit', cmd: 'undo' });
+    const back = svg().querySelector('rect:not([data-hit])')!;
+    expect([back.getAttribute('x'), back.getAttribute('y')]).toEqual(['10', '10']);
+  });
+
+  it('numbers only the picks still on the page, alike on the page, in the count and in the list (D128)', async () => {
+    const lead = document.querySelector('.lead') as HTMLElement;
+    tell({ type: 'tool', tool: 'select' });
+    pointer('pointerdown', 20, 20);
+    pointer('pointerup', 20, 20);
+    page = lead;
+    pointer('pointerdown', 20, 60);
+    pointer('pointerup', 20, 60);
+    expect(last('annotation')?.data).toMatchObject({ count: 2 });
+    // the page re-renders the heading away: the paragraph is now the first and only one
+    const title = document.getElementById('title')!;
+    const parent = title.parentElement!;
+    title.remove();
+    try {
+      window.dispatchEvent(new Event('scroll'));
+      expect([...svg().querySelectorAll('[data-pick]')].map((n) => n.getAttribute('data-pick'))).toEqual(['1']);
+      // the panel is told the count of picks still there
+      tell({ type: 'mode', mode: 'annotate' });
+      expect(last('annotation')?.data).toMatchObject({ count: 1 });
+    } finally {
+      parent.prepend(title);
+    }
+  });
+
+  it('takes at most 12 picks, as many as the list for the AI holds (D128)', () => {
+    const spans = Array.from({ length: 13 }, (_, i) => {
+      const n = document.createElement('span');
+      n.textContent = `item ${i}`;
+      document.body.append(n);
+      return n;
+    });
+    tell({ type: 'tool', tool: 'select' });
+    for (const n of spans) {
+      page = n;
+      pointer('pointerdown', 5, 5);
+      pointer('pointerup', 5, 5);
+    }
+    expect(last('annotation')?.data).toMatchObject({ count: 12 });
+    expect(svg().querySelectorAll('[data-pick]')).toHaveLength(12);
+    for (const n of spans) n.remove();
+  });
+
+  it('sends the drawing alone when the page cannot be drawn (D124)', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      new Proxy({}, { get: () => () => undefined, set: () => true }) as never,
+    );
+    // the first picture (with the page) is refused, as a tainted canvas would be; the second is the drawing
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockImplementationOnce(() => {
+        throw new Error('tainted');
+      })
+      .mockReturnValue('data:image/png;base64,iVBORw0KGgo=');
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload?: () => void;
+        set src(_v: string) {
+          setTimeout(() => this.onload?.());
+        }
+      },
+    );
+    tell({ type: 'tool', tool: 'rect' });
+    drag(0, 0, 50, 50);
+    tell({ type: 'capture', id: 'c2' });
+    await vi.waitFor(() => expect(last('capture')).toBeTruthy());
+    expect(last('capture')!.data).toMatchObject({
+      id: 'c2',
+      ok: true,
+      whole: false,
+      image: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.spyOn(window, 'postMessage').mockImplementation(((data: Record<string, unknown>, origin: string) => {
+      posts.push({ data, origin });
+    }) as never);
+  });
+
   it('sends the page with the drawing as a PNG, with the elements picked and the notes written', async () => {
     // happy-dom draws nothing: a canvas that takes every call, and pictures that load at once
     const drawn: string[] = [];

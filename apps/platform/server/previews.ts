@@ -2,8 +2,9 @@
  * The Atelier's browser (DECISIONS.md D115): a local address (a project's back office, a dev server)
  * shown through a small proxy of the platform's, so the Atelier can frame it and point at its parts.
  * The proxy, on its own port, forwards everything to the address (WebSockets too, for live reload),
- * drops what forbids framing, and adds one script to its pages: the overlay, which picks an element
- * or marks a region and tells the Atelier by postMessage. Only this computer's own addresses.
+ * drops what forbids framing, and adds one script to its pages: the overlay, which draws the annotation
+ * layer and runs the AI's browser commands, and tells the Atelier by postMessage. Only this computer's own
+ * addresses.
  * Annotating (D124): a layer over the page with marks drawn by the person (pen, shapes, text) and elements
  * picked, then "Add to chat" sends the visible page with the drawing as a PNG, with what was picked.
  */
@@ -66,7 +67,11 @@ export const OVERLAY = String.raw`(() => {
   let tool = 'select', color = '#e5383b', width = 4, labels = {};
   let shapes = [], picks = [], past = [], future = [], selected = -1, draft = null, drag = null, editing = null;
   const snap = () => ({ shapes: shapes.slice(), picks: picks.slice() });
-  const state = () => post({ type: 'annotation', canUndo: past.length > 0, canRedo: future.length > 0, count: shapes.length + picks.length, selected: selected >= 0 });
+  // the picks still on the page, numbered alike on the picture, in the count and in the list for the AI;
+  // at most 12, as many as the list takes (review fix D128)
+  const MAX_PICKS = 12;
+  const live = () => picks.filter((p) => p.isConnected);
+  const state = () => post({ type: 'annotation', canUndo: past.length > 0, canRedo: future.length > 0, count: shapes.length + live().length, selected: selected >= 0 });
   const changed = () => { render(); state(); };
   const commit = (next) => {
     past.push(snap());
@@ -135,8 +140,7 @@ export const OVERLAY = String.raw`(() => {
     });
     if (draft) draw(draft, g, -1);
     // the picked elements: outlined and numbered, as they are listed for the AI
-    picks.forEach((p, i) => {
-      if (!p.isConnected) return;
+    live().forEach((p, i) => {
       const r = p.getBoundingClientRect();
       node('rect', { x: r.left, y: r.top, width: r.width, height: r.height, rx: 3, fill: 'rgba(180,83,42,.08)', stroke: ACCENT, 'stroke-width': 2, 'pointer-events': 'none', 'data-pick': i + 1 });
       const cx = Math.max(10, r.left), cy = Math.max(10, r.top);
@@ -243,17 +247,21 @@ export const OVERLAY = String.raw`(() => {
     const t = under(e.clientX, e.clientY);
     selected = -1;
     if (!t) return changed();
-    commit({ shapes, picks: picks.includes(t) ? picks.filter((p) => p !== t) : picks.concat([t]) });
+    if (picks.includes(t)) return commit({ shapes, picks: picks.filter((p) => p !== t) });
+    if (live().length >= MAX_PICKS) return changed();
+    commit({ shapes, picks: live().concat([t]) });
   });
   addEventListener('scroll', () => { if (mode !== 'off') render(); }, true);
   addEventListener('resize', () => { if (mode !== 'off') render(); });
   addEventListener('keydown', (e) => {
     if (mode === 'off' || editing) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
-    if (k === 'escape') post({ type: 'close' });
+    // Escape lets a selected mark go first, and closes only when nothing is selected; the keys delete
+    // only the mark selected: clearing everything is the toolbar's button alone (review fix D128)
+    if (k === 'escape') { if (selected >= 0) { selected = -1; changed(); } else post({ type: 'close' }); }
     else if (mod && k === 'z' && !e.shiftKey) act('undo');
     else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) act('redo');
-    else if (k === 'delete' || k === 'backspace') act('delete');
+    else if (k === 'delete' || k === 'backspace') { if (selected >= 0) act('delete'); }
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -305,6 +313,20 @@ export const OVERLAY = String.raw`(() => {
     for (const [cv, copy] of pairs('canvas')) {
       try { const im = document.createElement('img'); im.setAttribute('src', cv.toDataURL()); im.setAttribute('style', cv.getAttribute('style') || ''); im.setAttribute('class', cv.getAttribute('class') || ''); im.width = cv.clientWidth; im.height = cv.clientHeight; copy.replaceWith(im); } catch (err) { /* a canvas it may not read */ }
     }
+    // the clone keeps no scroll state: a pane scrolled inside the page has its content shifted by as much,
+    // and what sticks (a top bar) is moved from where it would sit unstuck to where it shows now (D128)
+    const shiftBy = (n, x, y) => n.setAttribute('style', (n.getAttribute('style') || '') + ';translate:' + x + 'px ' + y + 'px');
+    for (const [el, copy] of pairs('body *')) {
+      if (el.scrollTop || el.scrollLeft) for (const kid of copy.children) shiftBy(kid, -el.scrollLeft, -el.scrollTop);
+      if (getComputedStyle(el).position !== 'sticky') continue;
+      const now = el.getBoundingClientRect();
+      const was = el.style.getPropertyValue('position'), pri = el.style.getPropertyPriority('position');
+      el.style.setProperty('position', 'static', 'important');
+      const unstuck = el.getBoundingClientRect();
+      if (was) el.style.setProperty('position', was, pri); else el.style.removeProperty('position');
+      copy.setAttribute('style', (copy.getAttribute('style') || '') + ';position:relative;inset:auto');
+      if (now.left !== unstuck.left || now.top !== unstuck.top) shiftBy(copy, now.left - unstuck.left, now.top - unstuck.top);
+    }
     for (const n of clone.querySelectorAll('script,noscript,link[rel~="stylesheet"],style,[data-frescokit]')) n.remove();
     for (const n of clone.querySelectorAll('iframe')) n.removeAttribute('src');
     const head = clone.querySelector('head') || clone.insertBefore(document.createElement('head'), clone.firstChild);
@@ -355,7 +377,7 @@ export const OVERLAY = String.raw`(() => {
       whole,
       page: location.pathname + location.search,
       title: document.title,
-      elements: picks.filter((p) => p.isConnected).map(describe),
+      elements: live().map(describe),
       notes: shapes.filter((s) => s.kind === 'text').map((s) => s.text),
     };
   };
