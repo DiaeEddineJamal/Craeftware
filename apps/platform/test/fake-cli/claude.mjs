@@ -139,7 +139,7 @@ if (args[0] === '--version') {
             content: [
               {
                 type: 'text',
-                text: `checks: ${/The project's checks: `([^`]+)`/.exec(prompt)?.[1] ?? 'none'} | dev: ${/The project's dev server is `([^`]+)`, at (\S+):/.exec(prompt)?.slice(1).join(' @ ') ?? 'none'} | start from Forge: ${prompt.includes('Run the project')}`,
+                text: `checks: ${/The project's checks: `([^`]+)`/.exec(prompt)?.[1] ?? 'none'} | dev: ${/The project's dev server is `([^`]+)`, at (\S+):/.exec(prompt)?.slice(1).join(' @ ') ?? 'none'} | start from Sinopis: ${prompt.includes('Run the project')}`,
               },
             ],
           },
@@ -237,7 +237,7 @@ if (args[0] === '--version') {
       const count = args.filter((a) => a === '--settings').length;
       say({ type: 'assistant', message: { content: [{ type: 'text', text: `settings x${count}: ${text}` }] } });
     }
-    // the data folder it was given (D134): Forge's setting, or the environment's
+    // the data folder it was given (D134): Sinopis's setting, or the environment's
     if (request.includes('show env'))
       say({
         type: 'assistant',

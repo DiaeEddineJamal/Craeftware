@@ -39,7 +39,7 @@ const TOOLS = [
   {
     name: 'browser_open',
     description:
-      'Open a page in the Atelier\'s browser, beside the conversation. "backoffice" opens the project\'s back office (started if it is not running); "localhost:PORT/path" opens a local server.',
+      'Open a page in Sinopis\'s browser, beside the conversation. "backoffice" opens the project\'s back office (started if it is not running); "localhost:PORT/path" opens a local server.',
     inputSchema: { type: 'object', properties: { target: { type: 'string' } }, required: ['target'] },
   },
   {

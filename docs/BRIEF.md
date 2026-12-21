@@ -97,7 +97,7 @@ If a change really needs the core, it's a **module upgrade** done in FrescoKit, 
 
 ### 2.6 Importing existing projects
 
-Importing an existing project into the template: later, not now. Folders FrescoKit did not create can be added as projects from scratch, which only Forge works on, with no template features (D126).
+Importing an existing project into the template: later, not now. Folders FrescoKit did not create can be added as projects from scratch, which only Sinopis works on, with no template features (D126).
 
 ---
 

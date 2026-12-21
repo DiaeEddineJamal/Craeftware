@@ -4,7 +4,7 @@
  * desktop / tablet / phone widths; annotate the page to tell the AI what you mean (D124: a layer on the
  * page, with a toolbar under it as in Claude's browser: pick elements, draw, write, then add it to the chat);
  * the project's servers started and stopped from here (the runner the project page uses too; a project
- * from scratch's dev server once its dev command is set in Forge's settings, D135);
+ * from scratch's dev server once its dev command is set in Sinopis's settings, D135);
  * expand, pop out to its own window, minimize.
  */
 import {
@@ -187,7 +187,7 @@ export function BrowserPanel({
   // the page is on another origin: a reload starts its frame again
   const [nonce, setNonce] = useState(0);
   const reload = () => setNonce((n) => n + 1);
-  // a project from scratch runs here once its dev command and address are set in Forge's settings (D135)
+  // a project from scratch runs here once its dev command and address are set in Sinopis's settings (D135)
   const forge = useForgeSettings(projectId);
   const dev = scratch ? devOf(forge.effective) : null;
   const devPort = dev ? Number(new URL(dev.url).port) : null;
@@ -315,7 +315,7 @@ export function BrowserPanel({
         if (s.state === 'failed')
           throw new Error(
             dev
-              ? `The dev server did not start (${s.error ?? 'failed'}): ask the person to look at its command in Forge's settings.`
+              ? `The dev server did not start (${s.error ?? 'failed'}): ask the person to look at its command in Sinopis's settings.`
               : 'The project failed to start; see its log on the project page.',
           );
       }
@@ -552,7 +552,7 @@ export function BrowserPanel({
                 {t(dev ? 'br_empty_dev_lead' : scratch ? 'br_empty_scratch_lead' : 'br_empty_lead')}
               </p>
               {dev ? (
-                // the command and its address as typed in Forge's settings, left to right in every language
+                // the command and its address as typed in Sinopis's settings, left to right in every language
                 <p dir="ltr" className="truncate font-mono text-xs text-foreground-subtle">
                   {dev.command} · {dev.url}
                 </p>

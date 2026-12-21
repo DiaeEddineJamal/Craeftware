@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName } from './ai.js';
 
-/** 'imported': done outside Forge, in a Claude Code or Codex session brought in (D127). */
+/** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
 
 export type Turn = {
@@ -42,7 +42,7 @@ export type Turn = {
   attached?: { upload: string; name: string; size: number }[];
   /** Messages the person sent while it worked (steering, D116). */
   steered?: string[];
-  /** The commands it ran and their output (D116), the last ones; `setup`: Forge's setup command (D135). */
+  /** The commands it ran and their output (D116), the last ones; `setup`: Sinopis's setup command (D135). */
   tools?: { command: string; output: string; exit: number | null; setup?: boolean }[];
   /** The files Apply wrote, once applied. */
   applied?: string[];
@@ -137,7 +137,7 @@ export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
           : t.outcome === 'stopped'
             ? 'stopped before it finished'
             : t.outcome === 'imported'
-              ? 'done outside Forge, in its own session; may or may not still be in the project'
+              ? 'done outside Sinopis, in its own session; may or may not still be in the project'
               : 'failed';
   const block = (t: Turn, n: number, whole: boolean) => {
     const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${t.prompt}`];

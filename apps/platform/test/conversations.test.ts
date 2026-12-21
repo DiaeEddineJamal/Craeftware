@@ -1,6 +1,6 @@
 /*
  * The shared context written into each request (DECISIONS.md D105), titles from a first request, and the
- * folders and pins of Forge's sidebar (D132): kept beside the conversations, moves within a project only.
+ * folders and pins of Sinopis's sidebar (D132): kept beside the conversations, moves within a project only.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -71,9 +71,9 @@ describe('a title', () => {
 });
 
 describe('conversations brought in from a CLI (D127)', () => {
-  it('tells the CLIs those turns were done outside Forge, never that they failed', () => {
+  it('tells the CLIs those turns were done outside Sinopis, never that they failed', () => {
     const text = contextFor([turn({ outcome: 'imported', files: [{ path: 'src/a.ts', kind: 'changed' }] })]);
-    expect(text).toContain('done outside Forge');
+    expect(text).toContain('done outside Sinopis');
     expect(text).not.toContain('failed');
   });
 
@@ -109,7 +109,7 @@ describe('folders and pins (D132)', () => {
     });
     return { status: r.status, body: await r.json() };
   };
-  /** A project from scratch on a fresh folder: Forge's sidebar works the same for both kinds. */
+  /** A project from scratch on a fresh folder: Sinopis's sidebar works the same for both kinds. */
   const scratch = async (name: string) => {
     const folder = path.join(dir, 'work', name);
     fs.mkdirSync(folder, { recursive: true });

@@ -1,6 +1,6 @@
 /*
- * Settings → Forge, D136: a project's variables shown by name only, the notifications switch asking for
- * the permission first, what Forge keeps with Clean up now, and the import of earlier conversations.
+ * Settings → Sinopis, D136: a project's variables shown by name only, the notifications switch asking for
+ * the permission first, what Sinopis keeps with Clean up now, and the import of earlier conversations.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -100,7 +100,7 @@ const page = (initialScope?: string) =>
     </Providers>,
   );
 
-describe('Settings → Forge, D136', () => {
+describe('Settings → Sinopis, D136', () => {
   it('saves a project’s variable and then shows its name only, with Replace and remove', async () => {
     page('p1');
     const name = await screen.findByRole('textbox', { name: 'Variable name' });
@@ -128,11 +128,11 @@ describe('Settings → Forge, D136', () => {
         values: { STRIPE_KEY: 'sk_two' },
       }),
     );
-    // a name Forge sets itself is refused, with the reason
+    // a name Sinopis sets itself is refused, with the reason
     fireEvent.change(screen.getByRole('textbox', { name: 'Variable name' }), { target: { value: 'PATH' } });
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add the variable' }));
-    expect(await screen.findByText('Forge sets this variable itself: choose another name.')).toBeTruthy();
+    expect(await screen.findByText('Sinopis sets this variable itself: choose another name.')).toBeTruthy();
     // removed with its ×
     fireEvent.click(screen.getByRole('button', { name: 'Remove STRIPE_KEY' }));
     await waitFor(() => expect(screen.queryByText('STRIPE_KEY')).toBeNull());
@@ -179,7 +179,7 @@ describe('Settings → Forge, D136', () => {
     expect(sw.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('shows what Forge keeps and cleans up what no conversation uses', async () => {
+  it('shows what Sinopis keeps and cleans up what no conversation uses', async () => {
     page();
     expect(await screen.findByText('Add a contact form')).toBeTruthy();
     expect(screen.getByText('No conversation')).toBeTruthy();

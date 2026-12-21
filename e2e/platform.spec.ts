@@ -164,8 +164,8 @@ test('builds a module, and finds it on the canvas', async () => {
 test('helps write code with a (fake) AI CLI, applying only what the rules allow', async () => {
   test.setTimeout(2 * 60_000);
   // the header's button opens the Atelier on this project (D103, D107, D115); the sidebar has its own way in
-  await page.getByRole('main').getByRole('link', { name: 'Forge', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Forge', level: 1 })).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Sinopis', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sinopis', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/atelier\//);
   // entering the Atelier folds the sidebar (D116): its labels fade out before anything is measured
   await page.locator('aside[data-slot="sidebar"][data-state="collapsed"]').waitFor();
@@ -238,15 +238,15 @@ test("opens the Atelier's memory, terminal and browser, accessibly", async () =>
   await page.getByRole('button', { name: 'Navigateur', exact: true }).click();
 });
 
-// a project from scratch (D126): a name, a new folder, then Forge, with no sections under it in the sidebar
-test('makes a project from scratch and opens it in Forge, accessibly', async () => {
+// a project from scratch (D126): a name, a new folder, then Sinopis, with no sections under it in the sidebar
+test('makes a project from scratch and opens it in Sinopis, accessibly', async () => {
   await page.goto('/new');
   await page.getByRole('link', { name: /De zéro/ }).click();
   await expect(page.getByRole('heading', { name: 'De zéro', level: 1 })).toBeVisible();
   await page.getByLabel('Nom du projet').fill('Bac à sable');
   await expect(page.getByText(/bac-a-sable$/)).toBeVisible();
   await accessible(page);
-  await page.getByRole('button', { name: 'Créer et ouvrir dans Forge' }).click();
+  await page.getByRole('button', { name: 'Créer et ouvrir dans Sinopis' }).click();
   await page.waitForURL(/\/atelier\/[0-9a-f]{12}$/);
   await expect(page.getByRole('link', { name: 'Bac à sable' }).first()).toBeVisible();
   // none of the template's sections under it

@@ -121,7 +121,7 @@ describe('the import step', () => {
     expect(checked('Old idea')).toBe(false);
     expect(box('Already here').hasAttribute('disabled')).toBe(true);
     expect(checked('Already here')).toBe(true);
-    expect(screen.getByText('Already in Forge')).toBeTruthy();
+    expect(screen.getByText('Already in Sinopis')).toBeTruthy();
     expect(checked('CLAUDE.md')).toBe(false);
     expect(checked('AGENTS.md')).toBe(true);
     expect(box('.cursorrules').hasAttribute('disabled')).toBe(true);

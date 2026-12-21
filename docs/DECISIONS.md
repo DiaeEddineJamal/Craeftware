@@ -1358,3 +1358,12 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Not done here / left:** plain copies of a folder without git live in the system's temp folder (`frescokit-ai-*`); one left by a platform that stopped is not found by Storage (it could be another running platform's). The setup, check and dev commands keep the platform's whole environment. Variables are per project only (no global list). Tauri notification clicks on Windows.
 - **Alternatives:** the variables in `platform.json` (one file for settings and secrets, never sent whole to the page, but readable by anything reading the settings); an allow-list of prefixes the person edits for the environment (a setting few would understand); Codex's `shell_environment_policy` to limit its commands' environment (it would not limit the CLI's own); a size cache refreshed in the background (stale numbers; the walk is fast enough for what Forge keeps).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D137. The AI section is called Sinopis
+
+- **What:** the name a person reads for the AI section, Forge since D116, becomes **Sinopis** in French and English and **سينوبيس** in Arabic: the page, the sidebar, Settings, notifications, errors, the setup command's label, the changelog of the version not released yet, and the documents that describe the present (`BRIEF.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `HANDOVER.md`). What the AIs are told says Sinopis too, since they repeat it to the person.
+- **Why:** Luzi asked for a rarer, old Latin name. Sinopis is the red earth of Pliny and Vitruvius that fresco painters drew their first sketch with, which is what this section does for a project.
+- **Kept as they are:** routes (`/atelier`, `/api/forge/settings`), file and component names, message keys, stored keys (`forge` in `platform.json`, `fk-atelier-*`), the `atelier-browser` MCP server, and every earlier entry of this file, written with the name of its day (Atelier, then Forge).
+- **Arabic:** the name is written by its sound, as other product names would be, in one form everywhere; before, Arabic mixed "Forge", "الورشة" and "المرسم". "المُغرة" (red ochre) is the word for the pigment, but it reads as a common noun. To be reviewed by a native reader.
+- **Alternatives:** renaming the code and the stored keys as well (a migration and a large diff for nothing a person sees).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

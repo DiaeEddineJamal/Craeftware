@@ -731,9 +731,9 @@ export const messages = {
   },
   usage_check_claude: { fr: 'Vérifier les limites de Claude', en: 'Check Claude’s limits', ar: 'تحقق من حدود Claude' },
   usage_claude_unknown: {
-    fr: 'Claude Code ne donne ses limites que pendant une requête. Vérifiez-les ici (une toute petite requête à Haiku) ou lancez une conversation dans Forge.',
-    en: 'Claude Code reports its limits only during a request. Check them here (one tiny request to Haiku) or start a conversation in Forge.',
-    ar: 'لا يعطي Claude Code حدوده إلا أثناء طلب. تحقق منها هنا (طلب صغير جدًا إلى Haiku) أو ابدأ محادثة في الورشة.',
+    fr: 'Claude Code ne donne ses limites que pendant une requête. Vérifiez-les ici (une toute petite requête à Haiku) ou lancez une conversation dans Sinopis.',
+    en: 'Claude Code reports its limits only during a request. Check them here (one tiny request to Haiku) or start a conversation in Sinopis.',
+    ar: 'لا يعطي Claude Code حدوده إلا أثناء طلب. تحقق منها هنا (طلب صغير جدًا إلى Haiku) أو ابدأ محادثة في سينوبيس.',
   },
   usage_session_one: { fr: '1 session', en: '1 session', ar: 'جلسة واحدة' },
   usage_sessions: { fr: '{n} sessions', en: '{n} sessions', ar: '{n} جلسات' },
@@ -790,9 +790,9 @@ export const messages = {
   cat_sign_in_short: { fr: 'Se connecter', en: 'Sign in', ar: 'تسجيل الدخول' },
   cat_sign_in_title: { fr: 'Avec votre compte', en: 'With your account', ar: 'بحسابك' },
   cat_sign_in_lead: {
-    fr: 'Comme dans l’application Claude : connectez {name} depuis vos connecteurs Claude, puis revenez ici. Claude Code l’utilise ensuite dans Forge.',
-    en: 'As in Claude’s desktop app: connect {name} from your Claude connectors, then come back here. Claude Code then uses it in Forge.',
-    ar: 'كما في تطبيق Claude: صِل {name} من موصلات Claude ثم عُد إلى هنا. يستخدمه Claude Code بعدها في الورشة.',
+    fr: 'Comme dans l’application Claude : connectez {name} depuis vos connecteurs Claude, puis revenez ici. Claude Code l’utilise ensuite dans Sinopis.',
+    en: 'As in Claude’s desktop app: connect {name} from your Claude connectors, then come back here. Claude Code then uses it in Sinopis.',
+    ar: 'كما في تطبيق Claude: صِل {name} من موصلات Claude ثم عُد إلى هنا. يستخدمه Claude Code بعدها في سينوبيس.',
   },
   cat_sign_in: { fr: 'Se connecter à {name}', en: 'Sign in to {name}', ar: 'تسجيل الدخول إلى {name}' },
   cat_or_key: {
@@ -926,9 +926,9 @@ export const messages = {
     ar: 'استخدم مفتاح Stripe مقيّدًا (Developers ثم API keys)، ويُفضَّل مفتاح اختبار.',
   },
   conn_lead: {
-    fr: 'Des serveurs MCP que Claude Code et Codex peuvent utiliser dans Forge, pour tous les projets. Chaque conversation choisit ceux qu’elle allume.',
-    en: 'MCP servers Claude Code and Codex can use in Forge, for every project. Each conversation picks the ones it switches on.',
-    ar: 'خوادم MCP يمكن لـ Claude Code وCodex استخدامها في المرسم، لكل المشاريع. تختار كل محادثة ما تشغّله منها.',
+    fr: 'Des serveurs MCP que Claude Code et Codex peuvent utiliser dans Sinopis, pour tous les projets. Chaque conversation choisit ceux qu’elle allume.',
+    en: 'MCP servers Claude Code and Codex can use in Sinopis, for every project. Each conversation picks the ones it switches on.',
+    ar: 'خوادم MCP يمكن لـ Claude Code وCodex استخدامها في سينوبيس، لكل المشاريع. تختار كل محادثة ما تشغّله منها.',
   },
   conn_none: { fr: 'Aucun connecteur pour l’instant.', en: 'No connector yet.', ar: 'لا موصلات بعد.' },
   conn_add: { fr: 'Ajouter un connecteur', en: 'Add a connector', ar: 'إضافة موصل' },
@@ -1215,7 +1215,7 @@ export const messages = {
   ai_tool_exit: { fr: 'code {code}', en: 'exit {code}', ar: 'الرمز {code}' },
   ai_tool_no_output: { fr: '(aucune sortie)', en: '(no output)', ar: '(لا مخرجات)' },
   ai_steered: { fr: 'Envoyé pendant le travail', en: 'Sent while it worked', ar: 'أُرسل أثناء العمل' },
-  // Forge's thread on beUI's Chat App parts (D133)
+  // Sinopis's thread on beUI's Chat App parts (D133)
   ai_msg_user: { fr: 'Votre demande', en: 'Your request', ar: 'طلبك' },
   ai_msg_assistant: { fr: 'Réponse de {cli}', en: 'Reply from {cli}', ar: 'ردّ {cli}' },
   ai_sources: {
@@ -1289,7 +1289,7 @@ export const messages = {
   },
   atelier_conv_open: { fr: 'Ouvrir', en: 'Open', ar: 'فتح' },
   atelier_projects: { fr: 'Projets', en: 'Projects', ar: 'المشاريع' },
-  // Forge's sidebar on beUI's Chat App and AI Sidebar (D132): folders, pins, moves within a project
+  // Sinopis's sidebar on beUI's Chat App and AI Sidebar (D132): folders, pins, moves within a project
   atelier_sidebar_toggle: {
     fr: 'Afficher ou masquer les conversations',
     en: 'Show or hide the conversations',
@@ -1440,8 +1440,8 @@ export const messages = {
   },
   db_failed: { fr: 'Échec : {error}', en: 'Failed: {error}', ar: 'فشل: {error}' },
   db_connector_hint: {
-    fr: 'Gardée sur cet ordinateur, jamais dans le dépôt du client. Avec le connecteur Supabase ou Neon, Forge peut aussi la créer pour vous.',
-    en: 'Kept on this computer, never in the client’s repository. With the Supabase or Neon connector, Forge can also create it for you.',
+    fr: 'Gardée sur cet ordinateur, jamais dans le dépôt du client. Avec le connecteur Supabase ou Neon, Sinopis peut aussi la créer pour vous.',
+    en: 'Kept on this computer, never in the client’s repository. With the Supabase or Neon connector, Sinopis can also create it for you.',
     ar: 'تُحفظ على هذا الحاسوب، لا في مستودع العميل أبدًا. مع موصل Supabase أو Neon يمكن للمرسم إنشاؤها لك أيضًا.',
   },
   atelier_saved_by_ai: { fr: 'Retenu par l’IA', en: 'Saved by the AI', ar: 'حفظه الذكاء الاصطناعي' },
@@ -1815,7 +1815,7 @@ export const messages = {
     en: 'The AI works on a copy of the project, with your own subscription. You see every change before it reaches the project; the core is never changed.',
     ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. ترى كل تغيير قبل أن يصل إلى المشروع؛ ولا تُعدَّل النواة أبدًا.',
   },
-  ai_page_title: { fr: 'Forge', en: 'Forge', ar: 'الورشة' },
+  ai_page_title: { fr: 'Sinopis', en: 'Sinopis', ar: 'سينوبيس' },
   atelier_switch: { fr: 'Changer de projet ({name})', en: 'Switch project ({name})', ar: 'تغيير المشروع ({name})' },
   atelier_pick_title: {
     fr: 'Sur quel projet travailler ?',
@@ -2224,9 +2224,9 @@ export const messages = {
   },
   new_from_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
   new_from_scratch_lead: {
-    fr: 'N’importe quel dossier, sans modèle. Claude Code et Codex y travaillent dans Forge.',
-    en: 'Any folder, no template. Claude Code and Codex work on it in Forge.',
-    ar: 'أي مجلد، دون قالب. يعمل عليه Claude Code وCodex في Forge.',
+    fr: 'N’importe quel dossier, sans modèle. Claude Code et Codex y travaillent dans Sinopis.',
+    en: 'Any folder, no template. Claude Code and Codex work on it in Sinopis.',
+    ar: 'أي مجلد، دون قالب. يعمل عليه Claude Code وCodex في سينوبيس.',
   },
   scratch_name: { fr: 'Nom du projet', en: 'Project name', ar: 'اسم المشروع' },
   scratch_folder: { fr: 'Dossier', en: 'Folder', ar: 'المجلد' },
@@ -2236,8 +2236,12 @@ export const messages = {
     en: 'An existing folder is used as it is; a missing one is created.',
     ar: 'يُستخدم المجلد الموجود كما هو، ويُنشأ المجلد غير الموجود.',
   },
-  scratch_create: { fr: 'Créer et ouvrir dans Forge', en: 'Create and open in Forge', ar: 'إنشاء وفتح في Forge' },
-  scratch_created: { fr: '{name} est prêt dans Forge', en: '{name} is ready in Forge', ar: '{name} جاهز في Forge' },
+  scratch_create: { fr: 'Créer et ouvrir dans Sinopis', en: 'Create and open in Sinopis', ar: 'إنشاء وفتح في سينوبيس' },
+  scratch_created: {
+    fr: '{name} est prêt dans Sinopis',
+    en: '{name} is ready in Sinopis',
+    ar: '{name} جاهز في سينوبيس',
+  },
   project_kind_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
   add_as_scratch: {
     fr: 'L’ajouter comme projet de zéro',
@@ -2289,16 +2293,16 @@ export const messages = {
     en: 'This folder is already on the list.',
     ar: 'هذا المجلد موجود بالفعل في القائمة.',
   },
-  // bringing a project's earlier AI work into Forge (D127)
+  // bringing a project's earlier AI work into Sinopis (D127)
   ai_import_title: {
     fr: 'Reprendre ce que les IA savent',
     en: 'Bring in what the AIs know',
     ar: 'استيراد ما تعرفه أدوات الذكاء الاصطناعي',
   },
   ai_import_lead: {
-    fr: 'Du travail d’IA sur ce dossier a été trouvé sur cet ordinateur. Choisissez ce qui vient dans Forge. Rien ne quitte votre ordinateur.',
-    en: 'Earlier AI work on this folder was found on this computer. Pick what to bring into Forge. Nothing leaves your computer.',
-    ar: 'عُثر على عمل سابق للذكاء الاصطناعي على هذا المجلد في هذا الحاسوب. اختر ما تريد نقله إلى Forge. لا يغادر شيء حاسوبك.',
+    fr: 'Du travail d’IA sur ce dossier a été trouvé sur cet ordinateur. Choisissez ce qui vient dans Sinopis. Rien ne quitte votre ordinateur.',
+    en: 'Earlier AI work on this folder was found on this computer. Pick what to bring into Sinopis. Nothing leaves your computer.',
+    ar: 'عُثر على عمل سابق للذكاء الاصطناعي على هذا المجلد في هذا الحاسوب. اختر ما تريد نقله إلى سينوبيس. لا يغادر شيء حاسوبك.',
   },
   ai_import_open: { fr: 'Reprendre l’historique IA…', en: 'Bring in AI history…', ar: 'استيراد سجل الذكاء الاصطناعي…' },
   ai_import_scanning: {
@@ -2308,13 +2312,13 @@ export const messages = {
   },
   ai_import_conversations: { fr: 'Conversations', en: 'Conversations', ar: 'المحادثات' },
   ai_import_conversations_lead: {
-    fr: 'Chacune devient une conversation de Forge, que vous pouvez poursuivre avec l’une ou l’autre IA.',
-    en: 'Each becomes a Forge conversation, which either AI can carry on.',
-    ar: 'تصبح كل واحدة محادثة في Forge يمكن لأي من الأداتين متابعتها.',
+    fr: 'Chacune devient une conversation de Sinopis, que vous pouvez poursuivre avec l’une ou l’autre IA.',
+    en: 'Each becomes a Sinopis conversation, which either AI can carry on.',
+    ar: 'تصبح كل واحدة محادثة في سينوبيس يمكن لأي من الأداتين متابعتها.',
   },
   ai_import_session_meta: { fr: '{date} · {size}', en: '{date} · {size}', ar: '{date} · {size}' },
   ai_import_worktree: { fr: 'Worktree', en: 'Worktree', ar: 'شجرة عمل' },
-  ai_import_already: { fr: 'Déjà dans Forge', en: 'Already in Forge', ar: 'موجودة في Forge' },
+  ai_import_already: { fr: 'Déjà dans Sinopis', en: 'Already in Sinopis', ar: 'موجودة في سينوبيس' },
   ai_import_unreadable_session: { fr: 'Illisible', en: 'Could not be read', ar: 'تعذّرت قراءتها' },
   ai_import_select_all: { fr: 'Tout sélectionner', en: 'Select all', ar: 'تحديد الكل' },
   ai_import_select_none: { fr: 'Ne rien sélectionner', en: 'Select none', ar: 'إلغاء التحديد' },
@@ -2385,7 +2389,11 @@ export const messages = {
     en: '{n, plural, one {# conversation brought in} other {# conversations brought in}}',
     ar: 'محادثات مستوردة: {n}',
   },
-  ai_import_part_skipped: { fr: '{n} déjà dans Forge', en: '{n} already in Forge', ar: 'موجودة مسبقًا في Forge: {n}' },
+  ai_import_part_skipped: {
+    fr: '{n} déjà dans Sinopis',
+    en: '{n} already in Sinopis',
+    ar: 'موجودة مسبقًا في سينوبيس: {n}',
+  },
   ai_import_part_instructions: {
     fr: '{n, plural, one {# fichier d’instructions ajouté} other {# fichiers d’instructions ajoutés}}',
     en: '{n, plural, one {# instruction file added} other {# instruction files added}}',
@@ -2411,7 +2419,7 @@ export const messages = {
     en: 'Imported from {cli}, {date}',
     ar: 'مستوردة من {cli}، {date}',
   },
-  ai_out_imported: { fr: 'Fait hors de Forge', en: 'Done outside Forge', ar: 'أُنجز خارج Forge' },
+  ai_out_imported: { fr: 'Fait hors de Sinopis', en: 'Done outside Sinopis', ar: 'أُنجز خارج سينوبيس' },
   error_ai_import_unknown: {
     fr: 'Cette session n’est plus sur cet ordinateur.',
     en: 'This session is no longer on this computer.',
@@ -2422,9 +2430,9 @@ export const messages = {
     en: 'At most 50 sessions at a time.',
     ar: '50 جلسة على الأكثر في كل مرة.',
   },
-  // Forge's own settings (D134)
-  settings_forge: { fr: 'Forge', en: 'Forge', ar: 'Forge' },
-  forge_settings: { fr: 'Réglages de Forge', en: 'Forge settings', ar: 'إعدادات Forge' },
+  // Sinopis's own settings (D134)
+  settings_forge: { fr: 'Sinopis', en: 'Sinopis', ar: 'سينوبيس' },
+  forge_settings: { fr: 'Réglages de Sinopis', en: 'Sinopis settings', ar: 'إعدادات سينوبيس' },
   forge_scope: { fr: 'Réglages pour', en: 'Settings for', ar: 'الإعدادات لـ' },
   forge_scope_lead: {
     fr: 'Un projet peut garder ses propres valeurs ; le reste suit tous les projets.',
@@ -2472,9 +2480,9 @@ export const messages = {
     ar: 'استخدام إعدادات Codex الخاصة بي',
   },
   forge_codex_config_lead: {
-    fr: 'Désactivé, Codex ne garde que votre connexion. Activé, votre config.toml se charge aussi (serveurs MCP, plugins, approbations) et peut échouer ou demander des approbations que Forge ne peut pas donner.',
-    en: 'Off, Codex keeps only your sign-in. On, your config.toml loads too (MCP servers, plugins, approvals) and can fail or ask for approvals Forge cannot give.',
-    ar: 'عند الإيقاف، يحتفظ Codex بتسجيل دخولك فقط. عند التشغيل، يُحمَّل config.toml أيضًا (خوادم MCP والإضافات والموافقات) وقد يفشل أو يطلب موافقات لا يستطيع Forge منحها.',
+    fr: 'Désactivé, Codex ne garde que votre connexion. Activé, votre config.toml se charge aussi (serveurs MCP, plugins, approbations) et peut échouer ou demander des approbations que Sinopis ne peut pas donner.',
+    en: 'Off, Codex keeps only your sign-in. On, your config.toml loads too (MCP servers, plugins, approvals) and can fail or ask for approvals Sinopis cannot give.',
+    ar: 'عند الإيقاف، يحتفظ Codex بتسجيل دخولك فقط. عند التشغيل، يُحمَّل config.toml أيضًا (خوادم MCP والإضافات والموافقات) وقد يفشل أو يطلب موافقات لا يستطيع سينوبيس منحها.',
   },
   forge_new: { fr: 'Nouvelles conversations', en: 'New conversations', ar: 'المحادثات الجديدة' },
   forge_default_ai: { fr: 'IA par défaut', en: 'Default AI', ar: 'الذكاء الاصطناعي الافتراضي' },
@@ -2527,9 +2535,9 @@ export const messages = {
   forge_sounds: { fr: 'Sons', en: 'Sounds', ar: 'الأصوات' },
   forge_sounds_switch: { fr: 'Sons de la conversation', en: 'Chat sounds', ar: 'أصوات المحادثة' },
   forge_sounds_lead: {
-    fr: 'Les sons discrets de la conversation de Forge (l’envoi d’un message). Muets quand le système réduit les animations.',
-    en: 'The quiet sounds of Forge’s chat (sending a message). Silent when the system reduces motion.',
-    ar: 'الأصوات الهادئة لمحادثة Forge (إرسال رسالة). صامتة عندما يقلل النظام الحركة.',
+    fr: 'Les sons discrets de la conversation de Sinopis (l’envoi d’un message). Muets quand le système réduit les animations.',
+    en: 'The quiet sounds of Sinopis’s chat (sending a message). Silent when the system reduces motion.',
+    ar: 'الأصوات الهادئة لمحادثة سينوبيس (إرسال رسالة). صامتة عندما يقلل النظام الحركة.',
   },
   error_forge_setting: {
     fr: 'Cette valeur n’est pas acceptée.',
@@ -2546,7 +2554,7 @@ export const messages = {
     en: 'This folder does not exist. Give the full path to an existing folder.',
     ar: 'هذا المجلد غير موجود. أدخل المسار الكامل لمجلد موجود.',
   },
-  // Forge's working copy, setup, dev and check commands per project (D135)
+  // Sinopis's working copy, setup, dev and check commands per project (D135)
   forge_per_project_note: {
     fr: 'La copie de travail, la commande d’installation, le lancement du projet, les vérifications, les variables pour l’IA, les commandes permises et l’import de l’historique se règlent par projet : choisissez un projet ci-dessus.',
     en: 'The working copy, the setup command, running the project, the checks, the variables for the AI, the allowed commands and the history import are set per project: choose a project above.',
@@ -2568,16 +2576,16 @@ export const messages = {
   forge_exclude_remove: { fr: 'Retirer {pattern}', en: 'Remove {pattern}', ar: 'إزالة {pattern}' },
   forge_setup: { fr: 'Commande d’installation', en: 'Setup command', ar: 'أمر الإعداد' },
   forge_setup_lead: {
-    fr: 'Lancée par Forge dans chaque nouvelle copie de travail, avant l’IA, avec le réseau (npm ci, pnpm install --frozen-lockfile, uv sync). Ce qu’elle crée reste hors des changements. 10 minutes au plus. Vide : aucune.',
-    en: 'Run by Forge in each new working copy before the AI starts, with the network (npm ci, pnpm install --frozen-lockfile, uv sync). What it creates stays out of the changes. 10 minutes at most. Empty: none.',
-    ar: 'يشغّله Forge في كل نسخة عمل جديدة قبل أن يبدأ الذكاء الاصطناعي، مع الشبكة (npm ci، pnpm install --frozen-lockfile، uv sync). ما ينشئه يبقى خارج التغييرات. 10 دقائق على الأكثر. فارغ: لا شيء.',
+    fr: 'Lancée par Sinopis dans chaque nouvelle copie de travail, avant l’IA, avec le réseau (npm ci, pnpm install --frozen-lockfile, uv sync). Ce qu’elle crée reste hors des changements. 10 minutes au plus. Vide : aucune.',
+    en: 'Run by Sinopis in each new working copy before the AI starts, with the network (npm ci, pnpm install --frozen-lockfile, uv sync). What it creates stays out of the changes. 10 minutes at most. Empty: none.',
+    ar: 'يشغّله سينوبيس في كل نسخة عمل جديدة قبل أن يبدأ الذكاء الاصطناعي، مع الشبكة (npm ci، pnpm install --frozen-lockfile، uv sync). ما ينشئه يبقى خارج التغييرات. 10 دقائق على الأكثر. فارغ: لا شيء.',
   },
   forge_running: { fr: 'Lancer le projet', en: 'Running the project', ar: 'تشغيل المشروع' },
   forge_dev: { fr: 'Commande de développement', en: 'Dev command', ar: 'أمر التطوير' },
   forge_dev_lead: {
-    fr: 'Démarre le serveur de développement du projet (npm run dev) dans son dossier, depuis Lancer le projet dans le navigateur de Forge.',
-    en: 'Starts the project’s dev server (npm run dev) in its folder, from Run the project in Forge’s browser.',
-    ar: 'يشغّل خادم التطوير الخاص بالمشروع (npm run dev) في مجلده، من «تشغيل المشروع» في متصفح Forge.',
+    fr: 'Démarre le serveur de développement du projet (npm run dev) dans son dossier, depuis Lancer le projet dans le navigateur de Sinopis.',
+    en: 'Starts the project’s dev server (npm run dev) in its folder, from Run the project in Sinopis’s browser.',
+    ar: 'يشغّل خادم التطوير الخاص بالمشروع (npm run dev) في مجلده، من «تشغيل المشروع» في متصفح سينوبيس.',
   },
   forge_dev_url: { fr: 'Adresse', en: 'Address', ar: 'العنوان' },
   forge_dev_url_lead: {
@@ -2618,11 +2626,11 @@ export const messages = {
     ar: 'عنوان محلي مع منفذه، مثل http://localhost:5173.',
   },
   ai_st_setup: { fr: 'Prépare la copie de travail', en: 'Setting up the working copy', ar: 'يجهّز نسخة العمل' },
-  ai_tool_setup: { fr: 'Installation par Forge', en: 'Setup by Forge', ar: 'إعداد بواسطة Forge' },
+  ai_tool_setup: { fr: 'Installation par Sinopis', en: 'Setup by Sinopis', ar: 'إعداد بواسطة سينوبيس' },
   error_ai_setup_failed: {
-    fr: 'La commande d’installation a échoué : l’IA n’a pas commencé. La copie est gardée ; corrigez la commande dans Réglages → Forge, puis renvoyez un message.',
-    en: 'The setup command failed: the AI did not start. The copy is kept; fix the command in Settings → Forge, then send a message again.',
-    ar: 'فشل أمر الإعداد: لم يبدأ الذكاء الاصطناعي. النسخة محفوظة؛ أصلح الأمر في الإعدادات ← Forge ثم أرسل رسالة مجددًا.',
+    fr: 'La commande d’installation a échoué : l’IA n’a pas commencé. La copie est gardée ; corrigez la commande dans Réglages → Sinopis, puis renvoyez un message.',
+    en: 'The setup command failed: the AI did not start. The copy is kept; fix the command in Settings → Sinopis, then send a message again.',
+    ar: 'فشل أمر الإعداد: لم يبدأ الذكاء الاصطناعي. النسخة محفوظة؛ أصلح الأمر في الإعدادات ← سينوبيس ثم أرسل رسالة مجددًا.',
   },
   error_ai_setup_timeout: {
     fr: 'La commande d’installation n’a pas fini à temps (10 minutes) : l’IA n’a pas commencé. La copie est gardée.',
@@ -2645,14 +2653,14 @@ export const messages = {
   ai_checks_stopped: { fr: 'Arrêtées', en: 'Stopped', ar: 'أُوقفت' },
   ai_checks_output: { fr: 'Sortie des vérifications', en: 'Output of the checks', ar: 'مخرجات الفحوص' },
   ai_checks_missing: {
-    fr: 'La copie de travail n’a pas les dépendances du projet, et ce projet n’a pas de commande d’installation. Ajoutez-en une (npm ci, uv sync…) dans Réglages → Forge : elle sera lancée dans chaque nouvelle copie.',
-    en: 'The working copy does not have the project’s dependencies, and this project has no setup command. Add one (npm ci, uv sync…) in Settings → Forge: it runs in each new copy.',
-    ar: 'لا تحتوي نسخة العمل على تبعيات المشروع، وليس لهذا المشروع أمر إعداد. أضف واحدًا (npm ci، uv sync…) في الإعدادات ← Forge: سيُشغَّل في كل نسخة جديدة.',
+    fr: 'La copie de travail n’a pas les dépendances du projet, et ce projet n’a pas de commande d’installation. Ajoutez-en une (npm ci, uv sync…) dans Réglages → Sinopis : elle sera lancée dans chaque nouvelle copie.',
+    en: 'The working copy does not have the project’s dependencies, and this project has no setup command. Add one (npm ci, uv sync…) in Settings → Sinopis: it runs in each new copy.',
+    ar: 'لا تحتوي نسخة العمل على تبعيات المشروع، وليس لهذا المشروع أمر إعداد. أضف واحدًا (npm ci، uv sync…) في الإعدادات ← سينوبيس: سيُشغَّل في كل نسخة جديدة.',
   },
   error_check_none: {
-    fr: 'Ce projet n’a pas de commande de vérification : ajoutez-la dans Réglages → Forge.',
-    en: 'This project has no check command: add one in Settings → Forge.',
-    ar: 'ليس لهذا المشروع أمر فحص: أضفه في الإعدادات ← Forge.',
+    fr: 'Ce projet n’a pas de commande de vérification : ajoutez-la dans Réglages → Sinopis.',
+    en: 'This project has no check command: add one in Settings → Sinopis.',
+    ar: 'ليس لهذا المشروع أمر فحص: أضفه في الإعدادات ← سينوبيس.',
   },
   error_check_running: {
     fr: 'Les vérifications tournent déjà dans cette conversation.',
@@ -2667,16 +2675,16 @@ export const messages = {
     ar: 'شغّل المشروع لبدء خادم التطوير وفتحه هنا.',
   },
   error_dev_exited: {
-    fr: 'La commande de développement s’est arrêtée avant que son adresse réponde. Vérifiez-la dans Réglages → Forge.',
-    en: 'The dev command stopped before its address answered. Check it in Settings → Forge.',
-    ar: 'توقف أمر التطوير قبل أن يستجيب عنوانه. تحقق منه في الإعدادات ← Forge.',
+    fr: 'La commande de développement s’est arrêtée avant que son adresse réponde. Vérifiez-la dans Réglages → Sinopis.',
+    en: 'The dev command stopped before its address answered. Check it in Settings → Sinopis.',
+    ar: 'توقف أمر التطوير قبل أن يستجيب عنوانه. تحقق منه في الإعدادات ← سينوبيس.',
   },
   error_dev_no_answer: {
-    fr: 'Rien ne répond à l’adresse du projet après 3 minutes. Vérifiez la commande et l’adresse dans Réglages → Forge.',
-    en: 'Nothing answers at the project’s address after 3 minutes. Check the command and the address in Settings → Forge.',
-    ar: 'لا شيء يستجيب على عنوان المشروع بعد 3 دقائق. تحقق من الأمر والعنوان في الإعدادات ← Forge.',
+    fr: 'Rien ne répond à l’adresse du projet après 3 minutes. Vérifiez la commande et l’adresse dans Réglages → Sinopis.',
+    en: 'Nothing answers at the project’s address after 3 minutes. Check the command and the address in Settings → Sinopis.',
+    ar: 'لا شيء يستجيب على عنوان المشروع بعد 3 دقائق. تحقق من الأمر والعنوان في الإعدادات ← سينوبيس.',
   },
-  // Forge's environment, allowed commands, notifications, storage and history (D136)
+  // Sinopis's environment, allowed commands, notifications, storage and history (D136)
   forge_env_group: { fr: 'Environnement', en: 'Environment', ar: 'البيئة' },
   forge_env: { fr: 'Variables pour l’IA', en: 'Variables for the AI', ar: 'متغيرات للذكاء الاصطناعي' },
   forge_env_lead: {
@@ -2724,9 +2732,9 @@ export const messages = {
   forge_notify: { fr: 'Notifications', en: 'Notifications', ar: 'الإشعارات' },
   forge_notify_switch: { fr: 'Notifications du système', en: 'System notifications', ar: 'إشعارات النظام' },
   forge_notify_lead: {
-    fr: 'Quand une exécution se termine ou que l’IA vous demande quelque chose, pendant que Forge est en arrière-plan.',
-    en: 'When a run ends or the AI asks you something, while Forge is in the background.',
-    ar: 'عند انتهاء تشغيل أو عندما يطرح عليك الذكاء الاصطناعي سؤالًا، بينما يكون Forge في الخلفية.',
+    fr: 'Quand une exécution se termine ou que l’IA vous demande quelque chose, pendant que Sinopis est en arrière-plan.',
+    en: 'When a run ends or the AI asks you something, while Sinopis is in the background.',
+    ar: 'عند انتهاء تشغيل أو عندما يطرح عليك الذكاء الاصطناعي سؤالًا، بينما يكون سينوبيس في الخلفية.',
   },
   forge_notify_refused: {
     fr: 'Les notifications sont bloquées pour ce site : autorisez-les dans les réglages du navigateur, puis réessayez.',
@@ -2749,7 +2757,7 @@ export const messages = {
     ar: '{name} يطلب موافقتك',
   },
   forge_storage: { fr: 'Stockage', en: 'Storage', ar: 'التخزين' },
-  forge_storage_total: { fr: 'Gardé par Forge', en: 'Kept by Forge', ar: 'ما يحتفظ به Forge' },
+  forge_storage_total: { fr: 'Gardé par Sinopis', en: 'Kept by Sinopis', ar: 'ما يحتفظ به سينوبيس' },
   forge_storage_lead: {
     fr: 'Les copies de travail des conversations, de quoi annuler chaque Appliquer, et les images et fichiers joints.',
     en: 'The conversations’ working copies, what undoes each Apply, and the images and attached files.',
@@ -2811,9 +2819,9 @@ export const messages = {
     ar: 'اسم من أحرف كبيرة وأرقام و_، لا يبدأ برقم.',
   },
   error_forge_env_reserved: {
-    fr: 'Forge règle cette variable lui-même : choisissez un autre nom.',
-    en: 'Forge sets this variable itself: choose another name.',
-    ar: 'يضبط Forge هذا المتغير بنفسه: اختر اسمًا آخر.',
+    fr: 'Sinopis règle cette variable lui-même : choisissez un autre nom.',
+    en: 'Sinopis sets this variable itself: choose another name.',
+    ar: 'يضبط سينوبيس هذا المتغير بنفسه: اختر اسمًا آخر.',
   },
   error_forge_env_value: {
     fr: 'Une seule ligne, 4000 caractères au plus.',

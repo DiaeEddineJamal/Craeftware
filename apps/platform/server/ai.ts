@@ -140,20 +140,20 @@ function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
   return found;
 }
 
-/** The rule that tells both CLIs about the Atelier's browser (D116). */
+/** The rule that tells both CLIs about Sinopis's browser (D116). */
 export const BROWSER_RULE =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
 
 /**
  * The same rule for a project from scratch (D126): it has no back office, only local addresses. The
- * person's dev server can be started from Forge once its dev command is set (D135).
+ * person's dev server can be started from Sinopis once its dev command is set (D135).
  */
 export const BROWSER_RULE_SCRATCH =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. This project has no back office. The person can start the project's own dev server from Forge's browser (Run the project) once its dev command is set in Forge's settings.\n\n";
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. This project has no back office. The person can start the project's own dev server from Sinopis's browser (Run the project) once its dev command is set in Sinopis's settings.\n\n";
 
 /** A project from scratch with its dev server set (D135): where it runs, and that opening it starts it. */
 export const devRule = (dev: { command: string; url: string }) =>
-  `The project's dev server is \`${dev.command}\`, at ${dev.url}: browser_open "${dev.url}" starts it from Forge when it is not running. It serves the project as applied, not your copy.\n\n`;
+  `The project's dev server is \`${dev.command}\`, at ${dev.url}: browser_open "${dev.url}" starts it from Sinopis when it is not running. It serves the project as applied, not your copy.\n\n`;
 
 /** The project's checks (D135): run them in the copy when commands are allowed, else the person runs them. */
 export const checksRule = (command: string, commands: boolean) =>
@@ -264,7 +264,7 @@ function codexLimits(env: NodeJS.ProcessEnv): Limits | undefined {
 }
 
 /**
- * `settings`: Forge's global settings (D134), read live: the programs' paths, their data folders, Codex's
+ * `settings`: Sinopis's global settings (D134), read live: the programs' paths, their data folders, Codex's
  * own configuration, the inactivity limit and the runs at once.
  */
 export function createAi(
@@ -295,7 +295,7 @@ export function createAi(
   };
   const win = process.platform === 'win32';
 
-  /** The program set in Forge's settings (D134), as spawn needs it (a .cmd shim needs a shell on Windows). */
+  /** The program set in Sinopis's settings (D134), as spawn needs it (a .cmd shim needs a shell on Windows). */
   const execOf = (file: string): Exec => ({ file, shell: win && /\.(cmd|bat)$/i.test(file) });
   /** The executable for a CLI: the program set in the settings, else the one on PATH. */
   function which(cmd: string): Exec | null {
@@ -317,8 +317,8 @@ export function createAi(
 
   /**
    * Run a CLI with fixed arguments (never user text: that goes on stdin). Its environment is only what it
-   * needs (D136), or the platform's whole one when Forge's settings say so; then `extra`: a project's
-   * variables and what Forge gives it (its connectors' secrets, the browser's address).
+   * needs (D136), or the platform's whole one when Sinopis's settings say so; then `extra`: a project's
+   * variables and what Sinopis gives it (its connectors' secrets, the browser's address).
    */
   function start(exec: Exec, args: string[], cwd?: string, extra: Record<string, string> = {}): ChildProcess {
     const e = { ...aiEnvironment(envNow(), settings().wholeEnv === true), ...extra };
@@ -335,7 +335,7 @@ export function createAi(
       try {
         child = start(exec, args);
       } catch {
-        // not a program at all (a file set in Forge's settings, D134)
+        // not a program at all (a file set in Sinopis's settings, D134)
         return resolve({ code: -1, out: '' });
       }
       let out = '';
@@ -424,7 +424,7 @@ export function createAi(
    * Runs at once across the platform (D130): each CLI takes a few hundred megabytes, so beyond this a
    * run waits its turn rather than slowing every other one down. FRESCOKIT_AI_MAX_RUNS changes it.
    */
-  // read live (D134): a change in Forge's settings applies to the next run, and lets runs waiting go
+  // read live (D134): a change in Sinopis's settings applies to the next run, and lets runs waiting go
   const maxRuns = () => maxRunsFor(env, settings());
   let started = 0;
   const waiting: (() => void)[] = [];
@@ -448,7 +448,7 @@ export function createAi(
   };
   /** Worktrees in the platform's home (D130): outside the project, never in its folder. */
   const worktreeRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'worktrees' : 'frescokit-worktrees');
-  // the silence that stops a run (D129): Forge's setting, read at each run's start; tests shorten it
+  // the silence that stops a run (D129): Sinopis's setting, read at each run's start; tests shorten it
   const idleLimit = () => idleLimitFor(env, settings()) || IDLE_LIMIT;
   /** What each Apply replaced, to undo it (D129): in the platform's home, so it outlives a restart. */
   const undoRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'apply-undo' : 'frescokit-apply-undo');
@@ -522,13 +522,13 @@ export function createAi(
   function ignoreFile(root: string, id: string, patterns: string[]): string {
     fs.mkdirSync(worktreeRoot, { recursive: true });
     const file = path.join(worktreeRoot, `${id}.ignore`);
-    fs.writeFileSync(file, `${personalExcludes(root)}\n# Forge: the project's list (D135)\n${patterns.join('\n')}\n`);
+    fs.writeFileSync(file, `${personalExcludes(root)}\n# Sinopis: the project's list (D135)\n${patterns.join('\n')}\n`);
     return file;
   }
   const withIgnore = (run: Pick<Run, 'ignore'>) => ['-c', `core.excludesFile=${run.ignore}`];
 
   /**
-   * The project's setup command in a new working copy, before the AI starts (D135): run by Forge, not the
+   * The project's setup command in a new working copy, before the AI starts (D135): run by Sinopis, not the
    * AI, through the project's shell, with the network, within a time limit. Its output shows in the turn
    * as a command with its result. What it made (node_modules, .venv…) joins the run's excludes, and the
    * tracked files it changed (a lockfile) are noted as they were, so neither shows among the AI's changes.
@@ -544,7 +544,7 @@ export function createAi(
       started: (stop) => (run.stopSetup = stop),
     });
     run.stopSetup = undefined;
-    // shown in the turn like a command, marked as Forge's own
+    // shown in the turn like a command, marked as Sinopis's own
     log(`tool ${JSON.stringify({ command, output: r.lines.join('\n').slice(-6000), exit: r.exit, setup: true })}`);
     if (r.stopped) throw new AiError(499, 'ai_stopped');
     if (r.exit !== 0) {
@@ -567,7 +567,8 @@ export function createAi(
       if (entry.startsWith('??')) made.push(anchored(file));
       else run.touched.set(file, hashOf(path.join(run.copy, file)));
     }
-    if (made.length) fs.appendFileSync(run.ignore, `# Forge: what the setup command made (D135)\n${made.join('\n')}\n`);
+    if (made.length)
+      fs.appendFileSync(run.ignore, `# Sinopis: what the setup command made (D135)\n${made.join('\n')}\n`);
   }
 
   /**
@@ -625,7 +626,7 @@ export function createAi(
           tree.stdout.trim(),
           ...(head ? ['-p', head] : []),
           '-m',
-          'FrescoKit Forge: the project as the run began',
+          'FrescoKit Sinopis: the project as the run began',
         ],
         who,
       );
@@ -1034,7 +1035,7 @@ export function createAi(
           ...images.flatMap((i) => ['-i', i]),
           // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
           // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals.
-          // Forge's settings can let their configuration in (D134, plan question 6)
+          // Sinopis's settings can let their configuration in (D134, plan question 6)
           ...(settings().codexUserConfig ? [] : ['--ignore-user-config']),
           '--ephemeral',
           '-c',
@@ -1057,16 +1058,16 @@ export function createAi(
   return {
     detect,
 
-    /** Forgets what detection found: the programs or their data folders changed in Forge's settings (D134). */
+    /** Forgets what detection found: the programs or their data folders changed in Sinopis's settings (D134). */
     forget() {
       cache = null;
       pump();
     },
 
-    /** The CLI's program on PATH, whatever the settings say (shown in Forge's settings, D134). */
+    /** The CLI's program on PATH, whatever the settings say (shown in Sinopis's settings, D134). */
     onPath: (cli: CliName) => onPath(cli)?.file ?? null,
 
-    /** Whether a program answers `--version`, as a CLI set in Forge's settings must (D134). */
+    /** Whether a program answers `--version`, as a CLI set in Sinopis's settings must (D134). */
     probe: async (file: string) => (await quick(execOf(file), ['--version'])).code === 0,
 
     /**

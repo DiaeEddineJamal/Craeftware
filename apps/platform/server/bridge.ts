@@ -66,7 +66,7 @@ export function createBridge() {
         return {
           ok: false,
           error:
-            'The Atelier is not open in FrescoKit, so there is no browser to use. Ask the person to open the Atelier on this project.',
+            'Sinopis is not open in FrescoKit, so there is no browser to use. Ask the person to open Sinopis on this project.',
         };
       const command: BrowserCommand = {
         id: crypto.randomBytes(6).toString('hex'),

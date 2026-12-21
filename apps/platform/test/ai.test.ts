@@ -1284,7 +1284,7 @@ describe('the working copy, setup, dev and check commands (D135)', () => {
     const cid = await conversation(plainId);
     const { lines } = await turn(plainId, cid, 'show rules');
     expect(lines).toContain(
-      'checks: node check.js | dev: node dev.js @ http://127.0.0.1:5999/ | start from Forge: true',
+      'checks: node check.js | dev: node dev.js @ http://127.0.0.1:5999/ | start from Sinopis: true',
     );
     await p.api(`/api/projects/${plainId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
     await put(plainId, { checkCommand: null, devCommand: null, devUrl: null });

@@ -24,7 +24,7 @@ function mount(at: string, routes: Record<string, (body: any) => [number, unknow
         <Routes>
           <Route path="/new" element={<NewProject />} />
           <Route path="/new/scratch" element={<ScratchForm />} />
-          <Route path="/atelier/:id" element={<p>Forge opened</p>} />
+          <Route path="/atelier/:id" element={<p>Sinopis opened</p>} />
         </Routes>
       </MemoryRouter>
     </Providers>,
@@ -52,7 +52,7 @@ describe('a new project (D126)', () => {
     expect(screen.getByRole('link', { name: /From scratch/ }).getAttribute('href')).toBe('/new/scratch');
   });
 
-  it('makes a project from scratch with a name and a folder, then opens it in Forge', async () => {
+  it('makes a project from scratch with a name and a folder, then opens it in Sinopis', async () => {
     const calls = mount('/new/scratch', {
       'GET /api/session': session,
       'POST /api/projects/scratch': () => [200, { id: 'abc123abc123', kind: 'scratch', name: 'Side app' }],
@@ -65,8 +65,8 @@ describe('a new project (D126)', () => {
     expect(await screen.findByText('/home/me/FrescoKit/clients/q3-q4-report')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Side app' } });
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/side' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create and open in Forge' }));
-    expect(await screen.findByText('Forge opened')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create and open in Sinopis' }));
+    expect(await screen.findByText('Sinopis opened')).toBeTruthy();
     expect(calls.find((c) => c.key === 'POST /api/projects/scratch')?.body).toEqual({
       name: 'Side app',
       path: '/work/side',
@@ -80,7 +80,7 @@ describe('a new project (D126)', () => {
     });
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Home' } });
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/home/me' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create and open in Forge' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and open in Sinopis' }));
     await waitFor(() =>
       expect(
         screen.getByText(

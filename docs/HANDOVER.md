@@ -8,7 +8,7 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 
 ## 1. First steps on the new machine
 
-1. **Get the code.** Everything is pushed to `origin/main` (with Luzi's OK) and CI is green there: the work up to `80866f6`, this file (`add1078`), and two CI fixes after it: `7c57f7d` (on Linux and macOS the Forge terminal runs its shell without a prompt, as on Windows; an interactive shell wrote its `$ ` prompt into the output) and `cb1dae6` (the e2e accessibility check waits for fades to end, ignoring looping animations, so CI's faster runner no longer scans a sidebar item mid-fade). Clone or pull, then check `git log --oneline -5`.
+1. **Get the code.** Everything is pushed to `origin/main` (with Luzi's OK) and CI is green there: the work up to `80866f6`, this file (`add1078`), and two CI fixes after it: `7c57f7d` (on Linux and macOS the Sinopis terminal runs its shell without a prompt, as on Windows; an interactive shell wrote its `$ ` prompt into the output) and `cb1dae6` (the e2e accessibility check waits for fades to end, ignoring looping animations, so CI's faster runner no longer scans a sidebar item mid-fade). Clone or pull, then check `git log --oneline -5`.
 2. **Tools.** Node 22+ (the old machine ran Node 24 and npm 11), git, a JDK 21+ for the Spring Boot tests (the old machine had Temurin 25), Rust stable with the MSVC toolchain for the desktop app, Microsoft Edge (Playwright uses `channel: msedge` locally). No Docker is needed locally (CI builds the Docker images).
 3. **AI CLIs, signed in with Luzi's subscriptions.** Claude Code (`npm install -g @anthropic-ai/claude-code`) and Codex (`npm install -g @openai/codex`). On the old machine an interrupted npm update had left Codex without its `codex` command; if `codex --version` fails, reinstall it.
 4. **Install and verify:** `npm install`, then `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`. All four passed on the old machine at `80866f6` (446 tests passed, 4 skipped; 18 end-to-end tests passed).
@@ -52,7 +52,7 @@ These come from `CLAUDE.md`, `docs/BRIEF.md` and Luzi's standing instructions. F
 
 ### Product rules
 
-- **Core vs custom (BRIEF §2.2):** a generated client project has `core/` (FrescoKit's) and `custom/` (the client's). Never edit `core/` in a generated project; quirks go in hooks in `custom/`. Exception decided in D116: inside Forge, the AI may edit `core/`, with a warning in review, and core files are not ticked by default.
+- **Core vs custom (BRIEF §2.2):** a generated client project has `core/` (FrescoKit's) and `custom/` (the client's). Never edit `core/` in a generated project; quirks go in hooks in `custom/`. Exception decided in D116: inside Sinopis, the AI may edit `core/`, with a warning in review, and core files are not ticked by default.
 - **Languages (BRIEF §5):** French, English and Arabic from day one, Arabic right to left. Every user-facing string goes through a message catalogue (`apps/platform/src/i18n/messages.ts` for the platform: each key has `fr`, `en`, `ar`). Never hard-code a user-facing string.
 - **CSS:** logical properties only (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `text-start`), never left/right. ESLint bans physical-direction classes. Mirror directional icons with `rtl:-scale-x-100`.
 - **Look (BRIEF §4, D95):** a Linear/Vercel dashboard feel. One neutral grey scale (no warm cast: Luzi rejected the brownish greys), **one** accent (terracotta `#b4532a` on the platform, the client's colour in the back office), **one** font (Geist; Geist Mono only for versions, paths, shortcuts, code). Tailwind. Dark mode from day one (page `#191919`). Restyle every library component with our tokens; nothing may look like default shadcn.
@@ -102,9 +102,9 @@ Known test quirk: `apps/platform/src/workspace/DiffView.test.tsx` ("can go away 
 - CI: `.github/workflows/ci.yml` (typecheck, lint, format:check, test, build, e2e, npm audit; a Docker smoke job), `.github/workflows/desktop.yml` (release on `v*` tags).
 - The platform's own data lives in `~/.frescokit` (or `FRESCOKIT_HOME`): `platform.json` (projects, settings), `conversations/`, `atelier/<project>/` (instructions, memory, uploads), `connectors.json`, `limits.json`, `usage-cache.json`.
 
-### Forge (the AI harness; formerly "the Atelier", routes still `/atelier`)
+### Sinopis (the AI harness; formerly "the Atelier", then "Forge", routes still `/atelier`)
 
-The name shown is "Forge" (`ai_page_title`), under the sidebar heading "Create"; clients are now called "Projects". Code still says Atelier in many identifiers; that is fine.
+The name shown is "Sinopis" (`ai_page_title`), under the sidebar heading "Create"; clients are now called "Projects". Code still says Atelier in many identifiers; that is fine.
 
 Server (`apps/platform/server/`):
 
@@ -117,7 +117,7 @@ Claude Code command line, as built today: `-p --input-format stream-json --outpu
 
 UI (`apps/platform/src/`):
 
-- `workspace/AiHelper.tsx` (the Forge page: `AiPage`, `Session` with thread, review and composer), `workspace/Atelier.tsx` (project switcher, project tree with conversations using beUI's AI Sidebar), `workspace/Choices.tsx` (`AgentMenu`: the model picker with provider rail, models, reasoning, Standard/Fast, permissions), `workspace/ComposerMenu.tsx` (the + menu), `workspace/Attachments.tsx` (cards, drag and drop, sent files), `workspace/Asks.tsx`, `workspace/Browser.tsx` (integrated browser panel), `workspace/Terminal.tsx`, `workspace/Context.tsx` (instructions and memory dialog), `workspace/Usage.tsx` (context meter, limits rows), `workspace/Connectors.tsx` + `workspace/ConnectorCatalog.tsx`, `workspace/ProviderIcons.tsx`, `workspace/DiffView.tsx`, `workspace/BackOffice.tsx`.
+- `workspace/AiHelper.tsx` (the Sinopis page: `AiPage`, `Session` with thread, review and composer), `workspace/Atelier.tsx` (project switcher, project tree with conversations using beUI's AI Sidebar), `workspace/Choices.tsx` (`AgentMenu`: the model picker with provider rail, models, reasoning, Standard/Fast, permissions), `workspace/ComposerMenu.tsx` (the + menu), `workspace/Attachments.tsx` (cards, drag and drop, sent files), `workspace/Asks.tsx`, `workspace/Browser.tsx` (integrated browser panel), `workspace/Terminal.tsx`, `workspace/Context.tsx` (instructions and memory dialog), `workspace/Usage.tsx` (context meter, limits rows), `workspace/Connectors.tsx` + `workspace/ConnectorCatalog.tsx`, `workspace/ProviderIcons.tsx`, `workspace/DiffView.tsx`, `workspace/BackOffice.tsx`.
 - `UsageWindow.tsx` (sidebar → Usage), `Shell.tsx` (sidebar, Settings), `settings-link.ts` (`openSettingsAt(section)`), `SettingsExtras.tsx` (Updates, System with Copy/Install), `screens/NewClient.tsx` (wizard), `screens/DatabaseChoice.tsx`, `screens/Onboarding.tsx`, `screens/Workspace.tsx`.
 
 Copied library components already in the repo (each file keeps its source and licence in its header):
@@ -131,15 +131,15 @@ Copied library components already in the repo (each file keeps its source and li
 
 ## 5. What is done (shipped in commits up to `80866f6`)
 
-D114 onboarding; D115 the harness (now Forge); D116 its second pass; D117 the database choice. In short:
+D114 onboarding; D115 the harness (now Sinopis); D116 its second pass; D117 the database choice. In short:
 
-- Forge: its own place (sidebar "Create" → Forge), project tree with conversations (+ per project to start one, gliding hover), resizable sidebars, instructions and memory dialog (two sections), one context per project shared by Claude Code and Codex.
+- Sinopis: its own place (sidebar "Create" → Sinopis), project tree with conversations (+ per project to start one, gliding hover), resizable sidebars, instructions and memory dialog (two sections), one context per project shared by Claude Code and Codex.
 - Model picker: provider rail with each provider's colour, searchable models with Ctrl+1–9, reasoning levels, Standard/Fast, permissions (Read only, Edit files, Auto, Full access), all validated on the server and passed to the CLIs.
 - Context trimmed (about 15K for "how are you" on Claude), context meter, Compact, limits per CLI shared by every conversation and kept on disk.
 - The + menu (files or photos with Ctrl+U, folder, slash commands, connectors, permission mode); attachments of any type inside the message box, kept with the sent message; drag and drop anywhere on the conversation.
 - Replies whole (no more 300-character cut), tables drawn, commands as terminal cards, nothing widens the thread.
 - The AIs use the integrated browser through `atelier-browser` (cursor in Claude's clay or Codex's blue), ask questions and permissions (beUI Approval Card and Tool Approval), can be steered mid-run, work together with @mentions and HANDOFF, show their to-do lists and commands (beUI).
-- Generated images kept in Forge, downloadable, saved into the project on request.
+- Generated images kept in Sinopis, downloadable, saved into the project on request.
 - Connectors: Settings page laid out like Claude's desktop app; catalogue of 13 services by type with official marks and links to the pages that create each key; connectors already set up in Claude Code (claude.ai account and settings) and Codex detected and shown with their state; "Sign in" opens claude.ai's Connectors page; connected claude.ai connectors can be switched on per conversation (Claude only, through tool search).
 - Usage window from the sidebar: cost (Claude Code's own price table), tokens, limits; 24 h to 90 days; breakdown by model or day.
 - Settings → System: Copy and Install beside a missing tool. Settings and dialogs slightly bigger. Splash with the name revealed, at least 3 seconds. Anthropic's mark for Claude Code. Neutral greys. Long text wraps. Wizard: database choice with links to the Supabase and Neon connection-string pages.
@@ -152,12 +152,12 @@ None of these is started. Each needs a test, a check in the running app, a DECIS
 
 ### 6.1 Projects from scratch (no template)
 
-Luzi wants creating a project to start with a choice: **From the FrescoKit template** (today's wizard: core, back office, front end, modules) or **From scratch** (any folder they pick or create; Claude Code and Codex then work on it in Forge, with no template, core or modules attached).
+Luzi wants creating a project to start with a choice: **From the FrescoKit template** (today's wizard: core, back office, front end, modules) or **From scratch** (any folder they pick or create; Claude Code and Codex then work on it in Sinopis, with no template, core or modules attached).
 
 - Today a project counts only if it has `core/manifest.json` (`isProject` in `server/projects.ts`), and `projectRoot` in `app.ts` rejects anything else.
 - Suggested approach: add `kind?: 'scratch'` and `name?` to `ProjectEntry` (`server/home.ts`) and `kind` to `ProjectSummary`; `summarize` returns a simple summary for scratch projects (found if the folder exists, git info, no core/upgrade); `projectRoot` accepts a scratch project whose folder exists; a route `POST /projects/scratch { name, path? }` (absolute path, or a new folder under the projects folder; create it if missing); template-only routes (`/projects/:id/modules*`, `/projects/:id/upgrade`, `/projects/:id/run*`) refuse scratch projects cleanly; the canvas layout is only a field of `PATCH /projects/:id` and needs no route of its own.
 - AI side: the rules sent to the CLIs say "You are changing a FrescoKit client project" (`RULES` in `ai.ts`); scratch projects need neutral rules, and review should not flag `core/` paths as FrescoKit's core.
-- UI: `/new` first shows the two choices; scratch asks a name and a folder (Browse… like the onboarding); scratch projects open straight in Forge, and the sidebar sections that only make sense for templates (Canvas, Modules, Upgrades, Back office) are hidden for them.
+- UI: `/new` first shows the two choices; scratch asks a name and a folder (Browse… like the onboarding); scratch projects open straight in Sinopis, and the sidebar sections that only make sense for templates (Canvas, Modules, Upgrades, Back office) are hidden for them.
 
 ### 6.2 Import a project's AI history
 
@@ -167,7 +167,7 @@ When adding an existing project, offer to bring in what the AIs already know abo
 
 - Readable on the machine: **Claude Code** sessions per folder in `~/.claude/projects/<folder path with every non-alphanumeric character replaced by "-">/*.jsonl` (this includes Code sessions started from the Claude desktop app); **Codex** sessions in `~/.codex/sessions/**/*.jsonl` (the `session_meta` / `turn_context` records carry the `cwd`). Instruction files in the folder: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*`; skills in `<folder>/.claude/skills` and `<folder>/.agents/skills`.
 - Not readable: Cursor keeps chats in an undocumented SQLite store (`%APPDATA%/Cursor/User/workspaceStorage/*/state.vscdb`), ChatGPT and claude.ai chats are online only, Antigravity and Windsurf were not installed on the old machine. Say so in the UI instead of pretending.
-- Suggested result: imported sessions become read-only conversations in Forge (or a summary injected into the project's memory, using Compact's summarizer), instruction files offered as the project's Forge instructions, skills listed.
+- Suggested result: imported sessions become read-only conversations in Sinopis (or a summary injected into the project's memory, using Compact's summarizer), instruction files offered as the project's Sinopis instructions, skills listed.
 
 ### 6.3 Image viewer and editing
 
@@ -194,7 +194,7 @@ Luzi asked "@Claude give @Codex a detailed prompt to generate a cinematic image 
 - The Anthropic tab only offers the aliases Fable, Opus, Sonnet, Haiku. Luzi wants versions like Codex shows them (Opus 5.5, Sonnet 5.5, Fable 5.2, Haiku 5.5…). Claude Code caches its known model ids and prices in `~/.claude.json` (`additionalModelCostsCache`: e.g. `claude-opus-5-5`, `claude-fable-5-2`, `claude-sonnet-5-5`, `claude-haiku-5-5`); build the list from there (aliases first, then versions with readable names), and check each id is accepted with a real `claude -p --model <id>` before offering it. Keep the server-side validation (`checkedChoice`) in step.
 - Text is cut or wrapped in the picker: the limits footer shows "Wee / k" for Week and "Session (5 h)" wrapping, and a reasoning level shows the raw key `ai_effort_ultra` (Codex reported an effort with no message key). Give unknown effort names a readable fallback (and add `ultra` to the catalogue in fr/en/ar), keep limit labels on one line, and widen columns where needed.
 
-### 6.7 Forge layout and beUI agent components
+### 6.7 Sinopis layout and beUI agent components
 
 - The conversation sidebar is too thick and does not take the full height; fix its width and make it fill the column.
 - Replace the thread's plain scroll bar with beUI's Message Scroller: https://beui.dev/components/agents/message-scroller
@@ -215,7 +215,7 @@ In a project's back office panel (`workspace/BackOffice.tsx`) the sign-in sectio
 ### 6.9 Small leftovers to verify
 
 - Usage window: the outer scroll bar was removed and provider names kept on one line; confirm both on screen. The "Check Claude's limits" button sends one tiny Haiku request (`POST /api/ai/limits/claude`); it was not tried against the real account yet.
-- `docs/ARCHITECTURE.md` covers the D115 Atelier (around line 183) but not the name Forge, D116/D117 (`usage.ts`, `connectors-found.ts`, `bridge.ts`/`browser-mcp.ts`, the Usage window, the + menu, the connector catalogue, `DatabaseChoice`) nor the desktop app (D111). `docs/ROADMAP.md` mentions neither the desktop app nor the Atelier/Forge. Update both.
+- `docs/ARCHITECTURE.md` covers the D115 Atelier (around line 183) but not the name Sinopis, D116/D117 (`usage.ts`, `connectors-found.ts`, `bridge.ts`/`browser-mcp.ts`, the Usage window, the + menu, the connector catalogue, `DatabaseChoice`) nor the desktop app (D111). `docs/ROADMAP.md` mentions neither the desktop app nor the Atelier/Sinopis. Update both.
 - Release 0.9.0 (changelog section ready in `desktop/CHANGELOG.md`): only when Luzi says so (§2).
 - An empty, untracked `clients/diae` folder existed on the old machine (a generated test project, ignored by git); it does not travel and needs nothing.
 
