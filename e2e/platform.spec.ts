@@ -99,7 +99,8 @@ test('creates a client with the wizard, generated and installed', async () => {
   await accessible(page);
   await page.getByRole('button', { name: 'Générer le projet' }).click();
   await page.waitForURL(/\/projects\/[0-9a-f]{12}$/, { timeout: 9 * 60_000 });
-  await expect(page.getByRole('heading', { name: 'atlas-cafe', level: 1 })).toBeVisible();
+  // a new project's page reads its site through the project's own build: slow on a busy machine
+  await expect(page.getByRole('heading', { name: 'atlas-cafe', level: 1 })).toBeVisible({ timeout: 60_000 });
 });
 
 test('maps the project’s real blocks, and shows one in the side panel', async () => {

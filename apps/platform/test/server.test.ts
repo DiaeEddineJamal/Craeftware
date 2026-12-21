@@ -184,6 +184,26 @@ describe('reading a project’s site definition', () => {
     expect((await json(await api(`/api/projects/${projectId(acme)}/brand`))).body).toEqual({ primary: '#2563eb' });
   }, 400_000);
 
+  it('rebuilds after a change without holding up the other requests (D129)', async () => {
+    // a change in custom/ (an Apply, say) makes the next reading build the project again
+    fs.appendFileSync(path.join(acme, 'custom', 'hooks.ts'), '\n// changed\n');
+    const order: string[] = [];
+    const project = api(`/api/projects/${projectId(acme)}`).then(async (r) => {
+      order.push('project');
+      return json(r);
+    });
+    // asked while the build runs: answered before it ends, not after
+    await new Promise((r) => setTimeout(r, 300));
+    const session = await api('/api/session');
+    order.push('session');
+    expect(session.status).toBe(200);
+    // a second reading while the first builds shares it
+    const again = await json(await api(`/api/projects/${projectId(acme)}`));
+    expect((await project).body.site.ok).toBe(true);
+    expect(again.body.site.ok).toBe(true);
+    expect(order[0]).toBe('session');
+  }, 400_000);
+
   it('takes a project off the list without touching its folder', async () => {
     expect((await api(`/api/projects/${projectId(acme)}`, { method: 'DELETE' })).status).toBe(200);
     expect((await json(await api('/api/projects'))).body).toEqual([]);

@@ -4,7 +4,7 @@
  * then a child Node process in the project imports dist/custom/site/index.js and prints a summary.
  * Each project is read with its own engine version, and nothing of the client's runs in this process.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -93,8 +93,45 @@ const newest = (dir: string): number =>
     : 0;
 
 const cache = new Map<string, { stamp: number; result: Description }>();
+/** A read in progress per project: requests that arrive meanwhile share it (D129). */
+const reading = new Map<string, Promise<Description>>();
 
-export function describeSite(root: string): Description {
+/**
+ * Runs a command without holding up the server (D129): building a client project can take a while, and
+ * a blocking build froze every other request, the conversation's included, until it ended.
+ */
+function run(
+  file: string,
+  args: string[],
+  opts: { cwd: string; shell?: boolean; timeout: number },
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(file, args, { cwd: opts.cwd, shell: opts.shell, windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')));
+    child.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')));
+    const timer = setTimeout(() => child.kill(), opts.timeout);
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({ status: null, stdout, stderr: stderr + String(e) });
+    });
+    child.on('close', (status) => {
+      clearTimeout(timer);
+      resolve({ status, stdout, stderr });
+    });
+  });
+}
+
+export function describeSite(root: string): Promise<Description> {
+  const going = reading.get(root);
+  if (going) return going;
+  const p = read(root).finally(() => reading.delete(root));
+  reading.set(root, p);
+  return p;
+}
+
+async function read(root: string): Promise<Description> {
   if (!fs.existsSync(path.join(root, 'node_modules', '@frescokit', 'schema')))
     return { ok: false, reason: 'not-installed', output: '' };
   const built = path.join(root, 'dist', 'custom', 'site', 'index.js');
@@ -103,14 +140,10 @@ export function describeSite(root: string): Description {
   if (hit && hit.stamp === stamp && fs.existsSync(built)) return hit.result;
 
   if (!fs.existsSync(built) || fs.statSync(built).mtimeMs < stamp) {
-    const b = spawnSync('npm run build', { cwd: root, shell: true, encoding: 'utf8', timeout: 180_000 });
+    const b = await run('npm run build', [], { cwd: root, shell: true, timeout: 180_000 });
     if (b.status !== 0) return { ok: false, reason: 'build-failed', output: `${b.stdout ?? ''}${b.stderr ?? ''}` };
   }
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', SCRIPT], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 60_000,
-  });
+  const r = await run(process.execPath, ['--input-type=module', '-e', SCRIPT], { cwd: root, timeout: 60_000 });
   let result: Description;
   try {
     if (r.status !== 0) throw new Error();
@@ -130,8 +163,8 @@ const HEX = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i;
  * from custom/site/index.ts as written, without running it. Only a hex colour is returned, so the
  * value can go into a style as it is; anything else (a variable, oklch()) gives null.
  */
-export function siteBrand(root: string): { primary: string | null } {
-  const d = describeSite(root);
+export async function siteBrand(root: string): Promise<{ primary: string | null }> {
+  const d = await describeSite(root);
   let primary: unknown = d.ok ? d.site.brand?.colors?.primary : undefined;
   if (!d.ok) {
     const file = path.join(root, 'custom', 'site', 'index.ts');
