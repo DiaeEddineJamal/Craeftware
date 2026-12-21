@@ -66,7 +66,8 @@ export type Turn = {
   memory?: string[];
   images?: string[];
   todos?: { text: string; status: string }[];
-  tools?: { command: string; output: string; exit: number | null }[];
+  /** `setup`: the project's setup command, run by Forge before the AI (D135). */
+  tools?: { command: string; output: string; exit: number | null; setup?: boolean }[];
   steered?: string[];
 };
 
@@ -89,10 +90,12 @@ export type Activity = {
   pages: string[];
   /** Its to-do list as it last stood (D116). */
   todos?: { text: string; status: string }[];
-  /** The commands it ran, with their output (D116). */
-  tools: { command: string; output: string; exit: number | null }[];
+  /** The commands it ran, with their output (D116); Forge's setup command first, when it ran (D135). */
+  tools: { command: string; output: string; exit: number | null; setup?: boolean }[];
   /** Waiting for a free slot, other runs being at the platform's cap (D130). */
   queued: boolean;
+  /** Forge setting up the new working copy, before the AI starts (D135). */
+  setup: boolean;
 };
 
 /** Reads the activity lines into the thread's parts (D104). */
@@ -105,7 +108,18 @@ export function readActivity(lines: string[]): Activity {
   let todos: Activity['todos'];
   const tools: Activity['tools'] = [];
   let queued = false;
+  let setup = false;
   for (const line of lines) {
+    // the setup command at work (D135), until its result comes as a command
+    if (line.startsWith('setup {')) {
+      setup = true;
+      try {
+        detail = JSON.parse(line.slice(6)).command;
+      } catch {
+        /* not ours */
+      }
+      continue;
+    }
     // waiting for a slot until its run starts (D130)
     if (line === 'queued') {
       queued = true;
@@ -116,6 +130,7 @@ export function readActivity(lines: string[]): Activity {
       try {
         const x = JSON.parse(line.slice(5));
         tools.push(x);
+        if (x.setup) setup = false;
         state = 'analyzing';
         detail = x.command;
       } catch {
@@ -165,7 +180,7 @@ export function readActivity(lines: string[]): Activity {
     } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
     else state = 'writing';
   }
-  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools, queued };
+  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools, queued, setup };
 }
 
 /**
@@ -382,8 +397,11 @@ function Todos({ items, open }: { items: { text: string; status: string }[]; ope
   );
 }
 
-/** The commands the AI ran, as beUI's Tool Results (D116): folded, the output inside. */
-function Commands({ items }: { items: { command: string; output: string; exit: number | null }[] }) {
+/**
+ * The commands the AI ran, as beUI's Tool Results (D116): folded, the output inside. Forge's setup command
+ * is named as such (D135); without an exit code it ran out of time.
+ */
+function Commands({ items }: { items: { command: string; output: string; exit: number | null; setup?: boolean }[] }) {
   const { t } = useI18n();
   if (!items.length) return null;
   return (
@@ -391,10 +409,10 @@ function Commands({ items }: { items: { command: string; output: string; exit: n
       {items.map((x, i) => (
         <ToolResult
           key={i}
-          tool={t('ai_tool_terminal')}
+          tool={x.setup ? t('ai_tool_setup') : t('ai_tool_terminal')}
           title={<span className="font-mono">{x.command}</span>}
           kind="terminal"
-          status={x.exit === null ? 'success' : x.exit === 0 ? 'success' : 'error'}
+          status={x.exit === 0 || (x.exit === null && !x.setup) ? 'success' : 'error'}
           meta={x.exit !== null && x.exit !== 0 ? t('ai_tool_exit', { code: x.exit }) : undefined}
           defaultOpen={false}
           copyText={x.output}
@@ -821,7 +839,10 @@ function WorkStatus({
       </span>
     );
   const states: Record<Activity['state'], { label: string; orb: OrbState }> = {
-    thinking: { label: activity.queued ? t('ai_st_queued') : t('ai_st_thinking'), orb: 'working' },
+    thinking: {
+      label: activity.setup ? t('ai_st_setup') : activity.queued ? t('ai_st_queued') : t('ai_st_thinking'),
+      orb: 'working',
+    },
     researching: { label: t('ai_st_researching'), orb: 'searching' },
     analyzing: { label: t('ai_st_analyzing'), orb: 'solving' },
     writing: { label: t('ai_st_writing'), orb: 'composing' },

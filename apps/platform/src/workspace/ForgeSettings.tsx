@@ -3,9 +3,9 @@
  * "All projects" (the global values) or one project (its overrides: each field says "Same as all
  * projects" until it is changed, and a Reset takes it back). The AIs (programs, data folders, sign-in,
  * Codex's own configuration), the runs and the sounds are global; what a new conversation starts with
- * is both.
+ * is both. The working copy, the setup, dev and check commands are a project's only (D135).
  */
-import { ArrowCounterClockwise, ArrowsClockwise } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsClockwise, Plus, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@frescokit/ui/button';
@@ -23,6 +23,7 @@ import { effortName, useModels, type CliName } from './Choices';
 import {
   useForgeSettings,
   useSaveForgeSettings,
+  type ForgeEffective,
   type ForgeKey,
   type ForgeValues,
   type Permission,
@@ -46,6 +47,7 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
   const projects = useProjects();
   const [scope, setScope] = useState(initialScope ?? 'global');
   const found = (projects.data ?? []).filter((p) => p.found);
+  const scratch = found.find((p) => p.id === scope)?.kind === 'scratch';
   // a project that went away: back to all projects
   const shown = scope === 'global' || found.some((p) => p.id === scope) || projects.isPending ? scope : 'global';
   const project = shown === 'global' ? null : shown;
@@ -126,7 +128,10 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
       ))}
 
       {project ? (
-        <p className="text-xs text-pretty text-muted-foreground">{t('forge_project_note')}</p>
+        <>
+          <ProjectCommands key={project} values={e} scratch={scratch} set={set} />
+          <p className="text-xs text-pretty text-muted-foreground">{t('forge_project_note')}</p>
+        </>
       ) : (
         <>
           <SettingsGroup title={t('forge_runs')}>
@@ -166,9 +171,194 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
               />
             </SettingsRow>
           </SettingsGroup>
+          <p className="text-xs text-pretty text-muted-foreground" data-note="per-project">
+            {t('forge_per_project_note')}
+          </p>
         </>
       )}
     </>
+  );
+}
+
+type Save = (values: Partial<Record<ForgeKey, unknown>>, quiet?: boolean) => Promise<MessageKey | null>;
+
+/**
+ * A project's own settings (D135): what its working copies leave out and how they are set up, how it runs
+ * (a project from scratch's dev server) and its checks. No "same as all projects": these have no global value.
+ */
+function ProjectCommands({ values, scratch, set }: { values: ForgeEffective; scratch: boolean; set: Save }) {
+  const { t } = useI18n();
+  // typed values wait for the server, so a refused one stays in its field with the reason under it
+  const save = (k: ForgeKey) => (v: unknown) => set({ [k]: v }, true);
+  return (
+    <>
+      <SettingsGroup title={t('forge_wc')}>
+        <ExcludeRow value={values.exclude} save={save('exclude')} />
+        <TextRow
+          k="setupCommand"
+          label={t('forge_setup')}
+          description={t('forge_setup_lead')}
+          placeholder="npm ci"
+          value={values.setupCommand}
+          save={save('setupCommand')}
+        />
+      </SettingsGroup>
+      <SettingsGroup title={t('forge_running')}>
+        {scratch ? (
+          <>
+            <TextRow
+              k="devCommand"
+              label={t('forge_dev')}
+              description={t('forge_dev_lead')}
+              placeholder="npm run dev"
+              value={values.devCommand}
+              save={save('devCommand')}
+            />
+            <TextRow
+              k="devUrl"
+              label={t('forge_dev_url')}
+              description={t('forge_dev_url_lead')}
+              placeholder="http://localhost:5173"
+              value={values.devUrl}
+              save={save('devUrl')}
+            />
+          </>
+        ) : (
+          <SettingsRow label={t('forge_running_template')} description={t('forge_running_template_lead')} />
+        )}
+      </SettingsGroup>
+      <SettingsGroup title={t('forge_checks')}>
+        <TextRow
+          k="checkCommand"
+          label={t('forge_check')}
+          description={t('forge_check_lead')}
+          placeholder="npm test"
+          value={values.checkCommand}
+          save={save('checkCommand')}
+        />
+      </SettingsGroup>
+    </>
+  );
+}
+
+/** A command or an address, typed in full under its label and saved when the field is left; empty is none. */
+function TextRow({
+  k,
+  label,
+  description,
+  placeholder,
+  value,
+  save,
+}: {
+  k: ForgeKey;
+  label: string;
+  description: string;
+  placeholder: string;
+  value: string;
+  save(value: string | null): Promise<MessageKey | null>;
+}) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDraft(value);
+  }
+  const commit = async () => {
+    if (draft.trim() === value) return setError(null);
+    setError(await save(draft.trim() || null));
+  };
+  return (
+    <SettingsRow label={label} description={description} stacked>
+      <Input
+        data-setting={k}
+        value={draft}
+        onChange={(x) => setDraft(x.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(x) => {
+          if (x.key === 'Enter') void commit();
+        }}
+        placeholder={placeholder}
+        aria-label={label}
+        spellCheck={false}
+        autoComplete="off"
+        dir="ltr"
+        error={error ? t(error) : false}
+        inputClassName="font-mono text-xs"
+      />
+    </SettingsRow>
+  );
+}
+
+/**
+ * What the project's working copies leave out (D135), beyond what always stays out: one pattern per entry
+ * (a folder, a file or a glob, as in a .gitignore), removed with its ×, added with the field under them.
+ */
+function ExcludeRow({ value, save }: { value: string[]; save(value: string[] | null): Promise<MessageKey | null> }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<MessageKey | null>(null);
+  const add = async () => {
+    const p = draft.trim();
+    if (!p) return;
+    if (value.includes(p)) return setDraft('');
+    const refused = await save([...value, p]);
+    setError(refused);
+    if (!refused) setDraft('');
+  };
+  const remove = async (p: string) => {
+    const next = value.filter((x) => x !== p);
+    setError(await save(next.length ? next : null));
+  };
+  return (
+    <SettingsRow label={t('forge_exclude')} description={t('forge_exclude_lead')} stacked>
+      <div className="grid gap-2">
+        {value.length ? (
+          <ul className="flex flex-wrap gap-1.5" aria-label={t('forge_exclude')}>
+            {value.map((p) => (
+              <li
+                key={p}
+                className="flex items-center gap-1 rounded-md border bg-muted/40 ps-2 pe-0.5 font-mono text-xs"
+                dir="ltr"
+              >
+                <bdi>{p}</bdi>
+                <button
+                  type="button"
+                  onClick={() => void remove(p)}
+                  aria-label={t('forge_exclude_remove', { pattern: p })}
+                  className="grid size-5 place-items-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X aria-hidden className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex items-start gap-2">
+          <Input
+            data-setting="exclude"
+            value={draft}
+            onChange={(x) => setDraft(x.target.value)}
+            onKeyDown={(x) => {
+              if (x.key === 'Enter') void add();
+            }}
+            placeholder="coverage/"
+            aria-label={t('forge_exclude_add_label')}
+            spellCheck={false}
+            autoComplete="off"
+            dir="ltr"
+            error={error ? t(error) : false}
+            className="flex-1"
+            inputClassName="font-mono text-xs"
+          />
+          <Button variant="outline" size="sm" onClick={() => void add()} disabled={!draft.trim()}>
+            <Plus />
+            {t('forge_exclude_add')}
+          </Button>
+        </div>
+      </div>
+    </SettingsRow>
   );
 }
 

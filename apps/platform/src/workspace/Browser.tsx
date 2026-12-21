@@ -3,7 +3,8 @@
  * project's back office, a dev server) beside the conversation. Back, forward, reload, the address,
  * desktop / tablet / phone widths; annotate the page to tell the AI what you mean (D124: a layer on the
  * page, with a toolbar under it as in Claude's browser: pick elements, draw, write, then add it to the chat);
- * the project's servers started and stopped from here (the runner the project page uses too);
+ * the project's servers started and stopped from here (the runner the project page uses too; a project
+ * from scratch's dev server once its dev command is set in Forge's settings, D135);
  * expand, pop out to its own window, minimize.
  */
 import {
@@ -53,10 +54,17 @@ import { openWindow } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { annotationAttachment, useAttachments, type Capture } from './Attachments';
+import { devOf, useForgeSettings } from './forge-settings';
 
 export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
 
-type RunStatus = { state: 'stopped' | 'starting' | 'running' | 'failed'; port: number | null; url: string | null };
+type RunStatus = {
+  state: 'stopped' | 'starting' | 'running' | 'failed';
+  port: number | null;
+  url: string | null;
+  /** A dev server's failure (D135): a catalogue code. */
+  error?: string | null;
+};
 const WIDTHS = { desktop: '100%', tablet: '768px', phone: '390px' } as const;
 
 /**
@@ -141,7 +149,7 @@ export function BrowserPanel({
   scratch = false,
 }: {
   projectId: string;
-  /** A project from scratch (D126): no back office and no run, only local addresses. */
+  /** A project from scratch (D126): no back office, only local addresses; a run once its dev command is set (D135). */
   scratch?: boolean;
   expanded: boolean;
   onExpand(): void;
@@ -179,12 +187,26 @@ export function BrowserPanel({
   // the page is on another origin: a reload starts its frame again
   const [nonce, setNonce] = useState(0);
   const reload = () => setNonce((n) => n + 1);
+  // a project from scratch runs here once its dev command and address are set in Forge's settings (D135)
+  const forge = useForgeSettings(projectId);
+  const dev = scratch ? devOf(forge.effective) : null;
+  const devPort = dev ? Number(new URL(dev.url).port) : null;
+  const devPath = dev ? new URL(dev.url).pathname + new URL(dev.url).search : '/';
+  const runs = !scratch || !!dev;
   const run = useQuery({
     queryKey: ['run', projectId],
     queryFn: () => api<RunStatus>(`/api/projects/${projectId}/run`),
-    enabled: !scratch,
+    enabled: runs,
     refetchInterval: (q) => (q.state.data?.state === 'starting' ? 1500 : 10_000),
   });
+  // a dev server that ends or never answers says why, once (D135)
+  const lastState = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const now = run.data?.state;
+    if (dev && now === 'failed' && lastState.current === 'starting')
+      toast.error(t(`error_${run.data?.error ?? 'dev_exited'}` as MessageKey));
+    lastState.current = now;
+  }, [run.data, dev, t]);
 
   const go = async (target: number, p = '/') => {
     try {
@@ -208,6 +230,8 @@ export function BrowserPanel({
   });
   const shownBase = base ?? (auto.data && runPort ? auto.data.url : null);
   const shownPort = port ?? (auto.data ? runPort : null);
+  // the run's own page while nothing else was chosen: the back office, or the dev server's address (D135)
+  const shownPath = base ? path : dev ? devPath : path;
 
   // the page's own origin: messages go only there, and are taken only from there (D124)
   const frameOrigin = shownBase ? new URL(shownBase).origin : null;
@@ -288,7 +312,12 @@ export function BrowserPanel({
       while (s.state !== 'running' && Date.now() < end) {
         await new Promise((r) => setTimeout(r, 1500));
         s = await api<RunStatus>(`/api/projects/${projectId}/run`);
-        if (s.state === 'failed') throw new Error('The project failed to start; see its log on the project page.');
+        if (s.state === 'failed')
+          throw new Error(
+            dev
+              ? `The dev server did not start (${s.error ?? 'failed'}): ask the person to look at its command in Forge's settings.`
+              : 'The project failed to start; see its log on the project page.',
+          );
       }
       void qc.invalidateQueries({ queryKey: ['run', projectId] });
     }
@@ -305,6 +334,8 @@ export function BrowserPanel({
         ? { port: await ensureRun(), path: '/admin/' }
         : parseAddress(target);
       if (!where) return { ok: false, error: 'Give "backoffice" or a local address such as localhost:5173/page.' };
+      // the project's dev server's address starts it first, as the back office starts its run (D135)
+      if (devPort && where.port === devPort) await ensureRun();
       const load = nextLoad();
       await go(where.port, where.path);
       await load;
@@ -352,7 +383,7 @@ export function BrowserPanel({
       })
       .catch((e) => toast.error(t(errorKey(e))));
 
-  const src = shownBase ? `${shownBase}${path}` : null;
+  const src = shownBase ? `${shownBase}${shownPath}` : null;
 
   return (
     <section
@@ -381,7 +412,7 @@ export function BrowserPanel({
           <Input
             dir="ltr"
             aria-label={t('br_address')}
-            value={address || (shownPort ? `localhost:${shownPort}${path}` : '')}
+            value={address || (shownPort ? `localhost:${shownPort}${shownPath}` : '')}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="localhost:3000"
             className="h-7 font-mono text-xs"
@@ -398,7 +429,7 @@ export function BrowserPanel({
             {t('br_agent', { name: agent })}
           </span>
         ) : null}
-        {scratch ? null : (
+        {!runs ? null : (
           <DropdownMenu>
             <DropdownMenuTrigger>
               <button
@@ -420,12 +451,12 @@ export function BrowserPanel({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{t('br_backoffice')}</DropdownMenuLabel>
+              <DropdownMenuLabel>{t(dev ? 'br_dev_server' : 'br_backoffice')}</DropdownMenuLabel>
               {run.data?.state === 'running' && run.data.port ? (
                 <>
-                  <DropdownMenuItem onSelect={() => void go(run.data!.port!, '/admin/')}>
+                  <DropdownMenuItem onSelect={() => void go(run.data!.port!, dev ? devPath : '/admin/')}>
                     <DesktopTower />
-                    {t('br_open_backoffice')}
+                    {t(dev ? 'br_open_dev' : 'br_open_backoffice')}
                   </DropdownMenuItem>
                   <DropdownMenuItem onSelect={stopRun}>
                     <Stop />
@@ -441,7 +472,7 @@ export function BrowserPanel({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {scratch ? null : <span className="mx-1 h-4 w-px bg-border" aria-hidden />}
+        {!runs ? null : <span className="mx-1 h-4 w-px bg-border" aria-hidden />}
         <Tool
           label={t('br_select')}
           pressed={annotating && tool === 'select'}
@@ -517,8 +548,16 @@ export function BrowserPanel({
             <div className="m-auto grid max-w-sm gap-3 p-6 text-center">
               <DesktopTower aria-hidden className="mx-auto size-8 text-muted-foreground" />
               <p className="text-sm font-medium">{t('br_empty_title')}</p>
-              <p className="text-sm text-muted-foreground">{t(scratch ? 'br_empty_scratch_lead' : 'br_empty_lead')}</p>
-              {scratch ? null : (
+              <p className="text-sm text-muted-foreground">
+                {t(dev ? 'br_empty_dev_lead' : scratch ? 'br_empty_scratch_lead' : 'br_empty_lead')}
+              </p>
+              {dev ? (
+                // the command and its address as typed in Forge's settings, left to right in every language
+                <p dir="ltr" className="truncate font-mono text-xs text-foreground-subtle">
+                  {dev.command} · {dev.url}
+                </p>
+              ) : null}
+              {!runs ? null : (
                 <div className="flex justify-center">
                   <Button size="sm" onClick={startRun} disabled={run.data?.state === 'starting'}>
                     {run.data?.state === 'starting' ? <Spinner size={14} className="text-current" /> : <Play />}

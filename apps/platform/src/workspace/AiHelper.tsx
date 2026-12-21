@@ -87,6 +87,7 @@ import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
+import { ChecksBar } from './Checks';
 import { DiffView } from '@/workspace/DiffView';
 
 export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
@@ -763,6 +764,10 @@ export function Session({
             {t('ai_apply', { n: picked.size })}
           </Button>
         </div>
+        {/* the project's checks in this copy, before Apply (D135), once a check command is set */}
+        {forge.effective.checkCommand && cid ? (
+          <ChecksBar projectId={projectId} cid={cid} command={forge.effective.checkCommand} />
+        ) : null}
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-80 md:overflow-y-auto md:border-e md:border-b-0">
             {review.changes.map((x) => (

@@ -213,3 +213,48 @@ describe('the browser of a project from scratch (D126)', () => {
     expect(calls.some((c) => c.endsWith('/run') || c.includes('/run/'))).toBe(false);
   });
 });
+
+describe('the browser of a project from scratch with its dev command (D135)', () => {
+  it('runs the dev server like a template’s run, and opens its address once it answers', async () => {
+    localStorage.setItem('fk-platform-locale', 'en');
+    const calls: string[] = [];
+    let state = 'stopped';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? 'GET'} ${url}`);
+        const json = (body: unknown) =>
+          new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (url.startsWith('/api/forge/settings'))
+          return json({ effective: { devCommand: 'npm run dev', devUrl: 'http://localhost:5173/app' } });
+        if (url.endsWith('/run') && init?.method === 'POST') state = 'running';
+        if (url.endsWith('/run'))
+          return json({
+            state,
+            port: state === 'running' ? 5173 : null,
+            url: state === 'running' ? 'http://localhost:5173/app' : null,
+          });
+        if (url.endsWith('/api/previews')) return json({ url: PAGE });
+        return json({});
+      }),
+    );
+    render(
+      <Providers client={newQueryClient()}>
+        <AttachmentsProvider>
+          <BrowserPanel projectId="s1" scratch expanded={false} onExpand={() => {}} onClose={() => {}} />
+        </AttachmentsProvider>
+      </Providers>,
+    );
+    expect(await screen.findByText('Run the project to start its dev server and open it here.')).toBeTruthy();
+    expect(screen.getByText('npm run dev · http://localhost:5173/app')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Servers' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Run the project' }));
+    await waitFor(() => expect(calls).toContain('POST /api/projects/s1/run'));
+    // once it answers: its own address in the browser
+    const frame = (await screen.findByTitle('Browser')) as HTMLIFrameElement;
+    expect(frame.getAttribute('src')).toBe(`${PAGE}/app`);
+    expect((screen.getByRole('textbox', { name: 'Local address' }) as HTMLInputElement).value).toBe(
+      'localhost:5173/app',
+    );
+  });
+});

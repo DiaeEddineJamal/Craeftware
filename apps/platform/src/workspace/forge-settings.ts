@@ -33,12 +33,20 @@ export type ForgeValues = {
   maxRuns: number;
   sounds: boolean;
 };
-export type ForgeEffective = ForgeValues & { connectors: string[] | null };
-export type ForgeKey = keyof ForgeValues | 'connectors';
+/** What only a project has (D135): its working copy, how it is set up, run and checked; '' or [] is none. */
+export type ProjectCommands = {
+  exclude: string[];
+  setupCommand: string;
+  devCommand: string;
+  devUrl: string;
+  checkCommand: string;
+};
+export type ForgeEffective = ForgeValues & ProjectCommands & { connectors: string[] | null };
+export type ForgeKey = keyof ForgeValues | keyof ProjectCommands | 'connectors';
 export type ForgeSettings = {
   global: Partial<ForgeValues>;
   /** The project's overrides, when the settings were read for one. */
-  project?: Partial<ForgeValues> & { connectors?: string[] };
+  project?: Partial<ForgeValues> & Partial<ProjectCommands> & { connectors?: string[] };
   /** What a project inherits: the defaults and the global values. */
   inherited: ForgeEffective;
   effective: ForgeEffective;
@@ -72,8 +80,17 @@ export const FORGE_DEFAULTS: ForgeEffective = {
   idleMinutes: 15,
   maxRuns: 3,
   sounds: true,
+  exclude: [],
+  setupCommand: '',
+  devCommand: '',
+  devUrl: '',
+  checkCommand: '',
   connectors: null,
 };
+
+/** A project's dev server, when its command and address are both set (D135). */
+export const devOf = (e: Pick<ProjectCommands, 'devCommand' | 'devUrl'>) =>
+  e.devCommand && e.devUrl ? { command: e.devCommand, url: e.devUrl } : null;
 
 const keyOf = (projectId?: string | null) => ['forge-settings', projectId ?? null] as const;
 
@@ -114,7 +131,10 @@ export function useSaveForgeSettings() {
         for (const [k, v] of Object.entries(values)) {
           if (v === null) delete own[k];
           else own[k] = v;
-          effective[k] = v ?? (scope === 'global' ? before.defaults : before.inherited)[k as keyof ForgeValues];
+          effective[k] =
+            v ??
+            (scope === 'global' ? before.defaults : before.inherited)[k as keyof ForgeValues] ??
+            FORGE_DEFAULTS[k as keyof ForgeEffective];
           if (k === 'connectors' && v === null) effective[k] = null;
         }
         qc.setQueryData<ForgeSettings>(key, {

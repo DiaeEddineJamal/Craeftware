@@ -37,6 +37,8 @@ async function serve(url: string, init?: RequestInit): Promise<Response> {
   if (init?.method === 'PUT') {
     const body = JSON.parse(String(init.body));
     puts.push(body);
+    // the server's checks (D135): an address that is not local is refused
+    if (String(body.values.devUrl ?? '').includes('example.com')) return json({ error: 'forge_dev_url' }, 400);
     const target = body.scope === 'global' ? state.global : state.project;
     for (const [k, v] of Object.entries(body.values as Record<string, unknown>)) {
       if (v === null) delete target[k];
@@ -44,12 +46,17 @@ async function serve(url: string, init?: RequestInit): Promise<Response> {
     }
     return json(settingsOut(body.scope !== 'global'));
   }
-  if (url === '/api/projects') return json([{ id: 'p1', name: 'Shop', found: true, kind: 'scratch' }]);
+  if (url === '/api/projects')
+    return json([
+      { id: 'p1', name: 'Shop', found: true, kind: 'scratch' },
+      { id: 'p2', name: 'Agency site', found: true, kind: 'template' },
+    ]);
   if (url === '/api/ai')
     return json([{ name: 'claude', label: 'Claude Code', version: '9.9.9', signedIn: true, method: 'claude.ai' }]);
   if (url === '/api/ai/models') return json({ claude: [], codex: [] });
   if (url === '/api/forge/settings') return json(settingsOut(false));
-  if (url === '/api/forge/settings?project=p1') return json(settingsOut(true));
+  if (url === '/api/forge/settings?project=p1' || url === '/api/forge/settings?project=p2')
+    return json(settingsOut(true));
   return json({});
 }
 
@@ -204,5 +211,76 @@ describe('the picks a browser kept before D134', () => {
     expect(localStorage.getItem('fk-atelier-connectors-p1')).toBeNull();
     // the locale and the panels' state stay in the browser
     expect(localStorage.getItem('fk-platform-locale')).toBe('en');
+  });
+});
+
+describe('a project’s working copy, setup, dev and check commands (D135)', () => {
+  it('says on all projects’ page that they are set per project', async () => {
+    page();
+    expect(
+      await screen.findByText(
+        'The working copy, the setup command, running the project and the checks are set per project: choose a project above.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('Setup command')).toBeNull();
+  });
+
+  it('edits what the copy leaves out, and saves the setup and check commands when their field is left', async () => {
+    page('p1');
+    const add = await screen.findByRole('textbox', { name: 'Folder, file or pattern to leave out' });
+    fireEvent.change(add, { target: { value: 'coverage/' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { exclude: ['coverage/'] } }));
+    expect(await screen.findByText('coverage/')).toBeTruthy();
+    expect((add as HTMLInputElement).value).toBe('');
+    fireEvent.change(add, { target: { value: 'docs/*.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { exclude: ['coverage/', 'docs/*.md'] } }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove coverage/' }));
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { exclude: ['docs/*.md'] } }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove docs/*.md' }));
+    // an empty list is no list
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { exclude: null } }));
+
+    const setup = screen.getByRole('textbox', { name: 'Setup command' });
+    expect(setup.getAttribute('placeholder')).toBe('npm ci');
+    fireEvent.change(setup, { target: { value: ' npm ci ' } });
+    fireEvent.blur(setup);
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { setupCommand: 'npm ci' } }));
+    const check = screen.getByRole('textbox', { name: 'Check command' });
+    fireEvent.change(check, { target: { value: 'npm test' } });
+    fireEvent.keyDown(check, { key: 'Enter' });
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { checkCommand: 'npm test' } }));
+    // emptied: none again
+    fireEvent.change(check, { target: { value: '' } });
+    fireEvent.blur(check);
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { checkCommand: null } }));
+  });
+
+  it('offers a dev command and address for a project from scratch, with the server’s reason under a refused one', async () => {
+    page('p1');
+    const dev = await screen.findByRole('textbox', { name: 'Dev command' });
+    fireEvent.change(dev, { target: { value: 'npm run dev' } });
+    fireEvent.blur(dev);
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { devCommand: 'npm run dev' } }));
+    const url = screen.getByRole('textbox', { name: 'Address' });
+    fireEvent.change(url, { target: { value: 'http://example.com:3000' } });
+    fireEvent.blur(url);
+    expect(await screen.findByText('A local address with its port, such as http://localhost:5173.')).toBeTruthy();
+    // kept in the field, to correct
+    expect((url as HTMLInputElement).value).toBe('http://example.com:3000');
+    fireEvent.change(url, { target: { value: 'http://localhost:5173' } });
+    fireEvent.blur(url);
+    await waitFor(() => expect(puts.at(-1)).toEqual({ scope: 'p1', values: { devUrl: 'http://localhost:5173' } }));
+    await waitFor(() =>
+      expect(screen.queryByText('A local address with its port, such as http://localhost:5173.')).toBeNull(),
+    );
+  });
+
+  it('says a template project runs by itself, with no dev command', async () => {
+    page('p2');
+    expect(await screen.findByText('A FrescoKit project runs by itself')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Dev command' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Setup command' })).toBeTruthy();
   });
 });
