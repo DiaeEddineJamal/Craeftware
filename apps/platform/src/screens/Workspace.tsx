@@ -29,14 +29,14 @@ import {
 } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
 import { Loader } from '@frescokit/ui/loader';
 import { Button } from '@frescokit/ui/button';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { Tabs, TabsContent } from '@frescokit/ui/tabs';
 import { useTheme } from '@frescokit/ui/theme/theme';
-import { api, errorKey, type ProjectSummary } from '@/api';
+import { api, errorKey, projectHome, type ProjectSummary } from '@/api';
 import { CoreSeal } from '@/CoreSeal';
 import { Monogram } from '@/Monogram';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
@@ -171,6 +171,8 @@ export function Workspace() {
   if (project.isPending) return <Loader className="py-24" />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
+  // a project from scratch has no workspace: an old link or a typed address opens Forge (D126)
+  if (p.kind === 'scratch') return <Navigate to={projectHome(p)} replace />;
   return (
     <Tabs variant="underline" value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
       <PageHeader

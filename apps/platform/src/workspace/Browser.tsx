@@ -135,8 +135,11 @@ export function BrowserPanel({
   reloadKey,
   commands = [],
   onHandled,
+  scratch = false,
 }: {
   projectId: string;
+  /** A project from scratch (D126): no back office and no run, only local addresses. */
+  scratch?: boolean;
   expanded: boolean;
   onExpand(): void;
   onClose(): void;
@@ -158,7 +161,7 @@ export function BrowserPanel({
   const handled = useRef(new Set<string>());
   const [base, setBase] = useState<string | null>(null);
   const [port, setPort] = useState<number | null>(null);
-  const [path, setPath] = useState('/admin/');
+  const [path, setPath] = useState(scratch ? '/' : '/admin/');
   const [address, setAddress] = useState('');
   const [width, setWidth] = useState<keyof typeof WIDTHS>('desktop');
   const [minimized, setMinimized] = useState(false);
@@ -176,6 +179,7 @@ export function BrowserPanel({
   const run = useQuery({
     queryKey: ['run', projectId],
     queryFn: () => api<RunStatus>(`/api/projects/${projectId}/run`),
+    enabled: !scratch,
     refetchInterval: (q) => (q.state.data?.state === 'starting' ? 1500 : 10_000),
   });
 
@@ -291,6 +295,9 @@ export function BrowserPanel({
   const carryOut = async (c: BrowserCommand): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
     if (c.action === 'open') {
       const target = String(c.args.target ?? '').trim();
+      // for the AI, in English: a project from scratch has no back office to start (D126)
+      if (scratch && /^back.?office$|^admin$/i.test(target))
+        return { ok: false, error: 'This project has no back office: give a local address such as localhost:5173.' };
       const where = /^back.?office$|^admin$/i.test(target)
         ? { port: await ensureRun(), path: '/admin/' }
         : parseAddress(target);
@@ -388,48 +395,50 @@ export function BrowserPanel({
             {t('br_agent', { name: agent })}
           </span>
         ) : null}
-        <DropdownMenu>
-          <DropdownMenuTrigger>
-            <button
-              type="button"
-              aria-label={t('br_servers')}
-              className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <span
-                className={cn(
-                  'size-1.5 rounded-full',
-                  run.data?.state === 'running'
-                    ? 'bg-success'
-                    : run.data?.state === 'starting'
-                      ? 'bg-primary'
-                      : 'bg-foreground-subtle',
-                )}
-              />
-              {t('br_servers')}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>{t('br_backoffice')}</DropdownMenuLabel>
-            {run.data?.state === 'running' && run.data.port ? (
-              <>
-                <DropdownMenuItem onSelect={() => void go(run.data!.port!, '/admin/')}>
-                  <DesktopTower />
-                  {t('br_open_backoffice')}
+        {scratch ? null : (
+          <DropdownMenu>
+            <DropdownMenuTrigger>
+              <button
+                type="button"
+                aria-label={t('br_servers')}
+                className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <span
+                  className={cn(
+                    'size-1.5 rounded-full',
+                    run.data?.state === 'running'
+                      ? 'bg-success'
+                      : run.data?.state === 'starting'
+                        ? 'bg-primary'
+                        : 'bg-foreground-subtle',
+                  )}
+                />
+                {t('br_servers')}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>{t('br_backoffice')}</DropdownMenuLabel>
+              {run.data?.state === 'running' && run.data.port ? (
+                <>
+                  <DropdownMenuItem onSelect={() => void go(run.data!.port!, '/admin/')}>
+                    <DesktopTower />
+                    {t('br_open_backoffice')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={stopRun}>
+                    <Stop />
+                    {t('br_stop_run')}
+                  </DropdownMenuItem>
+                </>
+              ) : (
+                <DropdownMenuItem onSelect={startRun} disabled={run.data?.state === 'starting'}>
+                  {run.data?.state === 'starting' ? <Spinner size={14} /> : <Play />}
+                  {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={stopRun}>
-                  <Stop />
-                  {t('br_stop_run')}
-                </DropdownMenuItem>
-              </>
-            ) : (
-              <DropdownMenuItem onSelect={startRun} disabled={run.data?.state === 'starting'}>
-                {run.data?.state === 'starting' ? <Spinner size={14} /> : <Play />}
-                {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {scratch ? null : <span className="mx-1 h-4 w-px bg-border" aria-hidden />}
         <Tool
           label={t('br_select')}
           pressed={annotating && tool === 'select'}
@@ -505,13 +514,15 @@ export function BrowserPanel({
             <div className="m-auto grid max-w-sm gap-3 p-6 text-center">
               <DesktopTower aria-hidden className="mx-auto size-8 text-muted-foreground" />
               <p className="text-sm font-medium">{t('br_empty_title')}</p>
-              <p className="text-sm text-muted-foreground">{t('br_empty_lead')}</p>
-              <div className="flex justify-center">
-                <Button size="sm" onClick={startRun} disabled={run.data?.state === 'starting'}>
-                  {run.data?.state === 'starting' ? <Spinner size={14} className="text-current" /> : <Play />}
-                  {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
-                </Button>
-              </div>
+              <p className="text-sm text-muted-foreground">{t(scratch ? 'br_empty_scratch_lead' : 'br_empty_lead')}</p>
+              {scratch ? null : (
+                <div className="flex justify-center">
+                  <Button size="sm" onClick={startRun} disabled={run.data?.state === 'starting'}>
+                    {run.data?.state === 'starting' ? <Spinner size={14} className="text-current" /> : <Play />}
+                    {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
           {annotating && src ? (

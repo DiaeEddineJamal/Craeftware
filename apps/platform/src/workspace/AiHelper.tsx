@@ -333,6 +333,8 @@ export function AiPage() {
   if (project.isPending || clis.isPending) return <Loader className="py-24" />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
+  // a folder that went: one message, not every panel failing on its own (D126)
+  if (!p.found) return <p className="p-6 text-destructive">{t('error_project_missing')}</p>;
   return (
     // exactly one window tall: the thread scrolls, the composer stays in view
     <div className="flex h-svh min-h-0 min-w-0 overflow-hidden">
@@ -461,6 +463,7 @@ export function AiPage() {
                     const browser = browserOpen ? (
                       <BrowserPanel
                         projectId={p.id}
+                        scratch={p.kind === 'scratch'}
                         expanded={browserWide}
                         onExpand={() => setBrowserWide((w) => !w)}
                         onClose={() => {

@@ -77,7 +77,11 @@ test('walks through the first-launch setup, accessibly', async () => {
 
 test('creates a client with the wizard, generated and installed', async () => {
   test.setTimeout(10 * 60_000);
-  await page.getByRole('link', { name: 'Nouveau client' }).first().click();
+  // a new project starts with a choice (D126): the template, then the wizard
+  await page.getByRole('link', { name: 'Nouveau projet' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Nouveau projet', level: 1 })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('link', { name: /Depuis le modèle FrescoKit/ }).click();
   await page.getByLabel('Nom du client').fill('Atlas Café');
   await expect(page.getByText(/atlas-cafe$/)).toBeVisible();
   await accessible(page);
@@ -233,6 +237,22 @@ test("opens the Atelier's memory, terminal and browser, accessibly", async () =>
   await page.getByRole('button', { name: 'Navigateur', exact: true }).click();
 });
 
+// a project from scratch (D126): a name, a new folder, then Forge, with no sections under it in the sidebar
+test('makes a project from scratch and opens it in Forge, accessibly', async () => {
+  await page.goto('/new');
+  await page.getByRole('link', { name: /De zéro/ }).click();
+  await expect(page.getByRole('heading', { name: 'De zéro', level: 1 })).toBeVisible();
+  await page.getByLabel('Nom du projet').fill('Bac à sable');
+  await expect(page.getByText(/bac-a-sable$/)).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Créer et ouvrir dans Forge' }).click();
+  await page.waitForURL(/\/atelier\/[0-9a-f]{12}$/);
+  await expect(page.getByRole('link', { name: 'Bac à sable' }).first()).toBeVisible();
+  // none of the template's sections under it
+  await expect(page.getByRole('button', { name: 'Carte', exact: true })).toHaveCount(0);
+  await accessible(page);
+});
+
 test('reads well in dark mode and in Arabic', async () => {
   await page.evaluate(() => {
     localStorage.setItem('fk-platform-theme', 'dark');
@@ -253,6 +273,13 @@ test('reads well in dark mode and in Arabic', async () => {
     .getByRole('button', { name: 'الوحدات', exact: true })
     .click();
   await expect(page.getByText('test-drives · v1.0.0')).toBeVisible();
+  await accessible(page);
+  // the choice of a new project and the form from scratch, in Arabic (D126)
+  await page.goto('/new');
+  await expect(page.getByRole('heading', { name: 'مشروع جديد', level: 1 })).toBeVisible();
+  await accessible(page);
+  await page.goto('/new/scratch');
+  await expect(page.getByLabel('اسم المشروع')).toBeVisible();
   await accessible(page);
   await page.evaluate(() => {
     localStorage.setItem('fk-platform-theme', 'light');

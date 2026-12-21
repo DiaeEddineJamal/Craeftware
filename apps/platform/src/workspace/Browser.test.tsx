@@ -171,3 +171,45 @@ describe('the annotation toolbar', () => {
     expect(told.at(-1)!.data).toMatchObject({ type: 'mode', mode: 'off' });
   });
 });
+
+describe('the browser of a project from scratch (D126)', () => {
+  it('never asks for the run, offers no back office, and tells the AI it has none', async () => {
+    localStorage.setItem('fk-platform-locale', 'en');
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? 'GET'} ${url}`);
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    const handled: string[] = [];
+    render(
+      <Providers client={newQueryClient()}>
+        <AttachmentsProvider>
+          <BrowserPanel
+            projectId="s1"
+            scratch
+            expanded={false}
+            onExpand={() => {}}
+            onClose={() => {}}
+            commands={[{ id: 'c1', action: 'open', args: { target: 'backoffice' }, agent: 'claude' } as never]}
+            onHandled={(id) => handled.push(id)}
+          />
+        </AttachmentsProvider>
+      </Providers>,
+    );
+    expect(await screen.findByText('Type the local address of a server started in the terminal.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Servers' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run the project' })).toBeNull();
+    await waitFor(() => expect(handled).toEqual(['c1']));
+    const answer = (
+      vi.mocked(fetch).mock.calls.find(([u]) => String(u).includes('/browser/results/c1'))![1] as RequestInit
+    ).body;
+    expect(JSON.parse(String(answer))).toMatchObject({ ok: false, error: expect.stringContaining('no back office') });
+    expect(calls.some((c) => c.endsWith('/run') || c.includes('/run/'))).toBe(false);
+  });
+});

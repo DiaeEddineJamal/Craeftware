@@ -56,7 +56,7 @@ import { Segmented } from '@frescokit/ui/segmented';
 import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
 import { Kbd } from '@frescokit/ui/small';
 import { useTheme } from '@frescokit/ui/theme/theme';
-import { api, errorKey, useProjects, useSession } from '@/api';
+import { api, errorKey, projectHome, useProjects, useSession } from '@/api';
 import { toast } from '@frescokit/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
@@ -201,7 +201,7 @@ export function Shell() {
       group: go,
       keywords: [p.path],
       icon: SquaresFour,
-      onSelect: () => navigate(`/projects/${p.id}`),
+      onSelect: () => navigate(projectHome(p)),
     })),
     { id: 'new-client', label: t('nav_new_client'), group: actions, icon: Plus, onSelect: () => navigate('/new') },
     { id: 'settings', label: t('settings'), group: actions, icon: GearSix, onSelect: openSettings },
@@ -308,7 +308,16 @@ export function Shell() {
                 </NavButton>
               </AnimatedSidebarMenuItem>
               {found.map((p) => {
-                const to = `/projects/${p.id}`;
+                const to = projectHome(p);
+                // a project from scratch opens in Forge, with none of the template's sections (D126)
+                if (p.kind === 'scratch')
+                  return (
+                    <AnimatedSidebarMenuItem key={p.id}>
+                      <NavButton to={to} isActive={pathname.startsWith(to)} icon={<Monogram name={p.name} />}>
+                        {p.name}
+                      </NavButton>
+                    </AnimatedSidebarMenuItem>
+                  );
                 return (
                   <AnimatedSidebarMenuItem key={p.id}>
                     <NavButton to={to} isActive={pathname === to && !projectSection} icon={<Monogram name={p.name} />}>
@@ -335,7 +344,7 @@ export function Shell() {
                 );
               })}
               <AnimatedSidebarMenuItem>
-                <NavButton to="/new" isActive={pathname === '/new'} icon={<Plus />}>
+                <NavButton to="/new" isActive={pathname.startsWith('/new')} icon={<Plus />}>
                   {t('nav_new_client')}
                 </NavButton>
               </AnimatedSidebarMenuItem>

@@ -27,12 +27,13 @@ import {
 } from '@frescokit/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
+import { Badge } from '@frescokit/ui/reui/badge';
 import { Label } from '@frescokit/ui/label';
 import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
-import { api, errorKey, upload, useProjects, type ProjectSummary } from '@/api';
+import { api, errorKey, PlatformError, projectHome, upload, useProjects, type ProjectSummary } from '@/api';
 import { useJob } from '@/jobs';
 import { inDesktop, pickFolder } from '@/desktop';
 import { AttachmentUpload, type AttachmentUploadItem } from '@frescokit/ui/motion/attachment-upload';
@@ -49,15 +50,18 @@ type View = 'cards' | 'list';
  * wave from it, in terracotta, into the workspace's outline, then opens the project. From the keyboard
  * it opens at once (BRIEF §4.3); under reduced motion the wave is a crossfade.
  */
-const EnterCtx = createContext<(id: string, from: HTMLElement) => void>(() => {});
+const EnterCtx = createContext<(id: string, from: HTMLElement, to: string) => void>(() => {});
 
 function ProjectLink({
   id,
+  to,
   className,
   onOpen,
   children,
 }: {
   id: string;
+  /** Where it opens (D126): Forge for a project from scratch, the workspace otherwise. */
+  to: string;
   className?: string;
   onOpen?(): void;
   children: ReactNode;
@@ -65,7 +69,7 @@ function ProjectLink({
   const enter = useContext(EnterCtx);
   return (
     <Link
-      to={`/projects/${id}`}
+      to={to}
       className={className}
       onClick={(e) => {
         const plain = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
@@ -73,7 +77,7 @@ function ProjectLink({
         if (!plain || e.detail === 0) return;
         e.preventDefault();
         onOpen?.();
-        enter(id, (e.currentTarget.closest('article, li') as HTMLElement | null) ?? e.currentTarget);
+        enter(id, (e.currentTarget.closest('article, li') as HTMLElement | null) ?? e.currentTarget, to);
       }}
     >
       {children}
@@ -113,21 +117,21 @@ export function Dashboard() {
   };
   const count = projects.data?.length ?? 0;
   const navigate = useNavigate();
-  const [entering, setEntering] = useState<{ id: string; from: HTMLElement } | null>(null);
+  const [entering, setEntering] = useState<{ id: string; from: HTMLElement; to: string } | null>(null);
   // the project opens when the wave ends, or after a second at most (a background tab can stall it)
   const opened = useRef(false);
   const open = useCallback(
-    (id: string) => {
+    (to: string) => {
       if (opened.current) return;
       opened.current = true;
-      navigate(`/projects/${id}`);
+      navigate(to);
     },
     [navigate],
   );
   const enter = useCallback(
-    (id: string, from: HTMLElement) => {
-      setEntering({ id, from });
-      setTimeout(() => open(id), 1000);
+    (id: string, from: HTMLElement, to: string) => {
+      setEntering({ id, from, to });
+      setTimeout(() => open(to), 1000);
     },
     [open],
   );
@@ -212,7 +216,7 @@ export function Dashboard() {
               // the wave takes the colour of the folder that was opened (D100)
               palette={pigmentOf(projects.data?.find((x) => x.id === entering?.id)?.name ?? '')}
               revealedContent={<WorkspaceOutline />}
-              onFinish={(shown) => shown && entering && open(entering.id)}
+              onFinish={(shown) => shown && entering && open(entering.to)}
               className="rounded-xl"
             >
               {view === 'list' ? (
@@ -245,25 +249,35 @@ export function Dashboard() {
 function ProjectRow({ project: p }: { project: ProjectSummary }) {
   const { t, locale } = useI18n();
   const health = !p.health ? 'none' : p.health.ok ? 'up' : 'down';
+  // a project from scratch has no health, versions or upgrades: its git line only (D126)
+  const scratch = p.kind === 'scratch';
   return (
     <div className="flex h-14 items-center gap-3 px-4 transition-colors duration-100 hover:bg-accent/50">
       <Monogram name={p.name} size="md" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {p.found ? (
-            <ProjectLink id={p.id} className="truncate text-sm font-medium hover:underline">
+            <ProjectLink id={p.id} to={projectHome(p)} className="truncate text-sm font-medium hover:underline">
               {p.name}
             </ProjectLink>
           ) : (
             <span className="truncate text-sm font-medium">{p.name}</span>
           )}
-          {p.found ? <CoreSeal intact={p.core.intact} problems={p.core.problems.length} /> : null}
+          {scratch ? (
+            <ScratchLabel />
+          ) : p.found ? (
+            <CoreSeal intact={p.core.intact} problems={p.core.problems.length} />
+          ) : null}
         </div>
         <p className="truncate font-mono text-[11px] text-foreground-subtle" dir="ltr">
           {p.path}
         </p>
       </div>
-      {p.found ? (
+      {p.found && scratch ? (
+        <span className="hidden w-36 truncate text-xs text-muted-foreground lg:block">
+          {p.git?.lastCommit ? relativeTime(p.git.lastCommit.date, locale) : p.git ? t('no_commit') : t('no_git')}
+        </span>
+      ) : p.found ? (
         <>
           <span className="hidden w-40 items-center gap-2 text-xs text-muted-foreground md:flex">
             <StatusDot state={health} />
@@ -292,7 +306,7 @@ function ProjectRow({ project: p }: { project: ProjectSummary }) {
 }
 
 function ProjectCard({ project: p }: { project: ProjectSummary }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [editing, setEditing] = useState<'url' | 'remove' | null>(null);
   const stack = (s: string) =>
     s === 'express'
@@ -306,6 +320,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             : s;
 
   const health = !p.health ? 'none' : p.health.ok ? 'up' : 'down';
+  const scratch = p.kind === 'scratch';
   const [hovered, setHovered] = useState(false);
   const [opening, setOpening] = useState(false);
 
@@ -334,6 +349,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
               {p.found ? (
                 <ProjectLink
                   id={p.id}
+                  to={projectHome(p)}
                   onOpen={() => setOpening(true)}
                   className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
                 >
@@ -343,7 +359,11 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
                 p.name
               )}
             </h2>
-            {p.found ? <CoreSeal intact={p.core.intact} problems={p.core.problems.length} /> : null}
+            {scratch ? (
+              <ScratchLabel />
+            ) : p.found ? (
+              <CoreSeal intact={p.core.intact} problems={p.core.problems.length} />
+            ) : null}
           </div>
           <p className="truncate font-mono text-xs text-foreground-subtle" dir="ltr" title={p.path}>
             {p.path}
@@ -360,10 +380,12 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setEditing('url')}>
-              <Globe />
-              {t('set_url')}
-            </DropdownMenuItem>
+            {scratch ? null : (
+              <DropdownMenuItem onSelect={() => setEditing('url')}>
+                <Globe />
+                {t('set_url')}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem variant="destructive" onSelect={() => setEditing('remove')}>
               {t('remove_project')}
             </DropdownMenuItem>
@@ -373,6 +395,13 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
 
       {!p.found ? (
         <p className="px-4 pb-4 pt-3 text-sm text-destructive">{t('project_missing', { path: p.path })}</p>
+      ) : scratch ? (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 px-4 pt-4 pb-4 text-xs">
+          <dt className="text-foreground-subtle">Git</dt>
+          <dd className="truncate text-muted-foreground">
+            <GitLine git={p.git} />
+          </dd>
+        </dl>
       ) : (
         <>
           <p className="flex items-center gap-2 px-4 pt-4 text-sm">
@@ -403,11 +432,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             </dd>
             <dt className="text-foreground-subtle">Git</dt>
             <dd className="truncate text-muted-foreground">
-              {!p.git
-                ? t('no_git')
-                : `${p.git.lastCommit ? t('last_commit', { when: relativeTime(p.git.lastCommit.date, locale) }) : t('no_commit')} · ${
-                    p.git.changes ? t('changes', { n: p.git.changes }) : t('no_changes')
-                  }`}
+              <GitLine git={p.git} />
             </dd>
           </dl>
           <footer className="mt-auto flex items-center gap-3 border-t px-4 py-3 text-xs">
@@ -430,6 +455,28 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
       <ProductionUrl project={p} open={editing === 'url'} onClose={() => setEditing(null)} />
       <RemoveProject project={p} open={editing === 'remove'} onClose={() => setEditing(null)} />
     </article>
+  );
+}
+
+/** A project from scratch (D126), in place of the core's seal. */
+function ScratchLabel() {
+  const { t } = useI18n();
+  return (
+    <Badge variant="outline" className="shrink-0">
+      {t('project_kind_scratch')}
+    </Badge>
+  );
+}
+
+function GitLine({ git }: { git: ProjectSummary['git'] }) {
+  const { t, locale } = useI18n();
+  if (!git) return <>{t('no_git')}</>;
+  return (
+    <>
+      {`${git.lastCommit ? t('last_commit', { when: relativeTime(git.lastCommit.date, locale) }) : t('no_commit')} · ${
+        git.changes ? t('changes', { n: git.changes }) : t('no_changes')
+      }`}
+    </>
   );
 }
 
@@ -465,6 +512,27 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
       toast.success(t('project_added', { name: p.name }));
       setPath('');
       onClose();
+    },
+  });
+  // a folder FrescoKit did not make can still be added as a project from scratch, opened in Forge (D126)
+  const notProject = add.error instanceof PlatformError && add.error.code === 'not_a_project';
+  const addScratch = useMutation({
+    mutationFn: () => {
+      const folder = path.trim();
+      const name =
+        folder
+          .replace(/[\\/]+$/, '')
+          .split(/[\\/]/)
+          .pop() || folder;
+      return api<ProjectSummary>('/api/projects/scratch', { body: { name, path: folder } });
+    },
+    onSuccess: (p) => {
+      void qc.invalidateQueries({ queryKey: ['projects'] });
+      toast.success(t('scratch_created', { name: p.name }));
+      setPath('');
+      add.reset();
+      onClose();
+      navigate(projectHome(p));
     },
   });
   return (
@@ -516,8 +584,14 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
                 dir="ltr"
                 className="flex-1"
                 value={path}
-                onChange={(e) => setPath(e.target.value)}
-                error={add.error ? t(errorKey(add.error)) : undefined}
+                onChange={(e) => {
+                  setPath(e.target.value);
+                  add.reset();
+                  addScratch.reset();
+                }}
+                error={
+                  addScratch.error ? t(errorKey(addScratch.error)) : add.error ? t(errorKey(add.error)) : undefined
+                }
               />
               {/* the desktop app's own folder picker (D111); in a browser the path is typed */}
               {inDesktop() ? (
@@ -534,6 +608,16 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
             </div>
           </div>
           <DialogFooter>
+            {notProject ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={addScratch.isPending}
+                onClick={() => addScratch.mutate()}
+              >
+                {t('add_as_scratch')}
+              </Button>
+            ) : null}
             <Button type="submit" disabled={add.isPending || !path.trim()}>
               {t('add')}
             </Button>

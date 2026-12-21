@@ -8,6 +8,7 @@ import { Dashboard } from './Dashboard';
 const project = (o: Partial<ProjectSummary> = {}): ProjectSummary => ({
   id: 'a1',
   path: '/clients/acme',
+  kind: 'template',
   found: true,
   name: 'acme',
   frescokit: '0.1.0',
@@ -120,5 +121,55 @@ describe('the home dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'acme' })).toBeTruthy());
     expect(calls.filter((c) => c === 'POST /api/projects')).toHaveLength(2);
+  });
+
+  it('shows a project from scratch with its label and git, no seal, health or upgrade, opening in Forge (D126)', async () => {
+    mount({
+      'GET /api/projects': () => [
+        200,
+        [
+          project({
+            id: 's1',
+            kind: 'scratch',
+            name: 'Side app',
+            path: '/work/side-app',
+            frescokit: null,
+            packages: {},
+            installed: false,
+          }),
+        ],
+      ],
+    });
+    const link = await screen.findByRole('link', { name: 'Side app' });
+    expect(link.getAttribute('href')).toBe('/atelier/s1');
+    expect(screen.getByText('From scratch')).toBeTruthy();
+    expect(screen.queryByText('Core intact')).toBeNull();
+    expect(screen.queryByText('Up to date')).toBeNull();
+    expect(screen.queryByText('No production address')).toBeNull();
+    expect(screen.queryByText('Last deploy: not connected')).toBeNull();
+    expect(screen.getByText(/2 uncommitted change/)).toBeTruthy();
+    // no production address for it
+    fireEvent.click(screen.getByRole('button', { name: /Side app/ }));
+    expect(await screen.findByText('Remove from the list')).toBeTruthy();
+    expect(screen.queryByText(/Production address/)).toBeNull();
+  });
+
+  it('offers to add a folder that is not a FrescoKit project as a project from scratch (D126)', async () => {
+    let sent: unknown = null;
+    const calls = mount({
+      'GET /api/projects': () => [200, []],
+      'POST /api/projects': () => [400, { error: 'not_a_project' }],
+      'POST /api/projects/scratch': (b) => {
+        sent = b;
+        return [200, project({ id: 's2', kind: 'scratch', name: 'my-repo', path: '/work/my-repo' })];
+      },
+    });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/work/my-repo/' } });
+    expect(screen.queryByRole('button', { name: 'Add it as a project from scratch' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add it as a project from scratch' }));
+    await waitFor(() => expect(calls).toContain('POST /api/projects/scratch'));
+    expect(sent).toEqual({ name: 'my-repo', path: '/work/my-repo/' });
   });
 });
