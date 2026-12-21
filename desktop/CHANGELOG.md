@@ -6,6 +6,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Added
 
+- **Forge settings:** Settings → Forge, or Forge settings in Forge's column. For all projects or one project: the AI, model, effort, speed, ultracode and permission new conversations start with, and whether the AI may search the web and run commands; for all projects, where Claude Code and Codex are and keep their data, their sign-in, Codex's own configuration, the inactivity limit, the runs at once and the chat sounds. The picks you made in Forge move there by themselves.
 - **Folders and pins for Forge's conversations:** Forge's column is now beUI's Chat App sidebar, with New conversation, Search and Import history at its top. File conversations in folders inside each project, pin the ones you use most, drag them between folders or use Move to, and rename conversations and folders in place. A conversation stays in its project. Forge's interface sounds are on.
 - **Several conversations at once in Forge:** start a request in another conversation, on the same project or another, while one is working. The sidebar shows which are running and which have changes to review, and you are told when one finishes.
 - **Undo apply:** after applying an AI’s changes in Forge, Undo apply puts the files back as they were, as long as nothing changed them since.

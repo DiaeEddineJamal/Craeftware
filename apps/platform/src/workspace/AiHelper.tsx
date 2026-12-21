@@ -25,7 +25,7 @@ import {
   AnimatedSidebarTrigger,
   useAnimatedSidebar,
 } from '@frescokit/ui/motion/animated-sidebar';
-import { SoundProvider } from '@frescokit/ui/lib/sound';
+import { setSoundsMuted, SoundProvider } from '@frescokit/ui/lib/sound';
 import { ForgeSidebar, ProjectSwitcher, rememberAtelierProject } from './Atelier';
 import { ContextPanel } from './Context';
 import { ProviderIcon } from './ProviderIcons';
@@ -49,6 +49,7 @@ import { TerminalDock } from './Terminal';
 import { Asks, type Ask } from './Asks';
 import { ComposerMenu } from './ComposerMenu';
 import { useActiveConnectors } from './Connectors';
+import { useForgeMigration, useForgeSettings } from './forge-settings';
 import {
   AgentMenu,
   SkillMenu,
@@ -183,6 +184,11 @@ export function AiPage() {
     queryFn: () => api<ProjectSummary>(`/api/projects/${id}`),
   });
   const clis = useClis();
+  // the picks a browser kept before D134 go to the platform's settings, once
+  useForgeMigration();
+  // Chat App's sounds, on unless Forge's settings turn them off (D134; Luzi: on)
+  const sounds = useForgeSettings().effective.sounds;
+  useEffect(() => setSoundsMuted(!sounds), [sounds]);
   // the column folds away for a wider thread (D108); the choice is kept for next time
   const [listOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
   const keepListOpen = useCallback((o: boolean) => localStorage.setItem(LIST_KEY, o ? 'open' : 'closed'), []);
@@ -425,8 +431,10 @@ export function Session({
   // the model and effort per CLI, and a skill picked with / (D115)
   const models = useModels();
   const skills = useSkills(projectId);
-  const choices = useAtelierChoice();
-  const permission = useAtelierPermission();
+  // the model, effort, permission and connectors: the project's in Forge's settings (D134)
+  const forge = useForgeSettings(projectId);
+  const choices = useAtelierChoice(projectId);
+  const permission = useAtelierPermission(projectId);
   const activeConnectors = useActiveConnectors(projectId);
   const attachments = useAttachments();
   const attachFiles = useAttachFiles(projectId);
@@ -519,6 +527,12 @@ export function Session({
   useEffect(() => {
     if (!cliPicked.current && lastCli && clis.some((x) => x.name === lastCli)) setCli(lastCli);
   }, [lastCli, clis]);
+  // a new conversation starts with the AI Forge's settings name (D134), when it is signed in
+  const defaultCli = forge.data ? forge.effective.cli : undefined;
+  useEffect(() => {
+    if (cliPicked.current || cid || arrivalCli || !defaultCli) return;
+    if (clis.some((x) => x.name === defaultCli)) setCli(defaultCli);
+  }, [defaultCli, cid, arrivalCli, clis]);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
@@ -591,8 +605,9 @@ export function Session({
       return;
     }
     setSteered([]);
-    // the web and commands are the AI's to use when it needs them, as in Claude and Codex (D115)
-    const useWeb = true;
+    // the web and commands are the AI's to use when it needs them (D115), as far as Forge's settings
+    // allow for the project (D134): the server applies them
+    const useWeb = forge.effective.web;
     const sentFiles = sentAttachments(items);
     const next: Live = {
       prompt: text,
@@ -616,7 +631,6 @@ export function Session({
           cli,
           prompt: asked,
           ...(note ? { note } : {}),
-          web: useWeb,
           model: choice.model,
           effort: choice.effort,
           speed: choice.speed,
@@ -624,7 +638,6 @@ export function Session({
           permission: permission.permission,
           skill,
           connectors: activeConnectors.names,
-          commands: true,
           choices: choices.all,
           files: attachedFiles(items),
           attachments: sentFiles.map(({ upload, name, size }) => ({ upload, name, size })),
@@ -1040,8 +1053,11 @@ const INSTALL: Record<CliName, string> = {
   codex: 'npm install -g @openai/codex',
 };
 
-/** Signs a CLI in with its own browser login (D108), then reads the CLIs again. */
-export function SignInButton({ cli, size = 'sm' }: { cli: Cli; size?: 'sm' | 'xs' }) {
+/**
+ * Signs a CLI in with its own browser login (D108), then reads the CLIs again. `again`: one already signed
+ * in, signed in afresh (Forge's settings, D134).
+ */
+export function SignInButton({ cli, size = 'sm', again = false }: { cli: Cli; size?: 'sm' | 'xs'; again?: boolean }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const job = useJob((e) => {
@@ -1061,8 +1077,13 @@ export function SignInButton({ cli, size = 'sm' }: { cli: Cli; size?: 'sm' | 'xs
     .at(-1);
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button size={size} variant={size === 'xs' ? 'link' : 'default'} onClick={start} disabled={job.running}>
-        {job.running ? t('ai_signing_in') : t('ai_sign_in', { cli: cli.label })}
+      <Button
+        size={size}
+        variant={size === 'xs' ? 'link' : again ? 'outline' : 'default'}
+        onClick={start}
+        disabled={job.running}
+      >
+        {job.running ? t('ai_signing_in') : again ? t('forge_sign_in_again') : t('ai_sign_in', { cli: cli.label })}
       </Button>
       {job.running && link ? (
         <a

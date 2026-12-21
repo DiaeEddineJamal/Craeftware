@@ -31,6 +31,7 @@ import {
   type Found,
 } from './ConnectorCatalog';
 import { Spinner } from '@frescokit/ui/loader';
+import { useForgeSettings, useSaveForgeSettings } from './forge-settings';
 
 export type Connector = {
   name: string;
@@ -536,17 +537,14 @@ export function ConnectorsSettings() {
   );
 }
 
+/**
+ * The connectors this project's conversations use: picked for the project in Forge's settings (D134),
+ * or those switched on for every project until one is picked.
+ */
 export function useActiveConnectors(projectId: string) {
   const list = useConnectors();
-  const key = `fk-atelier-connectors-${projectId}`;
-  const [picked, setPicked] = useState<string[] | null>(() => {
-    try {
-      const v = localStorage.getItem(key);
-      return v ? JSON.parse(v) : null;
-    } catch {
-      return null;
-    }
-  });
+  const picked = useForgeSettings(projectId).effective.connectors;
+  const save = useSaveForgeSettings();
   const found = useFoundConnectors();
   // the person's connected claude.ai connectors join the list for Claude Code, off until switched on (D116)
   const account: Connector[] = (found.data ?? [])
@@ -557,8 +555,7 @@ export function useActiveConnectors(projectId: string) {
   const names = active.filter((n) => all.some((c) => c.name === n));
   const toggle = (name: string) => {
     const next = names.includes(name) ? names.filter((n) => n !== name) : [...names, name];
-    setPicked(next);
-    localStorage.setItem(key, JSON.stringify(next));
+    void save(projectId, { connectors: next });
   };
   return { all, names, toggle };
 }

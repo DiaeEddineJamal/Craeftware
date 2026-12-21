@@ -1,7 +1,8 @@
 /*
  * The Atelier's choices for a request (DECISIONS.md D115): the model and its effort, per CLI and kept
  * for next time, and a skill picked from / in the message box. The server checks every choice
- * against the CLI's own lists before it reaches a command line.
+ * against the CLI's own lists before it reaches a command line. Since D134 what is picked is the
+ * project's value in Forge's settings, kept in the platform's home rather than in the browser.
  */
 import {
   Brain,
@@ -36,6 +37,7 @@ import { api } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { messages, type MessageKey } from '@/i18n/messages';
 import { ProviderIcon } from './ProviderIcons';
+import { useForgeSettings, useSaveForgeSettings, type ForgeEffective, type Permission } from './forge-settings';
 
 export type CliName = 'claude' | 'codex';
 export type ModelChoice = {
@@ -49,8 +51,6 @@ export type ModelChoice = {
 export type Skill = { name: string; description: string };
 /** Ultracode (D120): agents in parallel at the effort picked, independent of it. */
 type Choice = { model?: string; effort?: string; speed?: 'fast'; ultracode?: boolean };
-
-const KEY = 'fk-atelier-choice';
 
 /**
  * A reasoning level's name (D119): the catalogue's when it has one, else the CLI's own word made
@@ -77,22 +77,31 @@ export const useSkills = (projectId: string) =>
     staleTime: 60_000,
   });
 
-/** The model and effort picked for each CLI, kept between visits. */
-export function useAtelierChoice() {
-  const [all, setAll] = useState<Partial<Record<CliName, Choice>>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    } catch {
-      return {};
-    }
-  });
-  const set = useCallback((cli: CliName, next: Choice) => {
-    setAll((prev) => {
-      const merged = { ...prev, [cli]: next };
-      localStorage.setItem(KEY, JSON.stringify(merged));
-      return merged;
-    });
-  }, []);
+/** One CLI's picks, as Forge's settings hold them (D134). */
+const choiceOf = (e: ForgeEffective, cli: CliName): Choice => ({
+  ...(e[`${cli}Model`] ? { model: e[`${cli}Model`] } : {}),
+  ...(e[`${cli}Effort`] ? { effort: e[`${cli}Effort`] } : {}),
+  ...(e[`${cli}Speed`] === 'fast' ? { speed: 'fast' as const } : {}),
+  ...(e[`${cli}Ultracode`] ? { ultracode: true } : {}),
+});
+
+/**
+ * The model, effort, speed and ultracode for each CLI in a project (D134): Forge's settings for it, and
+ * what is picked becomes the project's own value (only what changed), kept for next time.
+ */
+export function useAtelierChoice(projectId: string) {
+  const { effective } = useForgeSettings(projectId);
+  const save = useSaveForgeSettings();
+  const all: Record<CliName, Choice> = { claude: choiceOf(effective, 'claude'), codex: choiceOf(effective, 'codex') };
+  const set = (cli: CliName, next: Choice) => {
+    const was = all[cli];
+    const values: Record<string, unknown> = {};
+    if ((next.model ?? '') !== (was.model ?? '')) values[`${cli}Model`] = next.model ?? '';
+    if ((next.effort ?? '') !== (was.effort ?? '')) values[`${cli}Effort`] = next.effort ?? '';
+    if (!!next.speed !== !!was.speed) values[`${cli}Speed`] = next.speed === 'fast' ? 'fast' : 'standard';
+    if (!!next.ultracode !== !!was.ultracode) values[`${cli}Ultracode`] = !!next.ultracode;
+    if (Object.keys(values).length) void save(projectId, values);
+  };
   return { all, set };
 }
 
@@ -266,26 +275,19 @@ export function SkillMenu({ menu, prefix = '/' }: { menu: ReturnType<typeof useS
 }
 
 /** What the AI may do by itself (D116), as the server takes it. */
-export type Permission = 'read' | 'edit' | 'auto' | 'full';
+export type { Permission };
 export const PERMISSION_ICONS: Record<Permission, typeof Lock> = {
   read: Lock,
   edit: PencilSimple,
   auto: ShieldCheck,
   full: ShieldSlash,
 };
-const PERMISSION_KEY = 'fk-atelier-permission';
-
-/** The permission picked, the same for both AIs and kept between visits. */
-export function useAtelierPermission() {
-  const [permission, setState] = useState<Permission>(() => {
-    const saved = localStorage.getItem(PERMISSION_KEY);
-    return saved === 'read' || saved === 'auto' || saved === 'full' ? saved : 'edit';
-  });
-  const set = useCallback((p: Permission) => {
-    localStorage.setItem(PERMISSION_KEY, p);
-    setState(p);
-  }, []);
-  return { permission, set };
+/** The permission picked, the same for both AIs: the project's value in Forge's settings (D134). */
+export function useAtelierPermission(projectId: string) {
+  const { effective } = useForgeSettings(projectId);
+  const save = useSaveForgeSettings();
+  const set = useCallback((p: Permission) => void save(projectId, { permission: p }), [save, projectId]);
+  return { permission: effective.permission, set };
 }
 
 /** Each provider's colour, the one its cursor and mentions use. */

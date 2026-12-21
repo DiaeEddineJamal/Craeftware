@@ -63,6 +63,7 @@ import { UI_LOCALES } from '@/i18n/messages';
 import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { ConnectorsSettings } from './workspace/Connectors';
+import { ForgeSettings } from './workspace/ForgeSettings';
 import { Monogram } from './Monogram';
 import { OPEN_SETTINGS } from './settings-link';
 import { UsageWindow } from './UsageWindow';
@@ -172,7 +173,12 @@ export function Shell() {
   const [settings, setSettings] = useState(false);
   const [usage, setUsage] = useState(false);
   const [section, setSection] = useState('general');
-  const openSettings = useCallback(() => setSettings(true), []);
+  // the project Forge's section opens on, when Forge's own menu opened it (D134)
+  const [forgeScope, setForgeScope] = useState<string | undefined>();
+  const openSettings = useCallback(() => {
+    setForgeScope(undefined);
+    setSettings(true);
+  }, []);
   // the launch update check opens Settings on Updates (D111)
   const openUpdates = useCallback(() => {
     setSection('updates');
@@ -182,7 +188,9 @@ export function Shell() {
   // another screen asks for a section of Settings (the Atelier's Manage connectors, D116)
   useEffect(() => {
     const open = (e: Event) => {
-      setSection(String((e as CustomEvent).detail ?? 'general'));
+      const detail = (e as CustomEvent).detail as string | { section: string; project?: string } | undefined;
+      setSection(typeof detail === 'object' ? detail.section : String(detail ?? 'general'));
+      setForgeScope(typeof detail === 'object' ? detail.project : undefined);
       setSettings(true);
     };
     window.addEventListener(OPEN_SETTINGS, open);
@@ -458,6 +466,14 @@ export function Shell() {
             label: t('settings_updates'),
             icon: <ArrowsClockwise />,
             content: <UpdatesSettings />,
+          },
+          // Forge's own settings (D134): for all projects, or one project's own
+          {
+            id: 'forge',
+            label: t('settings_forge'),
+            icon: <PaintBrushBroad />,
+            // a new key for each project asked for: the picker starts there
+            content: <ForgeSettings key={forgeScope ?? 'global'} initialScope={forgeScope} />,
           },
           // MCP servers for every project, used by the Atelier (D115)
           {

@@ -11,6 +11,7 @@ import {
   Folder,
   FolderPlus,
   FolderSimplePlus,
+  GearSix,
   MagnifyingGlass,
   NotePencil,
   PaintBrushBroad,
@@ -57,6 +58,7 @@ import { ImportHistoryDialog } from './ImportHistory';
 import { ProviderIcon } from './ProviderIcons';
 import type { CliName } from './Choices';
 import { Monogram } from '@/Monogram';
+import { openSettingsAt } from '@/settings-link';
 
 const LAST = 'fk-atelier-project';
 
@@ -563,7 +565,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
 
 /**
  * Forge's column (D132), on beUI's Chat App: beUI's Animated Sidebar at the inline start, its menu with
- * New conversation, Search and Import history, then the Projects group holding the full AI Sidebar. Folded,
+ * New conversation, Search, Import history and Forge settings (D134), then the Projects group holding the full AI Sidebar. Folded,
  * it keeps the menu's icons as a rail. Dragged wider or narrower, the width kept (D115, D122).
  */
 export function ForgeSidebar({
@@ -617,6 +619,12 @@ export function ForgeSidebar({
             <AnimatedSidebarMenuItem>
               <AnimatedSidebarMenuButton icon={<ClockCounterClockwise />} onSelect={() => setImporting(true)}>
                 {t('atelier_import')}
+              </AnimatedSidebarMenuButton>
+            </AnimatedSidebarMenuItem>
+            {/* Forge's own settings (D134), opened on this project's */}
+            <AnimatedSidebarMenuItem>
+              <AnimatedSidebarMenuButton icon={<GearSix />} onSelect={() => openSettingsAt('forge', projectId)}>
+                {t('forge_settings')}
               </AnimatedSidebarMenuButton>
             </AnimatedSidebarMenuItem>
           </AnimatedSidebarMenu>

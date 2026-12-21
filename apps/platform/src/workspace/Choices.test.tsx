@@ -1,12 +1,16 @@
 /* The model picker (D119, D120): readable reasoning names, limits on one line, and ultracode. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n/i18n';
 import { AgentMenu, effortName, useAtelierChoice, useAtelierPermission } from './Choices';
+import { FORGE_DEFAULTS } from './forge-settings';
 import { LimitRows } from './Usage';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('the model picker’s texts', () => {
   it('names a reasoning level from the catalogue, or readably when it has no message', () => {
@@ -53,8 +57,8 @@ describe('the model picker’s texts', () => {
 
 describe('ultracode in the model picker (D120)', () => {
   const Picker = () => {
-    const choices = useAtelierChoice();
-    const permission = useAtelierPermission();
+    const choices = useAtelierChoice('p1');
+    const permission = useAtelierPermission('p1');
     return (
       <AgentMenu
         clis={[
@@ -73,14 +77,42 @@ describe('ultracode in the model picker (D120)', () => {
     );
   };
 
-  it('turns on over the effort picked, is kept per AI, and shows in the pill', () => {
+  it('turns on over the effort picked, is kept per AI as the project’s setting (D134), and shows in the pill', async () => {
     localStorage.clear();
     localStorage.setItem('fk-platform-locale', 'en');
-    localStorage.setItem('fk-atelier-choice', JSON.stringify({ claude: { model: 'opus', effort: 'medium' } }));
+    // the project's picks, in Forge's settings
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const project = { claudeModel: 'opus', claudeEffort: 'medium' };
+    client.setQueryData(['forge-settings', 'p1'], {
+      global: {},
+      project,
+      inherited: FORGE_DEFAULTS,
+      effective: { ...FORGE_DEFAULTS, ...project },
+      defaults: FORGE_DEFAULTS,
+      found: { claude: null, codex: null },
+      homes: { claude: '', codex: '' },
+      fixed: { idleMinutes: false, maxRuns: false },
+    });
+    const puts: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        puts.push(body);
+        return new Response(
+          JSON.stringify({
+            ...client.getQueryData(['forge-settings', 'p1'])!,
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }),
+    );
     render(
-      <I18nProvider>
-        <Picker />
-      </I18nProvider>,
+      <QueryClientProvider client={client}>
+        <I18nProvider>
+          <Picker />
+        </I18nProvider>
+      </QueryClientProvider>,
     );
     const pill = screen.getByRole('button', { name: /Opus 5\.5 · Medium/ });
     expect(screen.queryByLabelText('Ultracode')).toBeNull();
@@ -89,11 +121,10 @@ describe('ultracode in the model picker (D120)', () => {
     const toggle = screen.getByRole('switch', { name: 'Ultracode' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    // the effort stays as picked; ultracode is saved beside it, for Claude only
-    expect(JSON.parse(localStorage.getItem('fk-atelier-choice')!)).toEqual({
-      claude: { model: 'opus', effort: 'medium', ultracode: true },
-    });
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'));
+    // the effort stays as picked; ultracode is saved beside it, for Claude only, as the project's value
+    expect(puts).toEqual([{ scope: 'p1', values: { claudeUltracode: true } }]);
+    expect(localStorage.getItem('fk-atelier-choice')).toBeNull();
     expect(screen.getByRole('radio', { name: 'Medium' }).getAttribute('aria-checked')).toBe('true');
     // Codex has its own switch and its own description
     fireEvent.click(screen.getByRole('tab', { name: 'Codex' }));
