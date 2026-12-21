@@ -989,9 +989,49 @@ export function createPlatform({
     projectRoot(req.params.id!);
     res.json(conversationOut(req.params.id!, conversations.get(req.params.id!, req.params.cid!)));
   });
+  /**
+   * Rename a conversation, file it in a folder of its project or at its root, pin or unpin it (D132).
+   * `project` names where the sidebar dropped it: a conversation stays in its project (its context,
+   * working copy and memory are the project's), so another project is refused.
+   */
   api.patch('/projects/:id/conversations/:cid', (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    projectRoot(pid);
+    const b = req.body ?? {};
+    if (b.project !== undefined && b.project !== pid) throw new ConversationError(400, 'move_other_project');
+    const placing = b.folder !== undefined || b.pinned !== undefined;
+    if (b.title !== undefined || !placing) {
+      // checked before anything is written, so a refused title leaves the rest as it was
+      const title = typeof b.title === 'string' ? b.title.trim() : '';
+      if (!title || title.length > 120) throw new ConversationError(400, 'conversation_title');
+    }
+    let c = placing
+      ? conversations.place(pid, cid, { folder: b.folder, pinned: b.pinned })
+      : conversations.get(pid, cid);
+    if (b.title !== undefined || !placing) c = conversations.rename(pid, cid, String(b.title));
+    res.json(c);
+  });
+  // the project's folders of conversations (D132), kept beside them in the platform's home
+  api.get('/projects/:id/folders', (req, res) => {
     projectRoot(req.params.id!);
-    res.json(conversations.rename(req.params.id!, req.params.cid!, String(req.body?.title ?? '')));
+    res.json(conversations.folders(req.params.id!));
+  });
+  api.post('/projects/:id/folders', (req, res) => {
+    projectRoot(req.params.id!);
+    res.json(conversations.createFolder(req.params.id!, req.body?.name, req.body?.parent ?? null));
+  });
+  api.patch('/projects/:id/folders/:fid', (req, res) => {
+    const pid = req.params.id!;
+    projectRoot(pid);
+    const b = req.body ?? {};
+    if (b.project !== undefined && b.project !== pid) throw new ConversationError(400, 'move_other_project');
+    res.json(conversations.updateFolder(pid, req.params.fid!, { name: b.name, parent: b.parent }));
+  });
+  api.delete('/projects/:id/folders/:fid', (req, res) => {
+    projectRoot(req.params.id!);
+    conversations.removeFolder(req.params.id!, req.params.fid!);
+    res.json({ ok: true });
   });
   api.delete('/projects/:id/conversations/:cid', (req, res) => {
     projectRoot(req.params.id!);

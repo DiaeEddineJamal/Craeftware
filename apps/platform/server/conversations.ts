@@ -68,6 +68,10 @@ export type Conversation = {
   compactedAt?: string;
   /** Brought in from a CLI's own session on this computer (D127): which one, and when. */
   imported?: { cli: CliName; session: string; at: string };
+  /** The project's folder it is filed in (D132), or none: the project's root. */
+  folder?: string | null;
+  /** Pinned at the top of its folder (D132). */
+  pinned?: boolean;
 };
 
 export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt' | 'updatedAt'> & {
@@ -75,7 +79,12 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   clis: CliName[];
   /** The CLI whose session it was brought in from (D127). */
   imported?: CliName;
+  folder: string | null;
+  pinned: boolean;
 };
+
+/** A folder of a project's conversations (D132), inside another or at the project's root. */
+export type ConversationFolder = { id: string; name: string; parent: string | null };
 
 export class ConversationError extends Error {
   constructor(
@@ -87,6 +96,8 @@ export class ConversationError extends Error {
 }
 
 const MAX_TITLE = 120;
+const MAX_FOLDER_NAME = 80;
+const MAX_FOLDERS = 200;
 const MAX_ACTIONS = 60;
 /** The context sent with a request stays under this many characters; older turns shrink first. */
 export const MAX_CONTEXT = 12_000;
@@ -152,6 +163,34 @@ export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
 
 export function createConversations(homeDir: string) {
   const dirOf = (projectId: string) => path.join(homeDir, 'conversations', projectId);
+  /** The project's folders (D132), beside its conversations: `conversations/<project>/folders.json`. */
+  const foldersFile = (projectId: string) => path.join(dirOf(projectId), 'folders.json');
+  const readFolders = (projectId: string): ConversationFolder[] => {
+    try {
+      const all = JSON.parse(fs.readFileSync(foldersFile(projectId), 'utf8'));
+      return Array.isArray(all) ? all : [];
+    } catch {
+      return [];
+    }
+  };
+  const writeFolders = (projectId: string, all: ConversationFolder[]) => {
+    fs.mkdirSync(dirOf(projectId), { recursive: true });
+    const file = foldersFile(projectId);
+    fs.writeFileSync(file + '.tmp', JSON.stringify(all, null, 2) + '\n');
+    fs.renameSync(file + '.tmp', file);
+  };
+  const folderName = (name: unknown) => {
+    const n = typeof name === 'string' ? name.trim() : '';
+    if (!n || n.length > MAX_FOLDER_NAME || [...n].some((ch) => ch < ' ' || ch === '\x7f'))
+      throw new ConversationError(400, 'folder_name');
+    return n;
+  };
+  /** A folder of this project, or 400 when the id is not one (another project's included). */
+  const ownFolder = (all: ConversationFolder[], id: unknown) => {
+    const f = typeof id === 'string' ? all.find((x) => x.id === id) : undefined;
+    if (!f) throw new ConversationError(400, 'folder_unknown');
+    return f;
+  };
   const fileOf = (projectId: string, id: string) => {
     if (!ID.test(id)) throw new ConversationError(404, 'conversation_unknown');
     return path.join(dirOf(projectId), `${id}.json`);
@@ -181,35 +220,40 @@ export function createConversations(homeDir: string) {
     return write(projectId, c);
   };
 
+  /** A project's conversations, newest first. */
+  const list = (projectId: string): ConversationSummary[] => {
+    let names: string[] = [];
+    try {
+      // its conversations only, not its folders.json
+      names = fs.readdirSync(dirOf(projectId)).filter((f) => /^[0-9a-f]{12}\.json$/.test(f));
+    } catch {
+      return [];
+    }
+    return names
+      .map((f) => {
+        try {
+          const c: Conversation = JSON.parse(fs.readFileSync(path.join(dirOf(projectId), f), 'utf8'));
+          return {
+            id: c.id,
+            title: c.title,
+            createdAt: c.createdAt,
+            updatedAt: c.updatedAt,
+            turns: c.turns.length,
+            clis: [...new Set(c.turns.map((t) => t.cli))],
+            ...(c.imported ? { imported: c.imported.cli } : {}),
+            folder: c.folder ?? null,
+            pinned: c.pinned === true,
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((c): c is ConversationSummary => !!c)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  };
+
   return {
-    /** A project's conversations, newest first. */
-    list(projectId: string): ConversationSummary[] {
-      let names: string[] = [];
-      try {
-        names = fs.readdirSync(dirOf(projectId)).filter((f) => f.endsWith('.json'));
-      } catch {
-        return [];
-      }
-      return names
-        .map((f) => {
-          try {
-            const c: Conversation = JSON.parse(fs.readFileSync(path.join(dirOf(projectId), f), 'utf8'));
-            return {
-              id: c.id,
-              title: c.title,
-              createdAt: c.createdAt,
-              updatedAt: c.updatedAt,
-              turns: c.turns.length,
-              clis: [...new Set(c.turns.map((t) => t.cli))],
-              ...(c.imported ? { imported: c.imported.cli } : {}),
-            };
-          } catch {
-            return null;
-          }
-        })
-        .filter((c): c is ConversationSummary => !!c)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    },
+    list,
 
     get,
 
@@ -242,6 +286,69 @@ export function createConversations(homeDir: string) {
       c.title = t;
       c.updatedAt = now();
       return write(projectId, c);
+    },
+
+    /**
+     * File a conversation in one of its project's folders (or at the root, `null`) and pin or unpin it
+     * (D132). Neither counts as a change to the conversation: its date and place in the list stay.
+     */
+    place(projectId: string, id: string, to: { folder?: unknown; pinned?: unknown }): Conversation {
+      if (to.folder === undefined && to.pinned === undefined) throw new ConversationError(400, 'conversation_patch');
+      if (to.pinned !== undefined && typeof to.pinned !== 'boolean')
+        throw new ConversationError(400, 'conversation_patch');
+      const folder =
+        to.folder === undefined || to.folder === null ? to.folder : ownFolder(readFolders(projectId), to.folder).id;
+      const c = get(projectId, id);
+      if (folder !== undefined) c.folder = folder;
+      if (typeof to.pinned === 'boolean') c.pinned = to.pinned;
+      return write(projectId, c);
+    },
+
+    /** The project's folders (D132), by name. */
+    folders(projectId: string): ConversationFolder[] {
+      return readFolders(projectId).sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    createFolder(projectId: string, name: unknown, parent: unknown = null): ConversationFolder {
+      const all = readFolders(projectId);
+      if (all.length >= MAX_FOLDERS) throw new ConversationError(400, 'folder_limit');
+      const f: ConversationFolder = {
+        id: crypto.randomBytes(6).toString('hex'),
+        name: folderName(name),
+        parent: parent === null || parent === undefined ? null : ownFolder(all, parent).id,
+      };
+      writeFolders(projectId, [...all, f]);
+      return f;
+    },
+
+    /** Rename a folder, or move it into another folder of its project (never into itself or below). */
+    updateFolder(projectId: string, id: string, to: { name?: unknown; parent?: unknown }): ConversationFolder {
+      const all = readFolders(projectId);
+      const f = all.find((x) => x.id === id);
+      if (!f) throw new ConversationError(404, 'folder_unknown');
+      if (to.name === undefined && to.parent === undefined) throw new ConversationError(400, 'conversation_patch');
+      if (to.name !== undefined) f.name = folderName(to.name);
+      if (to.parent !== undefined) {
+        const parent = to.parent === null ? null : ownFolder(all, to.parent).id;
+        // up from the new parent: reaching the folder itself would make a loop
+        for (let up = parent; up; up = all.find((x) => x.id === up)?.parent ?? null)
+          if (up === f.id) throw new ConversationError(400, 'folder_cycle');
+        f.parent = parent;
+      }
+      writeFolders(projectId, all);
+      return f;
+    },
+
+    /** Delete a folder, only when nothing is filed in it (no conversation, no folder). */
+    removeFolder(projectId: string, id: string) {
+      const all = readFolders(projectId);
+      if (!all.some((x) => x.id === id)) throw new ConversationError(404, 'folder_unknown');
+      const used = all.some((x) => x.parent === id) || list(projectId).some((c) => c.folder === id);
+      if (used) throw new ConversationError(409, 'folder_not_empty');
+      writeFolders(
+        projectId,
+        all.filter((x) => x.id !== id),
+      );
     },
 
     remove(projectId: string, id: string): Conversation {
