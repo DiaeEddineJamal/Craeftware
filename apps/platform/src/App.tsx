@@ -26,6 +26,7 @@ import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { Dashboard } from '@/screens/Dashboard';
 import { NewClient } from '@/screens/NewClient';
+import { NewProject, ScratchForm } from '@/screens/NewProject';
 import { Onboarding } from '@/screens/Onboarding';
 import { Workspace } from '@/screens/Workspace';
 import { AiPage } from '@/workspace/AiHelper';
@@ -113,7 +114,10 @@ export const routes: RouteObject[] = [
         element: <Shell />,
         children: [
           { index: true, element: <Dashboard /> },
-          { path: 'new', element: <NewClient /> },
+          // a new project starts with a choice (D126): the template's wizard, or from scratch
+          { path: 'new', element: <NewProject /> },
+          { path: 'new/template', element: <NewClient /> },
+          { path: 'new/scratch', element: <ScratchForm /> },
           { path: 'projects/:id', element: <Workspace /> },
           // the Atelier, the AI harness, has its own place (D115); a conversation has its own address (D105)
           { path: 'atelier', element: <AtelierHome /> },

@@ -61,6 +61,8 @@ export type Stacks = { backend: string; frontend: string };
 export type ProjectSummary = {
   id: string;
   path: string;
+  /** A FrescoKit template project, or a project from scratch that only Forge works on (D126). */
+  kind: 'template' | 'scratch';
   found: boolean;
   name: string;
   frescokit: string | null;
@@ -78,6 +80,10 @@ export type ProjectSummary = {
     version: { app?: string; frescokit?: string } | null;
   } | null;
 };
+/** Where a project opens (D126): Forge for a project from scratch, its workspace for a template one. */
+export const projectHome = (p: Pick<ProjectSummary, 'id' | 'kind'>) =>
+  p.kind === 'scratch' ? `/atelier/${p.id}` : `/projects/${p.id}`;
+
 export type Session = {
   frescokit: string;
   projectsDir: string;

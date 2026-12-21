@@ -1,0 +1,200 @@
+/*
+ * A new project starts with a choice (D126): from the FrescoKit template (the wizard, NewClient) or
+ * from scratch, any folder that only Forge works on. From scratch asks a name and, optionally, a
+ * folder (Browse… like the onboarding); without one, a new folder is made in the projects folder.
+ */
+import { ArrowRight, FolderOpen, FolderSimplePlus, SquaresFour, type Icon } from '@phosphor-icons/react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Label } from '@frescokit/ui/label';
+import { Spinner } from '@frescokit/ui/loader';
+import { Crumb, PageHeader } from '@frescokit/ui/page-header';
+import { toast } from '@frescokit/ui/toast';
+import { api, errorKey, PlatformError, projectHome, useSession, type ProjectSummary } from '@/api';
+import { browseFolder } from '@/desktop';
+import { useI18n } from '@/i18n/i18n';
+import type { MessageKey } from '@/i18n/messages';
+import { slug } from './NewClient';
+
+function Choice({ to, icon: Glyph, title, lead }: { to: string; icon: Icon; title: MessageKey; lead: MessageKey }) {
+  const { t } = useI18n();
+  return (
+    <Link
+      to={to}
+      className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-5 outline-none transition-colors duration-100 hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="flex size-9 items-center justify-center rounded-lg border bg-background-subtle text-muted-foreground group-hover:text-foreground">
+        <Glyph aria-hidden className="size-5" />
+      </span>
+      <span className="flex items-center gap-1.5 text-[0.9375rem] font-medium">
+        {t(title)}
+        <ArrowRight aria-hidden className="size-3.5 text-foreground-subtle rtl:-scale-x-100" />
+      </span>
+      <span className="text-sm text-muted-foreground">{t(lead)}</span>
+    </Link>
+  );
+}
+
+/** The choice screen: the template or from scratch. */
+export function NewProject() {
+  const { t } = useI18n();
+  return (
+    <>
+      <PageHeader
+        crumbs={
+          <Crumb>
+            <Link to="/">{t('clients_title')}</Link>
+          </Crumb>
+        }
+        title={t('new_title')}
+      />
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 md:px-6 md:py-10">
+        <p className="text-sm text-muted-foreground">{t('new_choice_lead')}</p>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          <li>
+            <Choice to="/new/template" icon={SquaresFour} title="new_from_template" lead="new_from_template_lead" />
+          </li>
+          <li>
+            <Choice to="/new/scratch" icon={FolderSimplePlus} title="new_from_scratch" lead="new_from_scratch_lead" />
+          </li>
+        </ul>
+      </main>
+    </>
+  );
+}
+
+/** From scratch: a name, and a folder picked or typed (or a new one in the projects folder). */
+export function ScratchForm() {
+  const { t } = useI18n();
+  const session = useSession();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [folder, setFolder] = useState('');
+  const [browsing, setBrowsing] = useState(false);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const sep = session.data?.platform === 'win32' ? '\\' : '/';
+  const projectsDir = (session.data?.projectsDir ?? '').replace(/[\\/]+$/, '');
+
+  const create = useMutation({
+    mutationFn: () =>
+      api<ProjectSummary>('/api/projects/scratch', {
+        body: { name: name.trim(), ...(folder.trim() ? { path: folder.trim() } : {}) },
+      }),
+    onSuccess: (p) => {
+      void qc.invalidateQueries({ queryKey: ['projects'] });
+      toast.success(t('scratch_created', { name: p.name }));
+      navigate(projectHome(p));
+    },
+  });
+  // the error under the field it is about
+  const code = create.error instanceof PlatformError ? create.error.code : null;
+  const nameError = code === 'scratch_name' ? t(errorKey(create.error)) : undefined;
+  const folderError = create.error && code !== 'scratch_name' ? t(errorKey(create.error)) : undefined;
+
+  const browse = () => {
+    setBrowsing(true);
+    browseFolder(t('scratch_folder'), folder || projectsDir || undefined)
+      .then((f) => {
+        if (!f) return;
+        setFolder(f);
+        // the folder's own name, when none is typed yet
+        if (!name.trim())
+          setName(
+            f
+              .replace(/[\\/]+$/, '')
+              .split(/[\\/]/)
+              .pop() ?? '',
+          );
+      })
+      .catch((e) => {
+        // no picker on this system: the folder is typed instead
+        if (e instanceof PlatformError && e.code === 'picker_unsupported') folderInput.current?.focus();
+        else toast.error(t(errorKey(e)));
+      })
+      .finally(() => setBrowsing(false));
+  };
+
+  return (
+    <>
+      <PageHeader
+        crumbs={
+          <>
+            <Crumb>
+              <Link to="/">{t('clients_title')}</Link>
+            </Crumb>
+            <Crumb>
+              <Link to="/new">{t('new_title')}</Link>
+            </Crumb>
+          </>
+        }
+        title={t('new_from_scratch')}
+      />
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-6 md:px-6 md:py-10">
+        <p className="text-sm text-muted-foreground">{t('new_from_scratch_lead')}</p>
+        <form
+          className="flex flex-col gap-5 rounded-xl border bg-card p-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) create.mutate();
+          }}
+        >
+          <div className="grid gap-1.5">
+            <Label htmlFor="scratch-name">{t('scratch_name')}</Label>
+            <Input
+              id="scratch-name"
+              value={name}
+              maxLength={80}
+              required
+              onChange={(e) => {
+                setName(e.target.value);
+                create.reset();
+              }}
+              error={nameError}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="scratch-folder">{t('scratch_folder')}</Label>
+            <div className="flex items-start gap-2">
+              <Input
+                id="scratch-folder"
+                ref={folderInput}
+                dir="ltr"
+                className="flex-1"
+                inputClassName="font-mono"
+                value={folder}
+                onChange={(e) => {
+                  setFolder(e.target.value);
+                  create.reset();
+                }}
+                error={folderError}
+              />
+              <Button type="button" variant="outline" size="sm" className="h-8" disabled={browsing} onClick={browse}>
+                {browsing ? <Spinner size={14} /> : <FolderOpen />}
+                {t('browse')}
+              </Button>
+            </div>
+            {!folder.trim() && projectsDir ? (
+              <p className="text-xs text-muted-foreground">
+                {t('scratch_folder_new', { path: '' })}
+                <span className="font-mono break-all" dir="ltr">
+                  {`${projectsDir}${sep}${slug(name.trim())}`}
+                </span>
+              </p>
+            ) : null}
+            <p className="text-xs text-foreground-subtle">{t('scratch_folder_hint')}</p>
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={create.isPending || !name.trim()}>
+              {create.isPending ? <Spinner size={14} className="text-current" /> : null}
+              {t('scratch_create')}
+            </Button>
+          </div>
+        </form>
+      </main>
+    </>
+  );
+}

@@ -181,7 +181,7 @@ export const messages = {
     ar: 'يختفي المشروع من المنصة؛ ويبقى مجلده كما هو.',
   },
   // new client wizard
-  nav_new_client: { fr: 'Nouveau client', en: 'New client', ar: 'عميل جديد' },
+  nav_new_client: { fr: 'Nouveau projet', en: 'New project', ar: 'مشروع جديد' },
   wizard_title: { fr: 'Nouveau client', en: 'New client', ar: 'عميل جديد' },
   wizard_lead: {
     fr: 'Un projet qui se construit et se déploie avec npm seul. Le front end se fait à la main.',
@@ -1985,6 +1985,72 @@ export const messages = {
     fr: 'Une chaîne de connexion PostgreSQL commence par postgresql://',
     en: 'A PostgreSQL connection string starts with postgresql://',
     ar: 'تبدأ سلسلة اتصال PostgreSQL بـ postgresql://',
+  },
+  // projects from scratch (D126)
+  new_title: { fr: 'Nouveau projet', en: 'New project', ar: 'مشروع جديد' },
+  new_choice_lead: { fr: 'Comment voulez-vous commencer ?', en: 'How do you want to start?', ar: 'كيف تريد أن تبدأ؟' },
+  new_from_template: { fr: 'Depuis le modèle FrescoKit', en: 'From the FrescoKit template', ar: 'من قالب FrescoKit' },
+  new_from_template_lead: {
+    fr: 'Cœur, back-office, front-end et modules, prêts à l’emploi.',
+    en: 'Core, back office, front end and modules, ready to use.',
+    ar: 'النواة ولوحة الإدارة والواجهة والوحدات، جاهزة للاستخدام.',
+  },
+  new_from_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
+  new_from_scratch_lead: {
+    fr: 'N’importe quel dossier, sans modèle. Claude Code et Codex y travaillent dans Forge.',
+    en: 'Any folder, no template. Claude Code and Codex work on it in Forge.',
+    ar: 'أي مجلد، دون قالب. يعمل عليه Claude Code وCodex في Forge.',
+  },
+  scratch_name: { fr: 'Nom du projet', en: 'Project name', ar: 'اسم المشروع' },
+  scratch_folder: { fr: 'Dossier', en: 'Folder', ar: 'المجلد' },
+  scratch_folder_new: { fr: 'Nouveau dossier : {path}', en: 'New folder: {path}', ar: 'مجلد جديد: {path}' },
+  scratch_folder_hint: {
+    fr: 'Un dossier existant est utilisé tel quel ; un dossier absent est créé.',
+    en: 'An existing folder is used as it is; a missing one is created.',
+    ar: 'يُستخدم المجلد الموجود كما هو، ويُنشأ المجلد غير الموجود.',
+  },
+  scratch_create: { fr: 'Créer et ouvrir dans Forge', en: 'Create and open in Forge', ar: 'إنشاء وفتح في Forge' },
+  scratch_created: { fr: '{name} est prêt dans Forge', en: '{name} is ready in Forge', ar: '{name} جاهز في Forge' },
+  project_kind_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
+  add_as_scratch: {
+    fr: 'L’ajouter comme projet de zéro',
+    en: 'Add it as a project from scratch',
+    ar: 'أضفه كمشروع من الصفر',
+  },
+  br_empty_scratch_lead: {
+    fr: 'Tapez l’adresse locale d’un serveur lancé dans le terminal.',
+    en: 'Type the local address of a server started in the terminal.',
+    ar: 'اكتب العنوان المحلي لخادم شُغّل في الطرفية.',
+  },
+  error_template_only: {
+    fr: 'Réservé aux projets créés depuis le modèle FrescoKit.',
+    en: 'Only for projects made from the FrescoKit template.',
+    ar: 'متاح فقط للمشاريع المنشأة من قالب FrescoKit.',
+  },
+  error_scratch_is_template: {
+    fr: 'Ce dossier est un projet FrescoKit : ajoutez-le depuis Projets.',
+    en: 'This folder is a FrescoKit project: add it from Projects.',
+    ar: 'هذا المجلد مشروع FrescoKit: أضفه من المشاريع.',
+  },
+  error_scratch_name: {
+    fr: 'Donnez un nom au projet (80 caractères au plus).',
+    en: 'Give the project a name (80 characters at most).',
+    ar: 'أعطِ المشروع اسمًا (80 حرفًا على الأكثر).',
+  },
+  error_scratch_not_folder: {
+    fr: 'Ce chemin est un fichier, pas un dossier.',
+    en: 'That path is a file, not a folder.',
+    ar: 'هذا المسار ملف وليس مجلدًا.',
+  },
+  error_scratch_folder_unsafe: {
+    fr: 'Choisissez un dossier de projet, pas la racine, le dossier personnel ou celui des projets.',
+    en: 'Pick a project folder, not a drive root, your home folder or the projects folder.',
+    ar: 'اختر مجلد مشروع، لا جذر القرص ولا المجلد الشخصي ولا مجلد المشاريع.',
+  },
+  error_project_exists: {
+    fr: 'Ce dossier est déjà dans la liste.',
+    en: 'This folder is already on the list.',
+    ar: 'هذا المجلد موجود بالفعل في القائمة.',
   },
   error_server: {
     fr: 'La plateforme a rencontré une erreur. Voyez le terminal.',
