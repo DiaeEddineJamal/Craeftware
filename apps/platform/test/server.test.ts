@@ -527,6 +527,14 @@ describe('projects from scratch (D126)', () => {
     expect((await json(await scratchApi({ name: 'Side Project' }))).body).toMatchObject({ error: 'folder_exists' });
   });
 
+  it('names the new folder as the form’s hint does, even with a slash or dots in the name', async () => {
+    const r = await json(await scratchApi({ name: 'Q3 / Q4 report' }));
+    expect(r.status).toBe(200);
+    expect(r.body.path).toBe(fs.realpathSync.native(path.join(dir, 'new-clients', 'q3-q4-report')));
+    const dots = await json(await scratchApi({ name: '..' }));
+    expect(dots.body.path).toBe(fs.realpathSync.native(path.join(dir, 'new-clients', 'client')));
+  });
+
   it('uses an existing folder as it is, without making it a git repository', async () => {
     const existing = path.join(dir, 'existing-repo');
     fs.mkdirSync(existing);
@@ -561,6 +569,14 @@ describe('projects from scratch (D126)', () => {
     expect(await error({ name: 'Template', path: path.join(dir, 'new-clients', 'atlas-cafe') })).toBe(
       'scratch_is_template',
     );
+    // a folder holding the projects folder, or inside a template project, is refused too
+    expect(await error({ name: 'Parent', path: path.dirname(path.join(dir, 'new-clients')) })).toBe(
+      'scratch_folder_unsafe',
+    );
+    const template = path.join(dir, 'new-clients', 'atlas-cafe');
+    expect(await error({ name: 'Core', path: path.join(template, 'core') })).toBe('scratch_folder_unsafe');
+    expect(await error({ name: 'Deep', path: path.join(template, 'custom', 'not-yet') })).toBe('scratch_folder_unsafe');
+    expect(fs.existsSync(path.join(template, 'custom', 'not-yet'))).toBe(false);
     expect(await error({ name: 'Again', path: folder })).toBe('project_exists');
     // the same folder spelt in another letter case is the same folder on Windows
     if (process.platform === 'win32')

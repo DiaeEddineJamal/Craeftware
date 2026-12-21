@@ -60,6 +60,10 @@ describe('a new project (D126)', () => {
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Side app' } });
     // without a folder, the new one it would make
     expect(await screen.findByText('/home/me/FrescoKit/clients/side-app')).toBeTruthy();
+    // a slash in the name is part of the folder's name, as the server makes it
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Q3 / Q4 report' } });
+    expect(await screen.findByText('/home/me/FrescoKit/clients/q3-q4-report')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Side app' } });
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/side' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create and open in Forge' }));
     expect(await screen.findByText('Forge opened')).toBeTruthy();
@@ -79,7 +83,9 @@ describe('a new project (D126)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create and open in Forge' }));
     await waitFor(() =>
       expect(
-        screen.getByText('Pick a project folder, not a drive root, your home folder or the projects folder.'),
+        screen.getByText(
+          'Pick a project folder: not a drive root, your home folder, a folder that holds your projects, or a folder inside a FrescoKit project.',
+        ),
       ).toBeTruthy(),
     );
   });

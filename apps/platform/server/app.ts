@@ -331,6 +331,17 @@ export function createPlatform({
    * path, a new folder under the projects folder, made a git repository; with one, that folder, made
    * when missing and used as it is otherwise. Folders every Forge run would copy whole are refused.
    */
+  /**
+   * The folder a project's name becomes: NewClient's `slug`, so the form's hint names this folder.
+   * Not `projectName`, which first takes the last part of a path ('Q3 / Q4' would be 'q4').
+   */
+  const folderName = (name: string) =>
+    name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'client';
   api.post('/projects/scratch', async (req, res) => {
     const name = String(req.body?.name ?? '').trim();
     if (!name || name.length > 80 || [...name].some((ch) => ch < ' ' || ch === '\x7f'))
@@ -342,20 +353,25 @@ export function createPlatform({
       const r = path.resolve(x);
       return process.platform === 'win32' ? r.toLowerCase() : r;
     };
+    // `inner` is `outer` itself or inside it
+    const within = (inner: string, outer: string) => {
+      const r = path.relative(outer, inner);
+      return !r || (!r.startsWith('..') && !path.isAbsolute(r));
+    };
     const unsafe = (p: string) => {
       const n = norm(p);
-      const inHome = path.relative(norm(home.dir), n);
-      return (
-        path.parse(n).root === n ||
-        n === norm(os.homedir()) ||
-        n === norm(d.projectsDir) ||
-        !inHome ||
-        (!inHome.startsWith('..') && !path.isAbsolute(inHome))
-      );
+      if (path.parse(n).root === n || n === norm(os.homedir())) return true;
+      // the platform's home, the projects folder or a template project inside it, or the folder itself
+      if (within(n, norm(home.dir)) || within(norm(home.dir), n) || within(norm(d.projectsDir), n)) return true;
+      if (d.projects.some((x) => x.kind !== 'scratch' && within(norm(x.path), n) && norm(x.path) !== n)) return true;
+      // inside a FrescoKit template project (its core/ would be changed without a warning)
+      for (let up = path.dirname(path.resolve(p)); up !== path.dirname(up); up = path.dirname(up))
+        if (isProject(up)) return true;
+      return false;
     };
     let folder: string;
     if (!given) {
-      folder = path.join(d.projectsDir, projectName(name));
+      folder = path.join(d.projectsDir, folderName(name));
       if (fs.existsSync(folder) && (!fs.statSync(folder).isDirectory() || fs.readdirSync(folder).length))
         throw new PlatformError(400, 'folder_exists', { folder });
       fs.mkdirSync(folder, { recursive: true });

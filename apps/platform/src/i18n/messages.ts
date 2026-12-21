@@ -2053,9 +2053,9 @@ export const messages = {
     ar: 'هذا المسار ملف وليس مجلدًا.',
   },
   error_scratch_folder_unsafe: {
-    fr: 'Choisissez un dossier de projet, pas la racine, le dossier personnel ou celui des projets.',
-    en: 'Pick a project folder, not a drive root, your home folder or the projects folder.',
-    ar: 'اختر مجلد مشروع، لا جذر القرص ولا المجلد الشخصي ولا مجلد المشاريع.',
+    fr: 'Choisissez un dossier de projet : pas la racine, le dossier personnel, un dossier qui contient vos projets, ni un dossier dans un projet FrescoKit.',
+    en: 'Pick a project folder: not a drive root, your home folder, a folder that holds your projects, or a folder inside a FrescoKit project.',
+    ar: 'اختر مجلد مشروع: لا جذر القرص ولا المجلد الشخصي ولا مجلدًا يضم مشاريعك ولا مجلدًا داخل مشروع FrescoKit.',
   },
   error_project_exists: {
     fr: 'Ce dossier est déjà dans la liste.',

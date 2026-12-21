@@ -97,9 +97,7 @@ If a change really needs the core, it's a **module upgrade** done in FrescoKit, 
 
 ### 2.6 Importing existing projects
 
-Later, not now. For now FrescoKit only works with projects it created.
-
-Projects from scratch are folders Forge works on, with no template features (D126). Importing a project into the template stays later.
+Importing an existing project into the template: later, not now. Folders FrescoKit did not create can be added as projects from scratch, which only Forge works on, with no template features (D126).
 
 ---
 
