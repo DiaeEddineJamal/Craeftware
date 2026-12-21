@@ -1,5 +1,5 @@
 /* Rare UI's Scratch Card and Grid Reveal, as copied (D123, D125): the props FrescoKit relies on. */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MotionGlobalConfig } from 'motion/react';
 import ScratchCard from './scratch-card';
@@ -179,8 +179,8 @@ describe("Rare UI's Grid Reveal", () => {
     const onError = vi.fn();
     const onRevealComplete = vi.fn();
     render(<GridReveal src="/broken.png" onError={onError} onRevealComplete={onRevealComplete} />);
-    await act(() => new Promise((r) => setTimeout(r, 20)));
-    expect(onError).toHaveBeenCalled();
+    // the fake image fails on a timer: wait for it rather than a fixed 20 ms, which a busy run can outlast
+    await waitFor(() => expect(onError).toHaveBeenCalled());
     expect(onRevealComplete).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 /*
  * Rare UI: Scratch card (https://www.rareui.com/components/scratchcard), copied for FrescoKit (D125):
- * the back office's credentials, one card per value, in the project's own colour. The source was read
+ * the back office's credentials on one card, in the project's own colour. The source was read
  * from the component's page on 2026-12-20 and is kept as Rare UI wrote it: the grained metal with its
  * flower pattern and moving light, the latex strip painted and rubbed off with a coin edge, the fade
  * and the light sweep once enough is cleared. Changes: Phosphor icons instead of Lucide, a logical
@@ -11,6 +11,10 @@
  * (white, as Rare UI's, when none is given); a reveal that a scratch did not make (the keyboard, or the
  * `revealed` prop) shows the value at once, with no sweep, fade or cross-fade (BRIEF §4.3), while a
  * scratch plays everything exactly as Rare UI wrote it; and the strip's fade honours reduced motion.
+ * Several values on one card (Luzi, 2026-12-21): given `values`, the strip holds them one under the other
+ * once revealed and scrolls between them, snapping to each (wheel, finger, arrow keys); the label over it
+ * names the value shown with its place ("Password 2/3"), dots at the strip's start edge show where it is,
+ * and a click copies the value shown, as Rare UI's strip copies its one code.
  *
  * Copyright (c) 2026 Swami Malode
  * MIT + Commons Clause License Condition v1.0 + Attribution. Permission is granted to use, copy,
@@ -171,6 +175,21 @@ export type ScratchCardProps = ComponentProps<'div'> & {
   revealLabel?: string;
   /** FrescoKit: the colour of the card's own text (brand, label); Rare UI's white when not given. */
   ink?: string;
+  /** FrescoKit: several values on the one strip, scrolled through once revealed (in place of `children`). */
+  values?: ScratchValue[];
+  /** FrescoKit: the name of the scrolling strip, for assistive technology. */
+  valuesLabel?: string;
+};
+
+/** One value on a card's strip (FrescoKit). */
+export type ScratchValue = {
+  /** Shown over the strip while this value is in view. */
+  label: string;
+  value: string;
+  /** The copy button's name for this value. */
+  copyLabel?: string;
+  /** Classes for the value's text, such as a smaller size for a long e-mail. */
+  className?: string;
 };
 
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min), max);
@@ -431,6 +450,117 @@ function CopyButton({ value, copyLabel, copiedLabel }: { value: string; copyLabe
   );
 }
 
+/**
+ * FrescoKit: several values on the strip, one under the other, each the strip's height and each with
+ * Rare UI's copy button; scrolled with the wheel or a finger (snapping to each) or the arrow keys
+ * (which move at once: nothing triggered from the keyboard is animated).
+ */
+function ValueReel({
+  reelRef,
+  values,
+  open,
+  shown,
+  onShown,
+  label,
+  copiedLabel,
+}: {
+  reelRef: React.RefObject<HTMLDivElement | null>;
+  values: ScratchValue[];
+  open: boolean;
+  shown: number;
+  onShown(i: number): void;
+  label?: string;
+  copiedLabel: string;
+}) {
+  // a wheel tick or a trackpad swipe moves one value, whatever its size (a tick is taller than the strip)
+  const count = values.length;
+  useEffect(() => {
+    const el = reelRef.current;
+    if (!el) return;
+    let last = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - last < 350) return;
+      last = now;
+      const at = clamp(Math.round(el.scrollTop / el.clientHeight) + (e.deltaY > 0 ? 1 : -1), 0, count - 1);
+      el.scrollTo({ top: at * el.clientHeight, behavior: prefersReduced() ? 'instant' : 'smooth' });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [reelRef, count]);
+  const go = (i: number) => {
+    const el = reelRef.current;
+    if (!el) return;
+    const next = clamp(i, 0, values.length - 1);
+    el.scrollTo({ top: next * el.clientHeight, behavior: 'instant' });
+    onShown(next);
+  };
+  return (
+    <>
+      <div
+        ref={reelRef}
+        role="group"
+        aria-label={label}
+        tabIndex={open ? 0 : -1}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.clientHeight) onShown(clamp(Math.round(el.scrollTop / el.clientHeight), 0, values.length - 1));
+        }}
+        onKeyDown={(e) => {
+          const step =
+            e.key === 'ArrowDown' || e.key === 'PageDown' ? 1 : e.key === 'ArrowUp' || e.key === 'PageUp' ? -1 : 0;
+          if (e.key === 'Home') go(0);
+          else if (e.key === 'End') go(values.length - 1);
+          else if (step) go(shown + step);
+          else return;
+          e.preventDefault();
+        }}
+        className="absolute inset-0 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-[inherit] outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-black/50 focus-visible:ring-inset [&::-webkit-scrollbar]:hidden"
+      >
+        {values.map((v, i) => (
+          <div
+            key={i}
+            data-value={i}
+            className="relative flex h-full snap-start items-center justify-center ps-6 pe-12"
+          >
+            <div
+              dir="ltr"
+              className={cn(
+                'max-w-full truncate font-mono text-[21px] leading-none font-medium tracking-[0.02em] whitespace-nowrap transition-[filter,opacity] duration-500 ease-out motion-reduce:transition-none',
+                !open && 'opacity-80 motion-safe:blur-[0.8px]',
+                v.className,
+              )}
+            >
+              {v.value}
+            </div>
+            <div
+              className={cn(
+                'transition-opacity duration-300 motion-reduce:transition-none',
+                open ? 'opacity-100 delay-300' : 'opacity-0',
+              )}
+            >
+              <CopyButton value={v.value} copyLabel={v.copyLabel ?? v.label} copiedLabel={copiedLabel} />
+            </div>
+          </div>
+        ))}
+      </div>
+      {values.length > 1 ? (
+        // where the strip is: one dot per value, at its start edge
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 start-2.5 flex flex-col justify-center gap-1"
+        >
+          {values.map((_, i) => (
+            <span key={i} className={cn('size-1 rounded-full', i === shown ? 'bg-black/55' : 'bg-black/15')} />
+          ))}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 export default function ScratchCard({
   brand,
   label = 'Scratch to reveal your code',
@@ -447,6 +577,8 @@ export default function ScratchCard({
   copiedLabel = 'Copied',
   revealLabel = 'Reveal',
   ink,
+  values,
+  valuesLabel,
   className,
   children,
   onPointerMove,
@@ -473,6 +605,9 @@ export default function ScratchCard({
   const pressedRef = useRef(false);
   const pointerRef = useRef(false);
   const focusRef = useRef(false);
+  // FrescoKit: which of `values` the strip shows
+  const [shown, setShown] = useState(0);
+  const current = values?.[Math.min(shown, values.length - 1)];
 
   const reveal = () => {
     if (open) return;
@@ -636,7 +771,19 @@ export default function ScratchCard({
           <div>
             {label && (
               <div className="mb-2 grid text-[12px] leading-4 font-medium">
-                {[label, revealedLabel].map((text, i) => {
+                {[
+                  label,
+                  current ? (
+                    <span className="flex items-baseline gap-1.5">
+                      <span>{current.label}</span>
+                      <span className="tabular-nums opacity-75">
+                        {shown + 1}/{values!.length}
+                      </span>
+                    </span>
+                  ) : (
+                    revealedLabel
+                  ),
+                ].map((text, i) => {
                   const shown = open === (i === 1);
                   return (
                     <div
@@ -666,31 +813,45 @@ export default function ScratchCard({
                   WebkitMaskPosition: 'center',
                 }}
               />
-              <div
-                ref={codeRef}
-                tabIndex={-1}
-                inert={!open}
-                className="absolute inset-0 flex items-center justify-center rounded-[inherit] outline-none"
-              >
-                <div
-                  className={cn(
-                    'font-mono text-[21px] leading-none font-medium tracking-[0.02em] whitespace-nowrap transition-[filter,opacity] duration-500 ease-out motion-reduce:transition-none',
-                    !open && 'opacity-80 motion-safe:blur-[0.8px]',
-                  )}
-                >
-                  {children}
+              {values ? (
+                <div inert={!open} className="absolute inset-0 rounded-[inherit]">
+                  <ValueReel
+                    reelRef={codeRef}
+                    values={values}
+                    open={open}
+                    shown={shown}
+                    onShown={setShown}
+                    label={valuesLabel}
+                    copiedLabel={copiedLabel}
+                  />
                 </div>
-                {copyValue && (
+              ) : (
+                <div
+                  ref={codeRef}
+                  tabIndex={-1}
+                  inert={!open}
+                  className="absolute inset-0 flex items-center justify-center rounded-[inherit] outline-none"
+                >
                   <div
                     className={cn(
-                      'transition-opacity duration-300 motion-reduce:transition-none',
-                      open ? 'opacity-100 delay-300' : 'opacity-0',
+                      'font-mono text-[21px] leading-none font-medium tracking-[0.02em] whitespace-nowrap transition-[filter,opacity] duration-500 ease-out motion-reduce:transition-none',
+                      !open && 'opacity-80 motion-safe:blur-[0.8px]',
                     )}
                   >
-                    <CopyButton value={copyValue} copyLabel={copyLabel} copiedLabel={copiedLabel} />
+                    {children}
                   </div>
-                )}
-              </div>
+                  {copyValue && (
+                    <div
+                      className={cn(
+                        'transition-opacity duration-300 motion-reduce:transition-none',
+                        open ? 'opacity-100 delay-300' : 'opacity-0',
+                      )}
+                    >
+                      <CopyButton value={copyValue} copyLabel={copyLabel} copiedLabel={copiedLabel} />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {!cleared && (
                 <button

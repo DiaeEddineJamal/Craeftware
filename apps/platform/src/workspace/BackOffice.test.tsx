@@ -1,4 +1,4 @@
-/* The back office credentials (D125): "Reveal credentials" under "Sign in with" opens Rare UI’s Scratch Card for
+/* The back office credentials (D125): "Reveal credentials" under "Sign in with" opens one Rare UI Scratch Card for
  * the e-mail, the password and the code, in the project’s own colour (read from its site definition); each is
  * covered until scratched or revealed, each can be copied, Escape closes it, and under reduced motion the
  * values are simply there. */
@@ -74,47 +74,63 @@ async function openCard() {
 }
 
 describe('the back office credentials card', () => {
-  it('opens from "Reveal credentials": Rare UI’s card for each value, in the project’s colour, covered', async () => {
+  it('opens from "Reveal credentials": one Rare UI card for all three, in the project’s colour, covered', async () => {
     prefersReduced(false);
     const dialog = await openCard();
     // the panel no longer lists the values itself
-    expect(screen.queryByRole('button', { name: 'Reveal credentials' })).toBeNull();
     const cards = [...dialog.querySelectorAll<HTMLElement>('[data-slot="scratch-card"]')];
-    expect(cards).toHaveLength(3);
-    await waitFor(() =>
-      cards.forEach((c) => expect(c.firstElementChild!.getAttribute('style')).toContain('--metal: #0f766e')),
+    expect(cards).toHaveLength(1);
+    // the only Reveal credentials left is the card's own strip
+    expect(screen.getAllByRole('button', { name: 'Reveal credentials' }).every((b) => cards[0]!.contains(b))).toBe(
+      true,
     );
+    const card = cards[0]!;
+    await waitFor(() => expect(card.firstElementChild!.getAttribute('style')).toContain('--metal: #0f766e'));
     expect(asked.some((u) => u.endsWith('/api/projects/p1/brand'))).toBe(true);
-    // the project's name on each card, beside FrescoKit's mark
-    expect(within(dialog).getAllByText('atlas-cafe')).toHaveLength(3);
-    // covered: each strip is there to scratch, and nothing is marked revealed
-    for (const label of ['E-mail', 'Password', 'Code'])
-      expect(within(dialog).getByRole('button', { name: `Reveal: ${label}` })).toBeTruthy();
-    expect(cards.some((c) => c.dataset.revealed)).toBe(false);
-    expect(within(dialog).getByText('Scratch to see the password')).toBeTruthy();
+    // the project's name beside FrescoKit's mark, the one strip to scratch, nothing revealed yet
+    expect(within(card).getByText('atlas-cafe')).toBeTruthy();
+    expect(within(card).getByText('Scratch to see your sign-in')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Reveal credentials' })).toBeTruthy();
+    expect(card.dataset.revealed).toBeUndefined();
+    // the three values wait on the strip, one under the other
+    expect([...card.querySelectorAll('[data-value]')].map((x) => x.textContent)).toEqual([
+      'admin@atlas.test',
+      'pw-123456',
+      '482913',
+    ]);
     expect(within(dialog).getByRole('button', { name: 'Show without scratching' })).toBeTruthy();
   });
 
-  it('reveals one card from its strip with the keyboard, all of them from the button, and copies each', async () => {
+  it('once shown, its strip moves from the e-mail to the password to the code, and copies the one shown', async () => {
     prefersReduced(false);
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const dialog = await openCard();
-    // a click with no pointer press is the keyboard's: that card alone opens
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Reveal: Password' }));
-    const cards = () => [...dialog.querySelectorAll<HTMLElement>('[data-slot="scratch-card"]')];
-    await waitFor(() => expect(cards().map((c) => !!c.dataset.revealed)).toEqual([false, true, false]));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Show without scratching' }));
-    await waitFor(() => expect(cards().every((c) => c.dataset.revealed)).toBe(true));
+    const card = dialog.querySelector<HTMLElement>('[data-slot="scratch-card"]')!;
+    await waitFor(() => expect(card.dataset.revealed).toBe('true'));
     expect(within(dialog).queryByRole('button', { name: 'Show without scratching' })).toBeNull();
-    // shown at once, nothing left to scratch, and the button's focus goes to the first copy button (D128)
-    expect(within(dialog).queryByRole('button', { name: /^Reveal: / })).toBeNull();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Copy: E-mail' })),
-    );
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Copy: E-mail' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Copy: Password' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Copy: Code' }));
+    // nothing left to scratch, and the focus goes to the strip, which the arrows move (D128)
+    expect(within(card).queryByRole('button', { name: 'Reveal credentials' })).toBeNull();
+    const strip = within(card).getByRole('group', { name: 'Sign-in details: scroll for the next one' });
+    await waitFor(() => expect(document.activeElement).toBe(strip));
+    // the label names the value shown and its place
+    expect(within(card).getByText('E-mail')).toBeTruthy();
+    expect(within(card).getByText('1/3')).toBeTruthy();
+    strip.scrollTo = vi.fn();
+    fireEvent.keyDown(strip, { key: 'ArrowDown' });
+    expect(within(card).getByText('Password')).toBeTruthy();
+    expect(within(card).getByText('2/3')).toBeTruthy();
+    fireEvent.keyDown(strip, { key: 'ArrowDown' });
+    expect(within(card).getByText('3/3')).toBeTruthy();
+    fireEvent.keyDown(strip, { key: 'ArrowDown' });
+    expect(within(card).getByText('3/3')).toBeTruthy();
+    fireEvent.keyDown(strip, { key: 'Home' });
+    expect(within(card).getByText('1/3')).toBeTruthy();
+    // each value has Rare UI's copy button, named for it
+    fireEvent.click(within(card).getByRole('button', { name: 'Copy: E-mail' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Copy: Password' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Copy: Code' }));
     await waitFor(() =>
       expect(writeText.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['admin@atlas.test', 'pw-123456', '482913']),
     );
@@ -126,7 +142,7 @@ describe('the back office credentials card', () => {
     const dialog = await openCard();
     const card = dialog.querySelector<HTMLElement>('[data-slot="scratch-card"]')!;
     await waitFor(() => expect(card.firstElementChild!.getAttribute('style')).toContain('--metal: #fde047'));
-    const text = within(card).getByText('Scratch to see the e-mail').closest<HTMLElement>('[style*="color"]')!;
+    const text = within(card).getByText('Scratch to see your sign-in').closest<HTMLElement>('[style*="color"]')!;
     expect(text.style.color).toMatch(/#171717|rgb\(23, 23, 23\)/);
   });
 
@@ -134,7 +150,7 @@ describe('the back office credentials card', () => {
     prefersReduced(true);
     const dialog = await openCard();
     expect(await within(dialog).findByText('admin@atlas.test')).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: 'Reveal: E-mail' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Reveal credentials' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Copy: Code' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Show without scratching' })).toBeNull();
   });

@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
 import { Spinner } from '@frescokit/ui/loader';
-import ScratchCard from '@frescokit/ui/rare/scratch-card';
+import ScratchCard, { type ScratchValue } from '@frescokit/ui/rare/scratch-card';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
@@ -51,9 +51,9 @@ export function inkOn(hex: string): '#ffffff' | '#171717' {
 
 /**
  * The credentials card (D125): centred over a blurred page, in the project's own colour with
- * FrescoKit's mark at its top-start corner. Scratching shows the e-mail, password and sign-in code,
- * each copyable; a button shows them without scratching, and under reduced motion they are simply
- * there. Escape closes it.
+ * FrescoKit's mark at its top-start corner. One Rare UI card holds the e-mail, password and sign-in code
+ * (Luzi, 2026-12-21): scratched, its strip scrolls from one to the next, each copyable; a button shows
+ * them without scratching, and under reduced motion they are simply there. Escape closes it.
  */
 export function CredentialsCard({
   open,
@@ -72,52 +72,37 @@ export function CredentialsCard({
 }) {
   const { t, locale } = useI18n();
   // under reduced motion the values are simply there, with nothing to scratch (D125)
-  const covered = () => ({ email: reducedMotion(), password: reducedMotion(), code: reducedMotion() });
-  const [revealed, setRevealed] = useState(covered);
+  const [revealed, setRevealed] = useState(reducedMotion);
   // covered again each time it opens (not on closing, so the cover does not come back as it folds away)
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setRevealed(covered());
+    if (open) setRevealed(reducedMotion());
   }
   const colour = primary ?? ACCENT;
-  const all = revealed.email && revealed.password && (!code || revealed.code);
-  // "Show without scratching" goes away once all is shown: its focus goes to the first copy button (D128)
+  // "Show without scratching" goes away once shown: its focus goes to the strip, which the arrows scroll (D128)
   const cards = useRef<HTMLDivElement>(null);
-  const focusCopy = useRef(false);
+  const focusStrip = useRef(false);
   useEffect(() => {
-    if (!focusCopy.current || !all) return;
-    focusCopy.current = false;
-    cards.current?.querySelector<HTMLButtonElement>('[data-slot="scratch-card"] button')?.focus();
-  }, [all]);
-  const brand = (
-    // Rare UI's brand slot: FrescoKit's mark and the project's name, in the ink that reads on the metal
-    <span className="flex items-center gap-2 text-[15px] leading-5 font-semibold">
-      <Logo mono className="size-5 shrink-0" />
-      <span className="truncate">{name}</span>
-    </span>
-  );
-  const card = (key: 'email' | 'password' | 'code', label: string, hint: string, value: string, size: string) => (
-    <ScratchCard
-      key={key}
-      brand={brand}
-      color={colour}
-      ink={inkOn(colour)}
-      label={hint}
-      revealedLabel={label}
-      copyValue={value}
-      revealed={revealed[key]}
-      onReveal={() => setRevealed((r) => ({ ...r, [key]: true }))}
-      copyLabel={t('copy_value', { label })}
-      copiedLabel={t('copied')}
-      revealLabel={t('bo_scratch_strip', { label })}
-      className="w-80"
-    >
-      <span dir="ltr" className={cn('block max-w-60 truncate', size)}>
-        {value}
-      </span>
-    </ScratchCard>
-  );
+    if (!focusStrip.current || !revealed) return;
+    focusStrip.current = false;
+    cards.current?.querySelector<HTMLElement>('[data-slot="scratch-card"] [role="group"]')?.focus();
+  }, [revealed]);
+  const values: ScratchValue[] = [
+    {
+      label: t('bo_email'),
+      value: admin.email,
+      copyLabel: t('copy_value', { label: t('bo_email') }),
+      className: 'text-[13px]',
+    },
+    {
+      label: t('bo_password'),
+      value: admin.password,
+      copyLabel: t('copy_value', { label: t('bo_password') }),
+      className: 'text-[17px]',
+    },
+    ...(code ? [{ label: t('bo_code'), value: code.code, copyLabel: t('copy_value', { label: t('bo_code') }) }] : []),
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -137,19 +122,35 @@ export function CredentialsCard({
               <X className="size-4" />
             </button>
           </div>
-          {card('email', t('bo_email'), t('bo_scratch_email'), admin.email, 'text-[15px]')}
-          {card('password', t('bo_password'), t('bo_scratch_password'), admin.password, 'text-[18px]')}
-          {code ? card('code', t('bo_code'), t('bo_scratch_code'), code.code, 'text-[21px]') : null}
+          <ScratchCard
+            brand={
+              // Rare UI's brand slot: FrescoKit's mark and the project's name, in the ink that reads on the metal
+              <span className="flex items-center gap-2 text-[15px] leading-5 font-semibold">
+                <Logo mono className="size-5 shrink-0" />
+                <span className="truncate">{name}</span>
+              </span>
+            }
+            color={colour}
+            ink={inkOn(colour)}
+            label={t('bo_scratch_all')}
+            values={values}
+            valuesLabel={t('bo_scratch_values')}
+            revealed={revealed}
+            onReveal={() => setRevealed(true)}
+            copiedLabel={t('copied')}
+            revealLabel={t('bo_reveal')}
+            className="w-80"
+          />
           <div className="grid w-80 justify-items-center gap-1.5 rounded-xl border bg-popover/95 px-3 py-2 text-center text-popover-foreground">
             <p className="text-[11px] text-muted-foreground">
               {code ? t('bo_code_lead', { when: relativeTime(code.at, locale) }) : t('bo_code_none')}
             </p>
-            {all ? null : (
+            {revealed ? null : (
               <button
                 type="button"
                 onClick={() => {
-                  setRevealed({ email: true, password: true, code: true });
-                  focusCopy.current = true;
+                  setRevealed(true);
+                  focusStrip.current = true;
                 }}
                 className="rounded-md px-2 py-1 text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >

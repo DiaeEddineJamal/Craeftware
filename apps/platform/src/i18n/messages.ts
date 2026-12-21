@@ -386,18 +386,16 @@ export const messages = {
     en: 'Sign in to {name}’s back office',
     ar: 'الدخول إلى لوحة إدارة {name}',
   },
-  bo_scratch_email: {
-    fr: 'Grattez pour voir l’e-mail',
-    en: 'Scratch to see the e-mail',
-    ar: 'اكشط لرؤية البريد الإلكتروني',
+  bo_scratch_all: {
+    fr: 'Grattez pour voir vos identifiants',
+    en: 'Scratch to see your sign-in',
+    ar: 'اكشط لرؤية بيانات الدخول',
   },
-  bo_scratch_password: {
-    fr: 'Grattez pour voir le mot de passe',
-    en: 'Scratch to see the password',
-    ar: 'اكشط لرؤية كلمة المرور',
+  bo_scratch_values: {
+    fr: 'Identifiants : faites défiler pour le suivant',
+    en: 'Sign-in details: scroll for the next one',
+    ar: 'بيانات الدخول: مرّر للانتقال إلى التالي',
   },
-  bo_scratch_code: { fr: 'Grattez pour voir le code', en: 'Scratch to see the code', ar: 'اكشط لرؤية الرمز' },
-  bo_scratch_strip: { fr: 'Révéler : {label}', en: 'Reveal: {label}', ar: 'إظهار: {label}' },
   bo_reveal_now: { fr: 'Afficher sans gratter', en: 'Show without scratching', ar: 'إظهار دون كشط' },
   bo_card_close: { fr: 'Fermer', en: 'Close', ar: 'إغلاق' },
   bo_email: { fr: 'E-mail', en: 'E-mail', ar: 'البريد الإلكتروني' },
