@@ -1,4 +1,8 @@
 'use client';
+// beUI's lib/sound.tsx, shipped with its sound engine in https://beui.dev/r/prompt-input.json and
+// https://beui.dev/r/chat-app.json (MIT, © 2026 Saurabh Chauhan). FrescoKit (D131): `useSound` stays silent
+// while `setSoundsMuted(true)` is in force (lib/audio-context.ts, for a setting kept outside React) and while
+// the system asks for reduced motion; `useSoundsMuted` reads that page-wide mute.
 
 import {
   createContext,
@@ -9,9 +13,19 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useSyncExternalStore,
 } from 'react';
-import { registerSoundSettings, retainAudioContext, type SoundSettingsEntry } from '@frescokit/ui/lib/audio-context';
+import { useReducedMotion } from 'motion/react';
+import {
+  registerSoundSettings,
+  retainAudioContext,
+  type SoundSettingsEntry,
+  soundsMuted,
+  subscribeSoundsMuted,
+} from '@frescokit/ui/lib/audio-context';
 import type { PlayOptions, Sound } from '@frescokit/ui/lib/sounds/engine';
+
+export { setSoundsMuted, soundsMuted } from '@frescokit/ui/lib/audio-context';
 
 export interface SoundSettings {
   /** False mutes every beUI sound under the provider. */
@@ -59,6 +73,11 @@ export function SoundProvider({
   return <SoundContext.Provider value={value}>{children}</SoundContext.Provider>;
 }
 
+/** Whether every beUI sound on the page is muted by `setSoundsMuted(true)`. */
+export function useSoundsMuted() {
+  return useSyncExternalStore(subscribeSoundsMuted, soundsMuted, () => false);
+}
+
 export function useSoundSettings(): SoundSettings {
   return useContext(SoundContext);
 }
@@ -76,7 +95,9 @@ export interface UseSoundOptions {
  */
 export function useSound(sound: Sound, { enabled = true, volume = 1 }: UseSoundOptions = {}) {
   const settings = useSoundSettings();
-  const on = enabled && settings.enabled && settings.volume > 0 && volume > 0;
+  const pageMuted = useSoundsMuted();
+  const reduce = useReducedMotion() ?? false;
+  const on = enabled && settings.enabled && !pageMuted && !reduce && settings.volume > 0 && volume > 0;
   // Read by the stable callback, so a caller's effects don't re-run when
   // the settings change.
   const latest = useRef({ on, volume, sound });

@@ -1,3 +1,13 @@
+// beUI's lib/audio-context.ts, shipped with its sound engine in https://beui.dev/r/prompt-input.json and
+// https://beui.dev/r/chat-app.json (MIT, © 2026 Saurabh Chauhan). FrescoKit (D131): a page-wide mute
+// (`setSoundsMuted`) that wins over every SoundProvider, so a setting kept outside React can silence beUI's
+// sounds, and no sound at all while the system asks for reduced motion (beUI plays them regardless).
+//
+// One AudioContext for every synthesized sound on the page: browsers cap concurrent contexts, so they all
+// share this one. It is created on first use and closed once every player is disposed. Every player
+// connects to `audioOutput()` rather than the context's destination, so the page-wide volume and mute
+// reach all of them in one place.
+
 type AudioContextCtor = typeof AudioContext;
 
 let context: AudioContext | null = null;
@@ -19,6 +29,37 @@ export interface SoundSettingsEntry {
 const providers = new Set<SoundSettingsEntry>();
 let allowed = true;
 let volume = 1;
+// FrescoKit (D131): set from outside React (a Forge setting); wins over every provider.
+let muted = false;
+const muteListeners = new Set<() => void>();
+
+/** Mutes, or unmutes, every beUI sound on the page, whatever the providers say. */
+export function setSoundsMuted(next: boolean) {
+  if (muted === next) return;
+  muted = next;
+  for (const listener of muteListeners) listener();
+}
+
+/** Whether `setSoundsMuted(true)` is in force. */
+export function soundsMuted() {
+  return muted;
+}
+
+/** Calls `listener` when the page-wide mute changes; returns the unsubscribe function. */
+export function subscribeSoundsMuted(listener: () => void) {
+  muteListeners.add(listener);
+  return () => {
+    muteListeners.delete(listener);
+  };
+}
+
+/**
+ * FrescoKit (D131): whether the system asks for reduced motion. beUI's sounds accompany its motion, so
+ * they stay silent then too (BRIEF §4.3: delight only where motion is welcome).
+ */
+export function prefersReducedMotion() {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
 
 function applySettings() {
   let chosen: SoundSettingsEntry | undefined;
@@ -67,11 +108,11 @@ export function retainAudioContext() {
 
 /**
  * The shared context, created on first call and resumed if suspended. Null
- * during SSR, in browsers without Web Audio, and while sounds are muted or at
- * zero volume.
+ * during SSR, in browsers without Web Audio, while sounds are muted (by a
+ * provider or `setSoundsMuted`) or at zero volume, and under reduced motion.
  */
 export function getAudioContext(): AudioContext | null {
-  if (!allowed || volume <= 0) return null;
+  if (!allowed || muted || volume <= 0 || prefersReducedMotion()) return null;
   if (!context) {
     if (typeof window === 'undefined') return null;
     const Ctor =
