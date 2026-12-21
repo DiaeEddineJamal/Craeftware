@@ -19,6 +19,8 @@ export type Stacks = { backend: string; frontend: string };
 export type ProjectSummary = {
   id: string;
   path: string;
+  /** A FrescoKit template project, or a project from scratch that only Forge works on (D126). */
+  kind: 'template' | 'scratch';
   found: boolean;
   name: string;
   frescokit: string | null;
@@ -82,7 +84,26 @@ async function health(url: string): Promise<ProjectSummary['health']> {
 
 export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
   const root = path.resolve(entry.path);
-  const base = { id: projectId(root), path: root };
+  if (entry.kind === 'scratch') {
+    // a project from scratch (D126): its folder and git, nothing of the template's
+    const found = fs.existsSync(root) && fs.statSync(root).isDirectory();
+    return {
+      id: projectId(root),
+      path: root,
+      kind: 'scratch',
+      found,
+      name: entry.name ?? path.basename(root),
+      frescokit: null,
+      packages: {},
+      stacks: { backend: 'express', frontend: 'by-hand' },
+      installed: false,
+      git: found ? git(root) : null,
+      core: { intact: true, problems: [] },
+      upgrade: { available: false, packages: {} },
+      health: null,
+    };
+  }
+  const base = { id: projectId(root), path: root, kind: 'template' as const };
   if (!isProject(root))
     return {
       ...base,

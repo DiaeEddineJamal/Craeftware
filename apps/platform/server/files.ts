@@ -30,6 +30,8 @@ export function inside(root: string, rel: string): string {
 }
 
 export function isReadOnly(root: string, rel: string): boolean {
+  // a folder without FrescoKit's manifest (a project from scratch, D126) has no core: nothing is read-only
+  if (!fs.existsSync(path.join(root, 'core', 'manifest.json'))) return false;
   if (rel === 'core' || rel.startsWith('core/')) return true;
   return rel in readManifest(root).files;
 }

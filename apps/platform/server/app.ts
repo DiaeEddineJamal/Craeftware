@@ -39,7 +39,7 @@ import {
   saveModule,
 } from './modules.js';
 import { createJobs, run } from './jobs.js';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
@@ -171,6 +171,10 @@ export function createPlatform({
     if (!e) throw new PlatformError(404, 'project_unknown');
     return e;
   };
+  /** What only a FrescoKit template project has (D126): a project from scratch is refused with 409. */
+  const templateOnly = (id: string) => {
+    if (entry(id).kind === 'scratch') throw new PlatformError(409, 'template_only');
+  };
 
   api.get('/session', (_req, res) => {
     const d = home.read();
@@ -297,6 +301,58 @@ export function createPlatform({
     });
     res.json({ job: job.id, folder });
   });
+  /**
+   * A project from scratch (D126): any folder, with no template, that only Forge works on. Without a
+   * path, a new folder under the projects folder, made a git repository; with one, that folder, made
+   * when missing and used as it is otherwise. Folders every Forge run would copy whole are refused.
+   */
+  api.post('/projects/scratch', async (req, res) => {
+    const name = String(req.body?.name ?? '').trim();
+    if (!name || name.length > 80 || [...name].some((ch) => ch < ' ' || ch === '\x7f'))
+      throw new PlatformError(400, 'scratch_name');
+    const d = home.read();
+    const given = req.body?.path === undefined || req.body?.path === null ? '' : String(req.body.path).trim();
+    // compared as Windows does, without letter case
+    const norm = (x: string) => {
+      const r = path.resolve(x);
+      return process.platform === 'win32' ? r.toLowerCase() : r;
+    };
+    const unsafe = (p: string) => {
+      const n = norm(p);
+      const inHome = path.relative(norm(home.dir), n);
+      return (
+        path.parse(n).root === n ||
+        n === norm(os.homedir()) ||
+        n === norm(d.projectsDir) ||
+        !inHome ||
+        (!inHome.startsWith('..') && !path.isAbsolute(inHome))
+      );
+    };
+    let folder: string;
+    if (!given) {
+      folder = path.join(d.projectsDir, projectName(name));
+      if (fs.existsSync(folder) && (!fs.statSync(folder).isDirectory() || fs.readdirSync(folder).length))
+        throw new PlatformError(400, 'folder_exists', { folder });
+      fs.mkdirSync(folder, { recursive: true });
+      // a folder FrescoKit names itself becomes a git repository; a missing git is fine
+      spawnSync('git', ['init', '--quiet'], { cwd: folder, stdio: 'ignore' });
+    } else {
+      if (!path.isAbsolute(given)) throw new PlatformError(400, 'folder_absolute');
+      folder = path.resolve(given);
+      if (unsafe(folder)) throw new PlatformError(400, 'scratch_folder_unsafe');
+      if (fs.existsSync(folder) && !fs.statSync(folder).isDirectory())
+        throw new PlatformError(400, 'scratch_not_folder');
+      if (!fs.existsSync(folder)) fs.mkdirSync(folder, { recursive: true });
+    }
+    // one spelling per folder: the letter case Windows keeps, and links resolved
+    folder = fs.realpathSync.native(folder);
+    if (given && unsafe(folder)) throw new PlatformError(400, 'scratch_folder_unsafe');
+    if (isProject(folder)) throw new PlatformError(400, 'scratch_is_template');
+    if (d.projects.some((x) => norm(x.path) === norm(folder))) throw new PlatformError(400, 'project_exists');
+    const added = { path: folder, kind: 'scratch' as const, name };
+    home.update((x) => void x.projects.push(added));
+    res.json(await summarize(added));
+  });
   /** Take a project off the list; its folder stays as it is. */
   api.delete('/projects/:id', (req, res) => {
     entry(req.params.id!);
@@ -306,10 +362,12 @@ export function createPlatform({
   api.get('/projects/:id', async (req, res) => {
     const e = entry(req.params.id!);
     const summary = await summarize(e);
+    // a project from scratch has no site definition and no hooks to read (D126)
+    const template = summary.found && summary.kind === 'template';
     res.json({
       ...summary,
-      site: summary.found ? describeSite(summary.path) : null,
-      hooks: summary.found ? hookNames(summary.path) : [],
+      site: template ? describeSite(summary.path) : null,
+      hooks: template ? hookNames(summary.path) : [],
       canvas: e.canvas ?? {},
     });
   });
@@ -329,8 +387,11 @@ export function createPlatform({
 
   /** The code tab: the tree, a file, saving one the client may change (files.ts). */
   const projectRoot = (id: string) => {
-    const root = path.resolve(entry(id).path);
-    if (!isProject(root)) throw new PlatformError(404, 'project_missing');
+    const e = entry(id);
+    const root = path.resolve(e.path);
+    // a project from scratch is any folder that is still there (D126); a template one needs its manifest
+    const there = e.kind === 'scratch' ? fs.existsSync(root) && fs.statSync(root).isDirectory() : isProject(root);
+    if (!there) throw new PlatformError(404, 'project_missing');
     return root;
   };
   api.get('/projects/:id/files', (req, res) => {
@@ -346,10 +407,12 @@ export function createPlatform({
   /** The whole project as a .zip (D101): what builds it, without node_modules, builds, git or .env. */
   // running a project here, to open its back office (D109): status, start, stop
   api.get('/projects/:id/run', (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     res.json(runner.status(req.params.id!, path.basename(root)));
   });
   api.post('/projects/:id/run', (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     const name = path.basename(root);
     if (req.query.restart === '1') runner.stop(req.params.id!);
@@ -365,12 +428,14 @@ export function createPlatform({
     res.json(runner.status(req.params.id!, name));
   });
   api.post('/projects/:id/run/stop', (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     runner.stop(req.params.id!);
     res.json(runner.status(req.params.id!, path.basename(root)));
   });
   /** The project's own colour from its site definition, for the back office credentials card (D125). */
   api.get('/projects/:id/brand', (req, res) => {
+    templateOnly(req.params.id!);
     res.json(siteBrand(projectRoot(req.params.id!)));
   });
   /** The project's commits over the last year, from its git history (D108). */
@@ -378,6 +443,7 @@ export function createPlatform({
     res.json(activityOf(projectRoot(req.params.id!)));
   });
   api.get('/projects/:id/export', (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     const name = path.basename(root);
     res.setHeader('Content-Type', 'application/zip');
@@ -408,6 +474,7 @@ export function createPlatform({
    * the project's past upgrades, from git.
    */
   api.get('/projects/:id/upgrade', async (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     try {
       res.json(await planUpgrade(root));
@@ -418,6 +485,7 @@ export function createPlatform({
     }
   });
   api.post('/projects/:id/upgrade', (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     const install = req.body?.install !== false;
     const job = jobs.start('upgrade', async (log) => {
@@ -434,6 +502,7 @@ export function createPlatform({
     res.json({ job: job.id });
   });
   api.get('/projects/:id/history', (req, res) => {
+    templateOnly(req.params.id!);
     res.json(upgradeHistory(projectRoot(req.params.id!)));
   });
 
@@ -447,10 +516,12 @@ export function createPlatform({
     return d.ok ? d.site.collections.filter((c) => !c.module).map((c) => c.name) : undefined;
   };
   api.get('/projects/:id/modules', (req, res) => {
+    templateOnly(req.params.id!);
     res.json(listModules(projectRoot(req.params.id!)));
   });
   /** What the project came with (D116): its own collections and forms, and the platform's sections. */
   api.get('/projects/:id/modules/included', (req, res) => {
+    templateOnly(req.params.id!);
     const d = describeSite(projectRoot(req.params.id!));
     const site = d.ok ? d.site : null;
     res.json({
@@ -485,7 +556,9 @@ export function createPlatform({
     const root = projectRoot(req.params.id!);
     const f = uploads.file(req.params.id!, req.params.img!);
     if (!f) fail404();
-    const rel = `custom/assets/${req.params.img!.slice(9)}`;
+    // a template project serves custom/assets; a project from scratch gets assets/ at its root (D126)
+    const folder = entry(req.params.id!).kind === 'scratch' ? 'assets' : 'custom/assets';
+    const rel = `${folder}/${req.params.img!.slice(9)}`;
     const target = path.join(root, rel);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(f!, target);
@@ -938,7 +1011,9 @@ export function createPlatform({
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     const out = ai.apply(root, c.run, files);
     // a module the AI wrote reaches the back office through the modules index (D116)
-    if (out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f))) writeIndex(root);
+    // only in a template project: a project from scratch may have its own custom/modules/ (D126)
+    if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
+      writeIndex(root);
     settle(pid, c.id, 'applied', out.applied);
     res.json(out);
   });
@@ -953,6 +1028,7 @@ export function createPlatform({
 
   // a Nest or Spring Boot project's modules are generated from their specs after every change (D63, D78)
   api.put('/projects/:id/modules/:name', async (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     const spec = { ...(req.body?.spec ?? {}), name: req.params.name };
     const saved = saveModule(root, spec, { slot: req.body?.slot === true, siteCollections: siteCollections(root) });
@@ -960,6 +1036,7 @@ export function createPlatform({
     res.json(saved);
   });
   api.delete('/projects/:id/modules/:name', async (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     const removed = removeModule(root, req.params.name!);
     // a removed module's service on Nest or Spring Boot is deleted, or set aside when it was changed (D80)
@@ -967,12 +1044,14 @@ export function createPlatform({
     res.json({ ...removed, retired });
   });
   api.post('/projects/:id/modules/:name/promote', (req, res) => {
+    templateOnly(req.params.id!);
     res.json(promote(projectRoot(req.params.id!), req.params.name!, libraryDir));
   });
   api.get('/library', (_req, res) => {
     res.json(listShared(libraryDir));
   });
   api.post('/projects/:id/modules/from-library', async (req, res) => {
+    templateOnly(req.params.id!);
     const root = projectRoot(req.params.id!);
     const added = addShared(root, String(req.body?.name ?? ''), libraryDir, siteCollections(root));
     await generate(root);
@@ -1056,10 +1135,12 @@ export function createPlatform({
   });
   /** A project's database (D117): read without its secret, or changed. */
   api.get('/projects/:id/database', (req, res) => {
+    templateOnly(req.params.id!);
     const db = entry(req.params.id!).database ?? { kind: 'local' as const };
     res.json(db.kind === 'hosted' ? { kind: 'hosted', provider: db.provider, host: hostOf(db.url) } : db);
   });
   api.put('/projects/:id/database', (req, res) => {
+    templateOnly(req.params.id!);
     const id = req.params.id!;
     entry(id);
     const db = checkedDatabase(req.body) ?? { kind: 'local' as const };

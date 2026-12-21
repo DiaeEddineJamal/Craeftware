@@ -11,7 +11,9 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkModule, create } from '@frescokit/cli';
 import { createPlatform } from '../server/app.js';
+import { isReadOnly } from '../server/files.js';
 import { createHome } from '../server/home.js';
+import { createUploads } from '../server/memory.js';
 import { projectId } from '../server/projects.js';
 
 const TOKEN = 'test-token-0123456789';
@@ -248,6 +250,15 @@ describe('the code tab’s files', () => {
   });
   const put = (p: string, content: string) =>
     api(`/api/projects/${id}/file`, { method: 'PUT', body: JSON.stringify({ path: p, content }) });
+
+  it('has no read-only files in a folder without FrescoKit’s manifest (D126), and keeps core read-only in a template', () => {
+    const plain = fs.mkdtempSync(path.join(dir, 'plain-'));
+    fs.mkdirSync(path.join(plain, 'core'));
+    fs.writeFileSync(path.join(plain, 'core', 'x.ts'), '');
+    expect(isReadOnly(plain, 'core/x.ts')).toBe(false);
+    expect(isReadOnly(plain, 'core')).toBe(false);
+    expect(isReadOnly(root, 'core/x.ts')).toBe(true);
+  });
 
   it('lists the project’s files, core and fingerprinted ones marked read-only, never .env or node_modules', async () => {
     const files = (await json(await api(`/api/projects/${id}/files`))).body as { path: string; readOnly: boolean }[];
@@ -495,5 +506,141 @@ describe('the module builder on a Spring Boot project', () => {
     expect(removed.body.retired).toEqual([{ file: 'custom/modules/dealers/DealersService.java', to: null }]);
     expect(fs.existsSync(path.join(spring, 'custom/modules/dealers/DealersService.java'))).toBe(false);
     expect(checkCore(spring)).toEqual([]);
+  });
+});
+
+describe('projects from scratch (D126)', () => {
+  const scratchApi = (body: object) => api('/api/projects/scratch', { method: 'POST', body: JSON.stringify(body) });
+  const home = () => createHome(path.join(dir, 'home'));
+  let id: string;
+  let folder: string;
+
+  it('makes a new folder in the projects folder, a git repository, and refuses the same name twice', async () => {
+    const r = await json(await scratchApi({ name: 'Side Project' }));
+    expect(r.status).toBe(200);
+    folder = fs.realpathSync.native(path.join(dir, 'new-clients', 'side-project'));
+    expect(r.body).toMatchObject({ kind: 'scratch', found: true, name: 'Side Project', path: folder });
+    expect(fs.existsSync(path.join(folder, '.git'))).toBe(true);
+    id = r.body.id;
+    expect(id).toBe(projectId(folder));
+    fs.writeFileSync(path.join(folder, 'README.md'), '# side\n');
+    expect((await json(await scratchApi({ name: 'Side Project' }))).body).toMatchObject({ error: 'folder_exists' });
+  });
+
+  it('uses an existing folder as it is, without making it a git repository', async () => {
+    const existing = path.join(dir, 'existing-repo');
+    fs.mkdirSync(existing);
+    fs.writeFileSync(path.join(existing, 'main.py'), 'print(1)\n');
+    const r = await json(await scratchApi({ name: 'Existing', path: existing }));
+    expect(r.status).toBe(200);
+    expect(fs.readdirSync(existing)).toEqual(['main.py']);
+    expect(fs.readFileSync(path.join(existing, 'main.py'), 'utf8')).toBe('print(1)\n');
+    // a missing folder given by its path is made, without git
+    const missing = path.join(dir, 'made', 'here');
+    expect((await scratchApi({ name: 'Made', path: missing })).status).toBe(200);
+    expect(fs.readdirSync(missing)).toEqual([]);
+  });
+
+  it('refuses wrong names and folders', async () => {
+    const error = async (body: object) => (await json(await scratchApi(body))).body.error;
+    expect(await error({ name: '' })).toBe('scratch_name');
+    expect(await error({ name: '   ' })).toBe('scratch_name');
+    expect(await error({ name: 'x'.repeat(81) })).toBe('scratch_name');
+    expect(await error({ name: 'a\u0007b' })).toBe('scratch_name');
+    expect(await error({ name: 'Rel', path: 'relative/folder' })).toBe('folder_absolute');
+    const file = path.join(dir, 'a-file.txt');
+    fs.writeFileSync(file, 'x');
+    expect(await error({ name: 'File', path: file })).toBe('scratch_not_folder');
+    expect(await error({ name: 'Projects', path: path.join(dir, 'new-clients') })).toBe('scratch_folder_unsafe');
+    expect(await error({ name: 'Home', path: os.homedir() })).toBe('scratch_folder_unsafe');
+    expect(await error({ name: 'Root', path: path.parse(dir).root })).toBe('scratch_folder_unsafe');
+    expect(await error({ name: 'Platform', path: path.join(dir, 'home') })).toBe('scratch_folder_unsafe');
+    expect(await error({ name: 'Inside', path: path.join(dir, 'home', 'conversations') })).toBe(
+      'scratch_folder_unsafe',
+    );
+    expect(await error({ name: 'Template', path: path.join(dir, 'new-clients', 'atlas-cafe') })).toBe(
+      'scratch_is_template',
+    );
+    expect(await error({ name: 'Again', path: folder })).toBe('project_exists');
+    // the same folder spelt in another letter case is the same folder on Windows
+    if (process.platform === 'win32')
+      expect(await error({ name: 'Again', path: folder.toUpperCase() })).toBe('project_exists');
+  });
+
+  it('lists it as a project from scratch, and an older entry without a kind as a template', async () => {
+    const list = (await json(await api('/api/projects'))).body as any[];
+    expect(list.find((p) => p.id === id)).toMatchObject({
+      kind: 'scratch',
+      found: true,
+      frescokit: null,
+      upgrade: { available: false },
+      core: { intact: true },
+      health: null,
+    });
+    expect(list.find((p) => p.name === 'atlas-cafe')).toMatchObject({ kind: 'template' });
+    const one = (await json(await api(`/api/projects/${id}`))).body;
+    expect(one).toMatchObject({ kind: 'scratch', site: null, hooks: [] });
+    expect(one.git).not.toBeNull();
+  });
+
+  it('refuses every template-only route with template_only', async () => {
+    const routes: [string, string][] = [
+      ['GET', 'run'],
+      ['POST', 'run'],
+      ['POST', 'run/stop'],
+      ['GET', 'brand'],
+      ['GET', 'export'],
+      ['GET', 'upgrade'],
+      ['POST', 'upgrade'],
+      ['GET', 'history'],
+      ['GET', 'modules'],
+      ['GET', 'modules/included'],
+      ['PUT', 'modules/news'],
+      ['DELETE', 'modules/news'],
+      ['POST', 'modules/news/promote'],
+      ['POST', 'modules/from-library'],
+      ['GET', 'database'],
+      ['PUT', 'database'],
+    ];
+    for (const [method, route] of routes) {
+      const r = await json(
+        await api(`/api/projects/${id}/${route}`, { method, ...(method === 'GET' ? {} : { body: '{}' }) }),
+      );
+      expect([method, route, r.status, r.body.error]).toEqual([method, route, 409, 'template_only']);
+    }
+  });
+
+  it('opens Forge’s routes to it', async () => {
+    for (const route of ['atelier/context', 'conversations', 'ai/skills'])
+      expect([route, (await api(`/api/projects/${id}/${route}`)).status]).toEqual([route, 200]);
+    const term = await json(await api(`/api/projects/${id}/terminals`, { method: 'POST', body: '{}' }));
+    expect(term.status).toBe(200);
+    platform.terminals.closeAll();
+  });
+
+  it('saves an AI image into assets/ at its root', async () => {
+    const png = path.join(dir, 'made.png');
+    fs.writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const img = createUploads(path.join(dir, 'home')).keep(id, png);
+    const r = await json(await api(`/api/projects/${id}/atelier/images/${img}/save`, { method: 'POST' }));
+    expect(r).toMatchObject({ status: 200, body: { path: 'assets/made.png' } });
+    expect(fs.existsSync(path.join(folder, 'assets', 'made.png'))).toBe(true);
+  });
+
+  it('shows a folder that went as missing, without failing', async () => {
+    const gone = fs.realpathSync.native(path.join(dir, 'made', 'here'));
+    fs.rmSync(gone, { recursive: true });
+    const list = (await json(await api('/api/projects'))).body as any[];
+    expect(list.find((p) => p.path === gone)).toMatchObject({ kind: 'scratch', found: false });
+    expect((await json(await api(`/api/projects/${projectId(gone)}/conversations`))).body).toEqual({
+      error: 'project_missing',
+    });
+  });
+
+  it('still reads a template project’s database when its folder went', async () => {
+    const away = path.join(dir, 'gone-template');
+    home().update((d) => void d.projects.push({ path: away, database: { kind: 'local' } }));
+    const r = await json(await api(`/api/projects/${projectId(away)}/database`));
+    expect(r).toMatchObject({ status: 200, body: { kind: 'local' } });
   });
 });

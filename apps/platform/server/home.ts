@@ -8,6 +8,13 @@ import path from 'node:path';
 
 export type ProjectEntry = {
   path: string;
+  /**
+   * 'scratch' for a project from scratch (D126): any folder, with no template, that only Forge works on.
+   * Missing means a FrescoKit template project, so older platform.json files keep working.
+   */
+  kind?: 'scratch';
+  /** A project from scratch's name, as typed when it was made (D126). */
+  name?: string;
   /** The deployed API, whose /api/health the dashboard pings. */
   url?: string;
   /** Block positions on the canvas, by block id. */
