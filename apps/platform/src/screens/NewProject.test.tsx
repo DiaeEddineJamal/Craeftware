@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
-import { NewProject, ScratchForm } from './NewProject';
+import { NewProject, ScratchForm, scratchFolder } from './NewProject';
 
 function mount(at: string, routes: Record<string, (body: any) => [number, unknown]>) {
   localStorage.setItem('fk-platform-locale', 'en');
@@ -88,5 +88,15 @@ describe('a new project (D126)', () => {
         ),
       ).toBeTruthy(),
     );
+  });
+});
+
+describe('the folder a project from scratch is given (D126)', () => {
+  it('is the Latin slug for a Latin name, and keeps the letters of any other', () => {
+    expect(scratchFolder('Side Project')).toBe('side-project');
+    expect(scratchFolder('Q3 / Q4 report')).toBe('q3-q4-report');
+    expect(scratchFolder('Client Atlas')).toBe('client-atlas');
+    expect(scratchFolder('مقهى الأطلس')).toBe('مقهى-الأطلس');
+    expect(scratchFolder('...')).toBe('project');
   });
 });

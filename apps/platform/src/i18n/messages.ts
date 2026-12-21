@@ -2154,15 +2154,31 @@ export const messages = {
   ai_import_close: { fr: 'Fermer', en: 'Close', ar: 'إغلاق' },
   ai_import_go: { fr: 'Reprendre', en: 'Bring in', ar: 'استيراد' },
   ai_import_skip: { fr: 'Passer', en: 'Skip', ar: 'تخطٍّ' },
-  ai_import_done: {
-    fr: '{n, plural, one {# conversation reprise} other {# conversations reprises}}.',
-    en: '{n, plural, one {# conversation brought in} other {# conversations brought in}}.',
-    ar: 'المحادثات المستوردة: {n}.',
+  ai_import_part_new: {
+    fr: '{n, plural, one {# conversation reprise} other {# conversations reprises}}',
+    en: '{n, plural, one {# conversation brought in} other {# conversations brought in}}',
+    ar: 'محادثات مستوردة: {n}',
   },
-  ai_import_done_partial: {
-    fr: '{n, plural, one {# conversation reprise} other {# conversations reprises}}, {failed} illisible(s).',
-    en: '{n, plural, one {# conversation brought in} other {# conversations brought in}}, {failed} could not be read.',
-    ar: 'المحادثات المستوردة: {n}، وتعذّرت قراءة {failed}.',
+  ai_import_part_skipped: { fr: '{n} déjà dans Forge', en: '{n} already in Forge', ar: 'موجودة مسبقًا في Forge: {n}' },
+  ai_import_part_instructions: {
+    fr: '{n, plural, one {# fichier d’instructions ajouté} other {# fichiers d’instructions ajoutés}}',
+    en: '{n, plural, one {# instruction file added} other {# instruction files added}}',
+    ar: 'ملفات تعليمات مضافة: {n}',
+  },
+  ai_import_part_notes: {
+    fr: '{n, plural, one {# note en mémoire} other {# notes en mémoire}}',
+    en: '{n, plural, one {# memory note} other {# memory notes}}',
+    ar: 'ملاحظات في الذاكرة: {n}',
+  },
+  ai_import_part_failed: {
+    fr: '{n, plural, one {# illisible} other {# illisibles}}',
+    en: '{n} could not be read',
+    ar: 'تعذّرت قراءة: {n}',
+  },
+  ai_import_part_nothing: {
+    fr: 'Rien de nouveau à reprendre.',
+    en: 'Nothing new to bring in.',
+    ar: 'لا شيء جديد للاستيراد.',
   },
   ai_import_from: {
     fr: 'Importée de {cli}, {date}',

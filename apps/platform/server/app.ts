@@ -332,16 +332,26 @@ export function createPlatform({
    * when missing and used as it is otherwise. Folders every Forge run would copy whole are refused.
    */
   /**
-   * The folder a project's name becomes: NewClient's `slug`, so the form's hint names this folder.
-   * Not `projectName`, which first takes the last part of a path ('Q3 / Q4' would be 'q4').
+   * The folder a project's name becomes: NewClient's `slug` for a Latin name, its own letters otherwise,
+   * as the form's hint shows. Not `projectName`, which first takes the last part of a path ('Q3 / Q4' would be 'q4').
    */
-  const folderName = (name: string) =>
+  const latin = (name: string) =>
     name
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9-]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'client';
+  // a name with no Latin letters or digits keeps its own letters (an Arabic name), never a shared 'client';
+  // the form's hint is the same rule (scratchFolder in src/screens/NewProject.tsx)
+  const folderName = (name: string) =>
+    latin(name) !== 'client' || /client/i.test(name)
+      ? latin(name)
+      : name
+          .normalize('NFC')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}-]+/gu, '-')
+          .replace(/^-+|-+$/g, '') || 'project';
   api.post('/projects/scratch', async (req, res) => {
     const name = String(req.body?.name ?? '').trim();
     if (!name || name.length > 80 || [...name].some((ch) => ch < ' ' || ch === '\x7f'))

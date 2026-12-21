@@ -20,6 +20,20 @@ import { foundAnything, ImportHistoryDialog, scanImport, type ImportScan } from 
 import type { MessageKey } from '@/i18n/messages';
 import { slug } from './NewClient';
 
+/**
+ * The folder a project from scratch is given from its name (D126): NewClient's slug when the name has Latin
+ * letters or digits; otherwise the name's own letters (an Arabic name keeps them), never a shared 'client'.
+ * The server makes the same folder (folderName in server/app.ts).
+ */
+export const scratchFolder = (name: string) =>
+  slug(name) !== 'client' || /client/i.test(name)
+    ? slug(name)
+    : name
+        .normalize('NFC')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}-]+/gu, '-')
+        .replace(/^-+|-+$/g, '') || 'project';
+
 function Choice({ to, icon: Glyph, title, lead }: { to: string; icon: Icon; title: MessageKey; lead: MessageKey }) {
   const { t } = useI18n();
   return (
@@ -190,7 +204,7 @@ export function ScratchForm() {
               <p className="text-xs text-muted-foreground">
                 {t('scratch_folder_new', { path: '' })}
                 <span className="font-mono break-all" dir="ltr">
-                  {`${projectsDir}${sep}${slug(name.trim())}`}
+                  {`${projectsDir}${sep}${scratchFolder(name.trim())}`}
                 </span>
               </p>
             ) : null}

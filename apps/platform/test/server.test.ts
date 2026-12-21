@@ -527,12 +527,21 @@ describe('projects from scratch (D126)', () => {
     expect((await json(await scratchApi({ name: 'Side Project' }))).body).toMatchObject({ error: 'folder_exists' });
   });
 
+  it('keeps an Arabic name’s own letters for its folder, so two Arabic names are two folders', async () => {
+    const a = await json(await scratchApi({ name: 'مقهى الأطلس' }));
+    expect(a.status).toBe(200);
+    expect(a.body.path).toBe(fs.realpathSync.native(path.join(dir, 'new-clients', 'مقهى-الأطلس')));
+    const b = await json(await scratchApi({ name: 'مطبخ' }));
+    expect(b.status).toBe(200);
+    expect(b.body.path).toBe(fs.realpathSync.native(path.join(dir, 'new-clients', 'مطبخ')));
+  });
+
   it('names the new folder as the form’s hint does, even with a slash or dots in the name', async () => {
     const r = await json(await scratchApi({ name: 'Q3 / Q4 report' }));
     expect(r.status).toBe(200);
     expect(r.body.path).toBe(fs.realpathSync.native(path.join(dir, 'new-clients', 'q3-q4-report')));
     const dots = await json(await scratchApi({ name: '..' }));
-    expect(dots.body.path).toBe(fs.realpathSync.native(path.join(dir, 'new-clients', 'client')));
+    expect(dots.body.path).toBe(fs.realpathSync.native(path.join(dir, 'new-clients', 'project')));
   });
 
   it('uses an existing folder as it is, without making it a git repository', async () => {

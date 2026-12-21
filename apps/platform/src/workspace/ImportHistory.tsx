@@ -120,8 +120,17 @@ export function ImportStep({
     void qc.invalidateQueries({ queryKey: ['ai-import', projectId] });
     if (e.type === 'failed') return toast.error(t(errorKey(new PlatformError(0, e.error))));
     const r = e.result as ImportResult;
-    const n = r.conversations + r.skipped;
-    toast.success(t(r.failed ? 'ai_import_done_partial' : 'ai_import_done', { n, failed: r.failed }));
+    // what really came in: new conversations, ones already there, instructions, memory notes
+    const parts = [
+      r.conversations ? t('ai_import_part_new', { n: r.conversations }) : '',
+      r.skipped ? t('ai_import_part_skipped', { n: r.skipped }) : '',
+      r.instructions ? t('ai_import_part_instructions', { n: r.instructions }) : '',
+      r.notes ? t('ai_import_part_notes', { n: r.notes }) : '',
+      r.failed ? t('ai_import_part_failed', { n: r.failed }) : '',
+    ].filter(Boolean);
+    const say = parts.length ? parts.join(' · ') : t('ai_import_part_nothing');
+    if (r.failed && !r.conversations && !r.instructions) toast.error(say);
+    else toast.success(say);
     for (const cli of r.unsummarized ?? []) toast.error(t('ai_import_summary_failed', { cli: CLI_LABEL[cli] }));
     onDone();
   });
