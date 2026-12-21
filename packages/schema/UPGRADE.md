@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## 0.3.0
+
+- **New: safe addresses** (`isSafeAddress`, `addressProblems`, `cleanAddresses`): which addresses a link, an image or a video may hold, and finding or emptying the others in a document.
+- To do: a default in the site definition with another scheme (`whatsapp:`, `data:`…) is no longer published; the API's log names it at start. Use `https://wa.me/…` for WhatsApp.
+
 ## 0.2.0
 
 - **New: module specs** (`ModuleSpec`, `checkModuleSpec`, `withModules`, DECISIONS.md D51–D53): stack-neutral collections made with the platform's module builder, kept in `custom/modules/`.
