@@ -974,6 +974,9 @@ export function createPlatform({
     const root = projectRoot(pid);
     const cli = String(req.body?.cli ?? '');
     const prompt = String(req.body?.prompt ?? '');
+    // what the AI reads before the request but the person's bubble does not show: what was pointed at in
+    // the browser, what an image's marks are (D123, D124; review fix D128). It goes to the first step only
+    const note = typeof req.body?.note === 'string' ? req.body.note : '';
     // searching the web is a choice per request, for both CLIs (D104, D114); the model, effort and skill are checked (D115)
     const web = req.body?.web === true;
     const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv, {
@@ -1005,7 +1008,7 @@ export function createPlatform({
     ];
     const lead = /^\s*@(claude|codex)\b/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined;
     const first = (lead ?? cli) as CliName;
-    await ai.check(root, first, prompt);
+    await ai.check(root, first, note + prompt);
     const picks = (req.body?.choices ?? {}) as Partial<
       Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown; ultracode?: unknown }>
     >;
@@ -1081,7 +1084,7 @@ export function createPlatform({
           log(l);
         };
         try {
-          const r = await ai.run(root, step.cli, step.prompt, tee, {
+          const r = await ai.run(root, step.cli, n === 0 ? note + step.prompt : step.prompt, tee, {
             web,
             context,
             continue: runFrom,

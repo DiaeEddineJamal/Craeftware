@@ -734,16 +734,31 @@ const IMAGE_ASK =
 
 /** Pictures whose reveal has played on this page: going back to a conversation does not play it again. */
 const REVEALED = new Set<string>();
-/** A picture finished this recently plays Rare UI's Grid Reveal; older ones are simply shown. */
-const FRESH_MS = 10 * 60_000;
+/**
+ * Turns this page saw at work, until they ended (review fix D128): their pictures play Rare UI's Grid
+ * Reveal; the others are simply shown. Watching, rather than a time since the turn started, means a long
+ * turn still reveals its picture, and a conversation opened later does not replay one.
+ */
+const WATCHED = new Set<string>();
+export const watchTurn = (id: string) => void WATCHED.add(id);
 
 /**
  * A picture the AI made, in its own proportions (D123). Freshly made, Rare UI's Grid Reveal resolves
  * into it, at its own ratio; then, as for older pictures, the picture itself, which a click opens.
  */
-function MadeImage({ src, name, madeAt, onOpen }: { src: string; name: string; madeAt: string; onOpen(): void }) {
+export function MadeImage({
+  src,
+  name,
+  turnId,
+  onOpen,
+}: {
+  src: string;
+  name: string;
+  turnId: string;
+  onOpen(): void;
+}) {
   const { t } = useI18n();
-  const [done, setDone] = useState(() => REVEALED.has(src) || !(Date.now() - Date.parse(madeAt) < FRESH_MS));
+  const [done, setDone] = useState(() => REVEALED.has(src) || !WATCHED.has(turnId));
   const [ratio, setRatio] = useState<number | null>(null);
   // the picture's own ratio first, so the grid has its frame
   useEffect(() => {
@@ -793,7 +808,7 @@ function TurnImages({
   turn: Turn;
   projectId: string;
   run: string | null;
-  onRequest?(text: string, files: File[]): Promise<void>;
+  onRequest?(text: string, files: File[], note: string): Promise<void>;
   busy?: boolean;
 }) {
   const { t } = useI18n();
@@ -832,7 +847,7 @@ function TurnImages({
             <MadeImage
               src={img.src}
               name={img.name}
-              madeAt={turn.at}
+              turnId={turn.id}
               onOpen={() => setOpen({ src: img.src, name: img.name })}
             />
             <div className="absolute end-2 top-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
@@ -877,7 +892,7 @@ function SavedTurn({
   turn: Turn;
   projectId: string;
   run: string | null;
-  onImageRequest?(text: string, files: File[]): Promise<void>;
+  onImageRequest?(text: string, files: File[], note: string): Promise<void>;
   busy?: boolean;
 }) {
   const { t, locale } = useI18n();
@@ -1052,7 +1067,8 @@ function Session({
     (name) => setPrompt(prompt.replace(/@\w*$/, `@${name} `)),
   );
   const choice = choices.all[cli] ?? {};
-  type Live = { prompt: string; web: boolean; cli: CliName; attached?: SentFile[] };
+  /** `until`: the job has ended; the turns saved before it, the only ones shown until the conversation is read again. */
+  type Live = { prompt: string; web: boolean; cli: CliName; attached?: SentFile[]; until?: Set<string> };
   // a conversation just made for the first request: its job comes along in the navigation
   const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
   const [live, setLive] = useState<Live | null>(arrival?.job ? (arrival.live ?? null) : null);
@@ -1070,6 +1086,10 @@ function Session({
     refetchInterval: (q) => (q.state.data?.turns.some((x) => x.outcome === 'working') && !live ? 2000 : false),
   });
   const c = conversation.data;
+  // a turn seen at work here (this tab's job, or one followed from another tab) reveals its pictures (D128)
+  useEffect(() => {
+    for (const x of c?.turns ?? []) if (x.outcome === 'working') watchTurn(x.id);
+  }, [c]);
   const lastCli = c?.turns.at(-1)?.cli;
   const cliPicked = useRef(false);
   useEffect(() => {
@@ -1085,10 +1105,21 @@ function Session({
       setFailed(true);
       toast.error(t(errorKey(new PlatformError(0, e.error))));
     }
-    // the turn is saved by now: the thread shows it from the conversation
-    setLive(null);
+    // the turn is saved by now: the thread shows it from the conversation once that is read again. Until
+    // then the live turn stays, its image grid included, so nothing blinks out between the two (D128)
     setChosen(null);
-    refresh();
+    const key = ['conversation', projectId, cid];
+    const until = new Set(
+      (qc.getQueryData<Conversation>(key)?.turns ?? []).filter((x) => x.outcome !== 'working').map((x) => x.id),
+    );
+    setLive((l) => (l ? { ...l, until } : l));
+    void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+    void qc.refetchQueries({ queryKey: key }).finally(() => {
+      // the turns this job made: this page watched them, so their pictures are revealed
+      for (const x of qc.getQueryData<Conversation>(key)?.turns ?? []) if (!until.has(x.id)) watchTurn(x.id);
+      // after the conversation's new turns have rendered (hidden while `until` holds)
+      setTimeout(() => setLive(null), 0);
+    });
   });
 
   useEffect(() => {
@@ -1107,11 +1138,20 @@ function Session({
 
   // messages sent while it works (steering, D116): shown under the request, answered in the run
   const [steered, setSteered] = useState<string[]>([]);
-  /** The request, with the attachments waiting in the composer and any given here (an image's marks, D123). */
-  const send = async (text: string, extra: NewAttachment[] = []) => {
+  /**
+   * The request, with the attachments waiting in the composer and any given here (an image's marks, D123).
+   * `from.viewer`: sent from the image viewer, which keeps its marks and words and shows the error itself
+   * when this fails, so the composer is left alone and the error is thrown back (review fix D128).
+   */
+  const send = async (text: string, extra: NewAttachment[] = [], from: { note?: string; viewer?: boolean } = {}) => {
     const items = [...(attachments?.items ?? []), ...extra];
+    const failed = (e: unknown) => {
+      if (from.viewer) throw e;
+      setPrompt(text);
+      toast.error(t(errorKey(e)));
+    };
     if (job.running && cid) {
-      setPrompt('');
+      if (!from.viewer) setPrompt('');
       try {
         const r = await api<{ mode: 'live' | 'queued' }>(`/api/projects/${projectId}/conversations/${cid}/steer`, {
           body: { text },
@@ -1119,8 +1159,7 @@ function Session({
         setSteered((x) => [...x, text]);
         if (r.mode === 'queued') toast(t('ai_steer_queued'));
       } catch (e) {
-        setPrompt(text);
-        toast.error(t(errorKey(e)));
+        failed(e);
       }
       return;
     }
@@ -1134,13 +1173,15 @@ function Session({
     try {
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
-      const pointed = attachmentsText(items);
+      // read by the AI before the request, kept out of the person's bubble (D124, D123; review fix D128)
+      const note = attachmentsText(items) + (from.note ? `${from.note}\n\n` : '');
       const skill = skillIn(text);
       const asked = skill ? text.slice(skill.length + 1).trim() : text;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
         body: {
           cli,
-          prompt: pointed + asked,
+          prompt: asked,
+          ...(note ? { note } : {}),
           web: useWeb,
           model: choice.model,
           effort: choice.effort,
@@ -1165,14 +1206,13 @@ function Session({
         navigate(`/atelier/${projectId}/${id}`, { state: { job: r.job, live: next } });
       }
     } catch (e) {
-      setPrompt(text);
-      toast.error(t(errorKey(e)));
+      failed(e);
     }
   };
   // a change asked from the image viewer: its marked copy and mask go up as attachments, then the request
-  const requestImageChange = async (text: string, files: File[]) => {
+  const requestImageChange = async (text: string, files: File[], note: string) => {
     const added = await uploadAttachments(projectId, files);
-    await send(text, added);
+    await send(text, added, { note, viewer: true });
   };
   const stop = () => {
     const run = runOf(job.lines);
@@ -1274,7 +1314,9 @@ function Session({
   if (cid && conversation.error)
     return <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>;
 
-  const saved = (c?.turns ?? []).filter((x) => !(live && x.outcome === 'working'));
+  const saved = (c?.turns ?? []).filter(
+    (x) => !live || (x.outcome !== 'working' && (!live.until || live.until.has(x.id))),
+  );
   // what the conversation used, and by which model (D115)
   const used = (c?.turns ?? []).filter((x) => x.usage);
   const total = used.length
@@ -1390,7 +1432,7 @@ function Session({
                 }}
               />
               {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
-              {job.running && IMAGE_ASK.test(live.prompt) ? (
+              {(job.running || live.until) && IMAGE_ASK.test(live.prompt) ? (
                 // where the finished image appears (TurnImages), in the same grid
                 <div className="grid max-w-md">
                   <GridReveal src={null} aspect={4 / 3} caption={t('ai_img_generating')} />

@@ -1,10 +1,22 @@
 /* Rare UI's Scratch Card and Grid Reveal, as copied (D123, D125): the props FrescoKit relies on. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
 import ScratchCard from './scratch-card';
 import { GridReveal } from './grid-reveal';
 
+// happy-dom cancels motion's animations: skip them, as the platform's tests do
+MotionGlobalConfig.skipAnimations = true;
+
+// motion reads the reduced-motion setting once per page; the grid's own hook is steered here instead
+const motionPrefs = vi.hoisted(() => ({ reduce: false }));
+vi.mock('motion/react', async (actual) => ({
+  ...(await actual<Record<string, unknown>>()),
+  useReducedMotion: () => motionPrefs.reduce,
+}));
+
 function prefersReduced(on: boolean) {
+  motionPrefs.reduce = on;
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
@@ -95,5 +107,41 @@ describe("Rare UI's Grid Reveal", () => {
     expect(screen.getByRole('img', { name: 'A cinematic city' })).toBeTruthy();
     expect(container.querySelector('.start-3')).not.toBeNull();
     expect(container.querySelector('.left-3')).toBeNull();
+  });
+
+  // a picture that loads (or fails) on the next tick, as the browser's would
+  function fakeImages() {
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      naturalWidth = 400;
+      naturalHeight = 300;
+      crossOrigin = '';
+      decoding = '';
+      set src(url: string) {
+        setTimeout(() => (url.includes('broken') ? this.onerror?.() : this.onload?.()), 0);
+      }
+    }
+    vi.stubGlobal('Image', FakeImage);
+  }
+
+  it('under reduced motion, settles on the picture and says so once it has loaded (D128)', async () => {
+    prefersReduced(true);
+    fakeImages();
+    const onRevealComplete = vi.fn();
+    // no caption: its motion fade is not what is checked here, and happy-dom trips over it
+    render(<GridReveal src="/hero.png" aspect={4 / 3} onRevealComplete={onRevealComplete} />);
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(onRevealComplete).toHaveBeenCalledOnce();
+  });
+
+  it('reports a picture that cannot load (D128)', async () => {
+    fakeImages();
+    const onError = vi.fn();
+    const onRevealComplete = vi.fn();
+    render(<GridReveal src="/broken.png" onError={onError} onRevealComplete={onRevealComplete} />);
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(onError).toHaveBeenCalled();
+    expect(onRevealComplete).not.toHaveBeenCalled();
   });
 });

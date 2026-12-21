@@ -89,11 +89,13 @@ export async function markedCopies(img: HTMLImageElement, marks: Mark[], name: s
   return files;
 }
 
-/** What the AI reads before the person's words, so it knows what the two pictures are. */
-export function markedRequest(name: string, marked: boolean, text: string): string {
+/**
+ * What the AI reads before the person's words, so it knows what the two pictures are. It is sent apart
+ * from them (the request's `note`) and never shown in the person's bubble, so it is not a UI string.
+ */
+export function markedNote(name: string, marked: boolean): string {
   const stem = stemOf(name);
-  const intro = marked
+  return marked
     ? `The person marked part of the image ${name} and asks for a change there. Attached: ${stem}-marked.png (the image with their marks in red) and ${stem}-mask.png (white where they marked, black elsewhere). Change only the marked part unless they say otherwise.`
     : `The person asks for a change to the image ${name} (attached as ${stem}-marked.png).`;
-  return `${intro}\n\n${text}`;
 }

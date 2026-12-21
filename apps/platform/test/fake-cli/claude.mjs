@@ -119,6 +119,12 @@ if (args[0] === '--version') {
         },
       });
     }
+    // the request exactly as it reached it, a note for the AI included (D128)
+    if (request.includes('echo request'))
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: `request: ${request.trim().replace(/\n+/g, ' | ')}` }] },
+      });
     // the flag settings it was given (D116, D120): the --settings file's content
     if (request.includes('show settings')) {
       const file = args.includes('--settings') ? args[args.indexOf('--settings') + 1] : null;

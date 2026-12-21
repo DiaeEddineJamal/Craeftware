@@ -12,7 +12,7 @@ import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
 import { errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
-import { markedCopies, markedRequest, type Mark, type Point } from './image-marks';
+import { markedCopies, markedNote, type Mark, type Point } from './image-marks';
 
 type Tool = 'rect' | 'path';
 
@@ -27,7 +27,7 @@ export function ImageViewer({
   image: ViewedImage | null;
   onClose(): void;
   /** Sends the request with the marked copy (and mask); absent, the viewer only shows the image. */
-  onRequest?(text: string, files: File[]): Promise<void> | void;
+  onRequest?(text: string, files: File[], note: string): Promise<void> | void;
   /** The AI is still on the last request: a new one waits. */
   busy?: boolean;
 }) {
@@ -73,7 +73,7 @@ function Viewer({
   closeLabel,
 }: {
   image: ViewedImage;
-  onRequest?(text: string, files: File[]): Promise<void> | void;
+  onRequest?(text: string, files: File[], note: string): Promise<void> | void;
   busy: boolean;
   onDone(): void;
   closeLabel: string;
@@ -128,7 +128,7 @@ function Viewer({
     setSending(true);
     try {
       const files = await markedCopies(img.current, marks, image.name);
-      await onRequest(markedRequest(image.name, marks.length > 0, asked), files);
+      await onRequest(asked, files, markedNote(image.name, marks.length > 0));
       onDone();
     } catch (e) {
       toast.error(t(errorKey(e)));

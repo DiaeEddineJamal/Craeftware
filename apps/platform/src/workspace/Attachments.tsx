@@ -349,7 +349,12 @@ export function DropOverlay({ show }: { show: boolean }) {
 }
 
 /** Upload files to the project's Atelier (D116), as attachments to send; images get a preview. */
-export async function uploadAttachments(projectId: string, files: FileList | File[]): Promise<NewAttachment[]> {
+export async function uploadAttachments(
+  projectId: string,
+  files: FileList | File[],
+  /** Each file as soon as it is up, so the ones before a failed upload are not lost (review fix D128). */
+  onEach?: (a: NewAttachment) => void,
+): Promise<NewAttachment[]> {
   const { upload } = await import('@/api');
   const out: NewAttachment[] = [];
   for (const file of Array.from(files)) {
@@ -365,6 +370,7 @@ export async function uploadAttachments(projectId: string, files: FileList | Fil
       size: r.size,
       ...(file.type.startsWith('image/') ? { preview: URL.createObjectURL(file) } : {}),
     });
+    onEach?.(out.at(-1)!);
   }
   return out;
 }
@@ -414,7 +420,8 @@ export async function annotationAttachment(projectId: string, c: Capture): Promi
 export function useAttachFiles(projectId: string) {
   const store = useAttachments();
   return async (files: FileList | File[]) => {
-    for (const a of await uploadAttachments(projectId, files)) store?.add(a);
+    // each file is attached as it finishes: a later one failing keeps those already up
+    await uploadAttachments(projectId, files, (a) => store?.add(a));
   };
 }
 

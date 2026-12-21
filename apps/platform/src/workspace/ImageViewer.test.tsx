@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
 import { uploadAttachments } from './Attachments';
 import { ImageViewer, type ViewedImage } from './ImageViewer';
-import { markedRequest, stemOf } from './image-marks';
+import { markedNote, stemOf } from './image-marks';
 
 const IMAGE: ViewedImage = { src: '/api/projects/p/atelier/images/abc.png', name: 'hero.png' };
 
-function Harness({ onRequest }: { onRequest?(text: string, files: File[]): Promise<void> }) {
+function Harness({ onRequest }: { onRequest?(text: string, files: File[], note: string): Promise<void> }) {
   const [open, setOpen] = useState<ViewedImage | null>(null);
   return (
     <>
@@ -22,7 +22,7 @@ function Harness({ onRequest }: { onRequest?(text: string, files: File[]): Promi
   );
 }
 
-function mount(onRequest?: (text: string, files: File[]) => Promise<void>) {
+function mount(onRequest?: (text: string, files: File[], note: string) => Promise<void>) {
   localStorage.setItem('fk-platform-locale', 'en');
   render(
     <Providers client={newQueryClient()}>
@@ -122,9 +122,11 @@ describe('the image viewer', () => {
     fireEvent.click(send);
 
     await waitFor(() => expect(onRequest).toHaveBeenCalledTimes(1));
-    const [text, files] = onRequest.mock.calls[0] as unknown as [string, File[]];
-    expect(text).toBe(markedRequest('hero.png', true, 'make the sky orange'));
-    expect(text).toMatch(/hero-marked\.png.*hero-mask\.png/s);
+    const [text, files, note] = onRequest.mock.calls[0] as unknown as [string, File[], string];
+    // the person's words alone; what the pictures are goes apart, for the AI only (review fix D128)
+    expect(text).toBe('make the sky orange');
+    expect(note).toBe(markedNote('hero.png', true));
+    expect(note).toMatch(/hero-marked\.png.*hero-mask\.png/s);
     expect(files.map((f) => [f.name, f.type])).toEqual([
       ['hero-marked.png', 'image/png'],
       ['hero-mask.png', 'image/png'],
@@ -153,9 +155,36 @@ describe('the image viewer', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'warmer colours' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send the request' }));
     await waitFor(() => expect(onRequest).toHaveBeenCalledTimes(1));
-    const [text, files] = onRequest.mock.calls[0] as unknown as [string, File[]];
-    expect(text).toBe(markedRequest('hero.png', false, 'warmer colours'));
+    const [text, files, note] = onRequest.mock.calls[0] as unknown as [string, File[], string];
+    expect(text).toBe('warmer colours');
+    expect(note).toBe(markedNote('hero.png', false));
     expect(files.map((f) => f.name)).toEqual(['hero-marked.png']);
+  });
+});
+
+describe('a request that fails', () => {
+  it('keeps the viewer open with its marks and words, and says why (review fix D128)', async () => {
+    const onRequest = vi.fn(async () => {
+      throw new Error('ai_unavailable');
+    });
+    mount(onRequest);
+    await screen.findByRole('dialog');
+    fireEvent.click(screen.getByRole('button', { name: 'Select an area' }));
+    const svg = screen.getByTestId('image-marks');
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+    fireEvent.pointerDown(svg, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+    const field = screen.getByRole('textbox', { name: 'Describe the change' }) as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: 'warmer colours' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the request' }));
+    await waitFor(() => expect(onRequest).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Send the request' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(svg.querySelectorAll('rect')).toHaveLength(1);
+    expect(field.value).toBe('warmer colours');
   });
 });
 
@@ -180,6 +209,26 @@ describe('the marked copy as an attachment', () => {
     expect(added).toEqual([
       { kind: 'file', name: 'hero-marked.png', upload: 'u-hero-marked.png', size: 3, preview: 'blob:preview' },
     ]);
+  });
+
+  it('hands over each file as it is up, so one failing later does not lose the earlier ones (D128)', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      const name = new URL(url, 'http://x').searchParams.get('name')!;
+      if (name === 'big.zip')
+        return new Response(JSON.stringify({ error: 'upload_too_big' }), {
+          status: 413,
+          headers: { 'content-type': 'application/json' },
+        });
+      return new Response(JSON.stringify({ upload: `u-${name}`, name, size: 1 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const each: string[] = [];
+    const files = ['a.txt', 'b.txt', 'big.zip', 'c.txt'].map((n) => new File(['x'], n, { type: 'text/plain' }));
+    await expect(uploadAttachments('p1', files, (a) => each.push((a as { name: string }).name))).rejects.toThrow();
+    expect(each).toEqual(['a.txt', 'b.txt']);
   });
 
   it('is named after the image', () => {

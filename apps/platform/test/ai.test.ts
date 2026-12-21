@@ -416,6 +416,18 @@ describe("the Atelier's instructions and memory (D115)", () => {
     expect(lines).toContain('I have your instructions.');
   });
 
+  it('gives the AI a note before the request, but keeps only the person’s words as the request (D128)', async () => {
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+      method: 'POST',
+      body: { cli: 'claude', prompt: 'echo request: warmer colours', note: 'The person marked part of hero.png.\n\n' },
+    });
+    const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    expect(lines).toContain('request: The person marked part of hero.png. | echo request: warmer colours');
+    const turn = (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns[0];
+    expect(turn.prompt).toBe('echo request: warmer colours');
+  });
+
   it('lets the person add, edit and delete notes', async () => {
     const note = (
       await p.api(`/api/projects/${p.id}/atelier/memory`, { method: 'POST', body: { text: 'Uses Moroccan dirham.' } })
