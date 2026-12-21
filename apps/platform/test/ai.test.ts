@@ -12,6 +12,7 @@ import type { Server } from 'node:http';
 import { create } from '@frescokit/cli';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPlatform } from '../server/app.js';
+import { BROWSER_RULE, BROWSER_RULE_SCRATCH, promptFor, RULES, rulesFor, SCRATCH_RULES } from '../server/ai.js';
 import { createHome } from '../server/home.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
@@ -592,5 +593,79 @@ describe('conversations (D105)', () => {
     await p.api(`/api/projects/${p.id}/conversations/${a.id}`, { method: 'DELETE' });
     expect((await p.api(`/api/projects/${p.id}/conversations/${a.id}`)).status).toBe(404);
     expect((await p.api(`/api/projects/${p.id}/conversations/not-an-id`)).status).toBe(404);
+  });
+});
+
+describe('projects from scratch (D126)', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  let folder: string;
+  let sid: string;
+  beforeAll(async () => {
+    p = await platform(fakeAiEnv().env);
+    folder = path.join(dir, 'scratch-app');
+    fs.mkdirSync(path.join(folder, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(folder, 'src', 'main.py'), 'print(1)\n');
+    // heavy folders the working copy leaves out
+    fs.mkdirSync(path.join(folder, '.venv', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(folder, '.venv', 'lib', 'x.py'), '');
+    fs.mkdirSync(path.join(folder, 'target'));
+    fs.writeFileSync(path.join(folder, 'target', 'app.jar'), '');
+    const r = await p.api('/api/projects/scratch', { method: 'POST', body: { name: 'Scratch app', path: folder } });
+    expect(r.status).toBe(200);
+    sid = r.body.id;
+    folder = r.body.path;
+  });
+  const turn = async (id: string, cli: string, prompt: string) => {
+    const c = (await p.api(`/api/projects/${id}/conversations`, { method: 'POST', body: {} })).body;
+    const r = await p.api(`/api/projects/${id}/conversations/${c.id}/turns`, { method: 'POST', body: { cli, prompt } });
+    expect(r.status).toBe(200);
+    const events = await p.follow(r.body.job);
+    return {
+      cid: c.id,
+      lines: events.filter((e: any) => e.type === 'line').map((e: any) => e.text),
+      end: events.at(-1),
+    };
+  };
+
+  it('has neutral rules that keep the commands swap', () => {
+    expect(SCRATCH_RULES).not.toContain('FrescoKit client project');
+    expect(SCRATCH_RULES).not.toContain('French, English and Arabic');
+    expect(SCRATCH_RULES).toContain("- Only edit files; don't run commands.\n");
+    expect(rulesFor(true, false)).toContain('You may run commands');
+    expect(rulesFor(true, false)).not.toContain('Only edit files');
+    expect(rulesFor(false, false)).toBe(SCRATCH_RULES);
+    expect(rulesFor()).toBe(RULES);
+    expect(promptFor('do it', '', false, false)).toBe(`${SCRATCH_RULES}The request:\ndo it`);
+    expect(BROWSER_RULE_SCRATCH).not.toContain('"backoffice"');
+    expect(BROWSER_RULE).toContain('"backoffice"');
+  });
+
+  it('runs Claude Code with the neutral rules on a copy without the heavy folders, and applies a core/ file of its own', async () => {
+    const { cid, lines, end } = await turn(sid, 'claude', 'make a core module');
+    expect(end.type).toBe('done');
+    expect(lines).toContain('scratch rules, no backoffice, no languages, src');
+    const change = end.result.changes.find((c: any) => c.path === 'core/x.ts');
+    expect(change).toMatchObject({ kind: 'added', allowed: true });
+    expect(change.reason).toBeUndefined();
+    const applied = await p.api(`/api/projects/${sid}/conversations/${cid}/apply`, {
+      method: 'POST',
+      body: { files: ['core/x.ts'] },
+    });
+    expect(applied.body.applied).toEqual(['core/x.ts']);
+    expect(fs.readFileSync(path.join(folder, 'core', 'x.ts'), 'utf8')).toBe('export const x = 1;\n');
+    // no modules index written into a folder that is not a template
+    expect(fs.existsSync(path.join(folder, 'custom'))).toBe(false);
+  });
+
+  it('runs Codex on it too', async () => {
+    const { end } = await turn(sid, 'codex', 'a file');
+    expect(end.type).toBe('done');
+    expect(end.result.changes.map((c: any) => c.path)).toContain('codex.txt');
+  });
+
+  it('keeps the template rules and the back office for a template project', async () => {
+    const { lines, end } = await turn(p.id, 'claude', 'show browser rule');
+    expect(end.type).toBe('done');
+    expect(lines).toContain('backoffice');
   });
 });

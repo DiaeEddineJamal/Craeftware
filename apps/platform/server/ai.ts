@@ -56,21 +56,42 @@ ${MEMORY_RULE}
 export const PREAMBLE = `${RULES}The request:
 `;
 
+/**
+ * The rules for a project from scratch (D126): any folder, with no FrescoKit template, so nothing about
+ * core/, custom/ or the three languages; the folder's own CLAUDE.md or AGENTS.md decides.
+ */
+export const SCRATCH_RULES = `You are working on the project in this folder. Follow its own instructions (CLAUDE.md, AGENTS.md) when it has them.
+- You may change any file in the project and create new ones.
+- Only edit files; don't run commands.
+- When asked for an image, generate it but do not write it into the project: the person sees it in the conversation and saves it where they want. Put an image in the project only when they ask you to.
+${MEMORY_RULE}
+`;
+
+/** Extra folders a project from scratch leaves out of the working copy (D126): environments and builds. */
+// TODO(frescokit): read the folder's .gitignore instead, with care when it is not a git repository.
+const SCRATCH_SKIP = new Set(['.venv', 'venv', '__pycache__', 'target', '.next', 'build', '.turbo', '.cache']);
+
+/** Whether a folder is a FrescoKit template project (its manifest), as isReadOnly decides it. */
+const isTemplate = (root: string) => fs.existsSync(path.join(root, 'core', 'manifest.json'));
+
 /** What a CLI reads on stdin: the rules, the conversation so far (D105), then the request, last. */
 /** With commands allowed (D115), the rule against running them gives way to one that keeps them in the copy. */
-export const rulesFor = (commands = false) =>
-  commands
-    ? RULES.replace(
+export const rulesFor = (commands = false, template = true) => {
+  const rules = template ? RULES : SCRATCH_RULES;
+  return commands
+    ? rules.replace(
         "- Only edit files; don't run commands.\n",
         "- You may run commands (tests, builds, the project's scripts) in this folder only; never outside it, never anything that deploys or publishes.\n",
       )
-    : RULES;
+    : rules;
+};
 
 export const promptFor = (
   request: string,
   context = '',
   commands = false,
-) => `${rulesFor(commands)}${context}The request:
+  template = true,
+) => `${rulesFor(commands, template)}${context}The request:
 ${request}`;
 
 /**
@@ -108,6 +129,10 @@ function codexImagesSince(since: number): string[] {
 /** The rule that tells both CLIs about the Atelier's browser (D116). */
 export const BROWSER_RULE =
   "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
+
+/** The same rule for a project from scratch (D126): it has no back office, only local addresses. */
+export const BROWSER_RULE_SCRATCH =
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use the Atelier's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. This project has no back office.\n\n";
 
 /** The atelier-browser MCP server, as a connector both CLIs start like the person's own (D116). */
 function browserConnector(b: { url: string; token: string; projectId: string }, cli: CliName): Connector {
@@ -322,13 +347,15 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
   /** The project's files, without what it builds or installs, in a new folder made a git repository. */
   function copyProject(root: string): string {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ai-'));
+    // a project from scratch can hold heavy environments and builds, copied on every run otherwise (D126)
+    const scratch = !isTemplate(root);
     fs.cpSync(root, copy, {
       recursive: true,
       filter: (src) => {
         const rel = path.relative(root, src);
         if (!rel) return true;
         const parts = rel.split(path.sep);
-        return !parts.some((p) => SKIP.has(p)) && path.basename(src) !== '.env';
+        return !parts.some((p) => SKIP.has(p) || (scratch && SCRATCH_SKIP.has(p))) && path.basename(src) !== '.env';
       },
     });
     const git = (...args: string[]) => spawnSync('git', args, { cwd: copy, encoding: 'utf8' });
@@ -496,7 +523,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
       if (kind === 'deleted') reason = 'file_delete';
       else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
       // the Atelier may change the whole project (D116); a core file is applied with a warning: an upgrade replaces it
-      const core = file === 'core' || file.startsWith('core/') || isReadOnly(root, file);
+      const core = isReadOnly(root, file);
       return {
         path: file,
         kind,
@@ -814,6 +841,8 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
           throw new AiError(400, 'ai_unavailable');
         })();
       busy.add(root);
+      // the rules follow the folder (D126): a template project's, or neutral ones for a project from scratch
+      const template = isTemplate(root);
       const earlier = opts.continue ? runs.get(opts.continue) : undefined;
       const carried = !!earlier && earlier.root === root && !earlier.child;
       const run: Run = carried
@@ -905,8 +934,11 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
             opts.skill,
             promptFor(
               prompt,
-              (opts.browser ? BROWSER_RULE : '') + (opts.context ?? '') + attached.text,
+              (opts.browser ? (template ? BROWSER_RULE : BROWSER_RULE_SCRATCH) : '') +
+                (opts.context ?? '') +
+                attached.text,
               opts.commands === true,
+              template,
             ),
           );
           if (cli === 'claude') {

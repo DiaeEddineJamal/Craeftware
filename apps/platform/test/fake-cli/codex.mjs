@@ -20,6 +20,14 @@ if (args[0] === '--version') {
   let prompt = '';
   process.stdin.on('data', (d) => (prompt += d));
   process.stdin.on('end', async () => {
+    // a project from scratch (D126): neutral rules; it writes one file of its own
+    if (!fs.existsSync(path.join(cwd, 'core', 'manifest.json'))) {
+      if (!prompt.includes('You are working on the project in this folder')) process.exit(3);
+      fs.writeFileSync(path.join(cwd, 'codex.txt'), 'from codex\n');
+      say({ type: 'item.completed', item: { type: 'agent_message', text: 'scratch rules' } });
+      say({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
+      return;
+    }
     if (!prompt.includes('You are changing a FrescoKit client project')) process.exit(3);
     // the real one, with the person's own config, warns about approvals and fails to start their MCP servers (D114)
     if (!args.includes('--ignore-user-config') || !args.includes('approval_policy=never')) {

@@ -14,7 +14,41 @@ if (args[0] === '--version') {
   const main = async (prompt) => {
     const request = prompt.split('The request:\n')[1] ?? '';
     say({ type: 'system', subtype: 'init' });
+    // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own
+    if (!fs.existsSync(path.join(process.cwd(), 'core', 'manifest.json'))) {
+      if (!prompt.includes('You are working on the project in this folder')) process.exit(3);
+      const said = [
+        prompt.includes('FrescoKit client project') ? 'template rules' : 'scratch rules',
+        prompt.includes('"backoffice"') ? 'backoffice' : 'no backoffice',
+        prompt.includes('French, English and Arabic') ? 'languages' : 'no languages',
+        // what its working copy left out (D126)
+        ['.venv', 'target', 'src'].filter((f) => fs.existsSync(path.join(process.cwd(), f))).join('+') || 'nothing',
+      ].join(', ');
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: said }] } });
+      fs.mkdirSync(path.join(process.cwd(), 'core'), { recursive: true });
+      fs.writeFileSync(path.join(process.cwd(), 'core', 'x.ts'), 'export const x = 1;\n');
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: 'core/x.ts' } }] },
+      });
+      say({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'Done.',
+        usage: { input_tokens: 1, output_tokens: 1 },
+      });
+      return;
+    }
     if (!prompt.includes('You are changing a FrescoKit client project')) process.exit(3);
+    // a template run reports whether it got the back office's browser rule (D126)
+    if (request.includes('show browser rule'))
+      say({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'text', text: prompt.includes('"backoffice"') ? 'backoffice' : 'no backoffice' }],
+        },
+      });
     // what it was given (D115): the model and effort flags, and a skill as the message's first line
     // the connectors it was given (D115): the servers in its --mcp-config, and their tools allowed
     if (request.includes('show connectors')) {
