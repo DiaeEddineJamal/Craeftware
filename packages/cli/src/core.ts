@@ -60,9 +60,13 @@ export function packEngine(dest: string): Manifest['packages'] {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  return readPackOutput(out);
+}
+
+/** `npm pack --json`'s output as the manifest's packages: npm 11 and before print a list, npm 12 an object keyed by name. */
+export function readPackOutput(json: string): Manifest['packages'] {
   type Packed = { name: string; version: string; filename: string };
-  // npm 11 and before print a list; npm 12 prints an object keyed by package name
-  const parsed = JSON.parse(out) as Packed[] | Record<string, Packed>;
+  const parsed = JSON.parse(json) as Packed[] | Record<string, Packed>;
   const packed = Array.isArray(parsed) ? parsed : Object.values(parsed);
   return Object.fromEntries(packed.map((p) => [p.name, { version: p.version, file: path.basename(p.filename) }]));
 }
