@@ -301,7 +301,15 @@ export function ResourceRow({
             />
           </Tooltip>
           <MorphPopoverContent side="bottom" align="end" sideOffset={8} className="w-40 p-2">
-            <div data-sidebar-resource-menu={row.item.id}>{menu}</div>
+            {/* FrescoKit (D132): the menu is portalled, but React still bubbles its clicks to the row, which
+                would select (open) the row as well; a menu action stays the menu's */}
+            <div
+              data-sidebar-resource-menu={row.item.id}
+              onClick={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+            >
+              {menu}
+            </div>
           </MorphPopoverContent>
         </MorphPopover>
       ) : null}

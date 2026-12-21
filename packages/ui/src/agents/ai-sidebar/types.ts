@@ -75,6 +75,11 @@ export interface AISidebarProps {
   onActiveChange?: (id: string) => void;
   /** Ids of folders and projects that start expanded. */
   defaultExpandedIds?: string[];
+  /**
+   * FrescoKit (D132): a row to start renaming in place as soon as it shows, such as a folder just made.
+   * Its folders open so it is in view. Each id is taken once; pass another (or null) for the next.
+   */
+  renameId?: string | null;
   /** Renders a row's icon in place of the built-in kind icon. */
   renderIcon?: (item: SidebarResource) => ReactNode;
   /** FrescoKit (D116): small buttons on a row, shown on hover and focus, such as a project's +. */

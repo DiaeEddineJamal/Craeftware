@@ -4,18 +4,45 @@
  * project. A project's page has one way in, its Atelier button.
  */
 import {
+  BookmarkSimple,
   CaretUpDown,
   CircleNotch,
+  ClockCounterClockwise,
+  Folder,
   FolderPlus,
+  FolderSimplePlus,
+  MagnifyingGlass,
+  NotePencil,
   PaintBrushBroad,
   PencilSimple,
   Plus,
   Trash,
 } from '@phosphor-icons/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { AISidebar, type SidebarResource } from '@frescokit/ui/agents/ai-sidebar';
+import {
+  AISidebar,
+  type AISidebarMessages,
+  type SidebarResource,
+  type SidebarResourceMove,
+} from '@frescokit/ui/agents/ai-sidebar';
 import { ResourceMenuAction } from '@frescokit/ui/agents/ai-sidebar/resource-menu-action';
+import { ancestorIds, moveResource } from '@frescokit/ui/agents/ai-sidebar/tree';
+import {
+  AnimatedSidebar,
+  AnimatedSidebarContent,
+  AnimatedSidebarGroup,
+  AnimatedSidebarGroupContent,
+  AnimatedSidebarGroupLabel,
+  AnimatedSidebarHeader,
+  AnimatedSidebarMenu,
+  AnimatedSidebarMenuButton,
+  AnimatedSidebarMenuItem,
+  AnimatedSidebarRail,
+  useAnimatedSidebar,
+} from '@frescokit/ui/motion/animated-sidebar';
+import { ResizeHandle, type useStoredWidth } from '@frescokit/ui/resize-handle';
+import { Input } from '@frescokit/ui/input';
 import { toast } from '@frescokit/ui/toast';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
@@ -23,8 +50,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { EmptyState } from '@frescokit/ui/empty-state';
 import { Loader } from '@frescokit/ui/loader';
 import { PageHeader } from '@frescokit/ui/page-header';
-import { api, errorKey, useProjects } from '@/api';
+import { api, errorKey, PlatformError, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import type { MessageKey } from '@/i18n/messages';
+import { ImportHistoryDialog } from './ImportHistory';
 import { ProviderIcon } from './ProviderIcons';
 import type { CliName } from './Choices';
 import { Monogram } from '@/Monogram';
@@ -121,7 +150,7 @@ export function AtelierHome() {
   );
 }
 
-type ConvSummary = {
+export type ConvSummary = {
   id: string;
   title: string;
   updatedAt: string;
@@ -129,19 +158,117 @@ type ConvSummary = {
   /** Running now, or with changes waiting for review (D130). */
   running?: boolean;
   review?: boolean;
+  /** The folder of its project it is filed in, and whether it is pinned (D132). */
+  folder?: string | null;
+  pinned?: boolean;
+};
+
+/** A folder of a project's conversations (D132). */
+export type ConvFolder = { id: string; name: string; parent: string | null };
+
+/**
+ * The rows' ids: `p:<project>` for a project, `f:<project>:<folder>` for a folder, `c:<project>:<conversation>`
+ * for a conversation, so a row always says which project it belongs to.
+ */
+const rowOf = (id: string) => {
+  const [kind, pid = '', x = ''] = id.split(':');
+  return { kind: kind as 'p' | 'f' | 'c', pid, x };
 };
 
 /**
+ * The tree beUI's AI Sidebar shows (D132): each project, then in it its pinned conversations (beUI's bookmark
+ * kind, first in their folder), its folders (by name, each with the same inside) and its other conversations,
+ * newest first. A search keeps the conversations whose title matches, the folders whose name matches (with
+ * everything in them) and the folders on the way to a match.
+ */
+export function buildTree(
+  projects: { id: string; name: string }[],
+  convs: (ConvSummary[] | undefined)[],
+  folders: (ConvFolder[] | undefined)[],
+  query: string,
+  untitled: string,
+): SidebarResource[] {
+  const q = query.trim().toLowerCase();
+  const has = (text: string) => text.toLowerCase().includes(q);
+  return projects.map((p, i) => {
+    const fs = folders[i] ?? [];
+    const known = new Set(fs.map((f) => f.id));
+    // a folder or conversation filed in a folder that went shows at the project's root
+    const parentOf = (x: string | null | undefined) => (x && known.has(x) ? x : null);
+    const cs = convs[i] ?? [];
+    const seen = new Set<string>();
+    const inside = (parent: string | null, all: boolean): SidebarResource[] => {
+      const here = cs.filter((c) => parentOf(c.folder) === parent && (all || !q || has(c.title || untitled)));
+      const conv = (c: ConvSummary): SidebarResource => ({
+        id: `c:${p.id}:${c.id}`,
+        label: c.title || untitled,
+        kind: c.pinned ? 'bookmark' : 'file',
+      });
+      const subfolders = fs
+        .filter((f) => parentOf(f.parent) === parent && !seen.has(f.id))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .flatMap((f) => {
+          seen.add(f.id);
+          const whole = all || !q || has(f.name);
+          const children = inside(f.id, whole);
+          return whole || children.length
+            ? [{ id: `f:${p.id}:${f.id}`, label: f.name, kind: 'folder' as const, children }]
+            : [];
+        });
+      return [...here.filter((c) => c.pinned).map(conv), ...subfolders, ...here.filter((c) => !c.pinned).map(conv)];
+    };
+    return { id: `p:${p.id}`, label: p.name, kind: 'project', children: inside(null, false) };
+  });
+}
+
+/** A move the sidebar refuses before asking the server, with the reason to show. */
+class Refused extends Error {
+  constructor(readonly key: MessageKey) {
+    super(key);
+  }
+}
+
+/** beUI's AI Sidebar texts, from the catalogue; `{item}` and `{target}` are filled in by the sidebar. */
+function useSidebarLabels(): Partial<AISidebarMessages> {
+  const { t } = useI18n();
+  return useMemo(
+    () => ({
+      label: t('atelier_projects'),
+      rename: t('ai_conv_rename_short'),
+      renameItem: t('ai_sb_rename_item'),
+      actions: t('ai_sb_actions'),
+      moveUp: t('ai_sb_move_up'),
+      moveDown: t('ai_sb_move_down'),
+      moveInto: t('ai_sb_move_into'),
+      moveOut: t('ai_sb_move_out'),
+      moveToTop: t('ai_sb_move_top'),
+      movePending: t('ai_sb_move_pending'),
+      movedBefore: t('ai_sb_moved_before'),
+      movedInside: t('ai_sb_moved_inside'),
+      movedAfter: t('ai_sb_moved_after'),
+      movedToTop: t('ai_sb_moved_top'),
+      moveFailed: t('ai_sb_move_failed'),
+      renameFailed: t('ai_sb_rename_failed'),
+      unnamedItem: t('ai_sb_unnamed'),
+    }),
+    [t],
+  );
+}
+
+/**
  * The Atelier's projects as folders, each with its own conversations inside, as in Claude's desktop
- * app (D116): beUI's AI Sidebar. A project's context (its conversations, instructions and memory) is
- * its own; picking a conversation opens it, picking a folder opens the project.
+ * app (D116): beUI's full AI Sidebar (D132), with the person's folders in each project, pinned
+ * conversations, drag and menu moves within a project, and rename in place. A project's context (its
+ * conversations, instructions and memory) is its own: a move into another project is refused by the
+ * server and rolled back. Picking a conversation opens it; picking a project or folder opens or closes it.
  */
 export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?: string; query: string }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const projects = useProjects();
-  const found = (projects.data ?? []).filter((p) => p.found);
+  const labels = useSidebarLabels();
+  const found = useMemo(() => (projects.data ?? []).filter((p) => p.found), [projects.data]);
   const convs = useQueries({
     queries: found.map((p) => ({
       queryKey: ['conversations', p.id],
@@ -151,20 +278,31 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
       refetchInterval: (q: { state: { data?: ConvSummary[] } }) =>
         q.state.data?.some((c) => c.running) ? 2000 : 10_000,
     })),
+    // the same array while the data is the same: a move shown before the server answers stays shown
+    combine: (results) => ({ data: results.map((r) => r.data), pending: results.some((r) => r.isPending) }),
   });
+  const folders = useQueries({
+    queries: found.map((p) => ({
+      queryKey: ['folders', p.id],
+      queryFn: () => api<ConvFolder[]>(`/api/projects/${p.id}/folders`),
+    })),
+    combine: (results) => results.map((r) => r.data),
+  });
+  // a folder just made is named in place (D132)
+  const [renameId, setRenameId] = useState<string | null>(null);
   // a conversation that ends while another one is open says so (D130): several can run at once
   const wasRunning = useRef<Set<string> | null>(null);
   useEffect(() => {
     const now = new Set<string>();
     const ended: { pid: string; c: ConvSummary }[] = [];
     found.forEach((p, i) =>
-      (convs[i]?.data ?? []).forEach((c) => {
+      (convs.data[i] ?? []).forEach((c) => {
         const key = `${p.id}:${c.id}`;
         if (c.running) now.add(key);
         else if (wasRunning.current?.has(key) && c.id !== cid) ended.push({ pid: p.id, c });
       }),
     );
-    if (convs.every((x) => !x.isPending)) wasRunning.current = now;
+    if (!convs.pending) wasRunning.current = now;
     for (const { pid, c } of ended)
       toast.success(
         t(c.review ? 'atelier_conv_done_review' : 'atelier_conv_done', { title: c.title || t('ai_conv_untitled') }),
@@ -174,122 +312,378 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
       );
   });
   const q = query.trim().toLowerCase();
-  const items: SidebarResource[] = found.map((p, i) => ({
-    id: `p:${p.id}`,
-    label: p.name,
-    kind: 'project',
-    children: (convs[i]?.data ?? [])
-      .filter((c) => !q || (c.title || t('ai_conv_untitled')).toLowerCase().includes(q))
-      .map((c) => ({ id: `c:${p.id}:${c.id}`, label: c.title || t('ai_conv_untitled'), kind: 'file' as const })),
-  }));
-  // an imported conversation shows the mark of the CLI it came from (D127)
-  const importedFrom = new Map(
-    found.flatMap((p, i) =>
-      (convs[i]?.data ?? []).filter((c) => c.imported).map((c) => [`c:${p.id}:${c.id}`, c.imported!]),
-    ),
+  const items = useMemo(
+    () => buildTree(found, convs.data, folders, q, t('ai_conv_untitled')),
+    [found, convs.data, folders, q, t],
   );
-  const stateOf = new Map(
-    found.flatMap((p, i) =>
-      (convs[i]?.data ?? []).map((c) => [`c:${p.id}:${c.id}`, c.running ? 'running' : c.review ? 'review' : null]),
-    ),
+  const convById = useMemo(
+    () =>
+      new Map<string, ConvSummary>(
+        found.flatMap((p, i) => (convs.data[i] ?? []).map((c) => [`c:${p.id}:${c.id}`, c] as [string, ConvSummary])),
+      ),
+    [found, convs.data],
   );
-  const remove = (pid: string, id: string) =>
-    void api(`/api/projects/${pid}/conversations/${id}`, { method: 'DELETE' })
+  const foldersOf = (pid: string) => folders[found.findIndex((p) => p.id === pid)] ?? [];
+  const refresh = (pid: string) => {
+    void qc.invalidateQueries({ queryKey: ['conversations', pid] });
+    void qc.invalidateQueries({ queryKey: ['folders', pid] });
+  };
+  const failed = (e: unknown) => toast.error(e instanceof Refused ? t(e.key) : t(errorKey(e)));
+
+  /** File a conversation or a folder at the root of a project or in one of its folders (`null`: the root). */
+  const place = async (id: string, project: string, folder: string | null) => {
+    const row = rowOf(id);
+    try {
+      if (row.kind === 'c')
+        await api(`/api/projects/${row.pid}/conversations/${row.x}`, { method: 'PATCH', body: { project, folder } });
+      else
+        await api(`/api/projects/${row.pid}/folders/${row.x}`, { method: 'PATCH', body: { project, parent: folder } });
+    } finally {
+      refresh(row.pid);
+    }
+  };
+
+  /** A drag or a keyboard move (D132): within its project only; beUI rolls back what this rejects. */
+  const onMove = async (move: SidebarResourceMove) => {
+    const next = moveResource(items, move);
+    if (!next) return;
+    const row = rowOf(move.itemId);
+    const was = ancestorIds(items, move.itemId)?.at(-1) ?? null;
+    const now = ancestorIds(next, move.itemId)?.at(-1) ?? null;
+    // the same place, another order: the list keeps its own (pinned, folders, newest), nothing to save
+    if (was === now) return;
+    if (row.kind === 'p') throw new Refused('atelier_move_project');
+    // out of every project: refused as a move to another project would be
+    if (!now) throw new PlatformError(400, 'move_other_project');
+    const to = rowOf(now);
+    await place(move.itemId, to.pid, to.kind === 'f' ? to.x : null);
+  };
+
+  const remove = (id: string) => {
+    const row = rowOf(id);
+    const url =
+      row.kind === 'c'
+        ? `/api/projects/${row.pid}/conversations/${row.x}`
+        : `/api/projects/${row.pid}/folders/${row.x}`;
+    void api(url, { method: 'DELETE' })
       .then(() => {
-        void qc.invalidateQueries({ queryKey: ['conversations', pid] });
-        if (id === cid) navigate(`/atelier/${pid}`, { replace: true });
+        refresh(row.pid);
+        if (row.kind === 'c' && row.x === cid) navigate(`/atelier/${row.pid}`, { replace: true });
       })
-      .catch((e) => toast.error(t(errorKey(e))));
+      .catch(failed);
+  };
+
+  const newFolder = (pid: string, parent: string | null) =>
+    void api<ConvFolder>(`/api/projects/${pid}/folders`, { body: { name: t('atelier_folder_new'), parent } })
+      .then((f) => {
+        refresh(pid);
+        setRenameId(`f:${pid}:${f.id}`);
+      })
+      .catch(failed);
+
+  /** Where "Move to" can send a row: its project's root and folders, not where it is, nor into itself. */
+  const destinations = (item: SidebarResource) => {
+    const row = rowOf(item.id);
+    const all = foldersOf(row.pid);
+    const current =
+      row.kind === 'c' ? (convById.get(item.id)?.folder ?? null) : (all.find((f) => f.id === row.x)?.parent ?? null);
+    // a folder cannot go inside itself or one of its own folders
+    const below = new Set<string>(row.kind === 'f' ? [row.x] : []);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const f of all)
+        if (f.parent && below.has(f.parent) && !below.has(f.id)) {
+          below.add(f.id);
+          grew = true;
+        }
+    }
+    const project = found.find((p) => p.id === row.pid);
+    return [
+      ...(current !== null && project ? [{ folder: null, label: t('atelier_move_root', { name: project.name }) }] : []),
+      ...all
+        .filter((f) => f.id !== current && !below.has(f.id))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((f) => ({ folder: f.id as string | null, label: f.name })),
+    ];
+  };
+
+  const expanded = q
+    ? items.flatMap(function open(x): string[] {
+        return x.children ? [x.id, ...x.children.flatMap(open)] : [];
+      })
+    : [`p:${projectId}`, ...(cid ? (ancestorIds(items, `c:${projectId}:${cid}`) ?? []) : [])];
+
   return (
-    <div className="grid gap-1">
-      <div className="flex items-center justify-between px-2 pt-1">
-        <span className="text-xs text-foreground-subtle">{t('atelier_projects')}</span>
-        <Link
-          to="/new"
-          title={t('nav_new_client')}
-          className={buttonClass('ghost', 'icon-sm', 'text-muted-foreground')}
-        >
-          <FolderPlus />
-        </Link>
-      </div>
-      <AISidebar
-        // a new tree when the list or the search changes: the folder of the current project starts open
-        key={`${found.length}:${q}`}
-        items={items}
-        activeId={cid ? `c:${projectId}:${cid}` : `p:${projectId}`}
-        defaultExpandedIds={q ? items.map((x) => x.id) : [`p:${projectId}`]}
-        ariaLabel={t('atelier_projects')}
-        renderIcon={(item) => {
-          // running, or changes waiting for review (D130); then the CLI an imported one came from (D127)
-          const state = stateOf.get(item.id);
-          if (state === 'running')
-            return (
-              <CircleNotch
-                role="img"
-                aria-label={t('atelier_conv_running')}
-                className="size-4 text-primary motion-safe:animate-spin"
-              />
-            );
-          if (state === 'review')
-            return (
-              <span role="img" aria-label={t('atelier_conv_review')} className="grid size-4 place-items-center">
-                <span className="size-2 rounded-full bg-primary" />
-              </span>
-            );
-          const cli = importedFrom.get(item.id);
-          return cli ? <ProviderIcon cli={cli} className="size-4" /> : undefined;
-        }}
-        onActiveChange={(id) => {
-          const [kind, pid, conv] = id.split(':');
-          navigate(kind === 'c' ? `/atelier/${pid}/${conv}` : `/atelier/${pid}`);
-        }}
-        onRename={async (item, label) => {
-          const [kind, pid, conv] = item.id.split(':');
-          if (kind !== 'c') return;
-          await api(`/api/projects/${pid}/conversations/${conv}`, { method: 'PATCH', body: { title: label } });
-          void qc.invalidateQueries({ queryKey: ['conversations', pid] });
-        }}
-        // a + on each project starts a conversation there, without switching first (D116)
-        renderActions={(item) => {
-          const [kind, pid] = item.id.split(':');
-          if (kind !== 'p') return null;
+    <AISidebar
+      // a new tree when the list or the search changes: the folder of the current project starts open
+      key={`${found.length}:${q}`}
+      items={items}
+      activeId={cid ? `c:${projectId}:${cid}` : `p:${projectId}`}
+      defaultExpandedIds={expanded}
+      renameId={renameId}
+      ariaLabel={t('atelier_projects')}
+      labels={labels}
+      renderIcon={(item) => {
+        // running, or changes waiting for review (D130); pinned (beUI's bookmark); then the CLI an
+        // imported one came from (D127)
+        const c = convById.get(item.id);
+        if (c?.running)
           return (
-            <button
-              type="button"
-              aria-label={t('atelier_new_in', { name: item.label })}
-              title={t('atelier_new_in', { name: item.label })}
-              onClick={() => {
-                rememberAtelierProject(pid!);
-                navigate(`/atelier/${pid}`);
-              }}
-              className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Plus className="size-3.5" />
-            </button>
+            <CircleNotch
+              role="img"
+              aria-label={t('atelier_conv_running')}
+              className="size-4 text-primary motion-safe:animate-spin"
+            />
           );
-        }}
-        renderMenu={(item, controls) => {
-          const [kind, pid, conv] = item.id.split(':');
-          if (kind !== 'c') return null;
+        if (c?.review)
           return (
-            <>
-              <ResourceMenuAction icon={PencilSimple} onSelect={() => controls.rename()}>
-                {t('ai_conv_rename_short')}
-              </ResourceMenuAction>
+            <span role="img" aria-label={t('atelier_conv_review')} className="grid size-4 place-items-center">
+              <span className="size-2 rounded-full bg-primary" />
+            </span>
+          );
+        if (c?.pinned) return undefined;
+        return c?.imported ? <ProviderIcon cli={c.imported} className="size-4" /> : undefined;
+      }}
+      onActiveChange={(id) => {
+        const row = rowOf(id);
+        if (row.kind === 'c') navigate(`/atelier/${row.pid}/${row.x}`);
+        else if (row.kind === 'p') navigate(`/atelier/${row.pid}`);
+      }}
+      onRename={async (item, label) => {
+        const row = rowOf(item.id);
+        // a project keeps its name here; the rename rolls back
+        if (row.kind === 'p') throw new Refused('atelier_move_project');
+        try {
+          if (row.kind === 'c')
+            await api(`/api/projects/${row.pid}/conversations/${row.x}`, { method: 'PATCH', body: { title: label } });
+          else await api(`/api/projects/${row.pid}/folders/${row.x}`, { method: 'PATCH', body: { name: label } });
+        } catch (e) {
+          failed(e);
+          throw e;
+        } finally {
+          refresh(row.pid);
+        }
+      }}
+      onMove={onMove}
+      onMoveError={failed}
+      // a + on each project starts a conversation there, without switching first (D116)
+      renderActions={(item) => {
+        const row = rowOf(item.id);
+        if (row.kind !== 'p') return null;
+        return (
+          <button
+            type="button"
+            aria-label={t('atelier_new_in', { name: item.label })}
+            title={t('atelier_new_in', { name: item.label })}
+            onClick={() => {
+              rememberAtelierProject(row.pid);
+              navigate(`/atelier/${row.pid}`);
+            }}
+            className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus className="size-3.5" />
+          </button>
+        );
+      }}
+      renderMenu={(item, controls) => {
+        const row = rowOf(item.id);
+        const run = (action: () => void) => () => {
+          controls.close();
+          action();
+        };
+        if (row.kind === 'p')
+          return (
+            <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, null))}>
+              {t('atelier_folder_new')}
+            </ResourceMenuAction>
+          );
+        const c = convById.get(item.id);
+        // a folder is deleted only empty (the server says so too); the data, not the rows a search left
+        const empty =
+          row.kind === 'f' &&
+          !foldersOf(row.pid).some((f) => f.parent === row.x) &&
+          !(convs.data[found.findIndex((p) => p.id === row.pid)] ?? []).some((x) => x.folder === row.x);
+        const to = destinations(item);
+        return (
+          <>
+            <ResourceMenuAction icon={PencilSimple} onSelect={() => controls.rename()}>
+              {t('ai_conv_rename_short')}
+            </ResourceMenuAction>
+            {row.kind === 'c' ? (
               <ResourceMenuAction
-                icon={Trash}
-                onSelect={() => {
-                  controls.close();
-                  remove(pid!, conv!);
-                }}
+                icon={BookmarkSimple}
+                onSelect={run(
+                  () =>
+                    void api(`/api/projects/${row.pid}/conversations/${row.x}`, {
+                      method: 'PATCH',
+                      body: { pinned: !c?.pinned },
+                    })
+                      .then(() => refresh(row.pid))
+                      .catch(failed),
+                )}
               >
-                {t('ai_conv_delete_short')}
+                {c?.pinned ? t('atelier_unpin') : t('atelier_pin')}
               </ResourceMenuAction>
-            </>
-          );
-        }}
-        labels={{ label: t('atelier_projects'), rename: t('ai_conv_rename_short') }}
-      />
-    </div>
+            ) : (
+              <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, row.x))}>
+                {t('atelier_folder_new')}
+              </ResourceMenuAction>
+            )}
+            {to.length ? (
+              <div role="group" aria-label={t('atelier_move_to')} className="mt-1 border-t pt-1">
+                <p aria-hidden className="px-3 pb-0.5 pt-1 text-[11px] text-foreground-subtle">
+                  {t('atelier_move_to')}
+                </p>
+                <div className="max-h-40 overflow-y-auto">
+                  {to.map((d) => (
+                    <ResourceMenuAction
+                      key={d.folder ?? 'root'}
+                      icon={Folder}
+                      onSelect={run(() => void place(item.id, row.pid, d.folder).catch(failed))}
+                    >
+                      {d.label}
+                    </ResourceMenuAction>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {row.kind === 'c' || empty ? (
+              <div className="mt-1 border-t pt-1">
+                <ResourceMenuAction icon={Trash} onSelect={run(() => remove(item.id))}>
+                  {t('ai_conv_delete_short')}
+                </ResourceMenuAction>
+              </div>
+            ) : null}
+          </>
+        );
+      }}
+    />
+  );
+}
+
+/**
+ * Forge's column (D132), on beUI's Chat App: beUI's Animated Sidebar at the inline start, its menu with
+ * New conversation, Search and Import history, then the Projects group holding the full AI Sidebar. Folded,
+ * it keeps the menu's icons as a rail. Dragged wider or narrower, the width kept (D115, D122).
+ */
+export function ForgeSidebar({
+  projectId,
+  cid,
+  width,
+}: {
+  projectId: string;
+  cid?: string;
+  width: ReturnType<typeof useStoredWidth>;
+}) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const sidebar = useAnimatedSidebar();
+  const folded = !sidebar.isMobile && !sidebar.open;
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [importing, setImporting] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const openSearch = () => {
+    if (folded) sidebar.setOpen(true);
+    setSearching(true);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  };
+  return (
+    <AnimatedSidebar
+      side="start"
+      collapsible="icon"
+      ariaLabel={t('ai_page_title')}
+      className="h-full"
+      panelClassName="h-full bg-background-subtle"
+    >
+      <nav aria-label={t('ai_conversations')} className="flex h-full min-h-0 flex-col">
+        <AnimatedSidebarHeader className="pt-3">
+          <AnimatedSidebarMenu>
+            <AnimatedSidebarMenuItem>
+              <AnimatedSidebarMenuButton
+                icon={<NotePencil />}
+                href={`/atelier/${projectId}`}
+                navigate={navigate}
+                isActive={!cid}
+              >
+                {t('ai_conv_new')}
+              </AnimatedSidebarMenuButton>
+            </AnimatedSidebarMenuItem>
+            <AnimatedSidebarMenuItem>
+              <AnimatedSidebarMenuButton icon={<MagnifyingGlass />} onSelect={openSearch}>
+                {t('search')}
+              </AnimatedSidebarMenuButton>
+            </AnimatedSidebarMenuItem>
+            <AnimatedSidebarMenuItem>
+              <AnimatedSidebarMenuButton icon={<ClockCounterClockwise />} onSelect={() => setImporting(true)}>
+                {t('atelier_import')}
+              </AnimatedSidebarMenuButton>
+            </AnimatedSidebarMenuItem>
+          </AnimatedSidebarMenu>
+          {/* the search filters the tree, as the list's box did (D116) */}
+          {(searching || query) && !folded ? (
+            <Input
+              ref={searchRef}
+              // focused as it appears (the column may unfold first); a later Search focuses it again
+              autoFocus
+              icon={<MagnifyingGlass />}
+              placeholder={t('ai_conv_search')}
+              aria-label={t('ai_conv_search')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onBlur={() => !query && setSearching(false)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return;
+                e.stopPropagation();
+                setQuery('');
+                setSearching(false);
+              }}
+              className="mt-1"
+            />
+          ) : null}
+        </AnimatedSidebarHeader>
+        <AnimatedSidebarContent className="pb-3">
+          <AnimatedSidebarGroup className="group-data-[state=collapsed]/sidebar:hidden">
+            <AnimatedSidebarGroupLabel className="justify-between pe-0">
+              <span>{t('atelier_projects')}</span>
+              <Link
+                to="/new"
+                title={t('nav_new_client')}
+                aria-label={t('nav_new_client')}
+                className={buttonClass('ghost', 'icon-sm', 'text-muted-foreground')}
+              >
+                <FolderPlus />
+              </Link>
+            </AnimatedSidebarGroupLabel>
+            <AnimatedSidebarGroupContent>
+              <ProjectTree projectId={projectId} cid={cid} query={query} />
+            </AnimatedSidebarGroupContent>
+          </AnimatedSidebarGroup>
+        </AnimatedSidebarContent>
+      </nav>
+      <SidebarEdge width={width} />
+      <ImportHistoryDialog projectId={projectId} open={importing} onClose={() => setImporting(false)} />
+    </AnimatedSidebar>
+  );
+}
+
+/** The column's edge: drag to resize, click to fold (as the platform's own sidebar, D115); folded, beUI's rail. */
+function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
+  const { t } = useI18n();
+  const { state, isMobile, toggleSidebar } = useAnimatedSidebar();
+  if (isMobile) return null;
+  if (state === 'collapsed') return <AnimatedSidebarRail />;
+  return (
+    <ResizeHandle
+      width={width.width}
+      min={width.min}
+      max={width.max}
+      onResize={width.setWidth}
+      onReset={width.reset}
+      onClick={toggleSidebar}
+      label={t('ai_list_resize')}
+      title={t('ai_list_resize_hint')}
+      className="start-full hidden -translate-x-1/2 md:block rtl:translate-x-1/2"
+    />
   );
 }

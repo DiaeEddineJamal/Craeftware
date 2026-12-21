@@ -8,6 +8,7 @@ import { cn } from '@frescokit/ui/lib/utils';
 import { type AISidebarMessages, aiSidebarMessages } from './ai-sidebar/messages';
 import { ResourceRow } from './ai-sidebar/resource-row';
 import {
+  ancestorIds,
   canContain,
   containsResource,
   findResource,
@@ -53,6 +54,7 @@ export function AISidebar({
   defaultActiveId = null,
   onActiveChange,
   defaultExpandedIds = [],
+  renameId = null,
   renderIcon,
   renderMenu,
   renderActions,
@@ -104,6 +106,19 @@ export function AISidebar({
     });
     return () => cancelAnimationFrame(frame);
   }, [menuOpenId]);
+
+  // FrescoKit (D132): a row the parent wants renamed (a folder just made) starts renaming once it shows,
+  // its folders opened; each id once
+  const renameTaken = useRef<string | null>(null);
+  useEffect(() => {
+    if (!renameId || renameTaken.current === renameId) return;
+    const trail = ancestorIds(renderedItems, renameId);
+    if (!trail) return;
+    renameTaken.current = renameId;
+    if (trail.length) setExpandedIds((current) => new Set([...current, ...trail]));
+    setFocusedId(renameId);
+    setRenamingId(renameId);
+  }, [renameId, renderedItems]);
 
   const updateItems = useCallback(
     (next: SidebarResource[]) => {

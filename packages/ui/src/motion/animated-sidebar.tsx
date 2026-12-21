@@ -71,6 +71,11 @@ export interface AnimatedSidebarProviderProps extends HTMLAttributes<HTMLDivElem
   style?: SidebarProviderStyle;
   /** Override any built-in string. */
   labels?: Partial<AnimatedSidebarMessages>;
+  /**
+   * FrescoKit (D132): whether Ctrl/Cmd+B and "[" toggle this sidebar. Default: true. A sidebar nested
+   * in another (Forge's, inside the platform's) turns them off, so one key folds one sidebar.
+   */
+  keyboardShortcuts?: boolean;
 }
 
 export function AnimatedSidebarProvider({
@@ -84,6 +89,7 @@ export function AnimatedSidebarProvider({
   className,
   style,
   labels,
+  keyboardShortcuts = true,
   ...props
 }: AnimatedSidebarProviderProps) {
   const t = useMessages('animatedSidebar', animatedSidebarMessages, labels);
@@ -126,6 +132,7 @@ export function AnimatedSidebarProvider({
   }, [toggle]);
 
   useEffect(() => {
+    if (!keyboardShortcuts) return;
     const handleShortcut = (event: KeyboardEvent) => {
       // FrescoKit (D96): "[" toggles it too, as in Linear, unless the user is typing
       const target = event.target as HTMLElement | null;
@@ -140,7 +147,7 @@ export function AnimatedSidebarProvider({
 
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [toggle]);
+  }, [keyboardShortcuts, toggle]);
 
   return (
     <AnimatedSidebarContext.Provider

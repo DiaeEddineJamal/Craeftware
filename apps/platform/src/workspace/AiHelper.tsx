@@ -13,16 +13,19 @@ import {
   FloppyDisk,
   Browsers,
   ChatCircle,
-  MagnifyingGlass,
-  Plus,
   SidebarSimple,
   TerminalWindow,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
-import { SIDEBAR_MORPH_TRANSITION } from '@frescokit/ui/motion/animated-sidebar/motion';
-import { ProjectSwitcher, ProjectTree, rememberAtelierProject } from './Atelier';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChatApp } from '@frescokit/ui/agents/chat-app';
+import {
+  AnimatedSidebarInset,
+  AnimatedSidebarTrigger,
+  useAnimatedSidebar,
+} from '@frescokit/ui/motion/animated-sidebar';
+import { SoundProvider } from '@frescokit/ui/lib/sound';
+import { ForgeSidebar, ProjectSwitcher, rememberAtelierProject } from './Atelier';
 import { ContextPanel } from './Context';
 import { ProviderIcon } from './ProviderIcons';
 import {
@@ -70,7 +73,6 @@ import {
 } from '@frescokit/ui/dialog';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
 import { Loader } from '@frescokit/ui/loader';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
@@ -305,7 +307,24 @@ export function AiButton({ projectId }: { projectId: string }) {
   );
 }
 
-/** The page: the project's conversations, and the open one. */
+/**
+ * Opening the browser folds Forge's column once, for room (D108); its toggle still works. Inside the
+ * Chat App shell, so it reaches beUI's sidebar.
+ */
+function FoldWhen({ signal }: { signal: number }) {
+  const { setOpen } = useAnimatedSidebar();
+  useEffect(() => {
+    if (signal) setOpen(false);
+  }, [signal, setOpen]);
+  return null;
+}
+
+/**
+ * The page (D132): beUI's Chat App shell. Forge's column (beUI's Animated Sidebar with the full AI
+ * Sidebar, `ForgeSidebar`) at the inline start, the header, the open conversation and the right panel in
+ * its main pane. Chat App's sounds are on here only (Luzi's answer, D131): the platform mutes beUI's
+ * sounds everywhere else.
+ */
 export function AiPage() {
   const { id = '', cid } = useParams();
   const { t } = useI18n();
@@ -314,12 +333,13 @@ export function AiPage() {
     queryFn: () => api<ProjectSummary>(`/api/projects/${id}`),
   });
   const clis = useClis();
-  // the conversation list folds away for a wider thread (D108); the choice is kept for next time
-  const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
+  // the column folds away for a wider thread (D108); the choice is kept for next time
+  const [listOpen] = useState(() => localStorage.getItem(LIST_KEY) !== 'closed');
+  const keepListOpen = useCallback((o: boolean) => localStorage.setItem(LIST_KEY, o ? 'open' : 'closed'), []);
+  const [fold, setFold] = useState(0);
   const [contextOpen, setContextOpen] = useState(false);
   const listWidth = useStoredWidth('fk-atelier-list-width', 256, 208, 360);
   const panel = useStoredWidth('fk-atelier-browser-width', 520, 380, 1200);
-  const reduceMotion = useReducedMotion();
   // the terminal and the browser (D115): their state is kept for next time
   const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
   const [browserOpen, setBrowserOpen] = useState(() => localStorage.getItem('fk-atelier-browser') === 'open');
@@ -350,11 +370,6 @@ export function AiPage() {
       localStorage.setItem(key, o ? 'closed' : 'open');
       return !o;
     });
-  const toggleList = () =>
-    setListOpen((o) => {
-      localStorage.setItem(LIST_KEY, o ? 'closed' : 'open');
-      return !o;
-    });
 
   useEffect(() => {
     if (project.data) rememberAtelierProject(project.data.id);
@@ -365,250 +380,166 @@ export function AiPage() {
   const p = project.data;
   // a folder that went: one message, not every panel failing on its own (D126)
   if (!p.found) return <p className="p-6 text-destructive">{t('error_project_missing')}</p>;
+  // the column runs the whole window's height, beside the header too (D122); a wide browser takes its room
+  const column = clis.ready.length > 0 && !(browserOpen && browserWide);
   return (
-    // exactly one window tall: the thread scrolls, the composer stays in view
-    <div className="flex h-svh min-h-0 min-w-0 overflow-hidden">
-      {/* the whole window's height, beside the header too (D122); its own toggle, in its header; folded, a slim rail keeps it and New conversation at hand */}
-      {!clis.ready.length || (browserOpen && browserWide) ? null : (
-        <motion.div
-          className="relative hidden h-full shrink-0 border-e bg-background-subtle md:block"
-          style={{ '--list-w': `${listWidth.width}px` } as CSSProperties}
-          initial={false}
-          animate={{ width: listOpen ? 'var(--list-w)' : '3rem' }}
-          transition={reduceMotion ? { duration: 0 } : SIDEBAR_MORPH_TRANSITION}
-        >
-          <div className="h-full overflow-hidden">
-            {listOpen ? (
-              <ConversationList projectId={p.id} current={cid} onCollapse={toggleList} />
-            ) : (
-              <ListRail projectId={p.id} onExpand={toggleList} />
-            )}
-          </div>
-          {/* dragged wider or narrower, the width kept for next time (D115) */}
-          {listOpen ? (
-            <ResizeHandle
-              width={listWidth.width}
-              min={listWidth.min}
-              max={listWidth.max}
-              onResize={listWidth.setWidth}
-              onReset={listWidth.reset}
-              label={t('ai_list_resize')}
-              title={t('ai_list_resize_hint')}
-              className="end-0 translate-x-1/2 rtl:-translate-x-1/2"
-            />
-          ) : null}
-        </motion.div>
-      )}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageHeader
-          crumbs={
-            <>
-              {/* the project worked on, and the others a click away (D115) */}
-              <Crumb>
-                <ProjectSwitcher id={p.id} name={p.name} />
-              </Crumb>
-            </>
-          }
-          title={t('ai_page_title')}
-          actions={
-            <span className="flex items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={terminalOpen}
-                onClick={() => flip('fk-atelier-terminal', setTerminalOpen)}
-                className={cn(terminalOpen && 'bg-accent')}
-              >
-                <TerminalWindow />
-                {t('term_title')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={browserOpen}
-                onClick={() => {
-                  // opening the browser folds the list once, for room; its toggle still works
-                  if (!browserOpen) setListOpen(false);
-                  flip('fk-atelier-browser', setBrowserOpen);
-                }}
-                className={cn(browserOpen && 'bg-accent')}
-              >
-                <Browsers />
-                {t('br_title')}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
-                <Brain />
-                {t('atelier_context')}
-              </Button>
-            </span>
-          }
-        />
-        <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
-        {clis.ready.length ? (
-          <AttachmentsProvider>
-            <div className="flex min-h-0 flex-1">
-              {browserOpen && browserWide ? null : (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                  {/* a new key for each conversation: its thread, its job and its composer start afresh */}
-                  <Session
-                    key={cid ?? 'new'}
-                    projectId={p.id}
-                    scratch={p.kind === 'scratch'}
-                    cid={cid}
-                    clis={clis.ready}
-                    asks={asks}
-                    onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
-                    onApplied={() => {
-                      // changes reached the project: an open browser shows them (D115)
-                      setApplied((n) => n + 1);
-                    }}
-                  />
-                </div>
-              )}
-              {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
-              {browserOpen || terminalOpen ? (
-                <div
-                  className={cn(
-                    'relative flex min-h-0 min-w-0 flex-col border-s',
-                    browserOpen && browserWide ? 'flex-1' : 'shrink-0',
-                  )}
-                  style={
-                    browserOpen && browserWide
-                      ? undefined
-                      : { width: Math.max(panel.min, Math.min(panel.width, window.innerWidth - 700)) }
-                  }
+    <SoundProvider enabled>
+      <ChatApp
+        // exactly one window tall: the thread scrolls, the composer stays in view
+        className="h-svh rounded-none border-0"
+        sidebarWidth={`${listWidth.width}px`}
+        defaultOpen={listOpen}
+        onOpenChange={keepListOpen}
+        // "[" and Ctrl+B keep folding the platform's own sidebar, not this one
+        keyboardShortcuts={false}
+        labels={{
+          label: t('ai_conversations'),
+          toggle: t('atelier_sidebar_toggle'),
+          close: t('atelier_sidebar_close'),
+        }}
+      >
+        {column ? <ForgeSidebar projectId={p.id} cid={cid} width={listWidth} /> : null}
+        <FoldWhen signal={fold} />
+        <AnimatedSidebarInset className="h-full min-h-0 overflow-hidden">
+          <PageHeader
+            crumbs={
+              <>
+                {/* beUI's trigger, in the main pane's header as Chat App has it */}
+                {column ? (
+                  <AnimatedSidebarTrigger
+                    title={t('atelier_sidebar_toggle')}
+                    className={buttonClass('ghost', 'icon-sm', '-ms-2 text-muted-foreground')}
+                  >
+                    <SidebarSimple className="size-4 rtl:-scale-x-100" />
+                  </AnimatedSidebarTrigger>
+                ) : null}
+                {/* the project worked on, and the others a click away (D115) */}
+                <Crumb>
+                  <ProjectSwitcher id={p.id} name={p.name} />
+                </Crumb>
+              </>
+            }
+            title={t('ai_page_title')}
+            actions={
+              <span className="flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={terminalOpen}
+                  onClick={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                  className={cn(terminalOpen && 'bg-accent')}
                 >
-                  {browserOpen && browserWide ? null : (
-                    <ResizeHandle
-                      edge="start"
-                      width={panel.width}
-                      min={panel.min}
-                      max={panel.max}
-                      onResize={panel.setWidth}
-                      onReset={panel.reset}
-                      label={t('br_resize')}
-                      className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
+                  <TerminalWindow />
+                  {t('term_title')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={browserOpen}
+                  onClick={() => {
+                    // opening the browser folds the column once, for room; its toggle still works
+                    if (!browserOpen) setFold((n) => n + 1);
+                    flip('fk-atelier-browser', setBrowserOpen);
+                  }}
+                  className={cn(browserOpen && 'bg-accent')}
+                >
+                  <Browsers />
+                  {t('br_title')}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
+                  <Brain />
+                  {t('atelier_context')}
+                </Button>
+              </span>
+            }
+          />
+          <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
+          {clis.ready.length ? (
+            <AttachmentsProvider>
+              <div className="flex min-h-0 flex-1">
+                {browserOpen && browserWide ? null : (
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    {/* a new key for each conversation: its thread, its job and its composer start afresh */}
+                    <Session
+                      key={cid ?? 'new'}
+                      projectId={p.id}
+                      scratch={p.kind === 'scratch'}
+                      cid={cid}
+                      clis={clis.ready}
+                      asks={asks}
+                      onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
+                      onApplied={() => {
+                        // changes reached the project: an open browser shows them (D115)
+                        setApplied((n) => n + 1);
+                      }}
                     />
-                  )}
-                  {(() => {
-                    const browser = browserOpen ? (
-                      <BrowserPanel
-                        projectId={p.id}
-                        scratch={p.kind === 'scratch'}
-                        expanded={browserWide}
-                        onExpand={() => setBrowserWide((w) => !w)}
-                        onClose={() => {
-                          setBrowserWide(false);
-                          flip('fk-atelier-browser', setBrowserOpen);
-                        }}
-                        reloadKey={applied}
-                        commands={commands}
-                        onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
+                  </div>
+                )}
+                {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
+                {browserOpen || terminalOpen ? (
+                  <div
+                    className={cn(
+                      'relative flex min-h-0 min-w-0 flex-col border-s',
+                      browserOpen && browserWide ? 'flex-1' : 'shrink-0',
+                    )}
+                    style={
+                      browserOpen && browserWide
+                        ? undefined
+                        : { width: Math.max(panel.min, Math.min(panel.width, window.innerWidth - 700)) }
+                    }
+                  >
+                    {browserOpen && browserWide ? null : (
+                      <ResizeHandle
+                        edge="start"
+                        width={panel.width}
+                        min={panel.min}
+                        max={panel.max}
+                        onResize={panel.setWidth}
+                        onReset={panel.reset}
+                        label={t('br_resize')}
+                        className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
                       />
-                    ) : null;
-                    const terminal = terminalOpen ? (
-                      <TerminalDock
-                        projectId={p.id}
-                        conversation={cid}
-                        fill={!browserOpen}
-                        onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
-                      />
-                    ) : null;
-                    // always the split, the closed pane as null: neither pane remounts when the other
-                    // opens or closes; both open, a handle between them shares the height (D118)
-                    return <PanelSplit top={browser} bottom={terminal} />;
-                  })()}
-                </div>
-              ) : null}
-            </div>
-          </AttachmentsProvider>
-        ) : (
-          <main className="flex-1 overflow-y-auto">
-            <Setup clis={clis.data ?? []} />
-          </main>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** The project's conversations: new, search, rename in place, delete in place (Rare UI's delete button). */
-/** An icon button with its tooltip: the list's toggles. */
-function IconAction({ label, onClick, children }: { label: string; onClick?(): void; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          onClick={onClick}
-          className="shrink-0 text-muted-foreground"
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** The conversation list, folded: reopen it, or start a new conversation. */
-function ListRail({ projectId, onExpand }: { projectId: string; onExpand(): void }) {
-  const { t } = useI18n();
-  const navigate = useNavigate();
-  return (
-    <nav aria-label={t('ai_conversations')} className="flex h-full w-12 flex-col items-center gap-1 py-3">
-      <IconAction label={t('ai_conv_show')} onClick={onExpand}>
-        <SidebarSimple className="rtl:-scale-x-100" />
-      </IconAction>
-      <IconAction label={t('ai_conv_new')} onClick={() => navigate(`/atelier/${projectId}`)}>
-        <Plus />
-      </IconAction>
-    </nav>
-  );
-}
-
-function ConversationList({
-  projectId,
-  current,
-  onCollapse,
-}: {
-  projectId: string;
-  current?: string;
-  onCollapse(): void;
-}) {
-  const { t } = useI18n();
-  const [query, setQuery] = useState('');
-
-  return (
-    <nav aria-label={t('ai_conversations')} className="flex h-full w-full flex-col">
-      <div className="grid gap-2 p-3">
-        <div className="flex items-center gap-1.5">
-          {/* one line at any width: the label shortens (D116) */}
-          <Button variant="outline" className="min-w-0 flex-1 justify-start" asChild title={t('ai_conv_new')}>
-            <Link to={`/atelier/${projectId}`}>
-              <Plus />
-              <span className="truncate">{t('ai_conv_new')}</span>
-            </Link>
-          </Button>
-          <IconAction label={t('ai_conv_hide')} onClick={onCollapse}>
-            <SidebarSimple className="rtl:-scale-x-100" />
-          </IconAction>
-        </div>
-        <Input
-          icon={<MagnifyingGlass />}
-          placeholder={t('ai_conv_search')}
-          aria-label={t('ai_conv_search')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-      {/* the projects as folders, each with its conversations (D116) */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        <ProjectTree projectId={projectId} cid={current} query={query} />
-      </div>
-    </nav>
+                    )}
+                    {(() => {
+                      const browser = browserOpen ? (
+                        <BrowserPanel
+                          projectId={p.id}
+                          scratch={p.kind === 'scratch'}
+                          expanded={browserWide}
+                          onExpand={() => setBrowserWide((w) => !w)}
+                          onClose={() => {
+                            setBrowserWide(false);
+                            flip('fk-atelier-browser', setBrowserOpen);
+                          }}
+                          reloadKey={applied}
+                          commands={commands}
+                          onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
+                        />
+                      ) : null;
+                      const terminal = terminalOpen ? (
+                        <TerminalDock
+                          projectId={p.id}
+                          conversation={cid}
+                          fill={!browserOpen}
+                          onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                        />
+                      ) : null;
+                      // always the split, the closed pane as null: neither pane remounts when the other
+                      // opens or closes; both open, a handle between them shares the height (D118)
+                      return <PanelSplit top={browser} bottom={terminal} />;
+                    })()}
+                  </div>
+                ) : null}
+              </div>
+            </AttachmentsProvider>
+          ) : (
+            <main className="flex-1 overflow-y-auto">
+              <Setup clis={clis.data ?? []} />
+            </main>
+          )}
+        </AnimatedSidebarInset>
+      </ChatApp>
+    </SoundProvider>
   );
 }
 

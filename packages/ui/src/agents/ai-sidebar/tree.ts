@@ -26,6 +26,16 @@ export function findResource(items: SidebarResource[], id: string): SidebarResou
   }
 }
 
+/** FrescoKit (D132): the ids of the folders and projects a row sits in, outermost first, or null if absent. */
+export function ancestorIds(items: SidebarResource[], id: string, trail: string[] = []): string[] | null {
+  for (const item of items) {
+    if (item.id === id) return trail;
+    const found = item.children ? ancestorIds(item.children, id, [...trail, item.id]) : null;
+    if (found) return found;
+  }
+  return null;
+}
+
 export function containsResource(item: SidebarResource, id: string): boolean {
   return item.id === id || item.children?.some((child) => containsResource(child, id)) === true;
 }

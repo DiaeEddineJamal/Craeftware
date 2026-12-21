@@ -1,5 +1,5 @@
 /* beUI's Chat App shell (D131), its Thinking Shimmer and its Image Generation path. */
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
@@ -91,6 +91,17 @@ describe('the Chat App shell', () => {
     );
     resize(900);
     expect(screen.getByText('folded')).toBeTruthy();
+  });
+
+  it('leaves "[" and Ctrl+B to the sidebar around it when nested (FrescoKit D132)', () => {
+    render(
+      <ChatApp keyboardShortcuts={false}>
+        <SidebarState />
+      </ChatApp>,
+    );
+    fireEvent.keyDown(window, { key: '[' });
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(screen.getByText('open')).toBeTruthy();
   });
 });
 

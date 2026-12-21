@@ -6,6 +6,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Added
 
+- **Folders and pins for Forge's conversations:** Forge's column is now beUI's Chat App sidebar, with New conversation, Search and Import history at its top. File conversations in folders inside each project, pin the ones you use most, drag them between folders or use Move to, and rename conversations and folders in place. A conversation stays in its project. Forge's interface sounds are on.
 - **Several conversations at once in Forge:** start a request in another conversation, on the same project or another, while one is working. The sidebar shows which are running and which have changes to review, and you are told when one finishes.
 - **Undo apply:** after applying an AI’s changes in Forge, Undo apply puts the files back as they were, as long as nothing changed them since.
 - **The Atelier,** the new home of Write with AI: its own place in the sidebar, a project switcher, and one context per project shared by Claude Code and Codex.
