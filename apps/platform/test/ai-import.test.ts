@@ -12,6 +12,7 @@ import { create } from '@frescokit/cli';
 import { claudeFolderName, importedId } from '../server/ai-import.js';
 import { createPlatform } from '../server/app.js';
 import { createHome } from '../server/home.js';
+// @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
 const TOKEN = 'test-token-import-0123456789';

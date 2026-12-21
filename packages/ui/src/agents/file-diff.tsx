@@ -199,13 +199,13 @@ export function FileDiff({
       'grid grid-cols-[2.25rem_2.25rem_1rem_minmax(0,1fr)]',
       // A tint plus a 2px edge: the edge still marks the
       // line where a faint tint melts into the panel.
-      type === 'added' && 'bg-success/10 shadow-[inset_2px_0_0_var(--success)]',
-      type === 'removed' && 'bg-destructive/10 shadow-[inset_2px_0_0_var(--destructive)]',
+      type === 'added' && 'bg-success/[0.06] shadow-[inset_2px_0_0_var(--success)]',
+      type === 'removed' && 'bg-destructive/[0.06] shadow-[inset_2px_0_0_var(--destructive)]',
     );
     const cells = (
       <>
-        <span className="select-none pe-2 text-end tabular-nums text-foreground-subtle/70">{line.oldLine}</span>
-        <span className="select-none pe-2 text-end tabular-nums text-foreground-subtle/70">{line.newLine}</span>
+        <span className="select-none pe-2 text-end tabular-nums text-foreground-subtle">{line.oldLine}</span>
+        <span className="select-none pe-2 text-end tabular-nums text-foreground-subtle">{line.newLine}</span>
         <span
           className={cn(
             'select-none text-center text-foreground-subtle',
@@ -288,7 +288,7 @@ export function FileDiff({
 
       <AgentDisclosure id={contentId} role="region" aria-labelledby={triggerId} open={currentOpen}>
         <div className="ps-6 pt-1.5">
-          <div className="group/diff relative overflow-hidden rounded-xl border bg-muted/50">
+          <div className="group/diff relative overflow-hidden rounded-xl border bg-card">
             <div
               ref={viewportRef}
               data-slot="file-diff-viewport"
