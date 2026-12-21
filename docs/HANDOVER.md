@@ -163,6 +163,8 @@ Luzi wants creating a project to start with a choice: **From the FrescoKit templ
 
 When adding an existing project, offer to bring in what the AIs already know about that folder: its conversations, context, skills.
 
+**Built on 2026-12-21 as D127** (`docs/PLAN-import-ai-history.md`, recommended answers).
+
 - Readable on the machine: **Claude Code** sessions per folder in `~/.claude/projects/<folder path with every non-alphanumeric character replaced by "-">/*.jsonl` (this includes Code sessions started from the Claude desktop app); **Codex** sessions in `~/.codex/sessions/**/*.jsonl` (the `session_meta` / `turn_context` records carry the `cwd`). Instruction files in the folder: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*`; skills in `<folder>/.claude/skills` and `<folder>/.agents/skills`.
 - Not readable: Cursor keeps chats in an undocumented SQLite store (`%APPDATA%/Cursor/User/workspaceStorage/*/state.vscdb`), ChatGPT and claude.ai chats are online only, Antigravity and Windsurf were not installed on the old machine. Say so in the UI instead of pretending.
 - Suggested result: imported sessions become read-only conversations in Forge (or a summary injected into the project's memory, using Compact's summarizer), instruction files offered as the project's Forge instructions, skills listed.

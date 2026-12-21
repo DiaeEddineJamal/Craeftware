@@ -1,6 +1,6 @@
 # Plan: bring a project's AI history into Forge (HANDOVER §6.2)
 
-Status: proposal. Nothing is built yet. Luzi needs to answer the questions below before the work starts.
+Status: built on 2026-12-21 as D127, with every Recommended answer below (Luzi delegated the answers on 2026-12-20). The e2e test of the plan's step 4 was not written; see D127.
 
 Luzi's ask (HANDOVER.md:162-168): when an existing project is added, offer to bring in what the AIs already know about that folder, meaning its conversations, its context and its skills. The app must say plainly what it cannot read. Everything stays on the computer.
 

@@ -32,6 +32,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Projects as folders** in the Atelier, each with its own conversations.
 - **A database choice** for new projects: the built-in PostgreSQL, Supabase or Neon, with a connection test.
 - **Projects from scratch:** New project now asks how to start: from the FrescoKit template, as before, or from scratch with any folder you pick or a new one. A project from scratch opens straight in Forge, where Claude Code and Codex work on it with the terminal, the browser on a local address, review and apply, without the template's canvas, modules, upgrades or back office.
+- **Bring in earlier AI work:** when you add a folder, or from Instructions and memory in Forge, FrescoKit finds the Claude Code and Codex sessions started in that folder on this computer and brings the ones you pick in as Forge conversations you can carry on, with its instruction files and a list of its skills. Obvious keys are hidden, nothing leaves your computer unless you ask for a short summary, and it says plainly what it cannot read (Cursor and Windsurf chats, claude.ai and ChatGPT).
 
 ### Changed
 
