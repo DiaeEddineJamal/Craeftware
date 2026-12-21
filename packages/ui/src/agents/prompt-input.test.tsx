@@ -1,6 +1,7 @@
 /* beUI's Prompt Input (D131): sending, the slash commands from the keyboard, Stop, the texts, and its sounds with their mute. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
+import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSoundsMuted, SoundProvider } from '@frescokit/ui/lib/sound';
 import { pressSound } from '@frescokit/ui/lib/sounds/press';
@@ -105,6 +106,80 @@ describe('the prompt box', () => {
     const classes = [...container.querySelectorAll('[class]')].map((el) => el.getAttribute('class')).join(' ');
     expect(classes).not.toMatch(/(^|\s|:)-?(ml|mr|pl|pr|left|right|text-left|text-right)-/);
     expect(classes).toContain('origin-bottom-left rtl:origin-bottom-right');
+  });
+});
+
+describe('Forge’s additions (D133)', () => {
+  it('steers while the agent works: typed text sends, an empty box stops', () => {
+    const onStop = vi.fn();
+    const onSubmit = vi.fn();
+    render(<PromptInput labels={labels} loading steer onStop={onStop} onSubmit={onSubmit} sound={false} />);
+    // nothing typed: Stop
+    fireEvent.click(screen.getByRole('button', { name: 'Arrêter' }));
+    expect(onStop).toHaveBeenCalledOnce();
+    type('use the blue one');
+    expect(screen.queryByRole('button', { name: 'Arrêter' })).toBeNull();
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith('use the blue one', undefined);
+    type('and the logo');
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+    expect(onSubmit).toHaveBeenLastCalledWith('and the logo', undefined);
+  });
+
+  it('shows a header inside the box, above the text', () => {
+    const { container } = render(<PromptInput labels={labels} header={<p>hero.png</p>} sound={false} />);
+    const form = container.querySelector('form')!;
+    expect(form.textContent).toContain('hero.png');
+    expect(screen.getByText('hero.png').compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('colours parts of the text by a layer behind it, the text itself turning transparent', () => {
+    const { container } = render(
+      <PromptInput
+        labels={labels}
+        value="ask @Codex"
+        decorate={(v) => (v.includes('@') ? <mark>{v}</mark> : null)}
+        sound={false}
+      />,
+    );
+    const layer = container.querySelector('[data-slot="prompt-input-decoration"]')!;
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    expect(layer.textContent).toBe('ask @Codex');
+    expect(box().className).toContain('text-transparent');
+  });
+
+  it('opens the slash list when a menu writes "/" from outside, and takes skills with ":" in their name', async () => {
+    function Box() {
+      const [value, setValue] = useState('');
+      return (
+        <>
+          <button type="button" onClick={() => setValue('/')}>
+            slash
+          </button>
+          <PromptInput
+            labels={labels}
+            value={value}
+            onValueChange={setValue}
+            commands={[{ value: 'plugin:review', label: 'plugin:review' }, ...commands]}
+            sound={false}
+          />
+        </>
+      );
+    }
+    render(<Box />);
+    fireEvent.click(screen.getByRole('button', { name: 'slash' }));
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    type('/plugin:');
+    // the rows filtered out leave once their exit has played
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').map((o) => o.id.endsWith('plugin:review'))).toEqual([true]),
+    );
+  });
+
+  it('hands its text field to the caller', () => {
+    const ref = createRef<HTMLTextAreaElement>();
+    render(<PromptInput labels={labels} textareaRef={ref} sound={false} />);
+    expect(ref.current).toBe(box());
   });
 });
 

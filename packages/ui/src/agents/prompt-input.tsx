@@ -6,6 +6,11 @@
 // sounds but Prompt Input never turns them on; here a `sound` prop (on by default, Luzi's answer to the plan's
 // question 2) passes to the add and model menus and to the send button. A SoundProvider, `setSoundsMuted` or
 // reduced motion silences them (lib/sound.tsx).
+// FrescoKit (D133), for Forge's composer: `header` (attachments inside the box, above the text), `decorate` (a
+// layer behind the text that colours parts of it, such as a /skill or an @mention), `steer` (while the agent
+// works, typed text can still be sent; the button stops only when the box is empty), `textareaRef`; the caret
+// follows a value set from outside (a menu writing "/"), so the slash list opens; slash commands may hold `:`
+// and `.` (skills such as `plugin:skill`).
 
 import { ArrowUp, CaretDown, Plus, Square } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -14,6 +19,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   type TextareaHTMLAttributes,
   useCallback,
   useEffect,
@@ -37,6 +43,7 @@ import { Tooltip } from '@frescokit/ui/motion/tooltip';
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
 import { useRowCursor } from '@frescokit/ui/lib/hooks/use-row-cursor';
 import { useMessages } from '@frescokit/ui/lib/i18n';
+import { mergeRefs } from '@frescokit/ui/lib/merge-refs';
 import { cn } from '@frescokit/ui/lib/utils';
 
 /** One identity for the default, so the filtered list stays stable. */
@@ -144,6 +151,20 @@ export interface PromptInputProps extends Omit<
   labels?: Partial<PromptInputMessages>;
   /** Classes merged onto the form element. */
   className?: string;
+  /** FrescoKit (D133): shown inside the box, above the text (what is attached). */
+  header?: ReactNode;
+  /**
+   * FrescoKit (D133): parts of the text drawn coloured, by a layer behind the field (the text itself turns
+   * transparent, the caret stays). `null` draws nothing.
+   */
+  decorate?: (value: string) => ReactNode | null;
+  /**
+   * FrescoKit (D133): while `loading`, typed text can still be sent (steering a working agent); the button
+   * is Stop only while the box is empty. Default: false
+   */
+  steer?: boolean;
+  /** FrescoKit (D133): the text field, to focus it from outside. */
+  textareaRef?: Ref<HTMLTextAreaElement>;
 }
 
 export function PromptInput({
@@ -167,6 +188,10 @@ export function PromptInput({
   sound = true,
   labels,
   className,
+  header,
+  decorate,
+  steer = false,
+  textareaRef: outerTextareaRef,
   disabled,
   placeholder,
   'aria-label': ariaLabel,
@@ -177,6 +202,7 @@ export function PromptInput({
   const reduce = useReducedMotion() ?? false;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const measurementRef = useRef<HTMLDivElement>(null);
+  const decorationRef = useRef<HTMLDivElement>(null);
   const [internalValue, setInternalValue] = useState(defaultValue);
   const [internalModel, setInternalModel] = useState(defaultModel ?? models[0]?.value);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -184,14 +210,26 @@ export function PromptInput({
   const currentValue = value ?? internalValue;
   const currentModelValue = model ?? internalModel;
   const currentModel = models.find((option) => option.value === currentModelValue);
-  const canSubmit = Boolean(currentValue.trim()) && !disabled && !loading;
+  // FrescoKit (D133): steering sends while the agent works; Stop shows only while there is nothing to send.
+  const steering = loading && steer && Boolean(currentValue.trim());
+  const stopping = loading && !steering;
+  const canSubmit = Boolean(currentValue.trim()) && !disabled && (!loading || steer);
+  const decorated = decorate?.(currentValue) ?? null;
 
   // Slash commands: the word before the caret, when it starts with `/`.
   const [caret, setCaret] = useState(currentValue.length);
+  // FrescoKit (D133): a value set from outside (a menu writes "/", a mention is completed) puts the caret at its end.
+  const typed = useRef(currentValue);
+  useEffect(() => {
+    if (currentValue !== typed.current) {
+      typed.current = currentValue;
+      setCaret(currentValue.length);
+    }
+  }, [currentValue]);
   // Escape closes the list for the slash it was opened by, until another one.
   const [dismissedAt, setDismissedAt] = useState(-1);
   const baseId = useId();
-  const slash = commands.length ? /(?:^|\s)\/([\w-]*)$/.exec(currentValue.slice(0, caret)) : null;
+  const slash = commands.length ? /(?:^|\s)\/([\w:.-]*)$/.exec(currentValue.slice(0, caret)) : null;
   const query = slash ? slash[1].toLowerCase() : '';
   const slashAt = slash ? caret - slash[1].length - 1 : -1;
   const matches = slash
@@ -246,6 +284,7 @@ export function PromptInput({
   }, [resizeTextarea]);
 
   const setValue = (next: string) => {
+    typed.current = next;
     if (value === undefined) setInternalValue(next);
     onValueChange?.(next);
   };
@@ -258,9 +297,10 @@ export function PromptInput({
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const prompt = currentValue.trim();
-    if (!prompt || disabled || loading) return;
+    if (!prompt || disabled || (loading && !steer)) return;
 
     onSubmit?.(prompt, currentModelValue);
+    typed.current = '';
     if (value === undefined) setInternalValue('');
     textareaRef.current?.focus({ preventScroll: true });
   };
@@ -388,25 +428,44 @@ export function PromptInput({
           </motion.div>
         ) : null}
       </AnimatePresence>
-      <textarea
-        ref={textareaRef}
-        value={currentValue}
-        disabled={disabled}
-        placeholder={placeholder ?? t('placeholder')}
-        aria-label={ariaLabel ?? t('label')}
-        rows={minRows}
-        {...textareaProps}
-        aria-autocomplete={commands.length ? 'list' : undefined}
-        aria-controls={slashOpen ? listId : undefined}
-        aria-activedescendant={activeCommand ? optionId(activeCommand.value) : undefined}
-        onChange={(event) => {
-          setValue(event.target.value);
-          setCaret(event.target.selectionStart);
-        }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-        onKeyDown={handleKeyDown}
-        className="scrollbar-hide block w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground/55"
-      />
+      {header ? <div className="px-1 pb-1">{header}</div> : null}
+      <div className="relative">
+        {decorated ? (
+          <div
+            ref={decorationRef}
+            aria-hidden="true"
+            data-slot="prompt-input-decoration"
+            className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap px-2 pt-1.5 text-sm leading-6 text-foreground [overflow-wrap:break-word]"
+          >
+            {decorated}
+          </div>
+        ) : null}
+        <textarea
+          ref={mergeRefs(textareaRef, outerTextareaRef)}
+          value={currentValue}
+          disabled={disabled}
+          placeholder={placeholder ?? t('placeholder')}
+          aria-label={ariaLabel ?? t('label')}
+          rows={minRows}
+          {...textareaProps}
+          aria-autocomplete={commands.length ? 'list' : undefined}
+          aria-controls={slashOpen ? listId : undefined}
+          aria-activedescendant={activeCommand ? optionId(activeCommand.value) : undefined}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setCaret(event.target.selectionStart);
+          }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+          onScroll={(event) => {
+            if (decorationRef.current) decorationRef.current.scrollTop = event.currentTarget.scrollTop;
+          }}
+          onKeyDown={handleKeyDown}
+          className={cn(
+            'scrollbar-hide relative block w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground/55',
+            decorated && 'text-transparent caret-foreground selection:bg-primary/25',
+          )}
+        />
+      </div>
 
       <div className="mt-1 flex min-h-8 items-center gap-1">
         {actions.length ? (
@@ -503,24 +562,24 @@ export function PromptInput({
         ) : null}
 
         <span className="relative ms-auto flex">
-          <Tooltip content={loading ? t('stop') : t('send')} side="top">
+          <Tooltip content={stopping ? t('stop') : t('send')} side="top">
             <Button
-              type={loading ? 'button' : 'submit'}
+              type={stopping ? 'button' : 'submit'}
               size="icon"
               sound={sound}
-              disabled={loading ? !onStop : !canSubmit}
-              aria-label={loading ? t('stop') : t('send')}
-              onClick={loading ? onStop : undefined}
+              disabled={stopping ? !onStop : !canSubmit}
+              aria-label={stopping ? t('stop') : t('send')}
+              onClick={stopping ? onStop : undefined}
               className={cn(
                 'size-8 rounded-full',
                 // Nothing to send: a quiet gray chip, not a dimmed primary. It
                 // lights up the moment there is a prompt.
-                !loading && !canSubmit && 'bg-foreground/[0.06] text-muted-foreground disabled:opacity-100',
+                !stopping && !canSubmit && 'bg-foreground/[0.06] text-muted-foreground disabled:opacity-100',
               )}
             >
               <AnimatePresence initial={false} mode="popLayout">
                 <motion.span
-                  key={loading ? 'stop' : 'send'}
+                  key={stopping ? 'stop' : 'send'}
                   // A little blur melts the arrow into the square, so the swap
                   // reads as one icon changing rather than two crossing.
                   initial={reduce ? { opacity: 1 } : { opacity: 0, y: 3, scale: 0.8, filter: 'blur(2px)' }}
@@ -529,7 +588,7 @@ export function PromptInput({
                   transition={reduce ? { duration: 0 } : SPRING_SWAP}
                   className="grid place-items-center"
                 >
-                  {loading ? <Square className="size-3" weight="fill" /> : <ArrowUp className="size-4" />}
+                  {stopping ? <Square className="size-3" weight="fill" /> : <ArrowUp className="size-4" />}
                 </motion.span>
               </AnimatePresence>
             </Button>

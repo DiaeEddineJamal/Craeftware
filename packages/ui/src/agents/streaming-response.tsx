@@ -2,7 +2,10 @@
 // beui.dev/components/agents/streaming-response (MIT, © 2026 Saurabh Chauhan; registry
 // https://beui.dev/r/streaming-response.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons (a chosen
 // rating fills in with Phosphor's fill weight), logical sides, our tokens; texts from the app's catalogue through
-// `labels`. Not the Rare UI streaming reply of D104 (rare/streaming-response.tsx), which Forge still uses.
+// `labels`. Since D133 Forge's replies use it in place of Rare UI's streaming reply of D104
+// (rare/streaming-response.tsx, still used by the Write with AI page). FrescoKit (D133): `contentStyles` (off
+// when the children bring their own Markdown renderer, whose tables, code blocks and highlighted paths beUI's
+// descendant styles would override) and `rating` (the thumbs only where the rating goes somewhere).
 
 import { ArrowCounterClockwise, CaretDown, Check, Copy, ThumbsDown, ThumbsUp } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -63,6 +66,10 @@ export interface StreamingResponseProps {
   announce?: boolean;
   /** Hides the built-in completion actions without changing response status. */
   showActions?: boolean;
+  /** FrescoKit (D133): beUI's styles for the Markdown elements inside (lists, code, quotes). Default: true */
+  contentStyles?: boolean;
+  /** FrescoKit (D133): the thumbs up and down once complete. Default: true */
+  rating?: boolean;
   /** Override any built-in string. `{count}` fills `source` (one) and `sources` (many). */
   labels?: Partial<StreamingResponseMessages>;
   /** Classes merged onto the root element. */
@@ -125,6 +132,8 @@ export function StreamingResponse({
   onFeedbackChange,
   announce = true,
   showActions = true,
+  contentStyles = true,
+  rating = true,
   labels,
   className,
   contentClassName,
@@ -142,7 +151,7 @@ export function StreamingResponse({
   const complete = status === 'complete';
   const canCopy = Boolean(copyText || onCopy);
   const hasSources = sources.length > 0;
-  const shouldShowActions = showActions && !streaming && (canCopy || onRetry || complete || hasSources);
+  const shouldShowActions = showActions && !streaming && (canCopy || onRetry || (complete && rating) || hasSources);
   const sourcesContentId = `${baseId}-sources`;
   const resolvedSourcePrefix = sourceIdPrefix ?? `response-source-${baseId.replace(/:/g, '')}`;
 
@@ -165,7 +174,9 @@ export function StreamingResponse({
       <div
         aria-live={announce ? 'polite' : 'off'}
         className={cn(
-          'text-sm leading-6 text-foreground/90 [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:ps-5 [&_p+p]:mt-3 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/45 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:ps-5',
+          'text-sm leading-6 text-foreground/90',
+          contentStyles &&
+            '[&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:ps-5 [&_p+p]:mt-3 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/45 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:ps-5',
           contentClassName,
         )}
       >
@@ -194,7 +205,7 @@ export function StreamingResponse({
                   <ArrowCounterClockwise className="size-3.5" />
                 </ResponseAction>
               ) : null}
-              {complete ? (
+              {complete && rating ? (
                 <>
                   <ResponseAction
                     label={t('helpful')}

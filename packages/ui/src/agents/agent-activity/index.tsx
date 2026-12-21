@@ -2,7 +2,8 @@
 // beui.dev/components/agents/agent-activity (MIT, © 2026 Saurabh Chauhan; registry
 // https://beui.dev/r/agent-activity.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons, logical
 // sides, our tokens (success and destructive for added and removed lines, as in File Diff); texts from the app's
-// catalogue through `labels`; an active step stops pulsing under reduced motion.
+// catalogue through `labels`; an active step stops pulsing under reduced motion. D133: the summary button stays
+// within its row (a long summary truncates instead of overflowing).
 
 import { CaretDown } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -187,7 +188,8 @@ export function AgentActivity({
           aria-expanded={expanded}
           aria-controls={contentId}
           onClick={toggle}
-          className="group flex h-7 min-w-0 items-center gap-1.5 rounded-full text-start font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          // FrescoKit (D133): a button sizes to its content; a long summary (Arabic) truncates within the row
+          className="group flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full text-start font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <span className="truncate">
             {renderCompletedStatus ? renderCompletedStatus({ summary: completedSummary, duration }) : completedSummary}
