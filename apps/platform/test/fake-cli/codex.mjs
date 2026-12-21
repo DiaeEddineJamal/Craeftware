@@ -27,6 +27,19 @@ if (args[0] === '--version') {
       say({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
       return;
     }
+    // the variables it was started with (D136): `show vars A,B` gives each value, or none
+    const vars = /show vars ([A-Za-z0-9_,]+)/.exec(prompt);
+    if (vars)
+      say({
+        type: 'item.completed',
+        item: {
+          type: 'agent_message',
+          text: `vars: ${vars[1]
+            .split(',')
+            .map((n) => `${n}=${process.env[n] ?? 'none'}`)
+            .join(' ')}`,
+        },
+      });
     // a project from scratch (D126): neutral rules; it writes one file of its own
     if (!fs.existsSync(path.join(cwd, 'core', 'manifest.json'))) {
       if (!prompt.includes('You are working on the project in this folder')) process.exit(3);

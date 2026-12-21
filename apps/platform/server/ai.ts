@@ -5,6 +5,7 @@
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
 import { type Choice, codexImagesDir } from './harness.js';
+import { aiEnvironment } from './forge-env.js';
 import { type ForgeGlobal, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
 import { MEMORY_RULE } from './memory.js';
 import { claudeMcp, codexMcp, type Connector } from './connectors.js';
@@ -314,9 +315,13 @@ export function createAi(
     return file ? execOf(file) : null;
   }
 
-  /** Run a CLI with fixed arguments (never user text: that goes on stdin). */
+  /**
+   * Run a CLI with fixed arguments (never user text: that goes on stdin). Its environment is only what it
+   * needs (D136), or the platform's whole one when Forge's settings say so; then `extra`: a project's
+   * variables and what Forge gives it (its connectors' secrets, the browser's address).
+   */
   function start(exec: Exec, args: string[], cwd?: string, extra: Record<string, string> = {}): ChildProcess {
-    const e = { ...envNow(), ...extra };
+    const e = { ...aiEnvironment(envNow(), settings().wholeEnv === true), ...extra };
     // through a shell, an argument with spaces (a folder under a name with a space) is quoted
     const quoted = args.map((a) => (/\s/.test(a) && !/"/.test(a) ? `"${a}"` : a));
     return exec.shell
@@ -528,12 +533,13 @@ export function createAi(
    * as a command with its result. What it made (node_modules, .venv…) joins the run's excludes, and the
    * tracked files it changed (a lockfile) are noted as they were, so neither shows among the AI's changes.
    */
-  async function setUp(run: Run, command: string, log: Log) {
+  async function setUp(run: Run, command: string, log: Log, vars: Record<string, string> = {}) {
     // a state for the turn ("Setting up the working copy…"), never something the AI said
     log(`setup ${JSON.stringify({ command })}`);
     const limit = Number(env.FRESCOKIT_SETUP_MS) || SETUP_LIMIT;
     const r = await runCommand(command, run.copy, {
-      env: envNow(),
+      // the project's own code: the platform's environment, with the project's variables (D136)
+      env: { ...envNow(), ...vars },
       timeoutMs: limit,
       started: (stop) => (run.stopSetup = stop),
     });
@@ -940,6 +946,8 @@ export function createAi(
     images: string[] = [],
     skill = false,
     account: { use: string[]; others: string[] } = { use: [], others: [] },
+    /** The commands Claude Code may run by itself (D136): none listed is any command. */
+    allowedCommands: string[] = [],
   ): string[] {
     // the person's claude.ai connectors (D116): loaded only when one is switched on, through tool search
     // (all of them at once would fill the context), the chosen ones allowed and the others kept off
@@ -988,7 +996,8 @@ export function createAi(
             web
               ? 'Read,Edit,Write,Glob,Grep,TodoWrite,Task,WebSearch,WebFetch'
               : 'Read,Edit,Write,Glob,Grep,TodoWrite,Task',
-            ...(commands ? ['Bash'] : []),
+            // only the commands listed, when the project has a list (D136); others are asked or refused
+            ...(commands ? (allowedCommands.length ? allowedCommands.map((c) => `Bash(${c}:*)`) : ['Bash']) : []),
             ...(choice.ultracode ? ['Workflow'] : []),
             ...(mcp.claude?.allowed ?? []),
             ...account.use.map(prefix),
@@ -1232,6 +1241,10 @@ export function createAi(
         setup?: string;
         /** The project's check command, which the AI is told about (D135). */
         checks?: string;
+        /** The project's variables (D136): in the AI program's environment and its setup command's, nowhere else. */
+        vars?: Record<string, string>;
+        /** The commands Claude Code may run by itself (D136); Codex's are on or off. */
+        allowedCommands?: string[];
         /** A project from scratch's dev server (D135): the AI is told where it runs. */
         dev?: { command: string; url: string } | null;
       } = {},
@@ -1269,7 +1282,7 @@ export function createAi(
       const mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
       try {
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
-        if (opts.setup && (!carried || run.setupFailed)) await setUp(run, opts.setup, log);
+        if (opts.setup && (!carried || run.setupFailed)) await setUp(run, opts.setup, log, opts.vars);
         await new Promise<void>((resolve, reject) => {
           const child = start(
             exec,
@@ -1289,9 +1302,10 @@ export function createAi(
               attached.images,
               !!opts.skill,
               cli === 'claude' ? opts.account : undefined,
+              cli === 'claude' ? opts.allowedCommands : undefined,
             ),
             run.copy,
-            mcp.codex?.env,
+            { ...opts.vars, ...mcp.codex?.env },
           );
           run.child = child;
           let pending = 1;
@@ -1558,6 +1572,31 @@ export function createAi(
     dropUndo: (id: string) => fs.rmSync(path.join(undoRoot, id), { recursive: true, force: true }),
 
     discard,
+
+    /** The working copies kept now (D136, Settings → Storage): busy ones are at work (the AI or the setup). */
+    copies: () =>
+      [...runs.values()].map((r) => ({
+        id: r.id,
+        root: r.root,
+        copy: r.copy,
+        worktree: !!r.worktree,
+        busy: !!r.child || !!r.stopSetup,
+      })),
+    /** Whether a kept copy holds changes; true when unsure, so it is never cleared by mistake. */
+    hasChanges(id: string) {
+      const r = runs.get(id);
+      if (!r || r.child || r.stopSetup) return true;
+      try {
+        // as the copy is now, not as the run left it
+        return changes(r).length > 0;
+      } catch {
+        return true;
+      }
+    },
+    /** Whether a run is one this platform keeps now. */
+    owns: (id: string) => runs.has(id),
+    /** Where the worktrees and Apply's undo data live (D130, D129). */
+    folders: { worktrees: worktreeRoot, undo: undoRoot },
 
     /**
      * At start (D130): the worktrees left by a platform that stopped belong to no run any more. They are

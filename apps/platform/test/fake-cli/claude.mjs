@@ -46,6 +46,55 @@ if (args[0] === '--version') {
         },
       });
     }
+    // where a variable's value is (D136): `scan for A` says whether the prompt or a file of its folder holds it
+    const scan = /scan for ([A-Z0-9_]+)/.exec(request);
+    if (scan) {
+      const value = process.env[scan[1]];
+      const inFiles = (dir) =>
+        fs.readdirSync(dir, { withFileTypes: true }).some((e) => {
+          const f = path.join(dir, e.name);
+          if (e.isDirectory()) return e.name !== '.git' && inFiles(f);
+          return !!value && fs.readFileSync(f, 'utf8').includes(value);
+        });
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: `scan: env=${!!value} prompt=${!!value && prompt.includes(value)} files=${inFiles(process.cwd())}`,
+            },
+          ],
+        },
+      });
+    }
+    // the variables it was started with (D136): `show vars A,B` gives each value, or none
+    const vars = /show vars ([A-Za-z0-9_,]+)/.exec(request);
+    if (vars)
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: `vars: ${vars[1]
+                .split(',')
+                .map((n) => `${n}=${process.env[n] ?? 'none'}`)
+                .join(' ')}`,
+            },
+          ],
+        },
+      });
+    // the tools defined and allowed (D120: ultracode needs Workflow in both)
+    if (request.includes('show tools')) {
+      const value = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : 'none');
+      say({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'text', text: `tools: ${value('--tools')} | allowed: ${value('--allowedTools')}` }],
+        },
+      });
+    }
     // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own
     if (!fs.existsSync(path.join(process.cwd(), 'core', 'manifest.json'))) {
       if (!prompt.includes('You are working on the project in this folder')) process.exit(3);
@@ -196,16 +245,6 @@ if (args[0] === '--version') {
           content: [{ type: 'text', text: `env: CLAUDE_CONFIG_DIR=${process.env.CLAUDE_CONFIG_DIR ?? 'none'}` }],
         },
       });
-    // the tools defined and allowed (D120: ultracode needs Workflow in both)
-    if (request.includes('show tools')) {
-      const value = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : 'none');
-      say({
-        type: 'assistant',
-        message: {
-          content: [{ type: 'text', text: `tools: ${value('--tools')} | allowed: ${value('--allowedTools')}` }],
-        },
-      });
-    }
     // whether the module format the rules point at is in its copy (D129)
     if (request.includes('show atelier'))
       say({

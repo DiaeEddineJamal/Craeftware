@@ -47,6 +47,10 @@ export type ForgeGlobal = ConversationDefaults & {
   maxRuns?: number;
   /** beUI's Chat App sounds in Forge (D131, Luzi: on). */
   sounds?: boolean;
+  /** The AI programs get the platform's whole environment, not only what they need (D136; off). */
+  wholeEnv?: boolean;
+  /** A system notification when a run ends or the AI asks something while Forge is in the background (D136; off). */
+  notifications?: boolean;
   /** When the picks kept in a browser (localStorage) were brought here, once (D134). */
   migratedAt?: string;
 };
@@ -65,6 +69,11 @@ export type ProjectCommands = {
   devUrl?: string;
   /** The project's checks (tests, lint, build): the AI is told, and the review can run them. */
   checkCommand?: string;
+  /**
+   * The commands Claude Code may run by itself when commands are allowed (D136): each a prefix, given as
+   * `Bash(<prefix>:*)`; empty is any command. Codex cannot be limited this way: its commands are on or off.
+   */
+  allowedCommands?: string[];
 };
 
 /** A project's overrides, the connectors switched on for its conversations (D115), and its commands (D135). */
@@ -94,9 +103,18 @@ export const GLOBAL_KEYS = [
   'idleMinutes',
   'maxRuns',
   'sounds',
+  'wholeEnv',
+  'notifications',
 ] as const;
 /** The project-only settings of D135: no global value, "none" until a project sets one. */
-export const COMMAND_KEYS = ['exclude', 'setupCommand', 'devCommand', 'devUrl', 'checkCommand'] as const;
+export const COMMAND_KEYS = [
+  'exclude',
+  'setupCommand',
+  'devCommand',
+  'devUrl',
+  'checkCommand',
+  'allowedCommands',
+] as const;
 export const PROJECT_KEYS = [...CONVERSATION_KEYS, 'connectors', ...COMMAND_KEYS] as const;
 export const COMMAND_DEFAULTS: Required<ProjectCommands> = {
   exclude: [],
@@ -104,7 +122,15 @@ export const COMMAND_DEFAULTS: Required<ProjectCommands> = {
   devCommand: '',
   devUrl: '',
   checkCommand: '',
+  allowedCommands: [],
 };
+/** Commands in a project's allowed list at most (D136). */
+export const MAX_ALLOWED = 30;
+/**
+ * An allowed command (D136): words of letters, digits and . _ - / = @ +, separated by single spaces.
+ * Nothing a shell or Claude Code's own syntax would read (quotes, %, parentheses, commas, colons, *).
+ */
+const ALLOWED_COMMAND = /^[A-Za-z0-9._\-/=@+]+( [A-Za-z0-9._\-/=@+]+)*$/;
 /** Patterns in a project's list at most, and characters in one. */
 export const MAX_EXCLUDES = 50;
 export const MAX_PATTERN = 200;
@@ -131,6 +157,8 @@ export const FORGE_DEFAULTS: Required<Omit<ForgeGlobal, 'migratedAt'>> = {
   idleMinutes: 15,
   maxRuns: 3,
   sounds: true,
+  wholeEnv: false,
+  notifications: false,
 };
 export type ForgeEffective = typeof FORGE_DEFAULTS &
   Required<ProjectCommands> & {
@@ -168,7 +196,10 @@ export function effectiveFor(data: HomeData, entry?: ProjectEntry): ForgeEffecti
 export const devOf = (e: Pick<ForgeEffective, 'devCommand' | 'devUrl'>) =>
   e.devCommand && e.devUrl ? { command: e.devCommand, url: e.devUrl } : null;
 
-/** The environment the CLIs run with: their data folders from the settings, when set (D134). */
+/**
+ * The environment the CLIs run with: their data folders from the settings, when set (D134). Which of the
+ * platform's variables reach them is decided where they start (forge-env.ts, D136).
+ */
 export function withHomes(env: NodeJS.ProcessEnv, g: ForgeGlobal): NodeJS.ProcessEnv {
   return {
     ...env,
@@ -228,6 +259,8 @@ async function checked(key: string, v: unknown, c: Check): Promise<unknown> {
     case 'commands':
     case 'codexUserConfig':
     case 'sounds':
+    case 'wholeEnv':
+    case 'notifications':
       return bool(key, v);
     case 'permission':
       return PERMISSIONS.includes(v as Permission) ? v : bad(key);
@@ -305,6 +338,18 @@ async function checked(key: string, v: unknown, c: Check): Promise<unknown> {
       )
         return bad(key, 'forge_dev_url');
       return `${u.protocol}//${u.host}${u.pathname}${u.search}`;
+    }
+    case 'allowedCommands': {
+      // prefixes Claude Code takes as Bash(<prefix>:*) in --allowedTools, one argument through a shell
+      if (!Array.isArray(v) || v.length > MAX_ALLOWED) return bad(key, 'forge_allowed');
+      const out: string[] = [];
+      for (const raw of v) {
+        const c = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
+        if (!c || c.length > MAX_PATTERN || !ALLOWED_COMMAND.test(c))
+          throw new ForgeSettingsError('forge_allowed', { key, command: String(raw).slice(0, MAX_PATTERN) });
+        if (!out.includes(c)) out.push(c);
+      }
+      return out;
     }
     case 'connectors': {
       // names only: the run takes the saved connectors among them, and the account's connected ones (D115, D116)

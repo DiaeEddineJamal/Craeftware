@@ -87,6 +87,8 @@ import {
 import { createFoundConnectors } from './connectors-found.js';
 import { createMemory, createUploads, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
+import { createForgeVars, ForgeEnvError } from './forge-env.js';
+import { createStorage } from './storage.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
 import { BridgeError, createBridge } from './bridge.js';
@@ -179,6 +181,12 @@ export function createPlatform({
   const uploads = createUploads(home.dir);
   // MCP servers for every project, switched on per conversation (D115)
   const connectors = createConnectors(home.dir);
+  // each project's variables for the AI (D136): in their own file, never sent back to the page
+  const vars = createForgeVars(home.dir);
+  // what Forge keeps on this computer (D136): Settings → Storage
+  const storage = createStorage(home.dir, ai, () =>
+    home.read().projects.map((p) => ({ id: projectId(p.path), root: p.path })),
+  );
   // the Atelier's terminals (D115)
   const terminals = createTerminals();
   // the Atelier's browser: local addresses through a proxy it can frame and point into (D115)
@@ -321,7 +329,7 @@ export function createPlatform({
     const { migratedAt: _m, ...global } = d.forge ?? {};
     return {
       global,
-      ...(e ? { project: e.forge ?? {} } : {}),
+      ...(e ? { project: e.forge ?? {}, vars: vars.names(project!) } : {}),
       inherited: effectiveFor(d),
       effective: effectiveFor(d, e),
       defaults: FORGE_DEFAULTS,
@@ -349,6 +357,23 @@ export function createPlatform({
     // another program or data folder: the CLIs are looked for again; a higher cap lets waiting runs go
     ai.forget();
     res.json(forgeOut(project ? scope : undefined));
+  });
+  /**
+   * A project's variables for the AI (D136): `values` sets (a string) or removes (null) each one. The
+   * answer, like every other, names them only.
+   */
+  api.put('/forge/env/:id', (req, res) => {
+    entry(req.params.id!);
+    res.json({ vars: vars.put(req.params.id!, req.body?.values) });
+  });
+  /** What Forge keeps on this computer (D136): its working copies, Apply's undo data, the kept files. */
+  api.get('/forge/storage', async (_req, res) => {
+    res.json(await storage.report());
+  });
+  /** Clean up now (D136): only what no conversation references; then the report again. */
+  api.post('/forge/storage/clean', async (_req, res) => {
+    const removed = await storage.clean();
+    res.json({ removed, report: await storage.report() });
   });
   /**
    * The picks a browser kept before D134 (localStorage), brought here once: the first browser to send
@@ -508,6 +533,8 @@ export function createPlatform({
   api.delete('/projects/:id', (req, res) => {
     entry(req.params.id!);
     home.update((d) => void (d.projects = d.projects.filter((x) => projectId(x.path) !== req.params.id)));
+    // its variables for the AI go with it (D136)
+    vars.forget(req.params.id!);
     res.json({ ok: true });
   });
   api.get('/projects/:id', async (req, res) => {
@@ -1025,6 +1052,9 @@ export function createPlatform({
         exclude: allowed.exclude,
         setup: allowed.setupCommand || undefined,
         checks: allowed.checkCommand || undefined,
+        // its variables and the commands Claude Code may run (D136)
+        vars: vars.values(req.params.id!),
+        allowedCommands: allowed.allowedCommands,
       }),
     );
     res.json({ job: job.id });
@@ -1289,6 +1319,9 @@ export function createPlatform({
             setup: allowed.setupCommand || undefined,
             checks: allowed.checkCommand || undefined,
             dev: entry(pid).kind === 'scratch' ? devOf(allowed) : null,
+            // its variables and the commands Claude Code may run (D136)
+            vars: vars.values(pid),
+            allowedCommands: allowed.allowedCommands,
           });
           runFrom = r.run;
           result = r;
@@ -1437,7 +1470,8 @@ export function createPlatform({
       try {
         log(`$ ${command}`);
         const r = await runCommand(command, copy, {
-          env,
+          // the project's own code, with its variables (D136)
+          env: { ...env, ...vars.values(pid) },
           timeoutMs: limit,
           onLine: log,
           started: (stop) => checking.set(key, stop),
@@ -1606,7 +1640,12 @@ export function createPlatform({
   }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof PlatformError || err instanceof AiError || err instanceof ForgeSettingsError)
+    if (
+      err instanceof PlatformError ||
+      err instanceof AiError ||
+      err instanceof ForgeSettingsError ||
+      err instanceof ForgeEnvError
+    )
       return res.status(err.status).json({ error: err.code, ...err.details });
     if (
       err instanceof FileError ||

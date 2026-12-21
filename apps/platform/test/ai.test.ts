@@ -1383,3 +1383,205 @@ describe('the working copy, setup, dev and check commands (D135)', () => {
     await put(plainId, { devCommand: null, devUrl: null });
   }, 60_000);
 });
+
+describe('the AI’s environment, its allowed commands and Forge’s storage (D136)', () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  let gitId: string;
+  let folder: string;
+  const put = (scope: string, values: Record<string, unknown>) =>
+    p.api('/api/forge/settings', { method: 'PUT', body: { scope, values } });
+  const setVars = (id: string, values: Record<string, unknown>) =>
+    p.api(`/api/forge/env/${id}`, { method: 'PUT', body: { values } });
+  const turn = async (id: string, cli: string, prompt: string, extra = {}) => {
+    const cid = (await p.api(`/api/projects/${id}/conversations`, { method: 'POST', body: {} })).body.id as string;
+    const r = await p.api(`/api/projects/${id}/conversations/${cid}/turns`, {
+      method: 'POST',
+      body: { cli, prompt, ...extra },
+    });
+    expect(r.status).toBe(200);
+    const events = await p.follow(r.body.job);
+    return {
+      cid,
+      lines: events.filter((e: any) => e.type === 'line').map((e: any) => e.text) as string[],
+      end: events.at(-1),
+    };
+  };
+  /** Every file under a folder whose content holds a text. */
+  const holding = (dir: string, text: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) return holding(f, text);
+      return fs.readFileSync(f).includes(text) ? [f] : [];
+    });
+  const SECRET = 'value-d136-only-in-env';
+
+  beforeAll(async () => {
+    p = await platform({ ...fakeAiEnv().env, PLATFORM_ONLY_D136: 'platform-secret', LANG: 'fr_FR.UTF-8' });
+    folder = path.join(dir, 'd136-git');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'README.md'), '# d136\n');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim();
+    git('init', '--quiet');
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'start');
+    const r = await p.api('/api/projects/scratch', { method: 'POST', body: { name: 'D136', path: folder } });
+    gitId = r.body.id;
+  });
+
+  it('keeps a project’s variables in their own file, refuses Forge’s own names, and never sends a value back', async () => {
+    const refused = async (values: Record<string, unknown>, error: string) =>
+      expect(await setVars(gitId, values)).toMatchObject({ status: 400, body: { error } });
+    await refused({ PATH: 'x' }, 'forge_env_reserved');
+    await refused({ Path: 'x' }, 'forge_env_name');
+    await refused({ CLAUDE_CONFIG_DIR: 'x' }, 'forge_env_reserved');
+    await refused({ CODEX_HOME: 'x' }, 'forge_env_reserved');
+    await refused({ FK_TOKEN: 'x' }, 'forge_env_reserved');
+    await refused({ USERPROFILE: 'x' }, 'forge_env_reserved');
+    await refused({ 'MY KEY': 'x' }, 'forge_env_name');
+    await refused({ my_key: 'x' }, 'forge_env_name');
+    await refused({ '1KEY': 'x' }, 'forge_env_name');
+    await refused({ MY_KEY: 'a\nb' }, 'forge_env_value');
+    await refused({ MY_KEY: 3 }, 'forge_env_value');
+    const set = await setVars(gitId, { MY_KEY: SECRET, OTHER_D136: 'other' });
+    expect(set).toMatchObject({ status: 200, body: { vars: ['MY_KEY', 'OTHER_D136'] } });
+    const file = path.join(p.home.dir, 'forge-env.json');
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))[gitId]).toEqual({ MY_KEY: SECRET, OTHER_D136: 'other' });
+    if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    // the page sees the names only, in the settings and nowhere else
+    const read = await p.api(`/api/forge/settings?project=${gitId}`);
+    expect(read.body.vars).toEqual(['MY_KEY', 'OTHER_D136']);
+    expect(JSON.stringify(read.body)).not.toContain(SECRET);
+    expect(fs.readFileSync(path.join(p.home.dir, 'platform.json'), 'utf8')).not.toContain(SECRET);
+    // removed with null; the other project has none
+    expect((await setVars(gitId, { OTHER_D136: null })).body.vars).toEqual(['MY_KEY']);
+    expect((await p.api(`/api/forge/settings?project=${p.id}`)).body.vars).toEqual([]);
+  });
+
+  it('gives the AI programs only what they need, the project’s variables, and the whole environment when asked', async () => {
+    const vars = async (cli: string) =>
+      (await turn(gitId, cli, 'show vars PLATFORM_ONLY_D136,LANG,MY_KEY')).lines.find((l) => l.startsWith('vars: '));
+    expect(await vars('claude')).toBe(`vars: PLATFORM_ONLY_D136=none LANG=fr_FR.UTF-8 MY_KEY=${SECRET}`);
+    expect(await vars('codex')).toBe(`vars: PLATFORM_ONLY_D136=none LANG=fr_FR.UTF-8 MY_KEY=${SECRET}`);
+    expect((await put('global', { wholeEnv: true })).body.effective.wholeEnv).toBe(true);
+    expect(await vars('claude')).toBe(`vars: PLATFORM_ONLY_D136=platform-secret LANG=fr_FR.UTF-8 MY_KEY=${SECRET}`);
+    expect(await vars('codex')).toBe(`vars: PLATFORM_ONLY_D136=platform-secret LANG=fr_FR.UTF-8 MY_KEY=${SECRET}`);
+    await put('global', { wholeEnv: null });
+  }, 60_000);
+
+  it('never puts a variable in the prompt, the working copy or the conversation files', async () => {
+    const { lines, end, cid } = await turn(gitId, 'claude', 'scan for MY_KEY');
+    expect(end.type).toBe('done');
+    expect(lines).toContain('scan: env=true prompt=false files=false');
+    // its conversation, and every working copy (earlier tests' conversations show the value on purpose)
+    expect(fs.readFileSync(path.join(p.home.dir, 'conversations', gitId, `${cid}.json`), 'utf8').includes(SECRET)).toBe(
+      false,
+    );
+    expect(holding(path.join(p.home.dir, 'worktrees'), SECRET)).toEqual([]);
+    await p.api(`/api/projects/${gitId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+  });
+
+  it('passes the variables to the project’s setup and check commands', async () => {
+    const script = `node -e "process.exit(process.env.MY_KEY === '${SECRET}' ? 0 : 4)"`;
+    await put(gitId, { setupCommand: script, checkCommand: script });
+    const { end, cid } = await turn(gitId, 'claude', 'write something');
+    expect(end.type).toBe('done');
+    const r = await p.api(`/api/projects/${gitId}/conversations/${cid}/checks`, { method: 'POST', body: {} });
+    expect((await p.follow(r.body.job)).at(-1).result).toMatchObject({ passed: true });
+    await p.api(`/api/projects/${gitId}/conversations/${cid}/discard`, { method: 'POST', body: {} });
+    await put(gitId, { setupCommand: null, checkCommand: null });
+  }, 60_000);
+
+  it('limits Claude Code to the allowed commands; Codex keeps commands on or off', async () => {
+    const refused = async (values: Record<string, unknown>) =>
+      expect(await put(gitId, values)).toMatchObject({ status: 400, body: { error: 'forge_allowed' } });
+    await refused({ allowedCommands: ['npm test && rm -rf /'] });
+    await refused({ allowedCommands: ['npm "test"'] });
+    await refused({ allowedCommands: ['echo %PATH%'] });
+    await refused({ allowedCommands: ['npm test:*'] });
+    await refused({ allowedCommands: ['Bash(x)'] });
+    await refused({ allowedCommands: ['a,b'] });
+    await refused({ allowedCommands: 'npm test' });
+    await refused({ allowedCommands: Array.from({ length: 31 }, (_, i) => `c${i}`) });
+    expect((await put('global', { allowedCommands: ['npm test'] })).body).toMatchObject({ error: 'forge_setting' });
+    const ok = await put(gitId, { allowedCommands: [' npm  test ', 'git status', 'npm test'] });
+    expect(ok.body.project.allowedCommands).toEqual(['npm test', 'git status']);
+    const tools = (await turn(gitId, 'claude', 'show tools')).lines.find((l) => l.startsWith('tools: '))!;
+    const [defined, allowed] = tools.split(' | allowed: ');
+    // Bash is defined, and only the listed commands are allowed
+    expect(defined!.split(',')).toContain('Bash');
+    expect(allowed!.split(',')).toEqual(expect.arrayContaining(['Bash(npm test:*)', 'Bash(git status:*)']));
+    expect(allowed!.split(',')).not.toContain('Bash');
+    // with commands off, none
+    await put(gitId, { commands: false });
+    const off = (await turn(gitId, 'claude', 'show tools')).lines.find((l) => l.startsWith('tools: '))!;
+    expect(off).not.toContain('Bash');
+    await put(gitId, { allowedCommands: null, commands: null });
+    const any = (await turn(gitId, 'claude', 'show tools')).lines.find((l) => l.startsWith('tools: '))!;
+    expect(any.split(' | allowed: ')[1]!.split(',')).toContain('Bash');
+  }, 60_000);
+
+  it('lists what Forge keeps and cleans up only what no conversation references', async () => {
+    // a conversation's copy with changes waiting for review
+    const kept = await turn(gitId, 'claude', 'write something');
+    const run = (await p.api(`/api/projects/${gitId}/conversations/${kept.cid}`)).body.review.run as string;
+    // a copy whose conversation went, and whose changes were undone by hand: nobody's any more
+    const gone = await turn(gitId, 'claude', 'write something');
+    const goneRun = (await p.api(`/api/projects/${gitId}/conversations/${gone.cid}`)).body.review.run as string;
+    fs.rmSync(path.join(p.home.dir, 'conversations', gitId, `${gone.cid}.json`));
+    const goneCopy = path.join(p.home.dir, 'worktrees', goneRun);
+    fs.rmSync(path.join(goneCopy, 'core'), { recursive: true, force: true });
+    // a copy whose conversation went but whose changes are still there: kept
+    const orphan = await turn(gitId, 'claude', 'write something');
+    const orphanRun = (await p.api(`/api/projects/${gitId}/conversations/${orphan.cid}`)).body.review.run as string;
+    fs.rmSync(path.join(p.home.dir, 'conversations', gitId, `${orphan.cid}.json`));
+    // a folder a stopped platform left, undo data and files nobody references, old enough
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+    fs.mkdirSync(path.join(p.home.dir, 'worktrees', 'leftover1'), { recursive: true });
+    fs.writeFileSync(path.join(p.home.dir, 'worktrees', 'leftover1', 'big.txt'), 'x'.repeat(5000));
+    const undo = path.join(p.home.dir, 'apply-undo', 'stale-undo');
+    fs.mkdirSync(undo, { recursive: true });
+    fs.writeFileSync(path.join(undo, 'undo.json'), '{}');
+    fs.utimesSync(undo, old, old);
+    const uploads = path.join(p.home.dir, 'atelier', gitId, 'uploads');
+    fs.mkdirSync(uploads, { recursive: true });
+    fs.writeFileSync(path.join(uploads, 'aaaaaaaa-old.png'), 'old');
+    fs.utimesSync(path.join(uploads, 'aaaaaaaa-old.png'), old, old);
+    // sent a moment ago for a message not written yet: kept
+    fs.writeFileSync(path.join(uploads, 'bbbbbbbb-new.png'), 'new');
+
+    const report = (await p.api('/api/forge/storage')).body;
+    const byId = new Map(report.copies.map((c: any) => [c.id, c]));
+    expect(byId.get(run)).toMatchObject({
+      kind: 'worktree',
+      project: gitId,
+      conversations: [{ project: gitId, id: kept.cid }],
+      changes: true,
+      busy: false,
+    });
+    expect((byId.get(run) as any).bytes).toBeGreaterThan(0);
+    expect(byId.get(goneRun)).toMatchObject({ conversations: [], changes: false });
+    expect(byId.get(orphanRun)).toMatchObject({ conversations: [], changes: true });
+    expect(report.leftovers.count).toBe(1);
+    expect(report.leftovers.bytes).toBeGreaterThanOrEqual(5000);
+    expect(report.undo).toMatchObject({ count: 1, unused: 1 });
+    expect(report.files).toMatchObject({ count: 2, unused: 1 });
+    expect(report.freeable).toBeGreaterThan(5000);
+    expect(report.total).toBeGreaterThanOrEqual(report.freeable);
+
+    const cleaned = (await p.api('/api/forge/storage/clean', { method: 'POST', body: {} })).body;
+    expect(cleaned.removed).toEqual({ copies: 1, leftovers: 1, undo: 1, files: 1 });
+    expect(fs.existsSync(goneCopy)).toBe(false);
+    expect(fs.existsSync(path.join(p.home.dir, 'worktrees', run))).toBe(true);
+    expect(fs.existsSync(path.join(p.home.dir, 'worktrees', orphanRun))).toBe(true);
+    expect(fs.existsSync(path.join(uploads, 'bbbbbbbb-new.png'))).toBe(true);
+    const left = cleaned.report.copies.map((c: any) => c.id);
+    expect(left).toEqual(expect.arrayContaining([run, orphanRun]));
+    expect(left).not.toContain(goneRun);
+    // the project's repository forgot the worktree that went
+    const listed = execFileSync('git', ['worktree', 'list'], { cwd: folder, encoding: 'utf8' });
+    expect(listed).not.toContain(goneRun);
+    // the conversation's copy still opens for review
+    expect((await p.api(`/api/projects/${gitId}/conversations/${kept.cid}`)).body.review.run).toBe(run);
+    await p.api(`/api/projects/${gitId}/conversations/${kept.cid}/discard`, { method: 'POST', body: {} });
+  }, 90_000);
+});
