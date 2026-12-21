@@ -423,6 +423,7 @@ export function AiPage() {
                   <Session
                     key={cid ?? 'new'}
                     projectId={p.id}
+                    scratch={p.kind === 'scratch'}
                     cid={cid}
                     clis={clis.ready}
                     asks={asks}
@@ -969,8 +970,11 @@ function Session({
   onApplied,
   asks = [],
   onAsked,
+  scratch = false,
 }: {
   projectId: string;
+  /** A project from scratch (D126): no FrescoKit core, so the texts say nothing of one. */
+  scratch?: boolean;
   cid?: string;
   clis: Cli[];
   onApplied?(): void;
@@ -1324,7 +1328,9 @@ function Session({
             <MatrixOrb size={96} dots={11} zoom={1.4} state="thinking" showLabel={false} />
             <div className="grid gap-1.5">
               <h2 className="text-xl font-medium tracking-tight">{t('ai_help')}</h2>
-              <p className="max-w-lg text-pretty text-muted-foreground">{t('ai_lead_conv')}</p>
+              <p className="max-w-lg text-pretty text-muted-foreground">
+                {t(scratch ? 'ai_lead_conv_scratch' : 'ai_lead_conv')}
+              </p>
             </div>
           </div>
         ) : null}
@@ -1432,7 +1438,7 @@ function Session({
           onSubmit={(text) => void send(text)}
           status={job.running ? 'streaming' : 'idle'}
           onStop={stop}
-          placeholder={empty ? t('ai_placeholder') : t('ai_placeholder_followup')}
+          placeholder={empty ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder') : t('ai_placeholder_followup')}
           efforts={[{ id: 'send', label: t('ai_start'), color: FRESCOKIT_ACCENT }]}
           labels={{ send: t('ai_start'), sendHold: t('ai_start'), stop: t('ai_stop') }}
           inputProps={{

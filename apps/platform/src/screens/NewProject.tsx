@@ -177,7 +177,7 @@ export function ScratchForm() {
                 {t('browse')}
               </Button>
             </div>
-            {!folder.trim() && projectsDir ? (
+            {name.trim() && !folder.trim() && projectsDir ? (
               <p className="text-xs text-muted-foreground">
                 {t('scratch_folder_new', { path: '' })}
                 <span className="font-mono break-all" dir="ltr">

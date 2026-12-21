@@ -2022,6 +2022,16 @@ export const messages = {
     en: 'Type the local address of a server started in the terminal.',
     ar: 'اكتب العنوان المحلي لخادم شُغّل في الطرفية.',
   },
+  ai_lead_conv_scratch: {
+    fr: 'L’IA travaille sur une copie du projet, avec votre propre abonnement. Claude Code et Codex partagent la conversation : changez de l’un à l’autre quand vous voulez. Vous voyez chaque changement avant qu’il n’arrive dans le projet.',
+    en: 'The AI works on a copy of the project, with your own subscription. Claude Code and Codex share the conversation: switch between them whenever you like. You see every change before it reaches the project.',
+    ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. يتشارك Claude Code وCodex المحادثة: بدّل بينهما متى شئت. ترى كل تغيير قبل أن يصل إلى المشروع.',
+  },
+  ai_placeholder_scratch: {
+    fr: 'Par exemple : ajoute une page de contact',
+    en: 'For example: add a contact page',
+    ar: 'مثلًا: أضف صفحة اتصال',
+  },
   error_template_only: {
     fr: 'Réservé aux projets créés depuis le modèle FrescoKit.',
     en: 'Only for projects made from the FrescoKit template.',
