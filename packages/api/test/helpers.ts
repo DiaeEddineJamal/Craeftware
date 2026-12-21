@@ -15,6 +15,9 @@ import { site as testSite } from './site.js';
 
 export const OWNER = { email: 'owner@example.test', password: 'correct-horse-battery', name: 'Owner' };
 
+/** A password the rule accepts, for the users tests create. */
+export const PASSWORD = 'Correct-horse-9';
+
 export type Res = { status: number; body: any; headers: Headers };
 export type ReqOptions = { token?: string; body?: unknown; headers?: Record<string, string>; form?: FormData };
 
@@ -65,9 +68,10 @@ export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> }
   const mails: MailMessage[] = [];
   const uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-media-'));
   const logs: unknown[][] = [];
+  const jwtSecret = crypto.randomBytes(48).toString('base64url');
   const api = createApi(o.site ?? testSite, {
     databaseUrl: db.url,
-    jwtSecret: crypto.randomBytes(48).toString('base64url'),
+    jwtSecret,
     mailer: { send: async (m) => void mails.push(m) },
     storage: localDiskStorage({ dir: uploads }),
     otp: { enabled: false },
@@ -93,10 +97,10 @@ export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> }
     const email = `${role}-${crypto.randomBytes(3).toString('hex')}@example.test`;
     const r = await req('POST', '/api/admin/users', {
       token: ownerToken,
-      body: { email, password: 'password-123', role },
+      body: { email, password: PASSWORD, role },
     });
     if (r.status !== 200) throw new Error(`user creation failed: ${JSON.stringify(r.body)}`);
-    return { id: r.body.id as number, email, token: await login(email, 'password-123') };
+    return { id: r.body.id as number, email, token: await login(email, PASSWORD) };
   }
 
   async function close() {
@@ -106,5 +110,5 @@ export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> }
     fs.rmSync(uploads, { recursive: true, force: true });
   }
 
-  return { api, base, req, login, userWithRole, mails, logs, uploads, close };
+  return { api, base, req, login, userWithRole, mails, logs, uploads, close, databaseUrl: db.url, jwtSecret };
 }

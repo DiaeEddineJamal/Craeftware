@@ -225,6 +225,21 @@ CREATE TABLE permission_keys (
 );
 `,
   },
+  {
+    id: 4,
+    name: 'sessions',
+    // sessions that can be ended (security/sessions.ts). Tokens signed before have no row: everyone
+    // signs in once more after the upgrade
+    sql: `
+CREATE TABLE sessions (
+  id TEXT PRIMARY KEY,
+  admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX sessions_admin_idx ON sessions (admin_id);
+`,
+  },
 ];
 
 /** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */

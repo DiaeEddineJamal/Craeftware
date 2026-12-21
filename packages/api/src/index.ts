@@ -36,9 +36,12 @@ import { createAudit } from './security/audit.js';
 import { createLockout } from './security/lockout.js';
 import { purge, type PurgeResult } from './purge.js';
 import { createOtp } from './security/otp.js';
+import { passwordProblem } from './security/passwords.js';
 import { RateLimiter } from './security/rate-limit.js';
 import { can, ensureRoles, notForEditors, sitePermissions, SUPERADMIN, type SessionUser } from './security/rbac.js';
+import { createSessions } from './security/sessions.js';
 import { localDiskStorage } from './storage.js';
+import { t } from './messages.js';
 
 /**
  * The engine's parts another Node stack builds on (a Nest project, D59): the same session check,
@@ -80,6 +83,8 @@ export type Api = {
   close(): Promise<void>;
 };
 
+const FORWARDED = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', 'forwarded'];
+
 export function createApi(site: Site, options: ApiOptions): Api {
   const opts = resolveOptions(options);
   if (opts.otp.enabled && !options.mailer)
@@ -110,6 +115,8 @@ export function createApi(site: Site, options: ApiOptions): Api {
       ...opts.otp,
       log: log.error,
     }),
+    sessions: createSessions(db, opts),
+    signInLimiter: new RateLimiter({ perKey: opts.signIn.perIp, global: Infinity, windowMs: opts.signIn.windowMs }),
     submissionLimiter: new RateLimiter({
       perKey: opts.submissions.perIp,
       global: opts.submissions.global,
@@ -125,6 +132,21 @@ export function createApi(site: Site, options: ApiOptions): Api {
 
   const app = express();
   app.set('trust proxy', opts.trustProxy);
+  // never trusted by default (anyone can send them), but a proxy nobody declared is worth saying once
+  if (!opts.trustProxy) {
+    let said = false;
+    app.use((req, _res, next) => {
+      if (!said && FORWARDED.some((h) => req.headers[h] !== undefined)) {
+        said = true;
+        log.warn(
+          'A request came through a proxy (forwarded headers), but TRUST_PROXY is not set: the headers are ignored, ' +
+            'every visitor counts as one address in the limits and the activity log. If this server is behind a ' +
+            'reverse proxy or a load balancer, set TRUST_PROXY to the number of proxies in front (usually 1).',
+        );
+      }
+      next();
+    });
+  }
   // the API only returns JSON and files: nothing may load from its responses or frame them
   // (served media set their own CSP, see security/uploads.ts)
   app.use(
@@ -133,7 +155,18 @@ export function createApi(site: Site, options: ApiOptions): Api {
       frameguard: { action: 'deny' },
     }),
   );
-  app.use(cors({ origin: opts.corsOrigins, credentials: true }));
+  // the site's scripts may call what is public, without cookies; the back office's routes give no
+  // other origin a permission (DECISIONS.md D28)
+  app.use(
+    [
+      '/api/public',
+      '/api/custom',
+      '/api/health',
+      '/assets',
+      ...(ctx.storage.serve ? [ctx.storage.serve.mountPath] : []),
+    ],
+    cors({ origin: opts.corsOrigins }),
+  );
   // page documents edited in the back office can be large; everything else (forms, sign-in) is small
   app.use('/api/admin', express.json({ limit: '10mb' }));
   app.use(express.json({ limit: '100kb' }));
@@ -181,6 +214,8 @@ export function createApi(site: Site, options: ApiOptions): Api {
     });
     app.use('/api/custom', custom);
   }
+  // an unknown address of the API answers in JSON; on another Node stack (Nest), that stack does it
+  if (!options.externalCollections || options.upstream) app.use('/api', () => fail(404, 'not_found'));
   if (options.admin) app.use('/admin', adminRoutes(options.admin, options.siteUrl, options.adminFrameAncestors));
   // the project's own files, like the logo the wizard saved (D108); never listed, an hour in caches
   if (options.assets)
@@ -216,8 +251,8 @@ export function createApi(site: Site, options: ApiOptions): Api {
     async seed(input = {}) {
       let admin = false;
       if (input.admin && !(await db.one('SELECT id FROM admins LIMIT 1'))) {
-        if (input.admin.password.length < 8)
-          throw new Error('The first administrator password must be at least 8 characters.');
+        const problem = passwordProblem(input.admin.password, input.admin);
+        if (problem) throw new Error(`The first administrator password is refused. ${t(problem, 'en')}`);
         await db.q('INSERT INTO admins (email, name, password_hash, role) VALUES ($1, $2, $3, $4)', [
           input.admin.email.trim().toLowerCase(),
           input.admin.name ?? '',

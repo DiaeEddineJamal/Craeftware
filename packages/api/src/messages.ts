@@ -49,9 +49,24 @@ const catalogue = {
     ar: 'كلمة المرور الحالية غير صحيحة.',
   },
   password_too_short: {
-    fr: 'Le mot de passe doit faire au moins 8 caractères.',
-    en: 'The password must be at least 8 characters long.',
-    ar: 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.',
+    fr: 'Le mot de passe doit faire au moins 12 caractères.',
+    en: 'The password must be at least 12 characters long.',
+    ar: 'يجب أن تتكون كلمة المرور من 12 حرفا على الأقل.',
+  },
+  password_common: {
+    fr: 'Ce mot de passe est trop courant. Choisissez plusieurs mots sans lien entre eux.',
+    en: 'This password is too common. Choose several unrelated words.',
+    ar: 'كلمة المرور هذه شائعة جدا. اختر عدة كلمات لا علاقة بينها.',
+  },
+  password_personal: {
+    fr: 'Le mot de passe ne doit pas reprendre le nom ou l’e-mail de la personne.',
+    en: 'The password must not be the person’s name or e-mail.',
+    ar: 'يجب ألا تكون كلمة المرور اسم الشخص أو بريده الإلكتروني.',
+  },
+  address_limited: {
+    fr: 'Trop de tentatives de connexion depuis cette adresse. Réessayez dans quelques minutes.',
+    en: 'Too many sign-in attempts from this address. Try again in a few minutes.',
+    ar: 'محاولات دخول كثيرة من هذا العنوان. أعد المحاولة بعد بضع دقائق.',
   },
   otp_rate_limited: {
     fr: 'Trop de codes envoyés. Réessayez dans 15 minutes.',

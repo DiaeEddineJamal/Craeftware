@@ -14,7 +14,7 @@ import { everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/s
 import { withModules } from '@frescokit/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApi, localDiskStorage, type Api } from '../src/index.js';
-import { createTestDatabase, OWNER, requester } from './helpers.js';
+import { PASSWORD, createTestDatabase, OWNER, requester } from './helpers.js';
 import { site } from './site.js';
 
 const specs = [everyField('news'), forEditors];
@@ -110,9 +110,9 @@ beforeAll(async () => {
   const email = `editor-${crypto.randomBytes(3).toString('hex')}@example.test`;
   await req('POST', '/api/admin/users', {
     token: adminToken,
-    body: { email, password: 'password-123', role: 'editor' },
+    body: { email, password: PASSWORD, role: 'editor' },
   });
-  const editorToken = (await req('POST', '/api/auth/login', { body: { email, password: 'password-123' } })).body.token;
+  const editorToken = (await req('POST', '/api/auth/login', { body: { email, password: PASSWORD } })).body.token;
   target = { base, adminToken, editorToken };
 });
 

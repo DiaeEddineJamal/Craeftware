@@ -17,12 +17,15 @@ import type { Lockout } from './security/lockout.js';
 import type { Otp } from './security/otp.js';
 import type { RateLimiter } from './security/rate-limit.js';
 import { can, sessionUser, SUPERADMIN, type Permission, type SessionUser } from './security/rbac.js';
+import type { Sessions } from './security/sessions.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       admin?: SessionUser;
+      /** The session the request came with. */
+      sessionId?: string;
     }
   }
 }
@@ -38,7 +41,9 @@ export type Ctx = {
   audit: Audit & { flush(): Promise<void> };
   lockout: Lockout;
   otp: Otp;
+  sessions: Sessions;
   submissionLimiter: RateLimiter;
+  signInLimiter: RateLimiter;
   permissions: Permission[];
   permissionKeys: string[];
   /** The client's public site (previews, "view on the site"). */
@@ -101,12 +106,6 @@ export const sendError = (
   extra: Record<string, unknown> = {},
 ) => res.status(status).json({ error: t(key, messageLocale(ctx.site, req), params), ...extra });
 
-/** Signs a session for a user. */
-export const signSession = (ctx: Ctx, user: SessionUser) =>
-  jwt.sign({ id: user.id, email: user.email }, ctx.opts.jwtSecret, {
-    expiresIn: ctx.opts.sessionTtl as jwt.SignOptions['expiresIn'],
-  });
-
 /*
  * Back-office sessions travel in an httpOnly cookie (DECISIONS.md D28): scripts on the page cannot
  * read it. `__Host-` makes the browser refuse it unless it is Secure, host-only and on path /;
@@ -114,11 +113,16 @@ export const signSession = (ctx: Ctx, user: SessionUser) =>
  */
 export const SESSION_COOKIE = '__Host-fk_session';
 
-/** A cookie from the request (no cookie-parser needed for one cookie). */
+/** A cookie from the request (no cookie-parser needed for one cookie), '' when it is not there or malformed. */
 export function readCookie(req: Request, name: string): string {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0 || part.slice(0, i).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(i + 1).trim());
+    } catch {
+      return '';
+    }
   }
   return '';
 }
@@ -136,36 +140,47 @@ export function setSessionCookie(res: Response, token: string) {
 export const clearSessionCookie = (res: Response) =>
   res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`);
 
-/**
- * A write sent with the session cookie must come from the API's own address (the back office at
- * /admin) or from an allowed origin. SameSite=Strict already keeps the cookie off cross-site
- * requests; this is the second lock. A request without an Origin header is refused: browsers
- * send one on every write.
- */
-function originAllowed(ctx: Ctx, req: Request): boolean {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  return origin === `${req.protocol}://${req.get('host')}` || ctx.opts.corsOrigins.includes(origin);
-}
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
- * Verifies the bearer token, or else the session cookie, then reloads the user so role and
- * permission changes apply immediately.
+ * The session cookie is accepted from the API's own address only (the back office at /admin), for
+ * reads and writes. SameSite=Strict keeps it off other sites, but a client's public site is often
+ * the *same* site on another host or port, and a script there must not act as the person signed in.
+ *
+ * Browsers say where a request comes from in Sec-Fetch-Site, which no script can set and no proxy
+ * changes: it decides when it is there. Else the Origin header must be this address, and a write
+ * must have one.
  */
-export async function checkSession(ctx: Ctx, req: Request): Promise<SessionUser> {
+function sameOrigin(req: Request): boolean {
+  const safe = SAFE_METHODS.has(req.method);
+  const { origin } = req.headers;
+  const from = req.headers['sec-fetch-site'];
+  if (from === 'same-origin') return true;
+  // 'none': typed in the address bar, or a bookmark
+  if (from !== undefined && !(from === 'none' && safe)) return false;
+  return origin === undefined ? safe : origin === `${req.protocol}://${req.get('host')}`;
+}
+
+/** The request's token: the bearer's, or else the cookie's, refused when another site sent it. '' without one. */
+export function sessionToken(req: Request): string {
   const hdr = req.headers.authorization ?? '';
   const bearer = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
-  const token = bearer || readCookie(req, SESSION_COOKIE);
-  if (!bearer && token && !SAFE_METHODS.has(req.method) && !originAllowed(ctx, req)) fail(403, 'origin_refused');
-  let payload: any;
-  try {
-    payload = jwt.verify(token, ctx.opts.jwtSecret);
-  } catch {
-    fail(401, 'session_expired');
-  }
-  const user = (await sessionUser(ctx.db, Number(payload?.id), ctx.permissionKeys)) ?? fail(401, 'account_gone');
+  if (bearer) return bearer;
+  const token = readCookie(req, SESSION_COOKIE);
+  if (token && !sameOrigin(req)) fail(403, 'origin_refused');
+  return token;
+}
+
+/**
+ * Verifies the bearer token, or else the session cookie, then reloads the user so role and
+ * permission changes, and ended sessions, apply immediately.
+ */
+export async function checkSession(ctx: Ctx, req: Request): Promise<SessionUser> {
+  const s = (await ctx.sessions.read(sessionToken(req))) ?? fail(401, 'session_expired');
+  const user = (await sessionUser(ctx.db, s.id, ctx.permissionKeys)) ?? fail(401, 'account_gone');
+  if (!s.active) fail(401, 'session_expired');
   req.admin = user;
+  req.sessionId = s.sid;
   return user;
 }
 
@@ -219,6 +234,9 @@ const UPLOAD_ERRORS: Record<string, [number, MessageKey]> = {
   LIMIT_UNEXPECTED_FILE: [400, 'upload_invalid'],
 };
 
+/** PostgreSQL refusing a value it was given: out of range, not a date, a null character, a broken surrogate. */
+const BAD_VALUE = new Set(['22001', '22003', '22007', '22008', '22021', '22P02', '22P05']);
+
 /**
  * Errors: the caller gets a short, generic message in their language; details (SQL, stack…) stay
  * in the server log. A 500 carries a reference that is also in the log, to find the entry.
@@ -237,6 +255,12 @@ export const errorHandler = (ctx: Ctx) => (err: any, req: Request, res: Response
     const [status, key] = UPLOAD_ERRORS[err.code] ?? [400, 'upload_invalid'];
     return sendError(ctx, req, res, status, key);
   }
+  if (err?.severity && BAD_VALUE.has(err.code)) {
+    ctx.log.warn(`[refused ${err.code}] ${req.method} ${req.originalUrl}:`, err.message);
+    return sendError(ctx, req, res, 400, 'bad_request');
+  }
+  // JSON nested deeper than anything a page holds
+  if (err instanceof RangeError && /call stack/i.test(err.message)) return sendError(ctx, req, res, 400, 'bad_request');
   const status = Number(err?.status ?? err?.statusCode) || 500;
   if (status >= 400 && status < 500) {
     // body-parser: malformed JSON (400), body too large (413)…

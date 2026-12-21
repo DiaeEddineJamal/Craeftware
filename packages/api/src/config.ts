@@ -19,7 +19,10 @@ export type ApiOptions = {
   jwtSecret: string;
   /** Session lifetime, in jsonwebtoken's format. Default '7d'. */
   sessionTtl?: string;
-  /** Origins allowed to call the API (the site and the back office). */
+  /**
+   * Origins allowed to call the public API and /api/custom from a browser: the site. Never with
+   * cookies, and never the back office's routes, which answer their own address only.
+   */
   corsOrigins?: string[];
   /** Express "trust proxy": false (default, reached directly), a number of proxies, or addresses. */
   trustProxy?: boolean | number | string;
@@ -34,6 +37,11 @@ export type ApiOptions = {
   emailLogo?: { content: Uint8Array; contentType: 'image/png' | 'image/jpeg' };
   otp?: { enabled?: boolean; ttlMinutes?: number; maxAttempts?: number; maxPerWindow?: number };
   lockout?: { maxAttempts?: number; lockMinutes?: number };
+  /**
+   * Failed sign-ins allowed per address (an IPv6 /64 counts as one), whatever the account. Default:
+   * 30 per 15 minutes. People who signed in from that address before are not stopped by it.
+   */
+  signIn?: { perIp?: number; windowMs?: number };
   /** Public form flood limits. Default: 8 per IP and 300 overall per 10 minutes. */
   submissions?: { perIp?: number; global?: number; windowMs?: number };
   logger?: Logger;
@@ -75,6 +83,7 @@ export type ResolvedOptions = Required<
 > & {
   otp: Required<NonNullable<ApiOptions['otp']>>;
   lockout: Required<NonNullable<ApiOptions['lockout']>>;
+  signIn: Required<NonNullable<ApiOptions['signIn']>>;
   submissions: Required<NonNullable<ApiOptions['submissions']>>;
 };
 
@@ -109,6 +118,10 @@ export function resolveOptions(o: ApiOptions): ResolvedOptions {
     lockout: {
       maxAttempts: Math.max(1, o.lockout?.maxAttempts ?? 5),
       lockMinutes: Math.max(1, o.lockout?.lockMinutes ?? 15),
+    },
+    signIn: {
+      perIp: Math.max(1, o.signIn?.perIp ?? 30),
+      windowMs: o.signIn?.windowMs ?? 900_000,
     },
     submissions: {
       perIp: o.submissions?.perIp ?? 8,

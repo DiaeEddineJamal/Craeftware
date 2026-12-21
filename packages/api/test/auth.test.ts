@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkSecret, configFromEnv, createApi } from '../src/index.js';
-import { OWNER, startApi } from './helpers.js';
+import { OWNER, PASSWORD, startApi } from './helpers.js';
 import { defineSite } from '@frescokit/schema';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -101,14 +101,14 @@ describe('sign-in without codes', () => {
     });
     expect(third.status).toBe(429);
     expect(third.body).toMatchObject({ code: 'locked', error: expect.stringMatching(/locked.*15 minute/) });
-    expect(
-      (await env.req('POST', '/api/auth/login', { body: { email: u.email, password: 'password-123' } })).status,
-    ).toBe(429);
+    expect((await env.req('POST', '/api/auth/login', { body: { email: u.email, password: PASSWORD } })).status).toBe(
+      429,
+    );
     // a superadmin unlocks it
     await env.req('PATCH', `/api/admin/users/${u.id}`, { token: owner, body: { unlock: true } });
-    expect(
-      (await env.req('POST', '/api/auth/login', { body: { email: u.email, password: 'password-123' } })).status,
-    ).toBe(200);
+    expect((await env.req('POST', '/api/auth/login', { body: { email: u.email, password: PASSWORD } })).status).toBe(
+      200,
+    );
     await env.api.flush();
     const logs = await env.req('GET', `/api/admin/logs?user=${u.email}&action=auth.`, { token: owner });
     expect(logs.body.items.map((x: any) => x.action)).toEqual(
@@ -132,14 +132,10 @@ describe('sign-in without codes', () => {
     const owner = await env.login();
     const u = await env.userWithRole('editor', owner);
     expect(
-      (await env.req('POST', '/api/auth/password', { token: u.token, body: { current: 'x', next: 'new-password-1' } }))
-        .status,
-    ).toBe(400);
-    expect(
       (
         await env.req('POST', '/api/auth/password', {
           token: u.token,
-          body: { current: 'password-123', next: 'short' },
+          body: { current: 'x', next: 'Velvet-lantern-42' },
         })
       ).status,
     ).toBe(400);
@@ -147,11 +143,19 @@ describe('sign-in without codes', () => {
       (
         await env.req('POST', '/api/auth/password', {
           token: u.token,
-          body: { current: 'password-123', next: 'new-password-1' },
+          body: { current: PASSWORD, next: 'short' },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await env.req('POST', '/api/auth/password', {
+          token: u.token,
+          body: { current: PASSWORD, next: 'Velvet-lantern-42' },
         })
       ).status,
     ).toBe(200);
-    await env.login(u.email, 'new-password-1');
+    await env.login(u.email, 'Velvet-lantern-42');
   });
 
   it('keeps a back-office session in an httpOnly cookie, and refuses writes from elsewhere', async () => {

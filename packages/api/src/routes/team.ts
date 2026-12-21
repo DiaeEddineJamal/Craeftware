@@ -7,6 +7,7 @@ import { Router, type Request } from 'express';
 import { labelText } from '@frescokit/schema';
 import { body, csv, fail, label, messageLocale, param, superOnly, type Ctx } from '../http.js';
 import { t } from '../messages.js';
+import { passwordProblem } from '../security/passwords.js';
 import { permissionsOf, SUPERADMIN } from '../security/rbac.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -42,7 +43,11 @@ function logFilters(query: Request['query']) {
 
 export function teamRoutes(ctx: Ctx): Router {
   const r = Router();
-  const { db, audit, lockout } = ctx;
+  const { db, audit, lockout, sessions } = ctx;
+  const checkPassword = (password: unknown, who: { email: string; name: string }) => {
+    const problem = passwordProblem(String(password ?? ''), who);
+    if (problem) fail(400, problem, {}, { field: 'password' });
+  };
   r.use(['/users', '/roles', '/logs', '/logs.csv', '/logs-facets'], superOnly(ctx));
   // the log shows what was just done: lines still being written are waited for first
   r.use(['/logs', '/logs.csv', '/logs-facets'], async (_req, _res, next) => {
@@ -66,7 +71,7 @@ export function teamRoutes(ctx: Ctx): Router {
       .trim()
       .toLowerCase();
     if (!EMAIL.test(mail)) fail(400, 'email_invalid');
-    if (String(password ?? '').length < 8) fail(400, 'password_too_short');
+    checkPassword(password, { email: mail, name: String(name ?? '') });
     if (!(await roleExists(role))) fail(400, 'role_unknown');
     if (await db.one('SELECT id FROM admins WHERE lower(email) = $1', [mail])) fail(400, 'email_exists');
     const u = await db.one<any>(
@@ -101,7 +106,7 @@ export function teamRoutes(ctx: Ctx): Router {
       if (id === req.admin!.id) fail(400, 'own_role');
       if (!(await roleExists(role))) fail(400, 'role_unknown');
     }
-    if (password !== undefined && String(password).length < 8) fail(400, 'password_too_short');
+    if (password !== undefined) checkPassword(password, { email: target.email, name: String(name ?? target.name) });
 
     if (unlock === true) {
       await lockout.reset(id);
@@ -121,7 +126,8 @@ export function teamRoutes(ctx: Ctx): Router {
       audit(req, req.admin, { action: 'user.rename', ...who, details: { from: target.name, to: newName } });
     }
     if (password !== undefined) {
-      await db.q('UPDATE admins SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(String(password), 10), id]);
+      // every session of the person ends with the old password
+      await sessions.changePassword(id, await bcrypt.hash(String(password), 10));
       await lockout.reset(id); // a fresh password also lifts a lock
       audit(req, req.admin, { action: 'user.password', ...who });
     }

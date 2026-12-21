@@ -50,6 +50,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
       maxPerWindow: num(env.OTP_MAX_PER_WINDOW),
     },
     lockout: { maxAttempts: num(env.LOGIN_MAX_ATTEMPTS), lockMinutes: num(env.LOGIN_LOCK_MINUTES) },
+    signIn: { perIp: num(env.LOGIN_MAX_PER_ADDRESS) },
   };
 }
 

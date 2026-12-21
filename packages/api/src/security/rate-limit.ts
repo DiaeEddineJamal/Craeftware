@@ -1,10 +1,13 @@
 /*
  * Flood protection for public forms (lifted from Legacy's submissions.ts): a limit per client IP and
- * one for all clients together, so a flood from many addresses cannot fill the database.
+ * one for all clients together, so a flood from many addresses cannot fill the database. Sign-in
+ * uses the first only: a limit for everyone together would let one attacker lock everyone out.
  *
  * TODO(frescokit): in-memory, so per process (DECISIONS.md D11). Several instances behind a load
  * balancer need a shared store (Redis or Postgres).
  */
+import { isIPv6 } from 'node:net';
+
 export class RateLimiter {
   private perKey = new Map<string, number[]>();
   private all: number[] = [];
@@ -17,14 +20,34 @@ export class RateLimiter {
     const { windowMs } = this.opts;
     if (this.perKey.size > 10_000)
       for (const [k, list] of this.perKey) if (!list.some((t) => now - t < windowMs)) this.perKey.delete(k);
-    this.all = this.all.filter((t) => now - t < windowMs);
+    const counted = this.opts.global !== Infinity;
+    if (counted) this.all = this.all.filter((t) => now - t < windowMs);
     const list = (this.perKey.get(key) ?? []).filter((t) => now - t < windowMs);
     if (list.length >= this.opts.perKey || this.all.length >= this.opts.global) return false;
     list.push(now);
     this.perKey.set(key, list);
-    this.all.push(now);
+    if (counted) this.all.push(now);
     return true;
   }
+
+  /** Gives back the client's latest counted attempt (a sign-in that was right). */
+  forgive(key: string) {
+    this.perKey.get(key)?.pop();
+  }
+}
+
+/** What an address counts as: itself, or its /64 network in IPv6, where one client has them all. */
+export function addressKey(ip: string): string {
+  if (!isIPv6(ip)) return ip;
+  const [start = '', end] = ip.split('%')[0]!.split('::') as [string, string?];
+  const groups = (s: string) => (s ? s.split(':') : []);
+  const a = groups(start);
+  const b = groups(end ?? '');
+  const all = end === undefined ? a : [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return `${all
+    .slice(0, 4)
+    .map((g) => parseInt(g, 16).toString(16))
+    .join(':')}::/64`;
 }
 
 /*

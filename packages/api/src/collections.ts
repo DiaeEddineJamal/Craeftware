@@ -11,6 +11,7 @@ import type { ContentStore } from './content.js';
 import { body, fail, label, runBefore, type Ctx } from './http.js';
 import { t } from './messages.js';
 import { changedKeys, plain } from './security/audit.js';
+import { can } from './security/rbac.js';
 
 export type CollectionActions = ReturnType<typeof collectionActions>;
 
@@ -98,12 +99,21 @@ export function collectionActions(ctx: Ctx, store: ContentStore) {
     });
 
   return {
-    /** The collection's entries, in order (`?locale=` for one language). */
+    /**
+     * The collection's entries, in order (`?locale=` for one language). Without the collection's
+     * permission, what a reference picker shows: the ID, slug and title of the published ones.
+     */
     async list(req: Request, name: string) {
       const def = collectionDef(name);
       const rows = await db.q('SELECT * FROM entries WHERE collection = $1 ORDER BY sort ASC, id ASC', [def.name]);
       const locale = editLocale(req);
-      return rows.map((row) => store.entryOut(row, def, locale));
+      if (can(req.admin, `collection:${def.name}`)) return rows.map((row) => store.entryOut(row, def, locale));
+      return rows
+        .filter((row) => row.published)
+        .map((row) => {
+          const e: Record<string, unknown> = store.entryOut(row, def, locale);
+          return { id: e.id, slug: e.slug, [def.titleField]: e[def.titleField] };
+        });
     },
     async get(req: Request, name: string, id: number) {
       const def = collectionDef(name);
