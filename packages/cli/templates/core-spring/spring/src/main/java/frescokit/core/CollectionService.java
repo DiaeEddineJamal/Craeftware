@@ -82,16 +82,27 @@ public abstract class CollectionService {
 
   // ---------- the contract
 
-  /** Every item, in order ({@code ?locale=} for one language). */
+  /**
+   * Every item, in order ({@code ?locale=} for one language). Without the module's permission, what
+   * a reference picker shows: the ID, slug and title of the published ones.
+   */
   public List<Map<String, Object>> list(EngineRequest req) {
     String locale = editLocale(req);
+    boolean full = req.user().can(permission());
     return jdbc.sql("SELECT " + COLUMNS + " FROM entries WHERE collection = ? ORDER BY sort ASC, id ASC")
         .param(collection())
         .query(this::row)
         .list()
         .stream()
-        .map(r -> out(r, true, locale))
+        .filter(r -> full || r.published())
+        .map(r -> full ? out(r, true, locale) : pick(out(r, true, locale)))
         .toList();
+  }
+
+  private Map<String, Object> pick(Map<String, Object> item) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    for (String k : List.of("id", "slug", module.titleField())) out.put(k, item.get(k));
+    return out;
   }
 
   public Map<String, Object> get(EngineRequest req, long id) {

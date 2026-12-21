@@ -2,6 +2,13 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
+## 0.8.0
+
+- **The back office's security** (`@frescokit/api` 0.9.0, `@frescokit/admin` 0.8.0): read the API's notes. Everyone signs in once more after the upgrade.
+- `core/DEPLOY.md` has a section on `TRUST_PROXY`, and `.env.example` puts it near the top; new variable `LOGIN_MAX_PER_ADDRESS`.
+- Spring Boot: without a module's permission the list gives published titles only, and malformed input answers 400 instead of 500. Unsafe addresses are refused before they reach the Java side; one returned by a Java hook is stored but never published.
+- To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`; set `TRUST_PROXY=1` behind a proxy.
+
 ## 0.7.0
 
 - The core servers serve the project's own files, `custom/assets/`, at `/assets` (D108): the logo the wizard saves there, and anything the client adds. Files only, never a listing or a dotfile, with a policy that keeps an SVG from running anything. `create` takes `assets` (file name → bytes) to put files there; the vendored engine moves to `@frescokit/api` 0.7.0.

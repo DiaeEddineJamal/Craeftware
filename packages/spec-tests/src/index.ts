@@ -185,6 +185,51 @@ export function specSuite(spec: ModuleSpec, target: () => SpecTarget) {
     expect((await call('POST', path, { token: null, body: {} })).status).toBe(401);
   });
 
+  const addressFields = spec.fields.filter((f) => ['url', 'image', 'video', 'link'].includes(f.type));
+  if (addressFields.length)
+    it(`${spec.name}: refuses an unsafe address in any field that holds one`, async () => {
+      const item = await create();
+      const bad = 'java\tscript:alert(1)';
+      for (const f of addressFields) {
+        const value = f.type === 'url' ? bad : f.type === 'link' ? { label: 'x', href: bad } : { src: bad };
+        const body = { ...values(schema.defaultLocale), [f.name]: value };
+        for (const [method, p] of [
+          ['POST', path],
+          ['PUT', `${path}/${item.id}`],
+        ] as const) {
+          const r = await call(method, `${p}?locale=${schema.defaultLocale}`, { body });
+          expect(r.status, `${method} ${f.name}: ${JSON.stringify(r.body)}`).toBe(400);
+          expect(r.body).toMatchObject({ code: 'address_refused', field: f.name });
+        }
+      }
+    });
+
+  it(`${spec.name}: answers malformed input with a client error`, async () => {
+    const title = { [spec.screen.titleField]: 'a\u0000b' };
+    for (const [method, p, body] of [
+      ['GET', `${path}/99999999999999999`],
+      ['GET', `${path}/99999999999999999999999`],
+      ['DELETE', `${path}/99999999999999999999999`],
+      ['GET', `${path}/abc`],
+      ['POST', path, title],
+    ] as const) {
+      const r = await call(method, p, { body });
+      expect(r.status, `${method} ${p}: ${JSON.stringify(r.body)}`).toBeLessThan(500);
+      if (method !== 'DELETE') expect(r.status, `${method} ${p}`).toBeGreaterThanOrEqual(400);
+    }
+  });
+
+  it(`${spec.name}: shows an editor without its permission the published titles only`, async () => {
+    const shown = await create();
+    const draft = await call('POST', path, { body: { ...values(schema.defaultLocale), _published: false } });
+    const list = (await call('GET', path, { token: t.editorToken })).body as Record<string, unknown>[];
+    expect(list.map((x) => x.id)).toContain(shown.id);
+    if (spec.access.editors) return expect(list.map((x) => x.id)).toContain(draft.body.id);
+    expect(list.map((x) => x.id)).not.toContain(draft.body.id);
+    for (const x of list)
+      expect(['id', 'slug', spec.screen.titleField]).toEqual(expect.arrayContaining(Object.keys(x)));
+  });
+
   it(`${spec.name}: lets editors in only when the spec says so`, async () => {
     const r = await call('POST', `${path}?locale=${schema.defaultLocale}`, {
       token: t.editorToken,

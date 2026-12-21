@@ -8,17 +8,20 @@
 package frescokit.core;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.sql.SQLException;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -44,9 +47,21 @@ public class Errors {
     return ResponseEntity.status(e.status()).body(body);
   }
 
-  @ExceptionHandler(HttpMessageNotReadableException.class)
+  /** A body that isn't JSON, or an ID that isn't a number (or is too big for one). */
+  @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
   public ResponseEntity<Map<String, Object>> unreadable() {
     return keyed(400, "bad_request", Map.of(), Map.of());
+  }
+
+  /** PostgreSQL refusing a value it was given (a null character, out of range): the caller's mistake. */
+  @ExceptionHandler(DataAccessException.class)
+  public ResponseEntity<Map<String, Object>> database(DataAccessException e, HttpServletRequest req) {
+    for (Throwable t = e; t != null; t = t.getCause())
+      if (t instanceof SQLException s && s.getSQLState() != null && s.getSQLState().startsWith("22")) {
+        log.warn("[refused {}] {} {}", s.getSQLState(), req.getMethod(), req.getRequestURI());
+        return unreadable();
+      }
+    return server(e, req);
   }
 
   @ExceptionHandler({NoResourceFoundException.class, HttpRequestMethodNotSupportedException.class})

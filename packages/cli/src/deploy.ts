@@ -131,6 +131,16 @@ docker build -f core/Dockerfile -t ${m.name} .
 docker run --env-file .env -p 4100:4100 -v ${m.name}-uploads:/app/uploads ${m.name}
 \`\`\`
 ${spring}
+## Behind HTTPS: set TRUST_PROXY
+
+A deployment in HTTPS has something in front of this server: a reverse proxy (nginx, Caddy, Traefik), the platform's load balancer, a CDN. Set \`TRUST_PROXY\` to how many there are, usually \`TRUST_PROXY=1\`. Without it:
+
+- every visitor counts as one address, so the limits on sign-in and on the public forms are shared by everyone;
+- the activity log shows the proxy's address instead of the person's;
+- an older browser's saves in the back office can be refused.
+
+The server says so once in its log when it sees a proxy it wasn't told about. Never set it on a server reached directly: anyone could then pretend to be another address. The proxy must pass the \`Host\` header on, and set \`X-Forwarded-For\` and \`X-Forwarded-Proto\` itself.
+
 ## Health check
 
 \`GET ${m.health.path}\` answers ${m.health.okStatus} with \`{ ok: true, db: true, version: { app, frescokit } }\` when the app can serve, and ${m.health.downStatus} with \`ok: false\` when the database${m.stack.backend === 'spring' ? ' or the Java side' : ''} doesn't answer. Allow ${m.health.startPeriodSeconds} seconds for the first start (migrations run then). The image's own HEALTHCHECK calls it.
