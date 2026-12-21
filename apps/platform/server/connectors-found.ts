@@ -81,11 +81,16 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<s
   });
 }
 
-export function createFoundConnectors(env: NodeJS.ProcessEnv = process.env, hasClaude: () => Promise<boolean>) {
+/** `envOf`: the CLIs' environment, read at each look (their data folders can change in Forge's settings, D134). */
+export function createFoundConnectors(
+  envOf: NodeJS.ProcessEnv | (() => NodeJS.ProcessEnv) = process.env,
+  hasClaude: () => Promise<boolean>,
+) {
   let cache: { at: number; list: FoundConnector[] } | null = null;
   let pending: Promise<FoundConnector[]> | null = null;
-  const codexConfig = path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
   async function read(): Promise<FoundConnector[]> {
+    const env = typeof envOf === 'function' ? envOf() : envOf;
+    const codexConfig = path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
     const claude = (await hasClaude()) ? parseClaudeList(await run('claude', ['mcp', 'list'], env)) : [];
     let codex: FoundConnector[] = [];
     try {

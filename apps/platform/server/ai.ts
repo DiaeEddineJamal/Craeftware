@@ -5,6 +5,7 @@
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
 import { type Choice, codexImagesDir } from './harness.js';
+import { type ForgeGlobal, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
 import { MEMORY_RULE } from './memory.js';
 import { claudeMcp, codexMcp, type Connector } from './connectors.js';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -115,8 +116,8 @@ export const withSkill = (cli: CliName, skill: string | undefined, prompt: strin
       : `Use the ${skill} skill for this request.\n\n${prompt}`;
 
 /** Images Codex generated during a run, in its own folder: shown in the conversation, saved only when asked (D116). */
-function codexImagesSince(since: number): string[] {
-  const dir = codexImagesDir();
+function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
+  const dir = codexImagesDir(env);
   const found: string[] = [];
   const walk = (d: string, left: number) => {
     let entries: fs.Dirent[];
@@ -236,7 +237,17 @@ function codexLimits(env: NodeJS.ProcessEnv): Limits | undefined {
   return undefined;
 }
 
-export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string) {
+/**
+ * `settings`: Forge's global settings (D134), read live: the programs' paths, their data folders, Codex's
+ * own configuration, the inactivity limit and the runs at once.
+ */
+export function createAi(
+  env: NodeJS.ProcessEnv = process.env,
+  homeDir?: string,
+  settings: () => ForgeGlobal = () => ({}),
+) {
+  /** The CLIs' environment now: their data folders from the settings, when set. */
+  const envNow = () => withHomes(env, settings());
   // Claude Code's limits are kept on disk too, so every conversation of every project, and the next start,
   // see the same figures (D116)
   const limitsFile = homeDir ? path.join(homeDir, 'limits.json') : undefined;
@@ -258,8 +269,16 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
   };
   const win = process.platform === 'win32';
 
-  /** The executable for a command on PATH, as spawn needs it (a .cmd shim needs a shell on Windows). */
+  /** The program set in Forge's settings (D134), as spawn needs it (a .cmd shim needs a shell on Windows). */
+  const execOf = (file: string): Exec => ({ file, shell: win && /\.(cmd|bat)$/i.test(file) });
+  /** The executable for a CLI: the program set in the settings, else the one on PATH. */
   function which(cmd: string): Exec | null {
+    const set = cmd === 'claude' ? settings().claudePath : cmd === 'codex' ? settings().codexPath : undefined;
+    if (set) return fs.existsSync(set) ? execOf(set) : null;
+    return onPath(cmd);
+  }
+  /** The executable for a command on PATH. */
+  function onPath(cmd: string): Exec | null {
     const r = win
       ? spawnSync('where', [cmd], { env, encoding: 'utf8' })
       : spawnSync('sh', ['-c', `command -v ${cmd}`], { env, encoding: 'utf8' });
@@ -267,12 +286,12 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     const lines = (r.stdout ?? '').split(/\r?\n/).filter(Boolean);
     // the first runnable one in PATH order (on Windows an .exe or a .cmd shim, not an npm sh script)
     const file = win ? lines.find((l) => /\.(exe|cmd|bat)$/i.test(l)) : lines[0];
-    return file ? { file, shell: win && /\.(cmd|bat)$/i.test(file) } : null;
+    return file ? execOf(file) : null;
   }
 
   /** Run a CLI with fixed arguments (never user text: that goes on stdin). */
   function start(exec: Exec, args: string[], cwd?: string, extra: Record<string, string> = {}): ChildProcess {
-    const e = { ...env, ...extra };
+    const e = { ...envNow(), ...extra };
     // through a shell, an argument with spaces (a folder under a name with a space) is quoted
     const quoted = args.map((a) => (/\s/.test(a) && !/"/.test(a) ? `"${a}"` : a));
     return exec.shell
@@ -282,7 +301,13 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
 
   function quick(exec: Exec, args: string[]): Promise<{ code: number | null; out: string }> {
     return new Promise((resolve) => {
-      const child = start(exec, args);
+      let child: ChildProcess;
+      try {
+        child = start(exec, args);
+      } catch {
+        // not a program at all (a file set in Forge's settings, D134)
+        return resolve({ code: -1, out: '' });
+      }
       let out = '';
       child.stdout?.on('data', (d) => (out += d));
       child.stderr?.on('data', (d) => (out += d));
@@ -358,25 +383,32 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
    * Runs at once across the platform (D130): each CLI takes a few hundred megabytes, so beyond this a
    * run waits its turn rather than slowing every other one down. FRESCOKIT_AI_MAX_RUNS changes it.
    */
-  const maxRuns = Math.max(1, Number(env.FRESCOKIT_AI_MAX_RUNS) || 3);
+  // read live (D134): a change in Forge's settings applies to the next run, and lets runs waiting go
+  const maxRuns = () => maxRunsFor(env, settings());
   let started = 0;
   const waiting: (() => void)[] = [];
   const takeSlot = async (log: Log) => {
-    if (started >= maxRuns) {
+    // behind the runs already waiting, so none jumps the queue
+    if (started >= maxRuns() || waiting.length) {
       log('queued');
       await new Promise<void>((r) => waiting.push(r));
     } else started += 1;
   };
-  // a slot handed on goes straight to the next run waiting, so none jumps the queue
+  /** Lets the runs waiting go, as far as the cap allows. */
+  const pump = () => {
+    while (waiting.length && started < maxRuns()) {
+      started += 1;
+      waiting.shift()!();
+    }
+  };
   const giveSlot = () => {
-    const next = waiting.shift();
-    if (next) next();
-    else started -= 1;
+    started -= 1;
+    pump();
   };
   /** Worktrees in the platform's home (D130): outside the project, never in its folder. */
   const worktreeRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'worktrees' : 'frescokit-worktrees');
-  // the silence that stops a run (D129); tests shorten it
-  const idleLimit = Number(env.FRESCOKIT_AI_IDLE_MS) || IDLE_LIMIT;
+  // the silence that stops a run (D129): Forge's setting, read at each run's start; tests shorten it
+  const idleLimit = () => idleLimitFor(env, settings()) || IDLE_LIMIT;
   /** What each Apply replaced, to undo it (D129): in the platform's home, so it outlives a restart. */
   const undoRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'apply-undo' : 'frescokit-apply-undo');
 
@@ -806,8 +838,9 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
           ...(mcp.codex?.args ?? []),
           ...images.flatMap((i) => ['-i', i]),
           // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
-          // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals
-          '--ignore-user-config',
+          // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals.
+          // Forge's settings can let their configuration in (D134, plan question 6)
+          ...(settings().codexUserConfig ? [] : ['--ignore-user-config']),
           '--ephemeral',
           '-c',
           'approval_policy=never',
@@ -828,6 +861,18 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
 
   return {
     detect,
+
+    /** Forgets what detection found: the programs or their data folders changed in Forge's settings (D134). */
+    forget() {
+      cache = null;
+      pump();
+    },
+
+    /** The CLI's program on PATH, whatever the settings say (shown in Forge's settings, D134). */
+    onPath: (cli: CliName) => onPath(cli)?.file ?? null,
+
+    /** Whether a program answers `--version`, as a CLI set in Forge's settings must (D134). */
+    probe: async (file: string) => (await quick(execOf(file), ['--version'])).code === 0,
 
     /**
      * Claude Code's limits now (D116): it keeps them nowhere on disk and reports them only during a
@@ -884,7 +929,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
     },
 
     /** Each CLI's usage limits, as they last reported them (D116). */
-    limits: () => ({ claude: limits.claude, codex: codexLimits(env) }),
+    limits: () => ({ claude: limits.claude, codex: codexLimits(envNow()) }),
 
     /** A short summary of a conversation by the CLI, for Compact (D116): no tools, a scratch folder. */
     async summarize(cli: CliName, text: string, ask?: string): Promise<string> {
@@ -904,7 +949,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
           : [
               'exec',
               '--json',
-              '--ignore-user-config',
+              ...(settings().codexUserConfig ? [] : ['--ignore-user-config']),
               '--ephemeral',
               '-c',
               'approval_policy=never',
@@ -1062,11 +1107,12 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
             run.child = null;
             kill(child);
           };
-          let idle = setTimeout(stall, idleLimit);
+          const limit = idleLimit();
+          let idle = setTimeout(stall, limit);
           const hard = setTimeout(stall, HARD_LIMIT);
           const take = (chunk: Buffer) => {
             clearTimeout(idle);
-            idle = setTimeout(stall, idleLimit);
+            idle = setTimeout(stall, limit);
             const lines = (rest + chunk.toString('utf8')).split(/\r?\n/);
             rest = lines.pop() ?? '';
             for (const l of lines) {
@@ -1136,7 +1182,7 @@ export function createAi(env: NodeJS.ProcessEnv = process.env, homeDir?: string)
         run.child = null;
         run.steer = undefined;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
-        if (cli === 'codex') for (const f of codexImagesSince(startedAt)) log(`image ${f}`);
+        if (cli === 'codex') for (const f of codexImagesSince(startedAt, envNow())) log(`image ${f}`);
         run.changes = changes(root, run.copy);
         return { run: run.id, changes: run.changes };
       } catch (e) {

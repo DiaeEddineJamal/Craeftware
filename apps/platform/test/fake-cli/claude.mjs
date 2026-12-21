@@ -150,6 +150,14 @@ if (args[0] === '--version') {
       const count = args.filter((a) => a === '--settings').length;
       say({ type: 'assistant', message: { content: [{ type: 'text', text: `settings x${count}: ${text}` }] } });
     }
+    // the data folder it was given (D134): Forge's setting, or the environment's
+    if (request.includes('show env'))
+      say({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'text', text: `env: CLAUDE_CONFIG_DIR=${process.env.CLAUDE_CONFIG_DIR ?? 'none'}` }],
+        },
+      });
     // the tools defined and allowed (D120: ultracode needs Workflow in both)
     if (request.includes('show tools')) {
       const value = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : 'none');

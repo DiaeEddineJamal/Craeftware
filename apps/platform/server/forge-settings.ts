@@ -1,0 +1,302 @@
+/*
+ * Forge's own settings (DECISIONS.md D134), kept in the platform's home (platform.json, D45), never in a
+ * client's repository. t3code's model: one global value per setting, and per project an override or
+ * nothing ("Same as all projects"). Every value is checked here before it is stored, and again where it
+ * reaches a command line (harness.ts, connectors.ts).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import type { HomeData, ProjectEntry } from './home.js';
+import { aiModels, checkedChoice, PERMISSIONS, type Permission } from './harness.js';
+
+type Cli = 'claude' | 'codex';
+const CLIS: Cli[] = ['claude', 'codex'];
+
+/** What a new conversation starts with: global, and per project an override (undefined: same as global). */
+export type ConversationDefaults = {
+  /** The AI a new conversation starts with. */
+  cli?: Cli;
+  /** Per AI: the model ('' is the CLI's own default), the effort ('' is automatic), the speed, ultracode (D115–D120). */
+  claudeModel?: string;
+  claudeEffort?: string;
+  claudeSpeed?: 'standard' | 'fast';
+  claudeUltracode?: boolean;
+  codexModel?: string;
+  codexEffort?: string;
+  codexSpeed?: 'standard' | 'fast';
+  codexUltracode?: boolean;
+  /** What the AI may do by itself (D116). */
+  permission?: Permission;
+  /** Whether the AI may search the web (D104) and run commands in its copy (D115). */
+  web?: boolean;
+  commands?: boolean;
+};
+
+/** The platform-wide values: the defaults above, and what only makes sense once for the computer. */
+export type ForgeGlobal = ConversationDefaults & {
+  /** The program to run ('' or missing: found on PATH). */
+  claudePath?: string;
+  codexPath?: string;
+  /** The CLIs' data folders, CLAUDE_CONFIG_DIR and CODEX_HOME ('' or missing: the environment's, or their own default). */
+  claudeHome?: string;
+  codexHome?: string;
+  /** Codex with the person's own configuration (plan question 6): off keeps --ignore-user-config (D116). */
+  codexUserConfig?: boolean;
+  /** A run stops after this long without a word (D129), and this many run at once (D130). */
+  idleMinutes?: number;
+  maxRuns?: number;
+  /** beUI's Chat App sounds in Forge (D131, Luzi: on). */
+  sounds?: boolean;
+  /** When the picks kept in a browser (localStorage) were brought here, once (D134). */
+  migratedAt?: string;
+};
+
+/** A project's overrides, and the connectors switched on for its conversations (D115). */
+export type ForgeProject = ConversationDefaults & { connectors?: string[] };
+
+export const CONVERSATION_KEYS = [
+  'cli',
+  'claudeModel',
+  'claudeEffort',
+  'claudeSpeed',
+  'claudeUltracode',
+  'codexModel',
+  'codexEffort',
+  'codexSpeed',
+  'codexUltracode',
+  'permission',
+  'web',
+  'commands',
+] as const;
+export const GLOBAL_KEYS = [
+  ...CONVERSATION_KEYS,
+  'claudePath',
+  'codexPath',
+  'claudeHome',
+  'codexHome',
+  'codexUserConfig',
+  'idleMinutes',
+  'maxRuns',
+  'sounds',
+] as const;
+export const PROJECT_KEYS = [...CONVERSATION_KEYS, 'connectors'] as const;
+
+export const FORGE_DEFAULTS: Required<Omit<ForgeGlobal, 'migratedAt'>> = {
+  cli: 'claude',
+  claudeModel: '',
+  claudeEffort: '',
+  claudeSpeed: 'standard',
+  claudeUltracode: false,
+  codexModel: '',
+  codexEffort: '',
+  codexSpeed: 'standard',
+  codexUltracode: false,
+  permission: 'edit',
+  web: true,
+  commands: true,
+  claudePath: '',
+  codexPath: '',
+  claudeHome: '',
+  codexHome: '',
+  codexUserConfig: false,
+  idleMinutes: 15,
+  maxRuns: 3,
+  sounds: true,
+};
+export type ForgeEffective = typeof FORGE_DEFAULTS & {
+  /** The connectors picked for the project, or null: those switched on for every project (D115). */
+  connectors: string[] | null;
+};
+
+/** A setting refused: its code is translated by the page, the key names the field. */
+export class ForgeSettingsError extends Error {
+  readonly status = 400;
+  constructor(
+    readonly code: string,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(code);
+  }
+}
+
+const pick = <T extends object>(o: T | undefined, keys: readonly string[]) =>
+  Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => keys.includes(k) && v !== undefined)) as Partial<T>;
+
+/** The values a project's conversations start with: the defaults, the global values, then its own. */
+export function effectiveFor(data: HomeData, entry?: ProjectEntry): ForgeEffective {
+  return {
+    ...FORGE_DEFAULTS,
+    ...pick(data.forge, GLOBAL_KEYS),
+    ...pick(entry?.forge, CONVERSATION_KEYS),
+    connectors: entry?.forge?.connectors ?? null,
+  } as ForgeEffective;
+}
+
+/** The environment the CLIs run with: their data folders from the settings, when set (D134). */
+export function withHomes(env: NodeJS.ProcessEnv, g: ForgeGlobal): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    ...(g.claudeHome ? { CLAUDE_CONFIG_DIR: g.claudeHome } : {}),
+    ...(g.codexHome ? { CODEX_HOME: g.codexHome } : {}),
+  };
+}
+
+/** The silence that stops a run (D129): FRESCOKIT_AI_IDLE_MS wins (tests), then the setting, then 15 minutes. */
+export const idleLimitFor = (env: NodeJS.ProcessEnv, g: ForgeGlobal) =>
+  Number(env.FRESCOKIT_AI_IDLE_MS) || (g.idleMinutes ?? FORGE_DEFAULTS.idleMinutes) * 60_000;
+/** Runs at once (D130): FRESCOKIT_AI_MAX_RUNS wins, then the setting, then 3. */
+export const maxRunsFor = (env: NodeJS.ProcessEnv, g: ForgeGlobal) =>
+  Math.max(1, Number(env.FRESCOKIT_AI_MAX_RUNS) || g.maxRuns || FORGE_DEFAULTS.maxRuns);
+
+type Check = {
+  env: NodeJS.ProcessEnv;
+  /** Whether a program answers `--version` (the AIs' paths). */
+  probe(file: string): Promise<boolean>;
+};
+
+const bad = (key: string, code = 'forge_setting'): never => {
+  throw new ForgeSettingsError(code, { key });
+};
+const bool = (key: string, v: unknown) => (typeof v === 'boolean' ? v : bad(key));
+const int = (key: string, v: unknown, min: number, max: number) =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : bad(key);
+const cliOf = (key: string): Cli => (key.startsWith('codex') ? 'codex' : 'claude');
+
+/** One value, checked; throws ForgeSettingsError naming the key. */
+async function checked(key: string, v: unknown, c: Check): Promise<unknown> {
+  switch (key) {
+    case 'cli':
+      return CLIS.includes(v as Cli) ? v : bad(key);
+    case 'claudeModel':
+    case 'codexModel': {
+      if (v === '') return v;
+      if (typeof v !== 'string') return bad(key);
+      // only a model the CLI offers here: never free text on a command line
+      return checkedChoice(cliOf(key), v, undefined, c.env).model === v ? v : bad(key);
+    }
+    case 'claudeEffort':
+    case 'codexEffort': {
+      if (v === '') return v;
+      if (typeof v !== 'string') return bad(key);
+      const cli = cliOf(key);
+      // an effort one of its models takes (or its own list, when none is cached); the run checks it again
+      const models = [undefined, ...aiModels(c.env)[cli].map((m) => m.id)];
+      return models.some((m) => checkedChoice(cli, m, v, c.env).effort === v) ? v : bad(key);
+    }
+    case 'claudeSpeed':
+    case 'codexSpeed':
+      return v === 'standard' || v === 'fast' ? v : bad(key);
+    case 'claudeUltracode':
+    case 'codexUltracode':
+    case 'web':
+    case 'commands':
+    case 'codexUserConfig':
+    case 'sounds':
+      return bool(key, v);
+    case 'permission':
+      return PERMISSIONS.includes(v as Permission) ? v : bad(key);
+    case 'idleMinutes':
+      return int(key, v, 5, 240);
+    case 'maxRuns':
+      return int(key, v, 1, 8);
+    case 'claudePath':
+    case 'codexPath': {
+      if (v === '') return v;
+      if (typeof v !== 'string' || v.length > 1000 || !path.isAbsolute(v.trim())) return bad(key, 'forge_program');
+      const file = path.resolve(v.trim());
+      // a program that is there and answers --version, as the CLIs do
+      if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile() || !(await c.probe(file)))
+        return bad(key, 'forge_program');
+      return file;
+    }
+    case 'claudeHome':
+    case 'codexHome': {
+      if (v === '') return v;
+      if (typeof v !== 'string' || v.length > 1000 || !path.isAbsolute(v.trim())) return bad(key, 'forge_folder');
+      const dir = path.resolve(v.trim());
+      if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return bad(key, 'forge_folder');
+      return dir;
+    }
+    case 'connectors': {
+      // names only: the run takes the saved connectors among them, and the account's connected ones (D115, D116)
+      if (!Array.isArray(v) || v.length > 100) return bad(key);
+      return [
+        ...new Set(
+          v.map((n) =>
+            typeof n === 'string' && n.length >= 1 && n.length <= 140 && ![...n].some((ch) => ch < ' ') ? n : bad(key),
+          ),
+        ),
+      ];
+    }
+  }
+  return bad(key);
+}
+
+/**
+ * The values to store for a scope, checked: a value of null removes it (back to "Same as all projects",
+ * or the default). A key the scope does not have is refused.
+ */
+export async function checkedValues(
+  scope: 'global' | 'project',
+  values: unknown,
+  c: Check,
+): Promise<Record<string, unknown>> {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new ForgeSettingsError('forge_setting');
+  const keys: readonly string[] = scope === 'global' ? GLOBAL_KEYS : PROJECT_KEYS;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (!keys.includes(k)) bad(k);
+    out[k] = v === null ? null : await checked(k, v, c);
+  }
+  return out;
+}
+
+/** Writes checked values into a scope's object: null removes the key. */
+export function applyValues<T extends object>(target: T | undefined, values: Record<string, unknown>): T | undefined {
+  const next = { ...(target ?? {}) } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(values)) {
+    if (v === null) delete next[k];
+    else next[k] = v;
+  }
+  return Object.keys(next).length ? (next as T) : undefined;
+}
+
+/**
+ * The picks a browser kept before D134 (localStorage `fk-atelier-choice`, `fk-atelier-permission`,
+ * `fk-atelier-connectors-<project>`), as global values and per-project connectors. Anything that does not
+ * pass the checks is left out rather than refused: a migration never fails on an old value.
+ */
+export async function migratedValues(
+  input: { choice?: unknown; permission?: unknown; connectors?: unknown },
+  c: Check,
+): Promise<{ global: Record<string, unknown>; connectors: Record<string, string[]> }> {
+  const global: Record<string, unknown> = {};
+  const keep = async (key: string, v: unknown) => {
+    if (v === undefined) return;
+    try {
+      global[key] = await checked(key, v, c);
+    } catch {
+      // an old value the CLI no longer offers: left out
+    }
+  };
+  const choice = (input.choice && typeof input.choice === 'object' ? input.choice : {}) as Record<string, any>;
+  for (const cli of CLIS) {
+    const x = choice[cli];
+    if (!x || typeof x !== 'object') continue;
+    await keep(`${cli}Model`, typeof x.model === 'string' ? x.model : undefined);
+    await keep(`${cli}Effort`, typeof x.effort === 'string' ? x.effort : undefined);
+    if (x.speed === 'fast') await keep(`${cli}Speed`, 'fast');
+    if (x.ultracode === true) await keep(`${cli}Ultracode`, true);
+  }
+  await keep('permission', input.permission);
+  const connectors: Record<string, string[]> = {};
+  const given = input.connectors && typeof input.connectors === 'object' ? input.connectors : {};
+  for (const [id, list] of Object.entries(given as Record<string, unknown>)) {
+    try {
+      connectors[id] = (await checked('connectors', list, c)) as string[];
+    } catch {
+      // left out
+    }
+  }
+  return { global, connectors };
+}

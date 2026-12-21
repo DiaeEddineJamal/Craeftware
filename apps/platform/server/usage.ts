@@ -197,7 +197,8 @@ async function readCodex(file: string): Promise<Row[]> {
   return [...rows.values()];
 }
 
-export function createUsage(homeDir: string, env: NodeJS.ProcessEnv = process.env) {
+/** `envOf`: the CLIs' environment, read at each refresh (their data folders can change in Forge's settings, D134). */
+export function createUsage(homeDir: string, envOf: NodeJS.ProcessEnv | (() => NodeJS.ProcessEnv) = process.env) {
   const cacheFile = path.join(homeDir, 'usage-cache.json');
   let cache: Record<string, FileSums> = {};
   try {
@@ -209,6 +210,7 @@ export function createUsage(homeDir: string, env: NodeJS.ProcessEnv = process.en
 
   /** Reads the session logs that changed since the last time. */
   async function refresh() {
+    const env = typeof envOf === 'function' ? envOf() : envOf;
     const prices = claudePrices(env);
     const list = [
       ...files(path.join(claudeHome(env), 'projects')).map((f) => ({ f, provider: 'claude' as const })),

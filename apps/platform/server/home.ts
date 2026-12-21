@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { ForgeGlobal, ForgeProject } from './forge-settings.js';
 
 export type ProjectEntry = {
   path: string;
@@ -24,12 +25,16 @@ export type ProjectEntry = {
    * (Supabase, Neon) by its connection string, kept here and never in the client's repository.
    */
   database?: { kind: 'local' } | { kind: 'hosted'; provider: 'supabase' | 'neon' | 'other'; url: string };
+  /** Forge's settings for this project (D134): each one missing is the same as all projects'. */
+  forge?: ForgeProject;
 };
 export type HomeData = {
   projectsDir: string;
   projects: ProjectEntry[];
   /** When the first-launch onboarding was finished (D114). */
   setupDone?: string;
+  /** Forge's own settings, for all projects (D134). */
+  forge?: ForgeGlobal;
 };
 
 export const defaultHome = () => process.env.FRESCOKIT_HOME ?? path.join(os.homedir(), '.frescokit');

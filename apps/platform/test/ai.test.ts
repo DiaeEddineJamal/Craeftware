@@ -57,7 +57,7 @@ async function platform(env: NodeJS.ProcessEnv) {
       .map((l: string) => JSON.parse(l.replace(/^data: /, '')));
   /** A plain request: headers and bytes. */
   const raw = (p: string) => fetch(base + p, { headers: { authorization: `Bearer ${TOKEN}` } });
-  return { api, id, follow, raw };
+  return { api, id, follow, raw, home };
 }
 
 beforeAll(async () => {
@@ -900,5 +900,201 @@ describe('worktrees and several runs at once (D130)', () => {
     for (const c of [a, b])
       await p.api(`/api/projects/${pid}/conversations/${c}/discard`, { method: 'POST', body: {} });
     expect(git('worktree', 'list').split('\n')).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("Forge's settings (D134)", () => {
+  let p: Awaited<ReturnType<typeof platform>>;
+  beforeAll(async () => {
+    p = await platform(fakeAiEnv().env);
+  });
+  const put = (scope: string, values: Record<string, unknown>) =>
+    p.api('/api/forge/settings', { method: 'PUT', body: { scope, values } });
+  const stored = () => JSON.parse(fs.readFileSync(path.join(p.home.dir, 'platform.json'), 'utf8'));
+
+  it('start from the defaults: web and commands on, Edit, 15 minutes, 3 runs, sounds on', async () => {
+    const r = (await p.api('/api/forge/settings')).body;
+    expect(r.global).toEqual({});
+    expect(r.project).toBeUndefined();
+    expect(r.effective).toMatchObject({
+      cli: 'claude',
+      permission: 'edit',
+      web: true,
+      commands: true,
+      idleMinutes: 15,
+      maxRuns: 3,
+      sounds: true,
+      codexUserConfig: false,
+      claudePath: '',
+      connectors: null,
+    });
+    // what the page shows beside them: the programs on PATH, the data folders the environment gives
+    expect(r.found.claude).toMatch(/claude(\.cmd)?$/);
+    expect(r.found.codex).toMatch(/codex(\.cmd)?$/);
+    expect(typeof r.homes.claude).toBe('string');
+    expect(r.fixed).toEqual({ idleMinutes: false, maxRuns: false });
+  });
+
+  it('check every value, and refuse a key the scope does not have', async () => {
+    const refused = async (scope: string, values: Record<string, unknown>, error = 'forge_setting') =>
+      expect(await put(scope, values)).toMatchObject({ status: 400, body: { error } });
+    await refused('global', { nonsense: true });
+    await refused('global', { permission: 'root' });
+    await refused('global', { idleMinutes: 4 });
+    await refused('global', { idleMinutes: 241 });
+    await refused('global', { maxRuns: 9 });
+    await refused('global', { maxRuns: 2.5 });
+    await refused('global', { web: 'yes' });
+    await refused('global', { claudeModel: 'opus; rm -rf' });
+    await refused('global', { claudeEffort: 'huge' });
+    await refused('global', { cli: 'gemini' });
+    await refused('global', { claudePath: 'claude' }, 'forge_program');
+    const text = path.join(dir, 'not-a-program.txt');
+    fs.writeFileSync(text, 'hello\n');
+    await refused('global', { claudePath: text }, 'forge_program');
+    await refused('global', { codexHome: path.join(dir, 'no-such-folder') }, 'forge_folder');
+    // the computer's settings are global only
+    await refused(p.id, { idleMinutes: 30 });
+    await refused(p.id, { claudePath: '' });
+    expect(await put('nope', { web: false })).toMatchObject({ status: 404, body: { error: 'project_unknown' } });
+    // nothing refused was written
+    expect(stored().forge).toBeUndefined();
+    const ok = await put('global', { idleMinutes: 30, maxRuns: 2, claudeModel: 'opus', claudeEffort: 'high' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.effective).toMatchObject({ idleMinutes: 30, maxRuns: 2, claudeModel: 'opus', claudeEffort: 'high' });
+    await put('global', { idleMinutes: null, maxRuns: null, claudeModel: null, claudeEffort: null });
+  });
+
+  it('keep a global value and a project’s own in the platform’s home, the project’s own winning until reset', async () => {
+    await put('global', { permission: 'auto', web: false });
+    const set = await put(p.id, { permission: 'read' });
+    expect(set.body.project).toEqual({ permission: 'read' });
+    expect(set.body.effective).toMatchObject({ permission: 'read', web: false });
+    expect(set.body.inherited).toMatchObject({ permission: 'auto' });
+    expect((await p.api('/api/forge/settings')).body.effective.permission).toBe('auto');
+    // in platform.json, never in the project's folder (D45)
+    const d = stored();
+    expect(d.forge).toEqual({ permission: 'auto', web: false });
+    expect(d.projects[0].forge).toEqual({ permission: 'read' });
+    expect(fs.readdirSync(root).some((f) => /forge|t3/i.test(f))).toBe(false);
+    // reset: the same as all projects again
+    const reset = await put(p.id, { permission: null });
+    expect(reset.body.project).toEqual({});
+    expect(reset.body.effective.permission).toBe('auto');
+    expect(stored().projects[0].forge).toBeUndefined();
+    await put('global', { permission: null, web: null });
+    expect(stored().forge).toBeUndefined();
+  });
+
+  it('bring a browser’s old picks in once: the choices and permission for all projects, the connectors per project', async () => {
+    await put(p.id, { permission: 'edit' });
+    const old = {
+      choice: { claude: { model: 'opus', effort: 'high', ultracode: true }, codex: { model: 'gone-model' } },
+      permission: 'full',
+      connectors: { [p.id]: ['pinger'], someOtherProject: ['x'] },
+    };
+    expect((await p.api('/api/forge/settings/migrate', { method: 'POST', body: old })).body).toEqual({
+      migrated: true,
+    });
+    const r = (await p.api(`/api/forge/settings?project=${p.id}`)).body;
+    expect(r.global).toEqual({ claudeModel: 'opus', claudeEffort: 'high', claudeUltracode: true, permission: 'full' });
+    // the project's own permission, set before, stays; its connectors come in
+    expect(r.project).toEqual({ permission: 'edit', connectors: ['pinger'] });
+    expect(stored().forge.migratedAt).toBeTruthy();
+    // a second browser changes nothing
+    const again = await p.api('/api/forge/settings/migrate', {
+      method: 'POST',
+      body: { permission: 'read', connectors: { [p.id]: [] } },
+    });
+    expect(again.body).toEqual({ migrated: false });
+    expect((await p.api(`/api/forge/settings?project=${p.id}`)).body.effective).toMatchObject({
+      permission: 'edit',
+      connectors: ['pinger'],
+    });
+    await put('global', { claudeModel: null, claudeEffort: null, claudeUltracode: null, permission: null });
+    await put(p.id, { permission: null, connectors: null });
+  });
+
+  const conversationTurn = async (q: typeof p, project: string, cli: string, prompt: string, extra = {}) => {
+    const cid = (await q.api(`/api/projects/${project}/conversations`, { method: 'POST', body: {} })).body.id;
+    const r = await q.api(`/api/projects/${project}/conversations/${cid}/turns`, {
+      method: 'POST',
+      body: { cli, prompt, ...extra },
+    });
+    expect(r.status).toBe(200);
+    const events = await q.follow(r.body.job);
+    return {
+      lines: events.filter((e: any) => e.type === 'line').map((e: any) => e.text) as string[],
+      end: events.at(-1),
+    };
+  };
+
+  it('give a conversation the web and commands by default, and take them away when the project says no', async () => {
+    const tools = async () =>
+      (await conversationTurn(p, p.id, 'claude', 'show tools')).lines.find((l) => l.startsWith('tools: '))!;
+    const on = await tools();
+    expect(on).toContain('WebSearch');
+    expect(on).toContain('Bash');
+    await put(p.id, { web: false, commands: false });
+    const off = await tools();
+    expect(off).not.toContain('WebSearch');
+    expect(off).not.toContain('Bash');
+    await put(p.id, { web: null, commands: null });
+  });
+
+  it('run the program set for an AI, with the data folders set, and Codex with its own configuration when asked', async () => {
+    // no Claude Code on PATH: only the one the settings point at
+    const q = await platform(fakeAiEnv(['codex']).env);
+    expect((await q.api('/api/ai')).body.map((c: any) => c.name)).toEqual(['codex']);
+    const elsewhere = fakeAiEnv(['claude']).bin;
+    const program = path.join(elsewhere, process.platform === 'win32' ? 'claude.cmd' : 'claude');
+    const claudeDir = path.join(dir, 'claude-data-d134');
+    const codexDir = path.join(dir, 'codex-data-d134');
+    fs.mkdirSync(claudeDir, { recursive: true });
+    fs.mkdirSync(codexDir, { recursive: true });
+    const set = await q.api('/api/forge/settings', {
+      method: 'PUT',
+      body: { scope: 'global', values: { claudePath: program, claudeHome: claudeDir, codexHome: codexDir } },
+    });
+    expect(set.status).toBe(200);
+    expect(set.body.effective.claudePath).toBe(program);
+    expect((await q.api('/api/ai')).body.map((c: any) => [c.name, c.signedIn])).toEqual([
+      ['claude', true],
+      ['codex', true],
+    ]);
+    const claude = await conversationTurn(q, q.id, 'claude', 'show env');
+    expect(claude.end.type).toBe('done');
+    expect(claude.lines).toContain(`env: CLAUDE_CONFIG_DIR=${claudeDir}`);
+    // Codex: kept from the person's configuration by default (D116), let in when the setting says so
+    const flags = async () =>
+      (await conversationTurn(q, q.id, 'codex', 'show flags')).lines.find((l) => l.startsWith('flags: '));
+    expect(await flags()).toBe(`flags: ignore-user-config=true CODEX_HOME=${codexDir}`);
+    await q.api('/api/forge/settings', { method: 'PUT', body: { scope: 'global', values: { codexUserConfig: true } } });
+    expect(await flags()).toBe(`flags: ignore-user-config=false CODEX_HOME=${codexDir}`);
+    // the skills come from the data folder set
+    fs.mkdirSync(path.join(claudeDir, 'skills', 'd134-skill'), { recursive: true });
+    fs.writeFileSync(
+      path.join(claudeDir, 'skills', 'd134-skill', 'SKILL.md'),
+      '---\nname: d134-skill\ndescription: From the data folder set.\n---\n',
+    );
+    const skills = (await q.api(`/api/projects/${q.id}/ai/skills`)).body;
+    expect(skills.claude.map((s: any) => s.name)).toContain('d134-skill');
+  }, 60_000);
+
+  it('run as many at once as the setting allows', async () => {
+    const q = await platform(fakeAiEnv().env);
+    const folder = path.join(dir, 'd134-scratch');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'README.md'), '# app\n');
+    const sid = (await q.api('/api/projects/scratch', { method: 'POST', body: { name: 'D134', path: folder } })).body
+      .id;
+    await q.api('/api/forge/settings', { method: 'PUT', body: { scope: 'global', values: { maxRuns: 1 } } });
+    const [a, b] = await Promise.all([
+      conversationTurn(q, sid, 'claude', 'take a moment'),
+      new Promise((r) => setTimeout(r, 300)).then(() => conversationTurn(q, sid, 'claude', 'take a moment')),
+    ]);
+    expect(a.end.type).toBe('done');
+    expect(b.end.type).toBe('done');
+    expect([...a.lines, ...b.lines].filter((l) => l === 'queued')).toHaveLength(1);
   }, 60_000);
 });

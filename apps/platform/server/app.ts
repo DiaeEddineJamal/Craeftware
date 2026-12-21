@@ -62,8 +62,26 @@ import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
-import { aiModels, aiSkills, checkedChoice, checkedSkill, HANDOFF_RULE, handoffsIn } from './harness.js';
+import {
+  aiModels,
+  aiSkills,
+  checkedChoice,
+  checkedSkill,
+  claudeHome,
+  codexHome,
+  HANDOFF_RULE,
+  handoffsIn,
+} from './harness.js';
 import { createUsage } from './usage.js';
+import {
+  applyValues,
+  checkedValues,
+  effectiveFor,
+  FORGE_DEFAULTS,
+  ForgeSettingsError,
+  migratedValues,
+  withHomes,
+} from './forge-settings.js';
 import { createFoundConnectors } from './connectors-found.js';
 import { createMemory, createUploads, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
@@ -144,16 +162,18 @@ export function createPlatform({
 }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
-  const ai = createAi(aiEnv, home.dir);
+  // Forge's own settings (D134), read live from platform.json: the CLIs' programs, data folders and limits
+  const forgeGlobal = () => home.read().forge ?? {};
+  /** The environment the CLIs are looked up and run with, their data folders from the settings. */
+  const harnessEnv = () => withHomes(aiEnv ?? process.env, forgeGlobal());
+  const ai = createAi(aiEnv, home.dir, forgeGlobal);
   // worktrees a stopped platform left behind (D130), cleared once it is up, out of the way of its start
   setTimeout(() => ai.sweep(home.read().projects.map((p) => p.path)), 0).unref?.();
   // the Atelier's instructions and memory per project, shared by both CLIs (D115)
   const memory = createMemory(home.dir);
   // what Claude Code and Codex used on this computer, from their session logs (D116)
-  const usage = createUsage(home.dir, aiEnv ?? process.env);
-  const found = createFoundConnectors(aiEnv ?? process.env, async () =>
-    (await ai.detect()).some((c) => c.name === 'claude'),
-  );
+  const usage = createUsage(home.dir, harnessEnv);
+  const found = createFoundConnectors(harnessEnv, async () => (await ai.detect()).some((c) => c.name === 'claude'));
   const uploads = createUploads(home.dir);
   // MCP servers for every project, switched on per conversation (D115)
   const connectors = createConnectors(home.dir);
@@ -269,6 +289,66 @@ export function createPlatform({
     const dir = String(req.body?.projectsDir ?? '').trim();
     if (!dir || !path.isAbsolute(dir)) throw new PlatformError(400, 'folder_absolute');
     res.json({ projectsDir: home.update((d) => void (d.projectsDir = path.resolve(dir))).projectsDir });
+  });
+
+  /**
+   * Forge's settings (D134): the global values, a project's overrides when one is asked for, and what its
+   * conversations start with. With what the page needs beside them: the defaults, the programs found on
+   * PATH, the data folders the environment gives, and the limits the environment fixes.
+   */
+  const forgeOut = (project?: string) => {
+    const d = home.read();
+    const e = project ? entry(project) : undefined;
+    const base = aiEnv ?? process.env;
+    const { migratedAt: _m, ...global } = d.forge ?? {};
+    return {
+      global,
+      ...(e ? { project: e.forge ?? {} } : {}),
+      inherited: effectiveFor(d),
+      effective: effectiveFor(d, e),
+      defaults: FORGE_DEFAULTS,
+      found: { claude: ai.onPath('claude'), codex: ai.onPath('codex') },
+      homes: { claude: claudeHome(base), codex: codexHome(base) },
+      fixed: { idleMinutes: !!Number(base.FRESCOKIT_AI_IDLE_MS), maxRuns: !!Number(base.FRESCOKIT_AI_MAX_RUNS) },
+    };
+  };
+  const forgeCheck = () => ({ env: harnessEnv(), probe: (file: string) => ai.probe(file) });
+  api.get('/forge/settings', (req, res) => {
+    res.json(forgeOut(req.query.project ? String(req.query.project) : undefined));
+  });
+  /** `scope`: 'global' or a project's id; each value is checked, null takes it back to the default or global. */
+  api.put('/forge/settings', async (req, res) => {
+    const scope = String(req.body?.scope ?? '');
+    const project = scope === 'global' ? undefined : entry(scope);
+    const values = await checkedValues(project ? 'project' : 'global', req.body?.values, forgeCheck());
+    home.update((d) => {
+      if (!project) d.forge = applyValues(d.forge, values);
+      else {
+        const p = d.projects.find((x) => projectId(x.path) === scope)!;
+        p.forge = applyValues(p.forge, values);
+      }
+    });
+    // another program or data folder: the CLIs are looked for again; a higher cap lets waiting runs go
+    ai.forget();
+    res.json(forgeOut(project ? scope : undefined));
+  });
+  /**
+   * The picks a browser kept before D134 (localStorage), brought here once: the first browser to send
+   * them sets the global values and its projects' connectors; later ones change nothing.
+   */
+  api.post('/forge/settings/migrate', async (req, res) => {
+    if (home.read().forge?.migratedAt) return res.json({ migrated: false });
+    const { global, connectors: picked } = await migratedValues(req.body ?? {}, forgeCheck());
+    home.update((d) => {
+      if (d.forge?.migratedAt) return;
+      // what was already set here wins over the browser's old picks
+      d.forge = { ...global, ...(d.forge ?? {}), migratedAt: new Date().toISOString() };
+      for (const p of d.projects) {
+        const list = picked[projectId(p.path)];
+        if (list && !p.forge?.connectors) p.forge = { ...(p.forge ?? {}), connectors: list };
+      }
+    });
+    res.json({ migrated: true });
   });
 
   api.get('/projects', async (_req, res) => {
@@ -604,7 +684,7 @@ export function createPlatform({
   api.get('/projects/:id/atelier/import', async (req, res) => {
     const pid = req.params.id!;
     const root = projectRoot(pid);
-    const env = aiEnv ?? process.env;
+    const env = harnessEnv();
     const template = entry(pid).kind !== 'scratch';
     res.json({
       sessions: (await sessionsFor(root, env)).map(({ file: _file, ...s }) => ({
@@ -624,7 +704,7 @@ export function createPlatform({
   api.post('/projects/:id/atelier/import', async (req, res) => {
     const pid = req.params.id!;
     const root = projectRoot(pid);
-    const env = aiEnv ?? process.env;
+    const env = harnessEnv();
     const wanted: unknown[] = Array.isArray(req.body?.sessions) ? req.body.sessions : [];
     const files: unknown[] = Array.isArray(req.body?.instructions) ? req.body.instructions : [];
     if (wanted.length > MAX_IMPORT) throw new PlatformError(400, 'ai_import_too_many');
@@ -850,11 +930,11 @@ export function createPlatform({
   });
   /** Each CLI's models with their effort levels (D115). */
   api.get('/ai/models', (_req, res) => {
-    res.json(aiModels(aiEnv));
+    res.json(aiModels(harnessEnv()));
   });
   /** The skills each CLI can use for this project, offered from / (D115). */
   api.get('/projects/:id/ai/skills', (req, res) => {
-    res.json(aiSkills(projectRoot(req.params.id!), aiEnv));
+    res.json(aiSkills(projectRoot(req.params.id!), harnessEnv()));
   });
   api.get('/ai', async (req, res) => {
     res.json(await ai.detect(req.query.refresh === '1'));
@@ -899,14 +979,16 @@ export function createPlatform({
     const cli = String(req.body?.cli ?? '');
     const prompt = String(req.body?.prompt ?? '');
     await ai.check(root, cli, prompt);
-    // searching the web is a choice per request (D104); the model, effort and skill are checked (D115)
-    const web = req.body?.web === true;
-    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv, {
+    // searching the web is a choice per request (D104), within what Forge's settings allow (D134); the
+    // model, effort and skill are checked (D115)
+    const allowed = effectiveFor(home.read(), entry(req.params.id!));
+    const web = req.body?.web === true && allowed.web;
+    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, harnessEnv(), {
       speed: req.body?.speed,
       permission: req.body?.permission,
       ultracode: req.body?.ultracode,
     });
-    const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
+    const skill = checkedSkill(root, cli as CliName, req.body?.skill, harnessEnv());
     const context = memory.contextFor(req.params.id!);
     const job = jobs.start('ai', (log) =>
       ai.run(root, cli as CliName, prompt, log, {
@@ -915,7 +997,7 @@ export function createPlatform({
         skill,
         context,
         connectors: connectors.pick(req.body?.connectors),
-        commands: req.body?.commands === true,
+        commands: req.body?.commands === true && allowed.commands,
       }),
     );
     res.json({ job: job.id });
@@ -1049,14 +1131,17 @@ export function createPlatform({
     // what the AI reads before the request but the person's bubble does not show: what was pointed at in
     // the browser, what an image's marks are (D123, D124; review fix D128). It goes to the first step only
     const note = typeof req.body?.note === 'string' ? req.body.note : '';
-    // searching the web is a choice per request, for both CLIs (D104, D114); the model, effort and skill are checked (D115)
-    const web = req.body?.web === true;
-    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, aiEnv, {
+    // the web and commands as Forge's settings allow them for the project (D134), unless the request turns
+    // one off; the model, effort and skill are checked (D115)
+    const allowed = effectiveFor(home.read(), entry(pid));
+    const web = allowed.web && req.body?.web !== false;
+    const commands = allowed.commands && req.body?.commands !== false;
+    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, harnessEnv(), {
       speed: req.body?.speed,
       permission: req.body?.permission,
       ultracode: req.body?.ultracode,
     });
-    const skill = checkedSkill(root, cli as CliName, req.body?.skill, aiEnv);
+    const skill = checkedSkill(root, cli as CliName, req.body?.skill, harnessEnv());
     const conns = connectors.pick(req.body?.connectors);
     // claude.ai connectors switched on (D116): only ones Claude Code reports as connected
     const accountAsked = (Array.isArray(req.body?.connectors) ? req.body.connectors : [])
@@ -1088,7 +1173,7 @@ export function createPlatform({
     const choiceOf = (name: CliName) =>
       name === cli
         ? choice
-        : checkedChoice(name, picks[name]?.model, picks[name]?.effort, aiEnv, {
+        : checkedChoice(name, picks[name]?.model, picks[name]?.effort, harnessEnv(), {
             speed: picks[name]?.speed,
             permission: req.body?.permission,
             ultracode: picks[name]?.ultracode,
@@ -1165,7 +1250,7 @@ export function createPlatform({
             skill: n === 0 ? skill : undefined,
             connectors: conns,
             account,
-            commands: req.body?.commands === true,
+            commands,
             browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid },
             files: n === 0 ? uploads.pick(pid, req.body?.files) : [],
             lane: `${pid}:${cid}`,
@@ -1428,7 +1513,7 @@ export function createPlatform({
   }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof PlatformError || err instanceof AiError)
+    if (err instanceof PlatformError || err instanceof AiError || err instanceof ForgeSettingsError)
       return res.status(err.status).json({ error: err.code, ...err.details });
     if (
       err instanceof FileError ||

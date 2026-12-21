@@ -67,6 +67,15 @@ if (args[0] === '--version') {
         item: { type: 'agent_message', text: `connectors: ${servers.join(',') || 'none'} approved: ${approved}` },
       });
     }
+    // whether it was kept from the person's own configuration, and its data folder (D134)
+    if (prompt.includes('show flags'))
+      say({
+        type: 'item.completed',
+        item: {
+          type: 'agent_message',
+          text: `flags: ignore-user-config=${args.includes('--ignore-user-config')} CODEX_HOME=${process.env.CODEX_HOME ?? 'none'}`,
+        },
+      });
     // the features it was given (D120): its -c features.* overrides
     if (prompt.includes('show features')) {
       const features = args.filter((a) => a.startsWith('features.'));
