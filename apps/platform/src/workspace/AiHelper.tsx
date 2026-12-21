@@ -1,7 +1,8 @@
 /*
  * "Help me write this" (BRIEF §6, DECISIONS.md D65–D69, D103–D105): shown only when Claude Code or
- * the Codex CLI is installed and signed in here. It is the Atelier (`/atelier/:id/:conversation`, D115):
- * the project's conversations on one side, the open one on the other, drawn with Rare UI's AI kit.
+ * the Codex CLI is installed and signed in here. It is Forge (`/atelier/:id/:conversation`, D115): the
+ * project's conversations on one side, the open one on the other, on beUI's Chat App (D132, D133): the
+ * thread's turns in `Thread.tsx`, the composer beUI's Prompt Input.
  * A conversation is the platform's, not a CLI's, so Claude Code and Codex share it: either can take the
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
@@ -9,8 +10,6 @@
 import {
   ArrowCounterClockwise,
   Brain,
-  DownloadSimple,
-  FloppyDisk,
   Browsers,
   ChatCircle,
   SidebarSimple,
@@ -19,6 +18,8 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatApp } from '@frescokit/ui/agents/chat-app';
+import { MessageMarker, MessageScroller } from '@frescokit/ui/agents/message';
+import { PromptInput, type PromptCommand } from '@frescokit/ui/agents/prompt-input';
 import {
   AnimatedSidebarInset,
   AnimatedSidebarTrigger,
@@ -34,7 +35,6 @@ import {
   useFileDrop,
   AttachmentsProvider,
   attachedFiles,
-  SentFiles,
   sentAttachments,
   type SentFile,
   attachmentsText,
@@ -43,7 +43,6 @@ import {
   uploadAttachments,
   type NewAttachment,
 } from './Attachments';
-import { ImageViewer, type ViewedImage } from './ImageViewer';
 import { BrowserPanel, type BrowserCommand } from './Browser';
 import { ContextMeter, LimitRows } from './Usage';
 import { TerminalDock } from './Terminal';
@@ -58,7 +57,9 @@ import {
   useModels,
   useSkillMenu,
   useSkills,
+  type CliName,
 } from './Choices';
+import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Turn } from './Thread';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
 import {
@@ -78,19 +79,7 @@ import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
-import { AiStatus, type AiStatusState } from '@frescokit/ui/rare/ai-status';
 import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
-import { PromptBox } from '@frescokit/ui/rare/prompt-box';
-import { StreamingResponse, type StreamingResponseLabels } from '@frescokit/ui/rare/streaming-response';
-import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
-import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
-import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
-import { MessageScroller } from '@frescokit/ui/agents/message-scroller';
-import { ToolResult, ToolResultOutput } from '@frescokit/ui/agents/tool-result';
-import { useTheme } from '@frescokit/ui/theme/theme';
-import { ThinkingOrb, type OrbState } from 'thinking-orbs';
-import { WebSearch, type WebSearchLabels, type WebSource } from '@frescokit/ui/rare/web-search';
-import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
 import { toast } from '@frescokit/ui/toast';
 import { cn } from '@frescokit/ui/lib/utils';
 import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
@@ -99,37 +88,8 @@ import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { DiffView } from '@/workspace/DiffView';
 
-type CliName = 'claude' | 'codex';
 export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
 type Change = { path: string; kind: 'added' | 'changed' | 'deleted'; allowed: boolean; reason?: string; diff: string };
-/** 'imported': done outside Forge, in a CLI session brought in (D127); no Apply or Discard. */
-type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
-type Turn = {
-  id: string;
-  at: string;
-  cli: CliName;
-  attached?: SentFile[];
-  prompt: string;
-  web: boolean;
-  said: string[];
-  actions: string[];
-  files: { path: string; kind: Change['kind'] }[];
-  outcome: Outcome;
-  applied?: string[];
-  /** Stopped or failed with its work kept for review (D129). */
-  kept?: boolean;
-  /** Its Apply was undone (D129). */
-  undone?: boolean;
-  model?: string;
-  effort?: string;
-  skill?: string;
-  usage?: { input: number; output: number; cost?: number; model?: string; window?: number; context?: number };
-  memory?: string[];
-  images?: string[];
-  todos?: { text: string; status: string }[];
-  tools?: { command: string; output: string; exit: number | null }[];
-  steered?: string[];
-};
 type Conversation = {
   id: string;
   title: string;
@@ -147,106 +107,8 @@ type Conversation = {
 
 const LIST_KEY = 'fk-platform-ai-list';
 
-const CLI_LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CLI' };
-
 /** The run's id, from its first activity line (`run <id>`), for Stop. */
 export const runOf = (lines: string[]) => lines.find((l) => l.startsWith('run '))?.slice(4) ?? null;
-
-// a tool line from the server's activity: Claude Code's "<Tool> <path|pattern|query|url>", Codex's
-// "<kind> <path>" and "$ <command>"; everything else is the AI talking
-const TOOL =
-  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|MCP|add|update|delete|edit)(?: (.*))?$/;
-
-export type Activity = {
-  /** What the AI said, in order: the streamed answer. */
-  text: string;
-  /** What it is doing now, from its last tool line. */
-  state: 'thinking' | 'researching' | 'analyzing' | 'writing';
-  /** The file or address it is on. */
-  detail?: string;
-  /** Its last web search, and the pages it opened. */
-  query?: string;
-  pages: string[];
-  /** Its to-do list as it last stood (D116). */
-  todos?: { text: string; status: string }[];
-  /** The commands it ran, with their output (D116). */
-  tools: { command: string; output: string; exit: number | null }[];
-  /** Waiting for a free slot, other runs being at the platform's cap (D130). */
-  queued: boolean;
-};
-
-/** Reads the activity lines into the thread's parts (D104). */
-export function readActivity(lines: string[]): Activity {
-  const said: string[] = [];
-  const pages: string[] = [];
-  let query: string | undefined;
-  let state: Activity['state'] = 'thinking';
-  let detail: string | undefined;
-  let todos: Activity['todos'];
-  const tools: Activity['tools'] = [];
-  let queued = false;
-  for (const line of lines) {
-    // waiting for a slot until its run starts (D130)
-    if (line === 'queued') {
-      queued = true;
-      continue;
-    }
-    if (line.startsWith('run ')) queued = false;
-    if (line.startsWith('tool {')) {
-      try {
-        const x = JSON.parse(line.slice(5));
-        tools.push(x);
-        state = 'analyzing';
-        detail = x.command;
-      } catch {
-        /* not a command */
-      }
-      continue;
-    }
-    if (
-      line.startsWith('run ') ||
-      line.startsWith('usage {') ||
-      line.startsWith('image ') ||
-      /^context \d+$/.test(line)
-    )
-      continue;
-    if (line.startsWith('todos [')) {
-      try {
-        todos = JSON.parse(line.slice(6));
-      } catch {
-        /* not a list */
-      }
-      continue;
-    }
-    if (line.startsWith('$ ')) {
-      state = 'analyzing';
-      detail = line.slice(2);
-      continue;
-    }
-    const tool = TOOL.exec(line);
-    if (!tool) {
-      // memory lines are saved, not shown (D115)
-      const text = line
-        .split(/\r?\n/)
-        .filter((l) => !/^\s*MEMORY:/.test(l))
-        .join('\n')
-        .trim();
-      if (text) said.push(text);
-      continue;
-    }
-    const [, name, arg] = tool as unknown as [string, string, string | undefined];
-    detail = arg;
-    if (name === 'WebSearch') {
-      state = 'researching';
-      query = arg;
-    } else if (name === 'WebFetch') {
-      state = 'researching';
-      if (arg && !pages.includes(arg)) pages.push(arg);
-    } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
-    else state = 'writing';
-  }
-  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools, queued };
-}
 
 /** Today, this week (the last 7 days) or older, for grouping the list. */
 export function ageOf(iso: string, now = Date.now()): 'today' | 'week' | 'older' {
@@ -256,18 +118,6 @@ export function ageOf(iso: string, now = Date.now()): 'today' | 'week' | 'older'
   if (d.getTime() >= start.getTime()) return 'today';
   return now - d.getTime() < 7 * 86_400_000 ? 'week' : 'older';
 }
-
-const sourcesOf = (pages: string[]): WebSource[] =>
-  pages.map((url) => {
-    let title = url;
-    try {
-      const u = new URL(url);
-      title = `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : u.pathname}`;
-    } catch {
-      /* not a full address: shown as it came */
-    }
-    return { id: url, title, url };
-  });
 
 const useClis = () => {
   const clis = useQuery({ queryKey: ['ai'], queryFn: () => api<Cli[]>('/api/ai'), staleTime: 60_000 });
@@ -543,412 +393,8 @@ export function AiPage() {
   );
 }
 
-/** Seconds in the interface language: "12 s", "1 min 05 s". */
-function useElapsed() {
-  const { locale } = useI18n();
-  return (seconds: number) => {
-    const unit = (n: number, u: 'second' | 'minute') =>
-      new Intl.NumberFormat(locale, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n);
-    return seconds < 60
-      ? unit(seconds, 'second')
-      : `${unit(Math.floor(seconds / 60), 'minute')} ${unit(seconds % 60, 'second')}`;
-  };
-}
-
-function useKitLabels() {
-  const { t } = useI18n();
-  const stream: StreamingResponseLabels = {
-    copy: t('ai_copy'),
-    copied: t('copied'),
-    copyCode: t('copy_code'),
-    code: t('code_word'),
-    codeWriting: t('code_writing'),
-    codeReady: t('code_ready'),
-    retry: t('ai_retry'),
-    good: t('ai_good'),
-    bad: t('ai_bad'),
-  };
-  const web: WebSearchLabels = {
-    searching: (query) => (query ? t('ai_web_searching', { query }) : t('ai_web_searching_any')),
-    searched: (n) => t('ai_web_searched', { n }),
-    more: (n) => t('ai_web_more', { n }),
-    showLess: t('ai_web_less'),
-  };
-  return { stream, web };
-}
-
-/** A thinking orb at inline size, in the terracotta accent, on this theme. */
-function Orb({ state }: { state: OrbState }) {
-  const { dark } = useTheme();
-  return <ThinkingOrb state={state} size={20} color={FRESCOKIT_ACCENT} theme={dark ? 'dark' : 'light'} aria-hidden />;
-}
-
-/** Tokens (and cost when the CLI says it), short: "1.2k tokens · $0.03". */
-function usageText(u: { input: number; output: number; cost?: number }, locale: string) {
-  const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
-  const cost =
-    typeof u.cost === 'number'
-      ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(u.cost)
-      : '';
-  return [`${n.format(u.input + u.output)} tokens`, cost].filter(Boolean).join(' · ');
-}
-
-/** Under the image being made (D116): beUI's Agent Progress, its words moving through the steps. */
-function ImageSteps() {
-  const { t } = useI18n();
-  const steps = [
-    t('ai_img_step_read'),
-    t('ai_img_generating'),
-    t('ai_img_step_compose'),
-    t('ai_img_refining'),
-    t('ai_img_step_polish'),
-  ];
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setI((n) => Math.min(n + 1, steps.length - 1)), 6000);
-    return () => window.clearInterval(id);
-  }, [steps.length]);
-  return <AgentProgress className="mt-3" label={steps[i]} labels={{ inProgress: t('ai_img_in_progress') }} />;
-}
-
-/** A sent message with @Claude and @Codex in their colours (D116). */
-const withMentions = (text: string) =>
-  text.split(/(@(?:claude|codex)\b)/gi).map((part, i) =>
-    /^@(claude|codex)$/i.test(part) ? (
-      <span key={i} className="font-medium" style={{ color: /codex/i.test(part) ? '#2f6fde' : '#c96442' }}>
-        {part}
-      </span>
-    ) : (
-      part
-    ),
-  );
-
-/** The AI's to-do list, as Claude's desktop app shows it (D116): beUI's Todo List. */
-function Todos({ items, open }: { items: { text: string; status: string }[]; open?: boolean }) {
-  const { t } = useI18n();
-  if (!items.length) return null;
-  return (
-    <TodoList
-      items={items.map((x, i) => ({ id: String(i), title: x.text, status: x.status as TodoItemStatus }))}
-      defaultOpen={open}
-      collapseOnComplete
-      labels={{
-        title: t('ai_todos'),
-        label: t('ai_todos'),
-        progress: t('ai_todos_progress'),
-        empty: t('ai_todos_empty'),
-        pending: t('ai_todo_pending'),
-        inProgress: t('ai_todo_in_progress'),
-        completed: t('ai_todo_completed'),
-        cancelled: t('ai_todo_cancelled'),
-      }}
-    />
-  );
-}
-
-/** The commands the AI ran, as beUI's Tool Results (D116): folded, the output inside. */
-function Commands({ items }: { items: { command: string; output: string; exit: number | null }[] }) {
-  const { t } = useI18n();
-  if (!items.length) return null;
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      {items.map((x, i) => (
-        <ToolResult
-          key={i}
-          tool={t('ai_tool_terminal')}
-          title={<span className="font-mono">{x.command}</span>}
-          kind="terminal"
-          status={x.exit === null ? 'success' : x.exit === 0 ? 'success' : 'error'}
-          meta={x.exit !== null && x.exit !== 0 ? t('ai_tool_exit', { code: x.exit }) : undefined}
-          defaultOpen={false}
-          copyText={x.output}
-        >
-          <ToolResultOutput>{x.output || t('ai_tool_no_output')}</ToolResultOutput>
-        </ToolResult>
-      ))}
-    </div>
-  );
-}
-
-/** A message sent while the AI worked (D116): under the request, marked as such. */
-function SteerBubble({ text }: { text: string }) {
-  const { t } = useI18n();
-  return (
-    <div className="ms-auto grid max-w-[85%] justify-items-end gap-1">
-      <span className="text-[11px] text-foreground-subtle">{t('ai_steered')}</span>
-      <p className="rounded-2xl rounded-ee-md border bg-muted/60 px-4 py-2 text-[15px] whitespace-pre-wrap">
-        {withMentions(text)}
-      </p>
-    </div>
-  );
-}
-
-/** Images an AI may add (D114). */
-const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
-/** A request for an image, in French, English or Arabic: the generation animation shows while it runs. */
-const IMAGE_ASK =
-  /\b(image|images|picture|photo|illustration|icon|icône|logo|drawing|draw|dessin|dessine|visuel|banner|bannière|png|svg)\b|صورة|صور|رسم|شعار|أيقونة/i;
-
-/** Pictures whose reveal has played on this page: going back to a conversation does not play it again. */
-const REVEALED = new Set<string>();
-/**
- * Turns this page saw at work, until they ended (review fix D128): their pictures play Rare UI's Grid
- * Reveal; the others are simply shown. Watching, rather than a time since the turn started, means a long
- * turn still reveals its picture, and a conversation opened later does not replay one.
- */
-const WATCHED = new Set<string>();
-export const watchTurn = (id: string) => void WATCHED.add(id);
-
-/**
- * A picture the AI made, in its own proportions (D123). Freshly made, Rare UI's Grid Reveal resolves
- * into it, at its own ratio; then, as for older pictures, the picture itself, which a click opens.
- */
-export function MadeImage({
-  src,
-  name,
-  turnId,
-  onOpen,
-}: {
-  src: string;
-  name: string;
-  turnId: string;
-  onOpen(): void;
-}) {
-  const { t } = useI18n();
-  const [done, setDone] = useState(() => REVEALED.has(src) || !WATCHED.has(turnId));
-  const [ratio, setRatio] = useState<number | null>(null);
-  // the picture's own ratio first, so the grid has its frame
-  useEffect(() => {
-    if (done) return;
-    const img = new Image();
-    img.onload = () => setRatio(img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1);
-    img.onerror = () => setDone(true);
-    img.src = src;
-  }, [src, done]);
-  if (!done)
-    return (
-      <GridReveal
-        src={ratio ? src : null}
-        aspect={ratio ?? 4 / 3}
-        alt={name}
-        caption={t('ai_img_generating')}
-        // as wide as the picture will be: at most the column, at most 28rem tall
-        style={{ width: `min(28rem, ${28 * (ratio ?? 4 / 3)}rem)` }}
-        className="max-w-full"
-        onRevealComplete={() => {
-          REVEALED.add(src);
-          setDone(true);
-        }}
-        onError={() => setDone(true)}
-      />
-    );
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={t('ai_img_open_name', { name })}
-      className="block max-w-full cursor-zoom-in overflow-hidden rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <img alt={name} src={src} className="block h-auto max-h-[28rem] w-auto max-w-full min-w-16" />
-    </button>
-  );
-}
-
-/** The images a turn made (D114), each opening full screen with its editing tools (D123). */
-function TurnImages({
-  turn,
-  projectId,
-  run,
-  onRequest,
-  busy,
-}: {
-  turn: Turn;
-  projectId: string;
-  run: string | null;
-  onRequest?(text: string, files: File[], note: string): Promise<void>;
-  busy?: boolean;
-}) {
-  const { t } = useI18n();
-  const [saved, setSaved] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<ViewedImage | null>(null);
-  const kept = (turn.images ?? []).map((id) => ({
-    key: id,
-    name: id.slice(9),
-    src: `/api/projects/${projectId}/atelier/images/${id}`,
-    id,
-  }));
-  // images the AI put in the project's files because it was asked to
-  const inFiles = turn.files
-    .filter((f) => f.kind !== 'deleted' && IMAGE_FILE.test(f.path))
-    .map((f) => ({
-      key: f.path,
-      name: f.path,
-      src: `/api/projects/${projectId}/ai/image?path=${encodeURIComponent(f.path)}${run ? `&run=${run}` : ''}`,
-      id: null as string | null,
-    }));
-  const images = [...kept, ...inFiles];
-  if (!images.length) return null;
-  const save = (id: string) =>
-    void api<{ path: string }>(`/api/projects/${projectId}/atelier/images/${id}/save`, { body: {} })
-      .then((r) => {
-        setSaved((x) => ({ ...x, [id]: r.path }));
-        toast.success(t('ai_img_saved', { path: r.path }));
-      })
-      .catch((e) => toast.error(t(errorKey(e))));
-  return (
-    <div className="grid max-w-md justify-items-start gap-4">
-      {images.map((img) => (
-        <figure key={img.key} className="grid max-w-full gap-2">
-          {/* the buttons sit on the picture itself, whatever its width */}
-          <div className="group relative w-fit max-w-full">
-            <MadeImage
-              src={img.src}
-              name={img.name}
-              turnId={turn.id}
-              onOpen={() => setOpen({ src: img.src, name: img.name })}
-            />
-            <div className="absolute end-2 top-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-              <a
-                href={img.id ? `${img.src}?download=1` : img.src}
-                download={img.name}
-                className={buttonClass('outline', 'sm', 'bg-background/90 backdrop-blur')}
-              >
-                <DownloadSimple />
-                {t('ai_img_download')}
-              </a>
-              {img.id ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="bg-background/90 backdrop-blur"
-                  disabled={!!saved[img.id]}
-                  onClick={() => save(img.id!)}
-                >
-                  <FloppyDisk />
-                  {saved[img.id] ? t('ai_img_saved_short') : t('ai_img_save')}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          <figcaption className="truncate text-xs text-muted-foreground">{img.name}</figcaption>
-        </figure>
-      ))}
-      <ImageViewer image={open} onClose={() => setOpen(null)} onRequest={onRequest} busy={busy} />
-    </div>
-  );
-}
-
-/** A finished turn, as saved: the request, who answered and how it ended, the pages, the words. */
-function SavedTurn({
-  turn,
-  projectId,
-  run,
-  onImageRequest,
-  busy,
-}: {
-  turn: Turn;
-  projectId: string;
-  run: string | null;
-  onImageRequest?(text: string, files: File[], note: string): Promise<void>;
-  busy?: boolean;
-}) {
-  const { t, locale } = useI18n();
-  const labels = useKitLabels();
-  const activity = readActivity(turn.actions);
-  const text = turn.said.join('\n\n');
-  const ended: Record<Exclude<Outcome, 'working'>, { label: string; tone: string }> = {
-    pending: { label: t('ai_out_pending', { n: turn.files.length }), tone: 'text-primary' },
-    applied: {
-      label: t('ai_out_applied', { n: turn.applied?.length ?? 0 }),
-      tone: 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success',
-    },
-    discarded: { label: t('ai_out_discarded'), tone: 'text-foreground-subtle' },
-    failed: {
-      label: turn.kept ? t('ai_out_failed_kept', { n: turn.files.length }) : t('ai_st_error_short'),
-      tone: 'text-destructive',
-    },
-    stopped: {
-      label: turn.kept ? t('ai_out_stopped_kept', { n: turn.files.length }) : t('ai_out_stopped'),
-      tone: turn.kept ? 'text-primary' : 'text-foreground-subtle',
-    },
-    imported: { label: t('ai_out_imported'), tone: 'text-foreground-subtle' },
-  };
-  const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
-  // an Apply undone says so beside what it wrote (D129)
-  const end = settled && turn.undone ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` } : settled;
-  return (
-    <article className="grid min-w-0 gap-4" aria-label={turn.prompt}>
-      {turn.attached?.length ? <SentFiles files={turn.attached} projectId={projectId} /> : null}
-      {/* data-slot and data-from as on beUI's Message rows: the scroller's rail lists and previews them (D122) */}
-      <p
-        data-slot="message"
-        data-from="user"
-        className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap"
-      >
-        {withMentions(turn.prompt)}
-      </p>
-      {(turn.steered ?? []).map((x, i) => (
-        <SteerBubble key={i} text={x} />
-      ))}
-      <div data-slot="message" data-from="assistant" className="grid min-w-0 gap-4">
-        <p className="flex flex-wrap items-center gap-2 text-xs text-foreground-subtle">
-          <TerminalWindow aria-hidden className="size-3.5" />
-          <span>{CLI_LABEL[turn.cli]}</span>
-          {turn.model ? <span className="font-mono">{turn.model}</span> : null}
-          {turn.usage ? (
-            <>
-              <span aria-hidden>·</span>
-              <span
-                className="font-mono"
-                title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
-              >
-                {usageText(turn.usage, locale)}
-              </span>
-            </>
-          ) : null}
-          {end ? (
-            <>
-              <span aria-hidden>·</span>
-              <span className={end.tone}>{end.label}</span>
-            </>
-          ) : (
-            <>
-              <span aria-hidden>·</span>
-              <span>{t('ai_st_thinking')}</span>
-            </>
-          )}
-        </p>
-        {turn.todos?.length ? <Todos items={turn.todos} open={false} /> : null}
-        {turn.tools?.length ? <Commands items={turn.tools} /> : null}
-        {activity.query || activity.pages.length ? (
-          <WebSearch
-            sources={sourcesOf(activity.pages)}
-            query={activity.query}
-            status="done"
-            defaultOpen={false}
-            labels={labels.web}
-          />
-        ) : null}
-        {text ? (
-          <div data-slot="message-content" className="min-w-0">
-            <StreamingResponse text={text} status="done" labels={labels.stream} />
-          </div>
-        ) : null}
-        <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
-        {turn.memory?.length ? (
-          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-            <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            <span>
-              {t('ai_memory_saved')} {turn.memory.join(' · ')}
-            </span>
-          </p>
-        ) : null}
-      </div>
-    </article>
-  );
-}
-
-function Session({
+/** The open conversation: the thread, the review, and the composer (exported for tests). */
+export function Session({
   projectId,
   cid,
   clis,
@@ -970,8 +416,6 @@ function Session({
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const elapsed = useElapsed();
-  const labels = useKitLabels();
   // the CLI that answered last carries on (a new conversation arrives with its first request's)
   const [arrivalCli] = useState(() => (location.state as { live?: { cli?: CliName } } | null)?.live?.cli);
   const [cli, setCli] = useState<CliName>(
@@ -988,8 +432,14 @@ function Session({
   const attachFiles = useAttachFiles(projectId);
   const addFiles = (files: FileList | File[]) => void attachFiles(files).catch((e) => toast.error(t(errorKey(e))));
   const drop = useFileDrop(addFiles);
-  // a skill picked from / stays in the text, highlighted, as in Claude; the request starts with it (D116)
-  const skillMenu = useSkillMenu(skills.data?.[cli] ?? [], prompt, (name) => setPrompt(`/${name} `));
+  // the skills, as Prompt Input's slash commands (D133): a skill picked from / stays in the text, highlighted,
+  // as in Claude; the request starts with it (D116)
+  const skillCommands: PromptCommand[] = (skills.data?.[cli] ?? []).map((x) => ({
+    value: x.name,
+    label: x.name,
+    description: x.description,
+  }));
+  const box = useRef<HTMLTextAreaElement>(null);
   const skillNames = new Set((skills.data?.[cli] ?? []).map((x) => x.name));
   const skillIn = (text: string) => {
     const m = /^\/([\w:.-]+)(?=\s|$)/.exec(text);
@@ -1033,7 +483,14 @@ function Session({
   );
   const choice = choices.all[cli] ?? {};
   /** `until`: the job has ended; the turns saved before it, the only ones shown until the conversation is read again. */
-  type Live = { prompt: string; web: boolean; cli: CliName; attached?: SentFile[]; until?: Set<string> };
+  type Live = {
+    prompt: string;
+    web: boolean;
+    cli: CliName;
+    model?: string;
+    attached?: SentFile[];
+    until?: Set<string>;
+  };
   // a conversation just made for the first request: its job comes along in the navigation
   const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
   const [live, setLive] = useState<Live | null>(arrival?.job ? (arrival.live ?? null) : null);
@@ -1105,6 +562,9 @@ function Session({
 
   // messages sent while it works (steering, D116): shown under the request, answered in the run
   const [steered, setSteered] = useState<string[]>([]);
+  // a request on its way, before its run exists (D133): nothing else is sent until it starts or fails, so a
+  // message typed meanwhile waits in the box instead of being refused as a second request
+  const [sending, setSending] = useState(false);
   /**
    * The request, with the attachments waiting in the composer and any given here (an image's marks, D123).
    * `from.viewer`: sent from the image viewer, which keeps its marks and words and shows the error itself
@@ -1134,9 +594,16 @@ function Session({
     // the web and commands are the AI's to use when it needs them, as in Claude and Codex (D115)
     const useWeb = true;
     const sentFiles = sentAttachments(items);
-    const next = { prompt: text, web: useWeb, cli, ...(sentFiles.length ? { attached: sentFiles } : {}) };
+    const next: Live = {
+      prompt: text,
+      web: useWeb,
+      cli,
+      ...(choice.model ? { model: choice.model } : {}),
+      ...(sentFiles.length ? { attached: sentFiles } : {}),
+    };
     setFailed(false);
     setReviewing(false);
+    setSending(true);
     try {
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
@@ -1174,6 +641,8 @@ function Session({
       }
     } catch (e) {
       failed(e);
+    } finally {
+      setSending(false);
     }
   };
   // a change asked from the image viewer: its marked copy and mask go up as attachments, then the request
@@ -1351,8 +820,6 @@ function Session({
     .map(([k, v]) => `${k}: ${v}`)
     .join('\n');
   const lines = failed ? job.lines.slice(0, -1) : job.lines;
-  const activity = readActivity(lines);
-  const status: AiStatusState = job.running ? activity.state : failed ? 'error' : 'done';
   const empty = !saved.length && !live;
 
   return (
@@ -1394,14 +861,14 @@ function Session({
           </div>
         ) : null}
         {c?.imported ? (
-          // where an imported conversation came from (D127)
-          <p className="flex items-center justify-center gap-1.5 text-xs text-foreground-subtle">
+          // where an imported conversation came from (D127): beUI's Message Marker
+          <MessageMarker>
             <ProviderIcon cli={c.imported.cli} className="size-3.5" />
             {t('ai_import_from', {
               cli: CLI_LABEL[c.imported.cli],
               date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(c.imported.at)),
             })}
-          </p>
+          </MessageMarker>
         ) : null}
         {saved.map((x) => (
           <SavedTurn
@@ -1414,66 +881,18 @@ function Session({
           />
         ))}
         {live ? (
-          <article className="grid min-w-0 gap-4" aria-label={live.prompt}>
-            {live.attached?.length ? <SentFiles files={live.attached} projectId={projectId} /> : null}
-            <p
-              data-slot="message"
-              data-from="user"
-              className="ms-auto max-w-[85%] rounded-2xl rounded-ee-md bg-muted px-4 py-2.5 text-[15px] whitespace-pre-wrap"
-            >
-              {withMentions(live.prompt)}
-            </p>
-            {steered.map((x, i) => (
-              <SteerBubble key={i} text={x} />
-            ))}
-            <div data-slot="message" data-from="assistant" className="grid min-w-0 gap-4">
-              {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
-              {activity.tools.length ? <Commands items={activity.tools} /> : null}
-              <AiStatus
-                state={status}
-                detail={job.running ? activity.detail : undefined}
-                formatTime={elapsed}
-                // libraries.dev's thinking orbs, in the accent, while the AI works (D114): its own sign
-                states={{
-                  thinking: {
-                    label: activity.queued ? t('ai_st_queued') : t('ai_st_thinking'),
-                    icon: <Orb state="working" />,
-                  },
-                  researching: { label: t('ai_st_researching'), icon: <Orb state="searching" /> },
-                  analyzing: { label: t('ai_st_analyzing'), icon: <Orb state="solving" /> },
-                  writing: { label: t('ai_st_writing'), icon: <Orb state="composing" /> },
-                  done: { label: (time) => (time ? t('ai_st_done', { time }) : t('ai_st_done_short')) },
-                  error: { label: (time) => (time ? t('ai_st_error', { time }) : t('ai_st_error_short')) },
-                }}
-              />
-              {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
-              {(job.running || live.until) && IMAGE_ASK.test(live.prompt) ? (
-                // where the finished image appears (TurnImages), in the same grid
-                <div className="grid max-w-md">
-                  <GridReveal src={null} aspect={4 / 3} caption={t('ai_img_generating')} />
-                  <ImageSteps />
-                </div>
-              ) : null}
-              {live.web && (activity.query || activity.pages.length) ? (
-                <WebSearch
-                  sources={sourcesOf(activity.pages)}
-                  query={activity.query}
-                  status={job.running && activity.state === 'researching' ? 'searching' : 'done'}
-                  labels={labels.web}
-                />
-              ) : null}
-              {activity.text || job.running ? (
-                <div data-slot="message-content" className="min-w-0">
-                  <StreamingResponse
-                    text={activity.text}
-                    status={job.running ? 'streaming' : failed ? 'stopped' : 'done'}
-                    actions={false}
-                    labels={labels.stream}
-                  />
-                </div>
-              ) : null}
-            </div>
-          </article>
+          <LiveTurn
+            prompt={live.prompt}
+            attached={live.attached}
+            steered={steered}
+            cli={live.cli}
+            model={live.model}
+            lines={lines}
+            running={job.running}
+            failed={failed}
+            ended={!!live.until}
+            projectId={projectId}
+          />
         ) : null}
         {/* the AI waits on the person: its question or its permission request (D116) */}
         <Asks projectId={projectId} asks={asks} onDone={(id) => onAsked?.(id)} />
@@ -1512,43 +931,59 @@ function Session({
 
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
-        <SkillMenu menu={skillMenu} />
+        {/* typing @ offers the two AIs, above the box (D116) */}
         <SkillMenu menu={mentionMenu} prefix="@" />
-        <PromptBox
+        {/* beUI's Prompt Input (D133): Enter sends, Shift+Enter breaks the line, / lists the skills; its
+            send sound plays (Chat App's sounds are on in Forge, D131) */}
+        <PromptInput
+          textareaRef={box}
           // what is attached sits inside the box, above the text, as in Claude (D116)
           header={attachments?.items.length ? <AttachmentCards /> : undefined}
           value={prompt}
           onValueChange={setPrompt}
           decorate={decorate}
-          onSubmit={(text) => void send(text)}
-          status={job.running ? 'streaming' : 'idle'}
-          onStop={stop}
-          placeholder={empty ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder') : t('ai_placeholder_followup')}
-          efforts={[{ id: 'send', label: t('ai_start'), color: FRESCOKIT_ACCENT }]}
-          labels={{ send: t('ai_start'), sendHold: t('ai_start'), stop: t('ai_stop') }}
-          inputProps={{
-            'aria-label': t('ai_prompt'),
-            autoFocus: true,
-            maxLength: 4000,
-            onKeyDown: (e) => {
-              mentionMenu.onKeyDown(e);
-              if (!e.defaultPrevented) skillMenu.onKeyDown(e);
-            },
-            // an image pasted into the box is attached, as in Claude
-            onPaste: (e) => {
-              const files = Array.from(e.clipboardData.files);
-              if (files.length) {
-                e.preventDefault();
-                addFiles(files);
-              }
-            },
+          onSubmit={(text) => {
+            if (sending && !job.running) return;
+            // send() puts the text back if the request fails
+            setPrompt('');
+            void send(text);
           }}
-          actions={
+          // while the AI works, a message steers it (D116); Stop when the box is empty
+          loading={job.running || sending}
+          steer
+          onStop={stop}
+          commands={skillCommands}
+          minRows={1}
+          className="shadow-sm"
+          placeholder={empty ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder') : t('ai_placeholder_followup')}
+          aria-label={t('ai_prompt')}
+          autoFocus
+          maxLength={4000}
+          onKeyDown={(e) => mentionMenu.onKeyDown(e)}
+          // an image pasted into the box is attached, as in Claude
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData.files);
+            if (files.length) {
+              e.preventDefault();
+              addFiles(files);
+            }
+          }}
+          labels={{
+            label: t('ai_prompt'),
+            send: t('ai_start'),
+            stop: t('ai_stop'),
+            commands: t('ai_skills'),
+            addToPrompt: t('ai_add_menu'),
+          }}
+          leadingAction={
             <>
               {/* the + : files, a folder, slash commands, connectors and permissions, as in Claude (D116) */}
               <ComposerMenu
                 onFiles={addFiles}
-                onSlash={() => setPrompt('/')}
+                onSlash={() => {
+                  setPrompt('/');
+                  requestAnimationFrame(() => box.current?.focus());
+                }}
                 connectors={activeConnectors}
                 permission={permission}
               />

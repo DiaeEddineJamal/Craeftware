@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readActivity, runOf } from './AiHelper';
+import { runOf } from './AiHelper';
+import { readActivity } from './Thread';
 
 describe('the AI helper', () => {
   it('finds the run to stop in the activity', () => {

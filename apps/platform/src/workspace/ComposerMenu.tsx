@@ -1,7 +1,10 @@
 /*
  * The + of the Atelier's message box (DECISIONS.md D116), as in Claude's desktop app: add files or
  * photos (Ctrl+U), add a folder, slash commands, the connectors of this conversation, and what the AI
- * may do by itself. Connectors and permissions open beside the menu.
+ * may do by itself. Connectors and permissions open beside the menu. Since D133 it sits in beUI's Prompt
+ * Input, drawn as Prompt Input's own add button (a round ghost button whose plus turns into a cross while
+ * the menu is open), keeping its own menu: beUI's flat add menu has no room for the connectors' switches
+ * or the permission's choices beside it.
  */
 import { ArrowUpRight, CaretRight, FolderSimple, Paperclip, Plug, Plus, ShieldCheck } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
@@ -115,11 +118,17 @@ export function ComposerMenu({
             aria-label={t('ai_add_menu')}
             title={t('ai_add_menu')}
             className={cn(
-              'grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-              open && 'bg-accent text-foreground',
+              'grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              open && 'bg-foreground/[0.06] text-foreground',
             )}
           >
-            <Plus className="size-4" />
+            {/* as beUI's: the plus turns a quarter into a cross while open (still under reduced motion) */}
+            <Plus
+              className={cn(
+                'size-4 transition-transform duration-200 ease-out motion-reduce:transition-none',
+                open && 'rotate-45',
+              )}
+            />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" side="top" className="w-72 overflow-visible p-1.5">

@@ -39,6 +39,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Changed
 
+- **Forge's conversation on beUI's chat parts:** each reply shows who answered and when, what the AI read, changed and looked up in one folded list, and the web pages it used as sources; tables and code still draw. The message box keeps everything it had (the + menu, attachments, @mentions, skills, the model picker, writing to the AI while it works) and plays a sound when you send.
 - **Faster, lighter AI runs in git projects:** Forge now works in a git worktree of the project instead of a full copy, starting from the project exactly as it is, unsaved work included, without touching your branch or files.
 - **No more 10-minute cut-off in Forge:** an AI run now stops only after 15 minutes without any activity, so long ultracode runs can finish.
 - **A safer Apply in Forge:** a file you changed while the AI worked is merged with the AI’s change instead of being overwritten. Where both changed the same lines, nothing is written until you choose whose version to keep.

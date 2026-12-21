@@ -1,0 +1,917 @@
+/*
+ * Forge's thread on beUI's Chat App parts (DECISIONS.md D133), as beUI's Chat App demo composes them: each
+ * turn a Message Group, the person's request a Message with a Message Bubble (the files sent with it, the
+ * @mentions in their colours, the messages sent while the AI worked), the AI's turn a Message with its header
+ * (the CLI's mark and name, the model, the time), Agent Activity for what it read, edited and looked up, the
+ * Todo List, Tool Results for its commands, Streaming Response for its words (drawn by ReplyMarkdown, tables
+ * included) with the web pages it opened as Citations, its pictures, what it remembered, and a footer with how
+ * the turn ended and what it used. While it works: the thinking orbs (D114) and beUI's Thinking Shimmer.
+ */
+import { Brain, DownloadSimple, FloppyDisk, Globe, ListMagnifyingGlass, Trash, Wrench } from '@phosphor-icons/react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AgentActivity, type AgentActivityItem, type AgentActivityMessages } from '@frescokit/ui/agents/agent-activity';
+import type { CitationItem } from '@frescokit/ui/agents/citations';
+import { ThinkingShimmer } from '@frescokit/ui/agents/loading-states/thinking-shimmer';
+import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
+import {
+  Message,
+  MessageAvatar,
+  MessageBubble,
+  MessageBubbleContent,
+  MessageContent,
+  MessageFooter,
+  MessageGroup,
+  MessageHeader,
+} from '@frescokit/ui/agents/message';
+import { ReplyMarkdown, type ReplyMarkdownLabels } from '@frescokit/ui/agents/reply-markdown';
+import { StreamingResponse, type StreamingResponseStatus } from '@frescokit/ui/agents/streaming-response';
+import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
+import { ToolResult, ToolResultOutput } from '@frescokit/ui/agents/tool-result';
+import { Button, buttonClass } from '@frescokit/ui/button';
+import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
+import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
+import { useTheme } from '@frescokit/ui/theme/theme';
+import { toast } from '@frescokit/ui/toast';
+import { ThinkingOrb, type OrbState } from 'thinking-orbs';
+import { api, errorKey } from '@/api';
+import { useI18n } from '@/i18n/i18n';
+import { SentFiles, type SentFile } from './Attachments';
+import type { CliName } from './Choices';
+import { ImageViewer, type ViewedImage } from './ImageViewer';
+import { ProviderIcon } from './ProviderIcons';
+
+type ChangeKind = 'added' | 'changed' | 'deleted';
+/** 'imported': done outside Forge, in a CLI session brought in (D127); no Apply or Discard. */
+export type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
+export type Turn = {
+  id: string;
+  at: string;
+  cli: CliName;
+  attached?: SentFile[];
+  prompt: string;
+  web: boolean;
+  said: string[];
+  actions: string[];
+  files: { path: string; kind: ChangeKind }[];
+  outcome: Outcome;
+  applied?: string[];
+  /** Stopped or failed with its work kept for review (D129). */
+  kept?: boolean;
+  /** Its Apply was undone (D129). */
+  undone?: boolean;
+  model?: string;
+  effort?: string;
+  skill?: string;
+  usage?: { input: number; output: number; cost?: number; model?: string; window?: number; context?: number };
+  memory?: string[];
+  images?: string[];
+  todos?: { text: string; status: string }[];
+  tools?: { command: string; output: string; exit: number | null }[];
+  steered?: string[];
+};
+
+export const CLI_LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CLI' };
+
+// a tool line from the server's activity: Claude Code's "<Tool> <path|pattern|query|url>", Codex's
+// "<kind> <path>" and "$ <command>"; everything else is the AI talking
+const TOOL =
+  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|MCP|add|update|delete|edit)(?: (.*))?$/;
+
+export type Activity = {
+  /** What the AI said, in order: the streamed answer. */
+  text: string;
+  /** What it is doing now, from its last tool line. */
+  state: 'thinking' | 'researching' | 'analyzing' | 'writing';
+  /** The file or address it is on. */
+  detail?: string;
+  /** Its last web search, and the pages it opened. */
+  query?: string;
+  pages: string[];
+  /** Its to-do list as it last stood (D116). */
+  todos?: { text: string; status: string }[];
+  /** The commands it ran, with their output (D116). */
+  tools: { command: string; output: string; exit: number | null }[];
+  /** Waiting for a free slot, other runs being at the platform's cap (D130). */
+  queued: boolean;
+};
+
+/** Reads the activity lines into the thread's parts (D104). */
+export function readActivity(lines: string[]): Activity {
+  const said: string[] = [];
+  const pages: string[] = [];
+  let query: string | undefined;
+  let state: Activity['state'] = 'thinking';
+  let detail: string | undefined;
+  let todos: Activity['todos'];
+  const tools: Activity['tools'] = [];
+  let queued = false;
+  for (const line of lines) {
+    // waiting for a slot until its run starts (D130)
+    if (line === 'queued') {
+      queued = true;
+      continue;
+    }
+    if (line.startsWith('run ')) queued = false;
+    if (line.startsWith('tool {')) {
+      try {
+        const x = JSON.parse(line.slice(5));
+        tools.push(x);
+        state = 'analyzing';
+        detail = x.command;
+      } catch {
+        /* not a command */
+      }
+      continue;
+    }
+    if (
+      line.startsWith('run ') ||
+      line.startsWith('usage {') ||
+      line.startsWith('image ') ||
+      /^context \d+$/.test(line)
+    )
+      continue;
+    if (line.startsWith('todos [')) {
+      try {
+        todos = JSON.parse(line.slice(6));
+      } catch {
+        /* not a list */
+      }
+      continue;
+    }
+    if (line.startsWith('$ ')) {
+      state = 'analyzing';
+      detail = line.slice(2);
+      continue;
+    }
+    const tool = TOOL.exec(line);
+    if (!tool) {
+      // memory lines are saved, not shown (D115)
+      const text = line
+        .split(/\r?\n/)
+        .filter((l) => !/^\s*MEMORY:/.test(l))
+        .join('\n')
+        .trim();
+      if (text) said.push(text);
+      continue;
+    }
+    const [, name, arg] = tool as unknown as [string, string, string | undefined];
+    detail = arg;
+    if (name === 'WebSearch') {
+      state = 'researching';
+      query = arg;
+    } else if (name === 'WebFetch') {
+      state = 'researching';
+      if (arg && !pages.includes(arg)) pages.push(arg);
+    } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
+    else state = 'writing';
+  }
+  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools, queued };
+}
+
+/**
+ * One step of what the AI did, for beUI's Agent Activity (D133): a file it read, edited or wrote; a search
+ * in the project's files, a folder listed, a file deleted, a sub-task or another tool; a web search with the
+ * pages it opened after it (a page opened without one is a step of its own). Commands are not steps here:
+ * they are Tool Results, with their output. Exported for tests.
+ */
+export type Step =
+  | { id: string; kind: 'read' | 'edit' | 'write'; target: string }
+  | { id: string; kind: 'grep' | 'list' | 'delete' | 'task' | 'tool' | 'page'; target?: string }
+  | { id: string; kind: 'web'; query: string; pages: string[] };
+
+/** The activity lines as steps, in order; the same step twice in a row counts once. */
+export function stepsOf(lines: string[]): Step[] {
+  const steps: Step[] = [];
+  let web: Extract<Step, { kind: 'web' }> | null = null;
+  const add = (step: Step) => {
+    const last = steps.at(-1);
+    if (last && last.kind === step.kind && 'target' in last && 'target' in step && last.target === step.target) return;
+    steps.push(step);
+  };
+  for (const line of lines) {
+    const tool = TOOL.exec(line);
+    if (!tool) continue;
+    const name = tool[1]!;
+    const arg = tool[2]?.trim();
+    const id = `s${steps.length}`;
+    if (name === 'WebSearch') {
+      web = { id, kind: 'web', query: arg ?? '', pages: [] };
+      steps.push(web);
+    } else if (name === 'WebFetch') {
+      if (!arg) continue;
+      if (web) {
+        if (!web.pages.includes(arg)) web.pages.push(arg);
+      } else add({ id, kind: 'page', target: arg });
+    } else if (name === 'Read') add({ id, kind: 'read', target: arg ?? '' });
+    else if (name === 'Write' || name === 'add') add({ id, kind: 'write', target: arg ?? '' });
+    else if (/^(Edit|MultiEdit|NotebookEdit|update|edit)$/.test(name)) add({ id, kind: 'edit', target: arg ?? '' });
+    else if (name === 'delete') add({ id, kind: 'delete', target: arg });
+    else if (name === 'Glob' || name === 'Grep') add({ id, kind: 'grep', target: arg });
+    else if (name === 'LS') add({ id, kind: 'list', target: arg });
+    else if (name === 'Task') add({ id, kind: 'task', target: arg });
+    else if (name !== 'TodoWrite') add({ id, kind: 'tool', target: arg });
+  }
+  return steps;
+}
+
+/** An address shown short: its host and path. */
+const shortUrl = (url: string) => {
+  try {
+    const u = new URL(url);
+    return { host: u.hostname.replace(/^www\./, ''), path: u.pathname === '/' ? '' : u.pathname };
+  } catch {
+    return { host: url, path: '' };
+  }
+};
+
+/** The pages the AI opened, as beUI's Citations (D133). */
+export const sourcesOf = (pages: string[]): CitationItem[] =>
+  pages.map((url) => {
+    const { host, path } = shortUrl(url);
+    return { id: url, title: `${host}${path}`, domain: host, url: /^https?:/i.test(url) ? url : undefined };
+  });
+
+function useStepItems(steps: Step[]): AgentActivityItem[] {
+  const { t } = useI18n();
+  const trace = (id: string, label: string, icon: ReactNode, detail?: string): AgentActivityItem => ({
+    id,
+    type: 'trace',
+    kind: 'tool',
+    label,
+    detail,
+    icon,
+  });
+  return steps.map((s) => {
+    switch (s.kind) {
+      case 'read':
+      case 'edit':
+      case 'write':
+        return { id: s.id, type: 'tool', action: s.kind, target: <span dir="ltr">{s.target}</span> };
+      case 'web':
+        return {
+          id: s.id,
+          type: 'search',
+          query: s.query || t('ai_web_searching_any'),
+          results: s.pages.map((url) => {
+            const { host, path } = shortUrl(url);
+            return { id: url, title: `${host}${path}`, domain: host, url: /^https?:/i.test(url) ? url : undefined };
+          }),
+        };
+      case 'page':
+        return trace(s.id, t('ai_act_opened'), <Globe className="size-4" />, s.target);
+      case 'grep':
+        return trace(s.id, t('ai_act_searched'), <ListMagnifyingGlass className="size-4" />, s.target);
+      case 'list':
+        return trace(s.id, t('ai_act_listed'), <ListMagnifyingGlass className="size-4" />, s.target);
+      case 'delete':
+        return trace(s.id, t('ai_act_deleted'), <Trash className="size-4" />, s.target);
+      case 'task':
+        return trace(s.id, t('ai_act_task'), <Wrench className="size-4" />, s.target);
+      default:
+        return trace(s.id, t('ai_act_tool'), <Wrench className="size-4" />, s.target);
+    }
+  });
+}
+
+/** What the steps add up to, for the folded activity: "Read 3 files · Edited 1 file · 1 web search". */
+function useStepSummary(steps: Step[]) {
+  const { t } = useI18n();
+  const files = (kinds: Step['kind'][]) =>
+    new Set(steps.flatMap((s) => (kinds.includes(s.kind) && 'target' in s ? [s.target] : []))).size;
+  const read = files(['read']);
+  const edited = files(['edit', 'write', 'delete']);
+  const searched = steps.filter((s) => s.kind === 'grep' || s.kind === 'list').length;
+  const web = steps.filter((s) => s.kind === 'web').length;
+  const pages = steps.reduce((n, s) => n + (s.kind === 'web' ? s.pages.length : s.kind === 'page' ? 1 : 0), 0);
+  const other = steps.filter((s) => s.kind === 'task' || s.kind === 'tool').length;
+  return [
+    read ? t('ai_act_sum_read', { n: read }) : null,
+    edited ? t('ai_act_sum_edit', { n: edited }) : null,
+    searched ? t('ai_act_sum_search', { n: searched }) : null,
+    web ? t('ai_act_sum_web', { n: web }) : null,
+    pages ? t('ai_act_sum_pages', { n: pages }) : null,
+    other ? t('ai_act_sum_other', { n: other }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function useActivityLabels(): Partial<AgentActivityMessages> {
+  const { t } = useI18n();
+  return {
+    read: t('ai_act_read'),
+    edit: t('ai_act_edit'),
+    write: t('ai_act_write'),
+    run: t('ai_act_run'),
+    moreResults: t('ai_act_more'),
+  };
+}
+
+/** Seconds in the interface language: "12 s", "1 min 05 s". */
+export function useElapsed() {
+  const { locale } = useI18n();
+  return (seconds: number) => {
+    const unit = (n: number, u: 'second' | 'minute') =>
+      new Intl.NumberFormat(locale, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n);
+    return seconds < 60
+      ? unit(seconds, 'second')
+      : `${unit(Math.floor(seconds / 60), 'minute')} ${unit(seconds % 60, 'second')}`;
+  };
+}
+
+function useReplyLabels(): ReplyMarkdownLabels {
+  const { t } = useI18n();
+  return {
+    code: t('code_word'),
+    writing: t('code_writing'),
+    ready: t('code_ready'),
+    copy: t('copy_code'),
+    copied: t('copied'),
+  };
+}
+
+/** A thinking orb at inline size, in the terracotta accent, on this theme (D114). */
+function Orb({ state }: { state: OrbState }) {
+  const { dark } = useTheme();
+  return <ThinkingOrb state={state} size={20} color={FRESCOKIT_ACCENT} theme={dark ? 'dark' : 'light'} aria-hidden />;
+}
+
+/** Tokens (and cost when the CLI says it), short: "1.2k tokens · $0.03". */
+export function usageText(u: { input: number; output: number; cost?: number }, locale: string) {
+  const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
+  const cost =
+    typeof u.cost === 'number'
+      ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(u.cost)
+      : '';
+  return [`${n.format(u.input + u.output)} tokens`, cost].filter(Boolean).join(' · ');
+}
+
+/** A sent message with @Claude and @Codex in their colours (D116). */
+export const withMentions = (text: string) =>
+  text.split(/(@(?:claude|codex)\b)/gi).map((part, i) =>
+    /^@(claude|codex)$/i.test(part) ? (
+      <span key={i} className="font-medium" style={{ color: /codex/i.test(part) ? '#2f6fde' : '#c96442' }}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
+/** The AI's to-do list, as Claude's desktop app shows it (D116): beUI's Todo List. */
+function Todos({ items, open }: { items: { text: string; status: string }[]; open?: boolean }) {
+  const { t } = useI18n();
+  if (!items.length) return null;
+  return (
+    <TodoList
+      className="w-full"
+      items={items.map((x, i) => ({ id: String(i), title: x.text, status: x.status as TodoItemStatus }))}
+      defaultOpen={open}
+      collapseOnComplete
+      labels={{
+        title: t('ai_todos'),
+        label: t('ai_todos'),
+        progress: t('ai_todos_progress'),
+        empty: t('ai_todos_empty'),
+        pending: t('ai_todo_pending'),
+        inProgress: t('ai_todo_in_progress'),
+        completed: t('ai_todo_completed'),
+        cancelled: t('ai_todo_cancelled'),
+      }}
+    />
+  );
+}
+
+/** The commands the AI ran, as beUI's Tool Results (D116): folded, the output inside. */
+function Commands({ items }: { items: { command: string; output: string; exit: number | null }[] }) {
+  const { t } = useI18n();
+  if (!items.length) return null;
+  return (
+    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+      {items.map((x, i) => (
+        <ToolResult
+          key={i}
+          tool={t('ai_tool_terminal')}
+          title={<span className="font-mono">{x.command}</span>}
+          kind="terminal"
+          status={x.exit === null ? 'success' : x.exit === 0 ? 'success' : 'error'}
+          meta={x.exit !== null && x.exit !== 0 ? t('ai_tool_exit', { code: x.exit }) : undefined}
+          defaultOpen={false}
+          copyText={x.output}
+          labels={{
+            running: t('ai_tool_running'),
+            success: t('ai_tool_success'),
+            error: t('ai_tool_error'),
+            cancelled: t('ai_tool_cancelled'),
+            copy: t('ai_tool_copy'),
+            copied: t('copied'),
+          }}
+        >
+          <ToolResultOutput>{x.output || t('ai_tool_no_output')}</ToolResultOutput>
+        </ToolResult>
+      ))}
+    </div>
+  );
+}
+
+/** Images an AI may add (D114). */
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
+/** A request for an image, in French, English or Arabic: the generation animation shows while it runs. */
+export const IMAGE_ASK =
+  /\b(image|images|picture|photo|illustration|icon|icône|logo|drawing|draw|dessin|dessine|visuel|banner|bannière|png|svg)\b|صورة|صور|رسم|شعار|أيقونة/i;
+
+/** Pictures whose reveal has played on this page: going back to a conversation does not play it again. */
+const REVEALED = new Set<string>();
+/**
+ * Turns this page saw at work, until they ended (review fix D128): their pictures play Rare UI's Grid
+ * Reveal; the others are simply shown. Watching, rather than a time since the turn started, means a long
+ * turn still reveals its picture, and a conversation opened later does not replay one.
+ */
+const WATCHED = new Set<string>();
+export const watchTurn = (id: string) => void WATCHED.add(id);
+
+/**
+ * A picture the AI made, in its own proportions (D123). Freshly made, Rare UI's Grid Reveal resolves
+ * into it, at its own ratio; then, as for older pictures, the picture itself, which a click opens.
+ */
+export function MadeImage({
+  src,
+  name,
+  turnId,
+  onOpen,
+}: {
+  src: string;
+  name: string;
+  turnId: string;
+  onOpen(): void;
+}) {
+  const { t } = useI18n();
+  const [done, setDone] = useState(() => REVEALED.has(src) || !WATCHED.has(turnId));
+  const [ratio, setRatio] = useState<number | null>(null);
+  // the picture's own ratio first, so the grid has its frame
+  useEffect(() => {
+    if (done) return;
+    const img = new Image();
+    img.onload = () => setRatio(img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1);
+    img.onerror = () => setDone(true);
+    img.src = src;
+  }, [src, done]);
+  if (!done)
+    return (
+      <GridReveal
+        src={ratio ? src : null}
+        aspect={ratio ?? 4 / 3}
+        alt={name}
+        caption={t('ai_img_generating')}
+        // as wide as the picture will be: at most the column, at most 28rem tall
+        style={{ width: `min(28rem, ${28 * (ratio ?? 4 / 3)}rem)` }}
+        className="max-w-full"
+        onRevealComplete={() => {
+          REVEALED.add(src);
+          setDone(true);
+        }}
+        onError={() => setDone(true)}
+      />
+    );
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t('ai_img_open_name', { name })}
+      className="block max-w-full cursor-zoom-in overflow-hidden rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <img alt={name} src={src} className="block h-auto max-h-[28rem] w-auto max-w-full min-w-16" />
+    </button>
+  );
+}
+
+/** Under the image being made (D116): beUI's Agent Progress, its words moving through the steps. */
+function ImageSteps() {
+  const { t } = useI18n();
+  const steps = [
+    t('ai_img_step_read'),
+    t('ai_img_generating'),
+    t('ai_img_step_compose'),
+    t('ai_img_refining'),
+    t('ai_img_step_polish'),
+  ];
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setI((n) => Math.min(n + 1, steps.length - 1)), 6000);
+    return () => window.clearInterval(id);
+  }, [steps.length]);
+  return <AgentProgress className="mt-3" label={steps[i]} labels={{ inProgress: t('ai_img_in_progress') }} />;
+}
+
+type ImageRequest = (text: string, files: File[], note: string) => Promise<void>;
+
+/** The images a turn made (D114), each opening full screen with its editing tools (D123). */
+function TurnImages({
+  turn,
+  projectId,
+  run,
+  onRequest,
+  busy,
+}: {
+  turn: Turn;
+  projectId: string;
+  run: string | null;
+  onRequest?: ImageRequest;
+  busy?: boolean;
+}) {
+  const { t } = useI18n();
+  const [saved, setSaved] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<ViewedImage | null>(null);
+  const kept = (turn.images ?? []).map((id) => ({
+    key: id,
+    name: id.slice(9),
+    src: `/api/projects/${projectId}/atelier/images/${id}`,
+    id,
+  }));
+  // images the AI put in the project's files because it was asked to
+  const inFiles = turn.files
+    .filter((f) => f.kind !== 'deleted' && IMAGE_FILE.test(f.path))
+    .map((f) => ({
+      key: f.path,
+      name: f.path,
+      src: `/api/projects/${projectId}/ai/image?path=${encodeURIComponent(f.path)}${run ? `&run=${run}` : ''}`,
+      id: null as string | null,
+    }));
+  const images = [...kept, ...inFiles];
+  if (!images.length) return null;
+  const save = (id: string) =>
+    void api<{ path: string }>(`/api/projects/${projectId}/atelier/images/${id}/save`, { body: {} })
+      .then((r) => {
+        setSaved((x) => ({ ...x, [id]: r.path }));
+        toast.success(t('ai_img_saved', { path: r.path }));
+      })
+      .catch((e) => toast.error(t(errorKey(e))));
+  return (
+    <div className="grid max-w-md justify-items-start gap-4">
+      {images.map((img) => (
+        <figure key={img.key} className="grid max-w-full gap-2">
+          {/* the buttons sit on the picture itself, whatever its width */}
+          <div className="group relative w-fit max-w-full">
+            <MadeImage
+              src={img.src}
+              name={img.name}
+              turnId={turn.id}
+              onOpen={() => setOpen({ src: img.src, name: img.name })}
+            />
+            <div className="absolute end-2 top-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+              <a
+                href={img.id ? `${img.src}?download=1` : img.src}
+                download={img.name}
+                className={buttonClass('outline', 'sm', 'bg-background/90 backdrop-blur')}
+              >
+                <DownloadSimple />
+                {t('ai_img_download')}
+              </a>
+              {img.id ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="bg-background/90 backdrop-blur"
+                  disabled={!!saved[img.id]}
+                  onClick={() => save(img.id!)}
+                >
+                  <FloppyDisk />
+                  {saved[img.id] ? t('ai_img_saved_short') : t('ai_img_save')}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <figcaption className="truncate text-xs text-muted-foreground">{img.name}</figcaption>
+        </figure>
+      ))}
+      <ImageViewer image={open} onClose={() => setOpen(null)} onRequest={onRequest} busy={busy} />
+    </div>
+  );
+}
+
+/** The person's side of a turn: the files sent, the request, and what they sent while the AI worked (D116). */
+function Request({
+  prompt,
+  attached,
+  steered,
+  projectId,
+}: {
+  prompt: string;
+  attached?: SentFile[];
+  steered: string[];
+  projectId: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <Message from="user" labels={{ user: t('ai_msg_user') }}>
+      <MessageContent className="gap-2">
+        {attached?.length ? <SentFiles files={attached} projectId={projectId} /> : null}
+        <MessageBubble>
+          <MessageBubbleContent dir="auto" className="text-[15px] whitespace-pre-wrap">
+            {withMentions(prompt)}
+          </MessageBubbleContent>
+        </MessageBubble>
+        {steered.map((x, i) => (
+          // a message sent while the AI worked: under the request, marked as such
+          <MessageBubble key={i} variant="outline" className="gap-1">
+            <MessageHeader>{t('ai_steered')}</MessageHeader>
+            <MessageBubbleContent dir="auto" className="text-[15px] whitespace-pre-wrap">
+              {withMentions(x)}
+            </MessageBubbleContent>
+          </MessageBubble>
+        ))}
+      </MessageContent>
+    </Message>
+  );
+}
+
+/** The AI's side of a turn: its mark beside it, its header, then what it did and said (D133). */
+function Answer({
+  cli,
+  model,
+  at,
+  children,
+  animateIn,
+}: {
+  cli: CliName;
+  model?: string;
+  at?: string;
+  children: ReactNode;
+  animateIn?: boolean;
+}) {
+  const { t, locale } = useI18n();
+  return (
+    <Message
+      from="assistant"
+      animateIn={animateIn}
+      labels={{ assistant: t('ai_msg_assistant', { cli: CLI_LABEL[cli] }) }}
+    >
+      <MessageAvatar>
+        <ProviderIcon cli={cli} />
+      </MessageAvatar>
+      {/* not "message-content": the scroller's rail previews the reply's words alone (D122), marked below */}
+      <MessageContent data-slot="message-column" className="gap-3 [&>*]:max-w-full">
+        <MessageHeader className="min-h-7 flex-wrap">
+          <span className="font-medium text-foreground">{CLI_LABEL[cli]}</span>
+          {model ? <span className="font-mono">{model}</span> : null}
+          {at ? (
+            <>
+              <span aria-hidden>·</span>
+              <time dateTime={at}>
+                {new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(at))}
+              </time>
+            </>
+          ) : null}
+        </MessageHeader>
+        {children}
+      </MessageContent>
+    </Message>
+  );
+}
+
+/** The reply's words: beUI's Streaming Response, drawn by ReplyMarkdown, the pages opened as its sources. */
+function Reply({ text, status, pages }: { text: string; status: StreamingResponseStatus; pages: string[] }) {
+  const { t } = useI18n();
+  const reply = useReplyLabels();
+  const sources = sourcesOf(pages);
+  const count = t('ai_sources', { n: sources.length });
+  return (
+    // data-slot as on beUI's Message content: the scroller's rail previews these words (D122)
+    <div data-slot="message-content" className="w-full min-w-0">
+      <StreamingResponse
+        status={status}
+        contentStyles={false}
+        rating={false}
+        copyText={status === 'streaming' ? undefined : text}
+        sources={status === 'streaming' ? [] : sources}
+        contentClassName="text-[15px] leading-7 text-foreground"
+        labels={{ copy: t('ai_copy'), copied: t('copied'), source: count, sources: count }}
+      >
+        <ReplyMarkdown text={text} streaming={status === 'streaming'} labels={reply} />
+      </StreamingResponse>
+    </div>
+  );
+}
+
+/** The folded steps of a finished turn: beUI's Agent Activity. */
+function Steps({ steps }: { steps: Step[] }) {
+  const items = useStepItems(steps);
+  const summary = useStepSummary(steps);
+  const labels = useActivityLabels();
+  if (!steps.length) return null;
+  return <AgentActivity items={items} status="complete" summary={summary} labels={labels} />;
+}
+
+/** A finished turn, as saved: the request, then who answered, what it did and said, and how it ended. */
+export function SavedTurn({
+  turn,
+  projectId,
+  run,
+  onImageRequest,
+  busy,
+}: {
+  turn: Turn;
+  projectId: string;
+  run: string | null;
+  onImageRequest?: ImageRequest;
+  busy?: boolean;
+}) {
+  const { t, locale } = useI18n();
+  const activity = readActivity(turn.actions);
+  const text = turn.said.join('\n\n');
+  const ended: Record<Exclude<Outcome, 'working'>, { label: string; tone: string }> = {
+    pending: { label: t('ai_out_pending', { n: turn.files.length }), tone: 'text-primary' },
+    applied: {
+      label: t('ai_out_applied', { n: turn.applied?.length ?? 0 }),
+      tone: 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success',
+    },
+    discarded: { label: t('ai_out_discarded'), tone: 'text-foreground-subtle' },
+    failed: {
+      label: turn.kept ? t('ai_out_failed_kept', { n: turn.files.length }) : t('ai_st_error_short'),
+      tone: 'text-destructive',
+    },
+    stopped: {
+      label: turn.kept ? t('ai_out_stopped_kept', { n: turn.files.length }) : t('ai_out_stopped'),
+      tone: turn.kept ? 'text-primary' : 'text-foreground-subtle',
+    },
+    imported: { label: t('ai_out_imported'), tone: 'text-foreground-subtle' },
+  };
+  const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
+  // an Apply undone says so beside what it wrote (D129)
+  const end = settled && turn.undone ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` } : settled;
+  const stopped = turn.outcome === 'failed' || turn.outcome === 'stopped';
+  return (
+    <MessageGroup spacing="default" role="group" aria-label={turn.prompt} className="min-w-0">
+      <Request prompt={turn.prompt} attached={turn.attached} steered={turn.steered ?? []} projectId={projectId} />
+      <Answer cli={turn.cli} model={turn.model} at={turn.at}>
+        <Steps steps={stepsOf(turn.actions)} />
+        {turn.todos?.length ? <Todos items={turn.todos} open={false} /> : null}
+        {turn.tools?.length ? <Commands items={turn.tools} /> : null}
+        {text ? <Reply text={text} status={stopped ? 'error' : 'complete'} pages={activity.pages} /> : null}
+        <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
+        {turn.memory?.length ? (
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {t('ai_memory_saved')} {turn.memory.join(' · ')}
+            </span>
+          </p>
+        ) : null}
+        {/* how the turn ended, and what it used */}
+        <MessageFooter className="flex-wrap gap-x-2 text-xs">
+          {end ? (
+            <span className={end.tone}>{end.label}</span>
+          ) : (
+            <ThinkingShimmer>{t('ai_st_thinking')}</ThinkingShimmer>
+          )}
+          {turn.usage ? (
+            <>
+              <span aria-hidden>·</span>
+              <span
+                className="font-mono text-foreground-subtle"
+                title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
+              >
+                {usageText(turn.usage, locale)}
+              </span>
+            </>
+          ) : null}
+        </MessageFooter>
+      </Answer>
+    </MessageGroup>
+  );
+}
+
+/** Seconds since the run started, ticking while it runs. */
+function useClock(running: boolean) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const start = Date.now();
+    const id = window.setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [running]);
+  return seconds;
+}
+
+/** Where the turn at work stands (D114, D130): the orb and beUI's shimmer while it works, then how it ended. */
+function WorkStatus({
+  running,
+  failed,
+  seconds,
+  activity,
+}: {
+  running: boolean;
+  failed: boolean;
+  seconds: number;
+  activity: Activity;
+}) {
+  const { t } = useI18n();
+  const elapsed = useElapsed();
+  const time = seconds ? elapsed(seconds) : undefined;
+  if (!running)
+    return (
+      <span className={failed ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+        {failed
+          ? time
+            ? t('ai_st_error', { time })
+            : t('ai_st_error_short')
+          : time
+            ? t('ai_st_done', { time })
+            : t('ai_st_done_short')}
+      </span>
+    );
+  const states: Record<Activity['state'], { label: string; orb: OrbState }> = {
+    thinking: { label: activity.queued ? t('ai_st_queued') : t('ai_st_thinking'), orb: 'working' },
+    researching: { label: t('ai_st_researching'), orb: 'searching' },
+    analyzing: { label: t('ai_st_analyzing'), orb: 'solving' },
+    writing: { label: t('ai_st_writing'), orb: 'composing' },
+  };
+  const now = states[activity.state];
+  return (
+    <span className="flex h-7 w-full min-w-0 items-center gap-2 text-sm text-muted-foreground">
+      <Orb state={now.orb} />
+      <ThinkingShimmer className="shrink-0">{now.label}</ThinkingShimmer>
+      {activity.detail ? (
+        <span dir="ltr" className="min-w-0 truncate font-mono text-xs text-foreground-subtle">
+          {activity.detail}
+        </span>
+      ) : null}
+      {time ? <span className="ms-auto shrink-0 text-xs tabular-nums text-foreground-subtle">{time}</span> : null}
+    </span>
+  );
+}
+
+/** The turn at work (D116, D133): its steps as they come, its to-dos and commands, and its words. */
+export function LiveTurn({
+  prompt,
+  attached,
+  steered,
+  cli,
+  model,
+  lines,
+  running,
+  failed,
+  ended,
+  projectId,
+}: {
+  prompt: string;
+  attached?: SentFile[];
+  steered: string[];
+  cli: CliName;
+  model?: string;
+  /** The job's activity lines so far. */
+  lines: string[];
+  running: boolean;
+  failed: boolean;
+  /** The job has ended; the saved turn is on its way. */
+  ended: boolean;
+  projectId: string;
+}) {
+  const { t } = useI18n();
+  const activity = readActivity(lines);
+  const steps = stepsOf(lines);
+  const items = useStepItems(steps);
+  const summary = useStepSummary(steps);
+  const labels = useActivityLabels();
+  const seconds = useClock(running);
+  const status = <WorkStatus running={running} failed={failed} seconds={seconds} activity={activity} />;
+  return (
+    <MessageGroup spacing="default" role="group" aria-label={prompt} className="min-w-0">
+      <Request prompt={prompt} attached={attached} steered={steered} projectId={projectId} />
+      <Answer cli={cli} model={model} animateIn>
+        {items.length ? (
+          <AgentActivity
+            items={items}
+            status={running ? 'working' : 'complete'}
+            summary={summary}
+            labels={labels}
+            renderWorkingStatus={() => status}
+            // as tall as its steps while it works, then beUI's own height
+            maxHeight={running ? Math.min(208, 16 + items.length * 34) : 208}
+          />
+        ) : (
+          <div role="status" className="flex min-h-7 w-full items-center">
+            {status}
+          </div>
+        )}
+        {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
+        {activity.tools.length ? <Commands items={activity.tools} /> : null}
+        {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
+        {(running || ended) && IMAGE_ASK.test(prompt) ? (
+          // where the finished image appears (TurnImages), in the same grid
+          <div className="grid w-full max-w-md">
+            <GridReveal src={null} aspect={4 / 3} caption={t('ai_img_generating')} />
+            <ImageSteps />
+          </div>
+        ) : null}
+        {activity.text ? (
+          <Reply
+            text={activity.text}
+            status={running ? 'streaming' : failed ? 'error' : 'complete'}
+            pages={activity.pages}
+          />
+        ) : null}
+      </Answer>
+    </MessageGroup>
+  );
+}

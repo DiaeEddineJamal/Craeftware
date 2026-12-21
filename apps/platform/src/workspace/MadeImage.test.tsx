@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n/i18n';
-import { MadeImage, watchTurn } from './AiHelper';
+import { MadeImage, watchTurn } from './Thread';
 
 // the highlighter stays loading (happy-dom cannot read shiki's inlined wasm)
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
