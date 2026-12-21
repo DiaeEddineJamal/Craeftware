@@ -130,7 +130,13 @@ const launcher = (c: Connector): { command: string; args: string[] } =>
     : { command: c.command!, args: c.args ?? [] };
 
 /** Claude Code: the MCP config file for a run, and its arguments (removed after the run). */
-export function claudeMcp(connectors: Connector[]): { args: string[]; allowed: string[]; cleanup(): void } {
+export function claudeMcp(connectors: Connector[]): {
+  args: string[];
+  allowed: string[];
+  /** The configuration written, which holds secrets: removed after the run, or at the next start (D138). */
+  file?: string;
+  cleanup(): void;
+} {
   if (!connectors.length) return { args: [], allowed: [], cleanup: () => {} };
   const servers = Object.fromEntries(
     connectors.map((c) => [
@@ -149,6 +155,7 @@ export function claudeMcp(connectors: Connector[]): { args: string[]; allowed: s
   return {
     args: ['--mcp-config', file, '--strict-mcp-config'],
     allowed: connectors.map((c) => `mcp__${c.name}`),
+    file,
     cleanup: () => fs.rmSync(file, { force: true }),
   };
 }

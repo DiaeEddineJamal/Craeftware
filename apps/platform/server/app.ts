@@ -171,8 +171,6 @@ export function createPlatform({
   /** The environment the CLIs are looked up and run with, their data folders from the settings. */
   const harnessEnv = () => withHomes(aiEnv ?? process.env, forgeGlobal());
   const ai = createAi(aiEnv, home.dir, forgeGlobal);
-  // worktrees a stopped platform left behind (D130), cleared once it is up, out of the way of its start
-  setTimeout(() => ai.sweep(home.read().projects.map((p) => p.path)), 0).unref?.();
   // the Atelier's instructions and memory per project, shared by both CLIs (D115)
   const memory = createMemory(home.dir);
   // what Claude Code and Codex used on this computer, from their session logs (D116)
@@ -196,6 +194,42 @@ export function createPlatform({
   type Running = { steps: { cli: CliName; prompt: string }[]; cli: CliName; runId: string | null; turnId: string };
   const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
+  /**
+   * What an earlier launch left (D138), taken up once the platform is up, out of the way of its start: the
+   * working copies conversations refer to are kept and the others cleared; a turn that was at work when the
+   * platform died is stopped, with what it did kept for review, as Stop would have left it (D129).
+   */
+  const recover = () => {
+    const { all, whole } = conversations.everything();
+    const roots = new Map(home.read().projects.map((p) => [projectId(p.path), p.path]));
+    const used = new Map(all.flatMap(({ project, c }) => (c.run ? [[c.run, roots.get(project) ?? '']] : [])));
+    ai.sweep([...roots.values()], whole ? used : null);
+    for (const { project, c } of all) {
+      if (!c.turns.some((t) => t.outcome === 'working') || running.has(`${project}:${c.id}`)) continue;
+      if (c.run && ai.elsewhere(c.run)) continue;
+      const changes = (c.run && ai.changesOf(c.run)) || [];
+      // a first turn that changed nothing leaves nothing to review
+      const nothing = !changes.length && !c.turns.some((t) => t.outcome === 'pending' || t.kept);
+      if (c.run && nothing) ai.discard(c.run);
+      conversations.amend(project, c.id, (x) => {
+        if (nothing) x.run = null;
+        for (const t of x.turns) {
+          if (t.outcome !== 'working') continue;
+          t.outcome = 'stopped';
+          t.files = changes.map(({ path: p, kind }) => ({ path: p, kind }));
+          if (changes.length) t.kept = true;
+          for (const note of t.memory ?? []) memory.add(project, note, 'ai');
+        }
+      });
+    }
+  };
+  setTimeout(() => {
+    try {
+      recover();
+    } catch (e) {
+      console.error(e);
+    }
+  }, 0).unref?.();
   const runner = track(createRunner(home.dir));
   // the project's checks at work in a conversation's working copy (D135): a way to stop each
   const checking = new Map<string, () => void>();
@@ -1077,8 +1111,10 @@ export function createPlatform({
   // conversations with the AI about a project (D105): kept in the platform's home, shared by both CLIs
   /** A conversation as the page needs it: with the working copy's changes when one is still kept. */
   const conversationOut = (pid: string, c: Conversation) => {
-    if (c.run && !ai.changesOf(c.run) && !c.turns.some((t) => t.outcome === 'working'))
-      // the platform restarted and its copies went: what was left pending can no longer be applied
+    // while a turn works, its copy is not to be reviewed yet
+    const settled = !running.has(`${pid}:${c.id}`) && !c.turns.some((t) => t.outcome === 'working');
+    if (c.run && settled && !ai.changesOf(c.run) && !ai.elsewhere(c.run))
+      // its copy went (cleared by hand): what was left pending can no longer be applied
       c = conversations.update(pid, c.id, (x) => {
         x.run = null;
         for (const t of x.turns) {
@@ -1088,7 +1124,7 @@ export function createPlatform({
       });
     // an Apply whose undo is gone (its files cleared away) can no longer be undone
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
-    const changes = c.run ? ai.changesOf(c.run) : null;
+    const changes = c.run && settled ? ai.changesOf(c.run) : null;
     return { ...c, review: c.run && changes ? { run: c.run, changes } : null };
   };
   /** Settles the pending turns once the working copy is applied or discarded. */
@@ -1116,7 +1152,7 @@ export function createPlatform({
       conversations.list(pid).map((c) => ({
         ...c,
         running: running.has(`${pid}:${c.id}`),
-        review: !!conversations.get(pid, c.id).run,
+        review: !running.has(`${pid}:${c.id}`) && !!conversations.get(pid, c.id).run,
       })),
     );
   });
@@ -1175,8 +1211,13 @@ export function createPlatform({
   api.delete('/projects/:id/conversations/:cid', (req, res) => {
     projectRoot(req.params.id!);
     checking.get(`${req.params.id!}:${req.params.cid!}`)?.();
+    const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     const c = conversations.remove(req.params.id!, req.params.cid!);
-    if (c.run) ai.discard(c.run);
+    // one at work is stopped first; its copy goes once it has ended (the turns route)
+    if (live) {
+      live.steps.length = 0;
+      if (live.runId) ai.cancel(live.runId);
+    } else if (c.run) ai.discard(c.run);
     if (c.undo) ai.dropUndo(c.undo.id);
     res.json({ ok: true });
   });
@@ -1188,7 +1229,7 @@ export function createPlatform({
     const prompt = String(req.body?.prompt ?? '');
     // what the AI reads before the request but the person's bubble does not show: what was pointed at in
     // the browser, what an image's marks are (D123, D124; review fix D128). It goes to the first step only
-    const note = typeof req.body?.note === 'string' ? req.body.note : '';
+    const preface = typeof req.body?.note === 'string' ? req.body.note : '';
     // the web and commands as Forge's settings allow them for the project (D134), unless the request turns
     // one off; the model, effort and skill are checked (D115)
     const allowed = effectiveFor(home.read(), entry(pid));
@@ -1224,7 +1265,7 @@ export function createPlatform({
     const lead = /^\s*@(claude|codex)\b/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined;
     const first = (lead ?? cli) as CliName;
     // one run per conversation (D130): others on the same project go side by side
-    await ai.check(root, first, note + prompt, `${pid}:${cid}`);
+    await ai.check(root, first, preface + prompt, `${pid}:${cid}`);
     // checks at work in this conversation's copy give way to the new request (D135)
     checking.get(`${pid}:${cid}`)?.();
     const picks = (req.body?.choices ?? {}) as Partial<
@@ -1247,6 +1288,14 @@ export function createPlatform({
         // deleted while it worked: nothing to record
       }
     };
+    /** The same, for what is not news: the conversation keeps its place in the list. */
+    const note = (change: (c: Conversation) => void) => {
+      try {
+        conversations.amend(pid, cid, change);
+      } catch {
+        // deleted while it worked
+      }
+    };
     const begin = (step: { cli: CliName; prompt: string }, attached?: Turn['attached']) =>
       conversations.begin(pid, cid, {
         cli: step.cli,
@@ -1256,6 +1305,10 @@ export function createPlatform({
         ...(skill && step.cli === cli ? { skill } : {}),
         ...(attached?.length ? { attached } : {}),
       });
+    /** A conversation deleted while it worked leaves no copy behind. */
+    const gone = (run: string | null | undefined) => {
+      if (run && !conversations.has(pid, cid)) ai.discard(run);
+    };
     // the files attached stay with the request in the conversation (D116): only uploads that exist
     const kept = new Set(uploads.pick(pid, req.body?.files).map((f) => path.basename(f.path)));
     const attached = (Array.isArray(req.body?.attachments) ? req.body.attachments : [])
@@ -1296,13 +1349,22 @@ export function createPlatform({
         }
         const context = memory.contextFor(pid) + HANDOFF_RULE + contextOf(conversations.get(pid, cid));
         const lines: string[] = [];
+        let noted = Date.now();
         const tee = (l: string) => {
-          if (l.startsWith('run ')) live.runId = l.slice(4);
           lines.push(l);
+          if (l.startsWith('run ')) {
+            live.runId = l.slice(4);
+            // the conversation refers to its copy from the start, so a restart finds it (D138)
+            note((c) => void (c.run = live.runId));
+          } else if (Date.now() - noted > 2000) {
+            // and what it said so far is kept as it goes
+            noted = Date.now();
+            note((c) => void Object.assign(c.turns.find((x) => x.id === turn.id) ?? {}, conversations.split(lines)));
+          }
           log(l);
         };
         try {
-          const r = await ai.run(root, step.cli, n === 0 ? note + step.prompt : step.prompt, tee, {
+          const r = await ai.run(root, step.cli, n === 0 ? preface + step.prompt : step.prompt, tee, {
             web,
             context,
             continue: runFrom,
@@ -1314,6 +1376,7 @@ export function createPlatform({
             browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid },
             files: n === 0 ? uploads.pick(pid, req.body?.files) : [],
             lane: `${pid}:${cid}`,
+            folder: cid,
             // the project's working copy, setup, checks and dev server, from Forge's settings (D135)
             exclude: allowed.exclude,
             setup: allowed.setupCommand || undefined,
@@ -1369,10 +1432,12 @@ export function createPlatform({
             c.run = kept;
           });
           running.delete(`${pid}:${cid}`);
+          gone(kept);
           throw e;
         }
       }
       running.delete(`${pid}:${cid}`);
+      gone(result?.run);
       return { ...result!, turn: firstTurn.id };
     });
     res.json({ job: job.id, turn: firstTurn.id });
@@ -1397,10 +1462,15 @@ export function createPlatform({
     });
     res.json({ mode: now ? 'live' : 'queued' });
   });
+  /** Apply, Undo and Discard wait for the AI to be done: they would pull its copy from under it. */
+  const idle = (pid: string, cid: string) => {
+    if (running.has(`${pid}:${cid}`)) throw new AiError(409, 'ai_busy');
+  };
   api.post('/projects/:id/conversations/:cid/apply', (req, res) => {
     const pid = req.params.id!;
     const root = projectRoot(pid);
     const c = conversations.get(pid, req.params.cid!);
+    idle(pid, c.id);
     if (!c.run) throw new AiError(404, 'ai_run_unknown');
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     // checks still at work in the copy stop: it is about to go (D135)
@@ -1423,6 +1493,7 @@ export function createPlatform({
     const pid = req.params.id!;
     const root = projectRoot(pid);
     const c = conversations.get(pid, req.params.cid!);
+    idle(pid, c.id);
     if (!c.undo) throw new AiError(404, 'ai_undo_none');
     const out = ai.undo(root, c.undo.id);
     const turns = c.undo.turns;
@@ -1438,6 +1509,7 @@ export function createPlatform({
     const pid = req.params.id!;
     projectRoot(pid);
     const c = conversations.get(pid, req.params.cid!);
+    idle(pid, c.id);
     checking.get(`${pid}:${c.id}`)?.();
     if (c.run) ai.discard(c.run);
     settle(pid, c.id, 'discarded');
@@ -1663,5 +1735,5 @@ export function createPlatform({
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });
-  return Object.assign(app, { jobs, terminals, previews });
+  return Object.assign(app, { jobs, terminals, previews, ai });
 }

@@ -1528,7 +1528,7 @@ describe('the AI’s environment, its allowed commands and Forge’s storage (D1
     const gone = await turn(gitId, 'claude', 'write something');
     const goneRun = (await p.api(`/api/projects/${gitId}/conversations/${gone.cid}`)).body.review.run as string;
     fs.rmSync(path.join(p.home.dir, 'conversations', gitId, `${gone.cid}.json`));
-    const goneCopy = path.join(p.home.dir, 'worktrees', goneRun);
+    const goneCopy = path.join(p.home.dir, 'worktrees', gone.cid);
     fs.rmSync(path.join(goneCopy, 'core'), { recursive: true, force: true });
     // a copy whose conversation went but whose changes are still there: kept
     const orphan = await turn(gitId, 'claude', 'write something');
@@ -1571,15 +1571,15 @@ describe('the AI’s environment, its allowed commands and Forge’s storage (D1
     const cleaned = (await p.api('/api/forge/storage/clean', { method: 'POST', body: {} })).body;
     expect(cleaned.removed).toEqual({ copies: 1, leftovers: 1, undo: 1, files: 1 });
     expect(fs.existsSync(goneCopy)).toBe(false);
-    expect(fs.existsSync(path.join(p.home.dir, 'worktrees', run))).toBe(true);
-    expect(fs.existsSync(path.join(p.home.dir, 'worktrees', orphanRun))).toBe(true);
+    expect(fs.existsSync(path.join(p.home.dir, 'worktrees', kept.cid))).toBe(true);
+    expect(fs.existsSync(path.join(p.home.dir, 'worktrees', orphan.cid))).toBe(true);
     expect(fs.existsSync(path.join(uploads, 'bbbbbbbb-new.png'))).toBe(true);
     const left = cleaned.report.copies.map((c: any) => c.id);
     expect(left).toEqual(expect.arrayContaining([run, orphanRun]));
     expect(left).not.toContain(goneRun);
     // the project's repository forgot the worktree that went
     const listed = execFileSync('git', ['worktree', 'list'], { cwd: folder, encoding: 'utf8' });
-    expect(listed).not.toContain(goneRun);
+    expect(listed).not.toContain(gone.cid);
     // the conversation's copy still opens for review
     expect((await p.api(`/api/projects/${gitId}/conversations/${kept.cid}`)).body.review.run).toBe(run);
     await p.api(`/api/projects/${gitId}/conversations/${kept.cid}/discard`, { method: 'POST', body: {} });

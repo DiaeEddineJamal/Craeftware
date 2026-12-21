@@ -1,6 +1,6 @@
 /*
  * What Forge keeps on this computer (DECISIONS.md D136, Settings → Storage): the working copies of its
- * conversations (git worktrees in the platform's home, plain copies for a folder without git, D130), what
+ * conversations (git worktrees in the platform's home, plain copies for a folder without git, D130, D138), what
  * each Apply replaced so it can be undone (D129), and the images and files kept for conversations (D116).
  * Sizes are counted with an asynchronous walk, so a large copy never holds the server up.
  *
@@ -163,8 +163,7 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
         });
       const leftovers = { count: 0, bytes: 0 };
       for (const d of await list(ai.folders.worktrees)) {
-        const id = d.name.replace(/\.ignore$/, '');
-        if (ai.owns(id)) continue;
+        if (ai.holds(d.name)) continue;
         if (d.isDirectory()) leftovers.count += 1;
         leftovers.bytes += await sizeOf(path.join(ai.folders.worktrees, d.name));
       }
@@ -214,9 +213,8 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
           removed.copies += 1;
         }
       for (const d of await list(ai.folders.worktrees)) {
-        const id = d.name.replace(/\.ignore$/, '');
         // checked again just before: a run that started meanwhile owns its folder
-        if (ai.owns(id)) continue;
+        if (ai.holds(d.name)) continue;
         await fs.promises.rm(path.join(ai.folders.worktrees, d.name), { recursive: true, force: true });
         if (d.isDirectory()) removed.leftovers += 1;
       }

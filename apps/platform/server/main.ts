@@ -14,10 +14,11 @@ const token = crypto.randomBytes(24).toString('base64url');
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 // the desktop app (D111) starts this server with FRESCOKIT_DESKTOP=1 and stops it through /api/quit
 const desktop = process.env.FRESCOKIT_DESKTOP === '1';
-// the projects run here, their database and the Atelier's terminals stop with the platform (D109, D115)
+// the projects run here, their database, the terminals and the AIs at work stop with the platform (D109, D115, D138)
 const stopAll = () => {
   app.terminals.closeAll();
   app.previews.closeAll();
+  app.ai.closeAll();
   return closeAllRuns();
 };
 const app = createPlatform({

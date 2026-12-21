@@ -78,6 +78,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Fixed
 
+- **Your AI's work is no longer lost when FrescoKit closes:** changes waiting for review are still there after a restart, an update or a crash, and a run that was at work comes back as stopped with what it had done.
 - **Stopping or a failed run no longer throws work away:** the files the AI changed before it stopped are kept for review, ready to apply or to carry on.
 - Project names in Sinopis’s list are no longer cut off on laptops with a touch screen: the + and menu buttons appear when you point at a project.
 - When a message mentions both Claude and Codex, or names only the other AI ("give @Codex a prompt for ..."), the second now waits for the first: it runs the whole prompt the first hands it, even over several lines or with the marker in bold, or your message if nothing is handed over, and no longer starts at once with your message.

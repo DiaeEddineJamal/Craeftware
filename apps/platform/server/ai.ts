@@ -53,6 +53,8 @@ const MAX_PROMPT = 4000;
  */
 const IDLE_LIMIT = 15 * 60_000;
 const HARD_LIMIT = 4 * 60 * 60_000;
+/** A run at work touches its record this often (D138), so another platform on the same home leaves it alone. */
+const HEARTBEAT = 20_000;
 
 /** The rules every run gets first: Codex doesn't read CLAUDE.md, and both get them the same way. */
 export const RULES = `You are changing a FrescoKit client project. Its rules (CLAUDE.md says the same):
@@ -418,6 +420,16 @@ export function createAi(
     stopSetup?: () => void;
   };
   const runs = new Map<string, Run>();
+  /** A run as it is kept on disk (D138), so its copy is found again after a restart. */
+  type SavedRun = Pick<Run, 'id' | 'root' | 'copy' | 'worktree' | 'ignore' | 'setupFailed'> & {
+    touched?: [string, string | null][];
+    /** At work when this was written, by this platform; `child`: its CLI, and what its command line holds. */
+    working: boolean;
+    pid: number;
+    child?: { pid: number; mark: string };
+    /** Files outside the copy that go with the run: the connectors' configuration, which holds secrets. */
+    temp?: string[];
+  };
   /** What is running: one run per conversation (D130), or per project for a request outside one. */
   const busy = new Set<string>();
   /**
@@ -446,8 +458,119 @@ export function createAi(
     started -= 1;
     pump();
   };
-  /** Worktrees in the platform's home (D130): outside the project, never in its folder. */
+  /** Working copies in the platform's home (D130, D138): outside the project, never in its folder. */
   const worktreeRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'worktrees' : 'frescokit-worktrees');
+  /** What each run needs to be found again (D138), one file per run; none without a home folder (tests). */
+  const runsRoot = homeDir ? path.join(homeDir, 'runs') : null;
+  const recordFile = (id: string) => path.join(runsRoot!, `${id}.json`);
+  const saveRun = (run: Run, extra: Pick<SavedRun, 'working' | 'child' | 'temp'>) => {
+    if (!runsRoot) return;
+    const { id, root, copy, worktree, ignore, setupFailed } = run;
+    const saved: SavedRun = {
+      ...{ id, root, copy, worktree, ignore, setupFailed },
+      ...(run.touched ? { touched: [...run.touched] } : {}),
+      pid: process.pid,
+      ...extra,
+    };
+    fs.mkdirSync(runsRoot, { recursive: true });
+    fs.writeFileSync(recordFile(id) + '.tmp', JSON.stringify(saved));
+    fs.renameSync(recordFile(id) + '.tmp', recordFile(id));
+  };
+  const readRun = (id: string): SavedRun | null => {
+    // ids also come from the page's addresses
+    if (!runsRoot || !/^[0-9a-f]{16}$/.test(id)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(recordFile(id), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const savedRuns = (): SavedRun[] => {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(runsRoot ?? '');
+    } catch {
+      return [];
+    }
+    return names
+      .filter((n) => n.endsWith('.json'))
+      .map((n) => readRun(n.slice(0, -5)))
+      .filter((r): r is SavedRun => !!r);
+  };
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === 'EPERM';
+    }
+  };
+  /**
+   * At work in another platform that shares this home folder (the desktop app beside `npm run platform`):
+   * its process lives and it touched the record lately, so a process that only took its number is not it.
+   */
+  const elsewhere = (r: SavedRun) => {
+    if (!r.working || runs.has(r.id) || r.pid === process.pid || !alive(r.pid)) return false;
+    try {
+      return Date.now() - fs.statSync(recordFile(r.id)).mtimeMs < 4 * HEARTBEAT;
+    } catch {
+      return false;
+    }
+  };
+  /** A CLI left working by a platform that died: stopped, once its command line shows it is that one. */
+  function stopOrphan({ pid, mark }: { pid: number; mark: string }) {
+    if (!alive(pid)) return;
+    const r = win
+      ? spawnSync(
+          'powershell',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").CommandLine`,
+          ],
+          { encoding: 'utf8', windowsHide: true },
+        )
+      : spawnSync('ps', ['-o', 'args=', '-p', String(Number(pid))], { encoding: 'utf8' });
+    if (!r.stdout?.includes(mark)) return;
+    if (win) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
+    else process.kill(pid);
+  }
+  /**
+   * A run by its id: one of this launch, or one kept on disk from an earlier one (D138). One that was at
+   * work when its platform died is settled first: its CLI stopped, its temporary files removed.
+   */
+  function runOf(id: string): Run | undefined {
+    const here = runs.get(id);
+    if (here) {
+      if (here.child || here.stopSetup || fs.existsSync(here.copy)) return here;
+      // its copy went, settled by another platform on the same home folder
+      runs.delete(id);
+      return undefined;
+    }
+    const r = readRun(id);
+    if (!r || elsewhere(r)) return undefined;
+    if (!fs.existsSync(r.copy)) {
+      fs.rmSync(recordFile(id), { force: true });
+      return undefined;
+    }
+    const run: Run = {
+      ...{ id, root: r.root, copy: r.copy, worktree: r.worktree, ignore: r.ignore, setupFailed: r.setupFailed },
+      ...(r.touched ? { touched: new Map(r.touched) } : {}),
+      child: null,
+      changes: null,
+    };
+    runs.set(id, run);
+    if (r.working) {
+      if (r.child) stopOrphan(r.child);
+      for (const f of r.temp ?? []) fs.rmSync(f, { force: true });
+      saveRun(run, { working: false });
+    }
+    return run;
+  }
+  /** Whether a name in the copies' folder belongs to a run, this platform's or another's on the same home. */
+  const holds = (name: string) =>
+    [...runs.values(), ...savedRuns()].some((r) => path.basename(r.copy) === name || path.basename(r.ignore) === name);
   // the silence that stops a run (D129): Sinopis's setting, read at each run's start; tests shorten it
   const idleLimit = () => idleLimitFor(env, settings()) || IDLE_LIMIT;
   /** What each Apply replaced, to undo it (D129): in the platform's home, so it outlives a restart. */
@@ -484,17 +607,38 @@ export function createAi(
     else child.kill();
   }
 
+  /** Removes a folder; one held open (a terminal in it, on Windows) is emptied as far as it goes. */
+  function clear(dir: string) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch {
+      // what is left is a leftover, counted and cleared by Settings → Storage
+    }
+  }
+
   function discard(id: string) {
-    const run = runs.get(id);
+    const run = runOf(id);
     if (!run) return;
     runs.delete(id);
+    const git = (...args: string[]) =>
+      fs.existsSync(run.root) && spawnSync('git', ['worktree', ...args], { cwd: run.root, windowsHide: true });
+    if (run.worktree) git('remove', '--force', run.copy);
+    clear(run.copy);
     // a worktree is unregistered from the project's repository too, so its git sees it gone (D130)
-    if (run.worktree) {
-      spawnSync('git', ['worktree', 'remove', '--force', run.copy], { cwd: run.root, windowsHide: true });
-      spawnSync('git', ['worktree', 'prune'], { cwd: run.root, windowsHide: true });
-    }
-    fs.rmSync(run.copy, { recursive: true, force: true });
+    if (run.worktree) git('prune');
     fs.rmSync(run.ignore, { force: true });
+    if (runsRoot) fs.rmSync(recordFile(id), { force: true });
+  }
+
+  /**
+   * The folder a new copy goes in: the same one for a conversation each time (D138, D141), unless what
+   * was there could not be removed or another run has it.
+   */
+  function copyFolder(id: string, name = id): string {
+    const dir = path.join(worktreeRoot, name);
+    if (!holds(name)) clear(dir);
+    const free = !fs.existsSync(dir) || (!holds(name) && !fs.readdirSync(dir).length);
+    return free ? dir : path.join(worktreeRoot, `${name}-${id.slice(0, 6)}`);
   }
 
   /**
@@ -577,7 +721,7 @@ export function createAi(
    * made through a temporary index, so the person's own index, branch and files are never touched:
    * what git would commit with `add -A` (so not what .gitignore leaves out), without any .env.
    */
-  function worktreeOf(root: string, id: string, ignore: string, patterns: string[]): string | null {
+  function worktreeOf(root: string, id: string, ignore: string, patterns: string[], dir: string): string | null {
     const git = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
       spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ...extra } });
     const top = git(['rev-parse', '--show-toplevel']);
@@ -632,7 +776,8 @@ export function createAi(
       );
       if (commit.status !== 0) return null;
       fs.mkdirSync(worktreeRoot, { recursive: true });
-      const dir = path.join(worktreeRoot, id);
+      // the same folder may still be registered from the copy before, when that one could not be removed whole
+      git(['worktree', 'prune']);
       if (git(['worktree', 'add', '--detach', '--quiet', dir, commit.stdout.trim()]).status !== 0) return null;
       return dir;
     } finally {
@@ -649,10 +794,12 @@ export function createAi(
     root: string,
     id: string,
     patterns: string[] = [],
+    name?: string,
   ): { copy: string; worktree: boolean; ignore: string } {
     const ignore = ignoreFile(root, id, patterns);
-    const tree = worktreeOf(root, id, ignore, patterns);
-    const copy = tree ?? copyProject(root, ignore);
+    const dir = copyFolder(id, name);
+    const tree = worktreeOf(root, id, ignore, patterns, dir);
+    const copy = tree ?? copyProject(root, ignore, dir);
     if (isTemplate(root)) {
       // the module format the rules point at lives in node_modules, never in the copy (D129): it goes into
       // .atelier/, which changes() leaves out like the attachments
@@ -699,10 +846,11 @@ export function createAi(
 
   /**
    * The project's files, without what it builds or installs, what its .gitignore leaves out and what its
-   * list names (D135), in a new folder made a git repository.
+   * list names (D135), in a new folder made a git repository: beside the worktrees in the platform's home
+   * since D138, as the system may empty its temporary folder while changes wait for review.
    */
-  function copyProject(root: string, ignore: string): string {
-    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ai-'));
+  function copyProject(root: string, ignore: string, copy: string): string {
+    fs.mkdirSync(copy, { recursive: true });
     // a project from scratch can hold heavy environments and builds, copied on every run otherwise (D126)
     const scratch = !isTemplate(root);
     const skip = [...SKIP, ...(scratch ? SCRATCH_SKIP : [])];
@@ -1190,7 +1338,7 @@ export function createAi(
     steer: (id: string, text: string) => runs.get(id)?.steer?.(text) ?? false,
 
     /** A run's working copy, while it is kept (to show an image it made, D114). */
-    copyOf: (id: string) => runs.get(id)?.copy ?? null,
+    copyOf: (id: string) => runOf(id)?.copy ?? null,
 
     /** Check a request before its job starts: the CLI is here and signed in, the prompt is sane, no run is going. */
     /** `lane`: the conversation it runs in (D130); a request outside a conversation takes the project's. */
@@ -1234,6 +1382,8 @@ export function createAi(
         browser?: { url: string; token: string; projectId: string };
         /** The conversation it runs in (D130): runs in different conversations go side by side. */
         lane?: string;
+        /** The name of its working copy's folder: the conversation's id, so each new copy is in the same place (D138). */
+        folder?: string;
         /** Files attached to the message (D116): put in the copy's .atelier/, never part of its changes. */
         files?: { path: string; name: string; image: boolean }[];
         /** The project's list of what stays out of its working copies (D135), checked by forge-settings.ts. */
@@ -1266,16 +1416,22 @@ export function createAi(
       }
       // the rules follow the folder (D126): a template project's, or neutral ones for a project from scratch
       const template = isTemplate(root);
-      const earlier = opts.continue ? runs.get(opts.continue) : undefined;
+      const earlier = opts.continue ? runOf(opts.continue) : undefined;
       const carried = !!earlier && earlier.root === root && !earlier.child;
       const run: Run = carried
         ? earlier!
         : (() => {
             const id = crypto.randomBytes(8).toString('hex');
-            return { id, root, ...workingCopy(root, id, opts.exclude), child: null, changes: null };
+            return { id, root, ...workingCopy(root, id, opts.exclude, opts.folder), child: null, changes: null };
           })();
       run.changes = null;
       runs.set(run.id, run);
+      saveRun(run, { working: true });
+      // another platform on the same home folder sees that this one is at work (D138)
+      const beat = setInterval(() => {
+        const now = new Date();
+        if (runsRoot) fs.utimes(recordFile(run.id), now, now, () => {});
+      }, HEARTBEAT);
       log(`run ${run.id}`);
       const startedAt = Date.now();
       const attached = attachFiles(run.copy, opts.files ?? []);
@@ -1309,6 +1465,10 @@ export function createAi(
             { ...opts.vars, ...mcp.codex?.env },
           );
           run.child = child;
+          // what finds this CLI again if the platform dies: Claude Code's configuration file, Codex's folder
+          const temp = mcp.claude?.file ? [mcp.claude.file] : [];
+          const mark = temp[0] ? path.basename(temp[0]) : cli === 'codex' ? run.copy : '';
+          saveRun(run, { working: true, temp, ...(child.pid && mark ? { child: { pid: child.pid, mark } } : {}) });
           let pending = 1;
           let rest = '';
           let failure: unknown = null;
@@ -1417,7 +1577,9 @@ export function createAi(
           discard(run.id);
         throw e;
       } finally {
+        clearInterval(beat);
         mcp.claude?.cleanup();
+        if (runs.has(run.id)) saveRun(run, { working: false });
         busy.delete(lane);
         giveSlot();
       }
@@ -1425,8 +1587,14 @@ export function createAi(
 
     /** A run's changes, while its copy is kept (a conversation reopened, D105). */
     changesOf(id: string): Change[] | null {
-      const run = runs.get(id);
-      return run && !run.child && !run.stopSetup ? (run.changes ?? changes(run)) : null;
+      const run = runOf(id);
+      return run && !run.child && !run.stopSetup ? (run.changes ??= changes(run)) : null;
+    },
+
+    /** Whether another platform on the same home folder is at work on it now (D138). */
+    elsewhere(id: string) {
+      const r = readRun(id);
+      return !!r && elsewhere(r);
     },
 
     /**
@@ -1492,8 +1660,11 @@ export function createAi(
       files: string[],
       force = false,
     ): { applied: string[]; merged: string[]; undo: string } {
-      const run = runs.get(id);
-      if (!run || run.root !== root || !run.changes) throw new AiError(404, 'ai_run_unknown');
+      const run = runOf(id);
+      if (!run || run.root !== root) throw new AiError(404, 'ai_run_unknown');
+      if (run.child || run.stopSetup) throw new AiError(409, 'ai_busy');
+      // kept from an earlier launch (D138), its changes are read again
+      run.changes ??= changes(run);
       const plans: { path: string; target: string; now: Buffer | null; write: Buffer | null; merged: boolean }[] = [];
       const conflicts: string[] = [];
       for (const c of run.changes) {
@@ -1576,16 +1747,19 @@ export function createAi(
 
     /** The working copies kept now (D136, Settings → Storage): busy ones are at work (the AI or the setup). */
     copies: () =>
-      [...runs.values()].map((r) => ({
-        id: r.id,
-        root: r.root,
-        copy: r.copy,
-        worktree: !!r.worktree,
-        busy: !!r.child || !!r.stopSetup,
-      })),
+      [...new Set([...runs.keys(), ...savedRuns().map((r) => r.id)])]
+        .map(runOf)
+        .filter((r): r is Run => !!r)
+        .map((r) => ({
+          id: r.id,
+          root: r.root,
+          copy: r.copy,
+          worktree: !!r.worktree,
+          busy: !!r.child || !!r.stopSetup,
+        })),
     /** Whether a kept copy holds changes; true when unsure, so it is never cleared by mistake. */
     hasChanges(id: string) {
-      const r = runs.get(id);
+      const r = runOf(id);
       if (!r || r.child || r.stopSetup) return true;
       try {
         // as the copy is now, not as the run left it
@@ -1594,19 +1768,47 @@ export function createAi(
         return true;
       }
     },
-    /** Whether a run is one this platform keeps now. */
-    owns: (id: string) => runs.has(id),
-    /** Where the worktrees and Apply's undo data live (D130, D129). */
+    /** Whether a name in the copies' folder belongs to a run kept now (D138). */
+    holds,
+    /** Where the working copies and Apply's undo data live (D130, D129). */
     folders: { worktrees: worktreeRoot, undo: undoRoot },
 
+    /** Stops the CLIs at work: the platform is closing (D138). Their runs come back as stopped. */
+    closeAll() {
+      for (const run of runs.values()) {
+        run.stopSetup?.();
+        const child = run.child;
+        run.child = null;
+        if (child) kill(child);
+      }
+    },
+
     /**
-     * At start (D130): the worktrees left by a platform that stopped belong to no run any more. They are
-     * removed, and each project's repository forgets them (`git worktree prune`), so they never pile up
-     * in `git worktree list` there.
+     * At start (D130, D138): clears the working copies no conversation refers to, and settles the ones
+     * that do: a run that was at work when the platform died is stopped, its copy kept. `used`: the runs
+     * the conversations refer to, with their project's folder; null when a conversation could not be read,
+     * and then nothing is cleared. Copies are looked for in this home folder only, so another platform's
+     * on the same computer are never touched. Each project's repository forgets the worktrees that went.
      */
-    sweep(roots: string[]) {
-      if (runs.size) return;
-      fs.rmSync(worktreeRoot, { recursive: true, force: true });
+    sweep(roots: string[], used: Map<string, string> | null) {
+      if (!homeDir) return;
+      // worktrees made before runs were kept on disk are named after their run: taken in
+      for (const [id, root] of used ?? []) {
+        const copy = path.join(worktreeRoot, id);
+        if (root && !runs.has(id) && !readRun(id) && fs.existsSync(path.join(copy, '.git'))) {
+          const worktree = fs.statSync(path.join(copy, '.git')).isFile();
+          const ignore = path.join(worktreeRoot, `${id}.ignore`);
+          saveRun({ id, root, copy, worktree, ignore, child: null, changes: null }, { working: false });
+        }
+      }
+      for (const r of savedRuns()) {
+        if (runs.has(r.id) || elsewhere(r)) continue;
+        if (used && !used.has(r.id)) discard(r.id);
+        else runOf(r.id);
+      }
+      if (used && fs.existsSync(worktreeRoot))
+        for (const name of fs.readdirSync(worktreeRoot))
+          if (!holds(name) && !used.has(name)) clear(path.join(worktreeRoot, name));
       for (const root of roots)
         if (fs.existsSync(path.join(root, '.git')))
           spawnSync('git', ['worktree', 'prune'], { cwd: root, windowsHide: true });

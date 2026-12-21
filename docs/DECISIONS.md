@@ -1367,3 +1367,21 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Arabic:** the name is written by its sound, as other product names would be, in one form everywhere; before, Arabic mixed "Forge", "الورشة" and "المرسم". "المُغرة" (red ochre) is the word for the pigment, but it reads as a common noun. To be reviewed by a native reader.
 - **Alternatives:** renaming the code and the stored keys as well (a migration and a large diff for nothing a person sees).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D138. Work waiting for review survives a restart
+
+- **What:** a restart, an update or a crash of the platform no longer loses what the AI did. Changes waiting for review are there again, to apply, discard or build on. A run that was at work comes back as stopped with what it had done kept, as Stop leaves it (D129).
+- **Why:** runs lived in memory only, and `sweep()` in `server/ai.ts` deleted every worktree at each start (D130), so the conversation then marked its pending turns as discarded.
+- **How:**
+  - **A record per run**, `~/.frescokit/runs/<run>.json`, written whole then renamed: the project, the copy, its excludes file, what the setup command touched, whether it is at work, by which process, its CLI's process and its temporary files. The changes are not stored: they are read again from the copy. A run is looked up in memory first, then on disk (`runOf`).
+  - **The conversation refers to its copy from the moment the run starts**, not when it ends, and what the AI says is saved every two seconds or so, so a crash keeps both.
+  - **At start** (`recover` in `server/app.ts`): the copies conversations refer to are kept and the rest cleared, leftovers without a record included. If one conversation file cannot be read, nothing is cleared at all, since it may refer to any copy. Turns left "working" are settled as stopped; one that changed nothing leaves nothing to review.
+  - **A CLI left running** by a platform that died is stopped, only once its command line shows it is that one (a process number can be reused), and the connectors' configuration file it was given, which holds secrets, is removed. When the platform closes normally it stops its CLIs itself.
+- **Plain copies move into the platform's home** (`~/.frescokit/worktrees/`), beside the worktrees; until now a folder without git was copied to the system's temporary folder, which Windows may empty while changes wait. Settings → Storage counts them there, which closes the point D136 left open.
+- **One folder per conversation:** a copy's folder is named after its conversation, so each new copy of a conversation is in the same place. D141 needs it. If the old folder cannot be removed whole (a terminal open in it), the next copy takes a name beside it.
+- **Two platforms on one computer:** each looks only in its own home folder. Two on the *same* home folder (the desktop app beside `npm run platform`) see each other's runs: one at work touches its record every 20 seconds, and the other leaves it alone.
+- **Also fixed:** Apply, Undo and Discard answer "busy" while the AI works in the copy; deleting a conversation at work stops its run and clears its copy, which was left behind before.
+- **Tests:** `apps/platform/test/restart.test.ts` runs the platform in its own process, kills it and starts another on the same home, for a template project, one from scratch in git and one without git. On the code before this change, the kept changes come back as discarded.
+- **Not covered:** messages queued behind a run (Codex's steering, a hand-over not started yet) are not run after a crash; the ones the person sent are still shown under the request. Copies the earlier versions left in the temporary folder are not taken in.
+- **Alternatives:** storing the diffs (Apply needs the copy itself to merge, and a follow-up needs it to work in); keeping every copy for ever (disk space).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

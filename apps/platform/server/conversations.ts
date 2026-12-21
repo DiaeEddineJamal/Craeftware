@@ -220,6 +220,33 @@ export function createConversations(homeDir: string) {
     return write(projectId, c);
   };
 
+  /** Change a conversation without counting it as activity: its date, so its place in the list, stay. */
+  const amend = (projectId: string, id: string, change: (c: Conversation) => void): Conversation => {
+    const c = get(projectId, id);
+    change(c);
+    return write(projectId, c);
+  };
+
+  /** Every project's conversations (D138), and whether each file could be read. */
+  const everything = (): { all: { project: string; c: Conversation }[]; whole: boolean } => {
+    const all: { project: string; c: Conversation }[] = [];
+    let whole = true;
+    let projects: string[] = [];
+    try {
+      projects = fs.readdirSync(path.join(homeDir, 'conversations'));
+    } catch (e) {
+      whole = (e as NodeJS.ErrnoException).code === 'ENOENT';
+    }
+    for (const project of projects)
+      try {
+        for (const f of fs.readdirSync(dirOf(project)).filter((n) => /^[0-9a-f]{12}\.json$/.test(n)))
+          all.push({ project, c: JSON.parse(fs.readFileSync(path.join(dirOf(project), f), 'utf8')) });
+      } catch {
+        whole = false;
+      }
+    return { all, whole };
+  };
+
   /** A project's conversations, newest first. */
   const list = (projectId: string): ConversationSummary[] => {
     let names: string[] = [];
@@ -358,6 +385,8 @@ export function createConversations(homeDir: string) {
     },
 
     update,
+    amend,
+    everything,
 
     /** A new turn, saved as working before the CLI starts; the first one names the conversation. */
     begin(

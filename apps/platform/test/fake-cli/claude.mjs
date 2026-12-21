@@ -145,7 +145,9 @@ if (args[0] === '--version') {
           },
         });
       // a while at work, so two runs can overlap (D130)
-      if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
+      const seconds = /take (\d+) seconds/.exec(request)?.[1];
+      if (seconds || request.includes('take a moment'))
+        await new Promise((r) => setTimeout(r, seconds ? seconds * 1000 : 1500));
       fs.mkdirSync(path.join(process.cwd(), 'core'), { recursive: true });
       fs.writeFileSync(path.join(process.cwd(), 'core', 'x.ts'), 'export const x = 1;\n');
       say({
