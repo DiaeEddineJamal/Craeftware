@@ -1832,9 +1832,9 @@ export const messages = {
   // optional AI (BRIEF §6)
   ai_help: { fr: 'Aide-moi à l’écrire', en: 'Help me write this', ar: 'ساعدني في كتابتها' },
   ai_lead: {
-    fr: 'L’IA travaille sur une copie du projet, avec votre propre abonnement. Vous voyez chaque changement avant qu’il n’arrive dans le projet ; le cœur n’est jamais modifié.',
-    en: 'The AI works on a copy of the project, with your own subscription. You see every change before it reaches the project; the core is never changed.',
-    ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. ترى كل تغيير قبل أن يصل إلى المشروع؛ ولا تُعدَّل النواة أبدًا.',
+    fr: 'L’IA travaille sur une copie du projet, avec votre propre abonnement. Vous voyez chaque changement avant qu’il n’arrive dans le projet ; ceux du cœur seulement si vous les cochez.',
+    en: 'The AI works on a copy of the project, with your own subscription. You see every change before it reaches the project; one to the core only if you tick it.',
+    ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. ترى كل تغيير قبل أن يصل إلى المشروع؛ وتغييرات النواة لا تصل إلا إذا حددتها.',
   },
   ai_page_title: { fr: 'Sinopis', en: 'Sinopis', ar: 'سينوبيس' },
   atelier_switch: { fr: 'Changer de projet ({name})', en: 'Switch project ({name})', ar: 'تغيير المشروع ({name})' },
@@ -2026,9 +2026,9 @@ export const messages = {
     ar: 'أي طلب جديد يُكمل على النسخة نفسها.',
   },
   ai_lead_conv: {
-    fr: 'L’IA travaille sur une copie du projet, avec votre propre abonnement. Claude Code et Codex partagent la conversation : changez de l’un à l’autre quand vous voulez. Vous voyez chaque changement avant qu’il n’arrive dans le projet ; le cœur n’est jamais modifié.',
-    en: 'The AI works on a copy of the project, with your own subscription. Claude Code and Codex share the conversation: switch between them whenever you like. You see every change before it reaches the project; the core is never changed.',
-    ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. يتشارك Claude Code وCodex المحادثة: بدّل بينهما متى شئت. ترى كل تغيير قبل أن يصل إلى المشروع؛ ولا تُعدَّل النواة أبدًا.',
+    fr: 'L’IA travaille sur une copie du projet, avec votre propre abonnement. Claude Code et Codex partagent la conversation : changez de l’un à l’autre quand vous voulez. Vous voyez chaque changement avant qu’il n’arrive dans le projet ; ceux du cœur seulement si vous les cochez.',
+    en: 'The AI works on a copy of the project, with your own subscription. Claude Code and Codex share the conversation: switch between them whenever you like. You see every change before it reaches the project; one to the core only if you tick it.',
+    ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. يتشارك Claude Code وCodex المحادثة: بدّل بينهما متى شئت. ترى كل تغيير قبل أن يصل إلى المشروع؛ وتغييرات النواة لا تصل إلا إذا حددتها.',
   },
   ai_placeholder_followup: { fr: 'Continuer la conversation', en: 'Carry on the conversation', ar: 'متابعة المحادثة' },
   ai_shared_context: {
