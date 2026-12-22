@@ -2926,9 +2926,9 @@ export const messages = {
   forge_awake_group: { fr: 'Veille', en: 'Sleep', ar: 'السكون' },
   forge_awake: { fr: 'Garder l’ordinateur éveillé', en: 'Keep the computer awake', ar: 'إبقاء الحاسوب مستيقظًا' },
   forge_awake_lead: {
-    fr: 'Windows ne se met pas en veille pendant qu’une IA travaille. L’écran peut s’éteindre.',
-    en: 'Windows does not go to sleep while an AI works. The screen may still turn off.',
-    ar: 'لا يدخل ويندوز في السكون أثناء عمل الذكاء الاصطناعي. قد تنطفئ الشاشة.',
+    fr: 'Windows ne se met pas en veille pendant qu’une IA travaille, sauf capot fermé ou, sur batterie, après un certain temps. L’écran peut s’éteindre.',
+    en: 'Windows does not go to sleep while an AI works, except with the lid closed or, on battery, after a while. The screen may still turn off.',
+    ar: 'لا يدخل ويندوز في السكون أثناء عمل الذكاء الاصطناعي، إلا عند إغلاق الغطاء أو بعد مدة عند العمل على البطارية. قد تنطفئ الشاشة.',
   },
   forge_sounds: { fr: 'Sons', en: 'Sounds', ar: 'الأصوات' },
   forge_sounds_switch: { fr: 'Sons de la conversation', en: 'Chat sounds', ar: 'أصوات المحادثة' },
