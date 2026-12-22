@@ -98,6 +98,8 @@ export function translationRoutes(ctx: Ctx, store: ContentStore): Router {
               ? { collection: x.collection, collectionLabel: label(site, site.collection(x.collection)!.label) }
               : {}),
             title: x.title,
+            // a language a built page doesn't have yet is made from one it has
+            ...(x.ids ? { id: x.ids[code] ?? x.ids[site.defaultLocale] ?? Object.values(x.ids)[0] } : {}),
             missing: x.languages[code]!.missing.length,
             outdated: x.languages[code]!.outdated.length,
           })),

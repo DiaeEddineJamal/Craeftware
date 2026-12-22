@@ -17,7 +17,7 @@ const USER_COLS =
 const LOG_COLS =
   'id, created_at, user_id, user_email, user_name, action, section, target_id, target_label, details, ip, user_agent';
 
-/** WHERE clause for the log filters: user, section, action (exact or `prefix.`), free text, date range. */
+/** WHERE clause for the log filters: user, section, action (exact or `prefix.`, several with commas), free text, dates. */
 function logFilters(query: Request['query']) {
   const where: string[] = [];
   const params: unknown[] = [];
@@ -31,7 +31,15 @@ function logFilters(query: Request['query']) {
   const prefix = (col: string, v: string, end: string) =>
     v.endsWith(end) ? add(`${col} LIKE ?`, `${v.replace(/[%_\\]/g, (c) => '\\' + c)}%`) : add(`${col} = ?`, v);
   if (s('section')) prefix('section', s('section'), ':');
-  if (s('action')) prefix('action', s('action'), '.');
+  if (s('action')) {
+    // `page.,cpage.` is the actions on pages, whichever they are
+    const some = s('action').split(',').filter(Boolean).slice(0, 10);
+    params.push(
+      some.filter((a) => !a.endsWith('.')),
+      some.filter((a) => a.endsWith('.')).map((a) => `${a.replace(/[%_\\]/g, (c) => '\\' + c)}%`),
+    );
+    where.push(`(action = ANY($${params.length - 1}) OR action LIKE ANY($${params.length}))`);
+  }
   if (s('q'))
     add(
       `(coalesce(target_label,'') || ' ' || coalesce(user_email,'') || ' ' || coalesce(user_name,'') || ' ' || details::text) ILIKE ?`,

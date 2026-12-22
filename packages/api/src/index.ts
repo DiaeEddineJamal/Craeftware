@@ -37,6 +37,7 @@ import type { Mailer } from './mail.js';
 import { mailLayout } from './mail-layout.js';
 import { adminPrivacyRoutes, publicPrivacyRoutes } from './routes/privacy.js';
 import { adminSubmissionRoutes, publicSubmissionRoutes } from './routes/submissions.js';
+import { dashboardRoutes } from './routes/dashboard.js';
 import { translationRoutes } from './routes/translations.js';
 import { teamRoutes } from './routes/team.js';
 import { createAudit } from './security/audit.js';
@@ -245,6 +246,7 @@ export function createApi(definition: Site, options: ApiOptions): Api {
   admin.use(binRoutes(ctx, store));
   admin.use(linkRoutes(ctx, store));
   admin.use(contentRoutes(ctx, store, blocks, options.externalCollections, options.upstream));
+  admin.use(dashboardRoutes(ctx, store));
   admin.use(translationRoutes(ctx, store));
   admin.use(mediaRoutes(ctx));
   admin.use(adminSubmissionRoutes(ctx));

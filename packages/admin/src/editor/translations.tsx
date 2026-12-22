@@ -28,6 +28,16 @@ export const countsOf = (d: Detail | undefined): Record<string, LanguageCount> |
   Object.fromEntries(
     Object.entries(d.languages).map(([l, s]) => [l, { missing: s.missing.length, outdated: s.outdated.length }]),
   );
+/** Where a document is edited; `ref` is the ID of a built page's version, not its group. */
+export function editorOf(d: { kind: TranslationKind; ref: string | number; collection?: string }, lang?: string) {
+  const at = {
+    page: `/pages/${d.ref}`,
+    'custom-page': `/custom-pages/${d.ref}`,
+    entry: `/collections/${d.collection}/${d.ref}`,
+    settings: `/settings/${d.ref}`,
+  }[d.kind];
+  return lang && d.kind !== 'custom-page' ? `${at}?lang=${lang}` : at;
+}
 export type DocRef = { kind: TranslationKind; ref: string; collection?: string };
 
 const query = (o: Record<string, string | undefined>) =>

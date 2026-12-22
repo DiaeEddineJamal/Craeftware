@@ -134,6 +134,8 @@ describe('items, settings and built pages', () => {
     expect(ar.missing).toBeGreaterThan(2);
     expect(ar.items.length).toBeLessThanOrEqual(5);
     expect(ar.items[0]).toMatchObject({ kind: 'page', ref: 'home', title: 'Accueil' });
+    const built = ar.items.find((x: any) => x.kind === 'custom-page');
+    expect((await call('GET', `/custom-pages/${built.id}`)).body.title).toBe(built.title);
   });
 });
 

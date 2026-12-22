@@ -70,7 +70,6 @@ export type Stats = {
   entries: { collection: string; n: number }[];
   submissions: { type: string; n: number; unread: number }[];
   media: { n: number; size: number };
-  recentPages: { slug: string; updated_at: string; updated_by: string | null }[];
   recentSubmissions: { id: number; type: string; data: Record<string, any>; status: string; created_at: string }[];
 };
 export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/api/admin/stats') });

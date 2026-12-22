@@ -25,6 +25,8 @@ export type TranslationItem = {
   ref: string;
   collection?: string;
   title: string;
+  /** A built page's versions, by language: the ID each is edited at. */
+  ids?: Record<string, number>;
   /** Every language but the default one. */
   languages: Record<string, LanguageState>;
   /** The last version it was worked out from, to send back with "still fits". */
@@ -221,6 +223,7 @@ export function translationStore(site: Site, db: Db, store: ContentStore) {
         kind: 'custom-page' as const,
         ref: group,
         title: (source ?? list[0]).title,
+        ids: Object.fromEntries(list.map((r) => [r.locale, r.id])),
         version: base?.last ?? 0,
         languages: Object.fromEntries(
           others.map((l) => {

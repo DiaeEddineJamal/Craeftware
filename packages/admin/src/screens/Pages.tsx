@@ -14,7 +14,7 @@ import {
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { PageActions, useCrumbs } from '@/app/crumbs';
@@ -112,7 +112,10 @@ export function PagesList() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [origin, setOrigin] = useState<Origin>('all');
-  const [creating, setCreating] = useState(false);
+  // the dashboard's shortcut opens the form
+  const [params, setParams] = useSearchParams();
+  const creating = params.has('new');
+  const setCreating = (open: boolean) => setParams(open ? { new: '' } : {}, { replace: true });
   const [toDelete, setToDelete] = useState<Listed | null>(null);
   const site = useQuery({ queryKey: ['pages'], queryFn: () => api<PageRow[]>('/api/admin/pages') });
   const built = useQuery({
