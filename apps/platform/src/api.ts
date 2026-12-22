@@ -34,13 +34,22 @@ export async function api<T = unknown>(path: string, o: { method?: string; body?
 }
 
 /** Sends a file as the request body (a project's .zip, D108), with the same errors as api(). */
-export async function upload<T = unknown>(path: string, file: File): Promise<T> {
+export const upload = <T = unknown>(path: string, file: File) => send<T>(path, file, file.type || 'application/zip');
+
+/**
+ * Sends bytes the page already holds, as nothing in particular: a page of another local address can't send that
+ * type without being asked first, which the server counts on (D167).
+ */
+export const uploadBytes = <T = unknown>(path: string, bytes: Uint8Array) =>
+  send<T>(path, new Blob([bytes as Uint8Array<ArrayBuffer>]), 'application/octet-stream');
+
+async function send<T>(path: string, body: Blob, type: string): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method: 'POST',
-      headers: { 'content-type': file.type || 'application/zip' },
-      body: file,
+      headers: { 'content-type': type },
+      body,
       credentials: 'same-origin',
     });
   } catch {

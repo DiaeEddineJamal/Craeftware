@@ -40,6 +40,8 @@ export type RunStatus = {
   error: string | null;
   /** Whether its back office lets the platform show it in a frame (an older core does not, D110). */
   embeddable: boolean;
+  /** When its server was started: what changed in custom/brand.json since then needs a restart (D167). */
+  startedAt: string | null;
   /** A project from scratch's dev server (D135), not a FrescoKit run: no back office, no administrator. */
   dev?: boolean;
 };
@@ -53,6 +55,9 @@ type Live = {
   mails: CaughtMail[];
   error: string | null;
   embeddable: boolean;
+  startedAt: string | null;
+  /** The start under way: Stop, or another start, makes it give up at its next step. */
+  attempt?: object;
   /** The address of a dev server (D135), for a project from scratch. */
   dev?: string;
 };
@@ -148,7 +153,16 @@ export function createRunner(homeDir: string) {
     if (!l)
       live.set(
         id,
-        (l = { state: 'stopped', port: null, child: null, log: [], mails: [], error: null, embeddable: false }),
+        (l = {
+          state: 'stopped',
+          port: null,
+          child: null,
+          log: [],
+          mails: [],
+          error: null,
+          embeddable: false,
+          startedAt: null,
+        }),
       );
     return l;
   };
@@ -316,6 +330,7 @@ export function createRunner(homeDir: string) {
         mails: l.mails,
         error: l.error,
         embeddable: l.state === 'running' && l.embeddable,
+        startedAt: l.state === 'running' ? l.startedAt : null,
         ...(l.dev ? { dev: true } : {}),
       };
     },
@@ -374,16 +389,23 @@ export function createRunner(homeDir: string) {
     async start(id: string, root: string, name: string, framer?: string, hostedUrl?: string) {
       const l = liveOf(id);
       if (l.state === 'running' || l.state === 'starting') return;
+      const attempt = (l.attempt = {});
+      /** Stopped meanwhile: what this start was preparing is not wanted any more. */
+      const given = () => l.attempt !== attempt;
       l.state = 'starting';
       l.error = null;
       l.log = [];
       l.dev = undefined;
-      const log = (line: string) => say(l, line);
+      const log = (line: string) => {
+        if (!given()) say(l, line);
+      };
       try {
         const s = saved(id, name);
         mailTo.set(id, s.admin.email);
         if (!fs.existsSync(path.join(root, 'node_modules'))) await shell('npm install --no-audit --no-fund', root, log);
+        if (given()) return;
         await shell('npm run build', root, log);
+        if (given()) return;
         // a hosted database (D117) is used as given; otherwise the platform's own PostgreSQL
         let databaseUrl = hostedUrl;
         if (!databaseUrl) {
@@ -399,7 +421,9 @@ export function createRunner(homeDir: string) {
         const port = await freePort();
         const uploads = path.join(runsDir, id, 'uploads');
         fs.mkdirSync(uploads, { recursive: true });
+        if (given()) return;
         log(`Starting ${name} on port ${port}…`);
+        l.startedAt = new Date().toISOString();
         const child = spawn(process.execPath, [path.join('dist', 'core', 'server.js')], {
           cwd: root,
           windowsHide: true,
@@ -426,9 +450,12 @@ export function createRunner(homeDir: string) {
         // a Spring Boot core builds and starts Java first: give it time
         const deadline = Date.now() + 240_000;
         while (Date.now() < deadline) {
+          if (given()) return;
           if (l.child !== child) throw new Error(l.error ?? 'The server stopped.');
           if (await healthy(port)) {
-            l.embeddable = !!framer && (await framable(port, framer));
+            const embeddable = !!framer && (await framable(port, framer));
+            if (given()) return;
+            l.embeddable = embeddable;
             l.state = 'running';
             log(`Ready: http://localhost:${port}/admin`);
             return;
@@ -437,6 +464,7 @@ export function createRunner(homeDir: string) {
         }
         throw new Error('The server did not answer within 4 minutes.');
       } catch (e) {
+        if (given()) return;
         if (l.child) killTree(l.child);
         l.child = null;
         l.state = 'failed';
@@ -485,6 +513,7 @@ export function createRunner(homeDir: string) {
     stop(id: string) {
       const l = liveOf(id);
       l.state = 'stopped';
+      l.attempt = undefined;
       if (l.child) killTree(l.child);
       l.child = null;
       l.port = null;
@@ -494,6 +523,7 @@ export function createRunner(homeDir: string) {
       await Promise.allSettled(closing.map((work) => work()));
       for (const [, l] of live) {
         l.state = 'stopped';
+        l.attempt = undefined;
         if (l.child) killTree(l.child);
         l.child = null;
       }

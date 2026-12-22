@@ -22,7 +22,7 @@ import { useI18n } from '@/i18n/i18n';
 import { JobLog } from '@/jobs';
 import { Logo } from '@/Logo';
 
-type RunStatus = {
+export type RunStatus = {
   state: 'stopped' | 'starting' | 'running' | 'failed';
   port: number | null;
   url: string | null;
@@ -31,6 +31,8 @@ type RunStatus = {
   mails: { at: string; to: string; subject: string; code: string | null }[];
   error: string | null;
   embeddable: boolean;
+  /** When its server started: it reads the client's identity then, once (D167). */
+  startedAt?: string | null;
 };
 
 /** The platform's accent (D95), for a project whose colour cannot be read. */

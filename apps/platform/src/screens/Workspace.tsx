@@ -67,6 +67,7 @@ export type ProjectDetail = ProjectSummary & {
 const CodeTab = lazy(() => import('@/workspace/CodeTab'));
 const UpgradesTab = lazy(() => import('@/workspace/UpgradesTab'));
 const ModulesTab = lazy(() => import('@/workspace/ModulesTab'));
+const BrandTab = lazy(() => import('@/workspace/brand/BrandTab'));
 const ActivityTab = lazy(() => import('@/workspace/ActivityTab'));
 const UI_DEFAULT_LOCALES = [
   { code: 'fr', label: 'Français', dir: 'ltr' as const },
@@ -163,7 +164,9 @@ export function Workspace() {
   const project = useProject(id);
   // the section is in the address, chosen in the sidebar under the project (D116)
   const [params, setParams] = useSearchParams();
-  const tab = ['canvas', 'modules', 'code', 'upgrades', 'activity', 'backoffice'].includes(params.get('tab') ?? '')
+  const tab = ['canvas', 'modules', 'brand', 'code', 'upgrades', 'activity', 'backoffice'].includes(
+    params.get('tab') ?? '',
+  )
     ? params.get('tab')!
     : 'canvas';
   const setTab = (v: string) => setParams(v === 'canvas' ? {} : { tab: v });
@@ -236,6 +239,13 @@ export function Workspace() {
                 locales={p.site?.ok ? p.site.site.locales : UI_DEFAULT_LOCALES}
                 collections={p.site?.ok ? p.site.site.collections.filter((c) => !c.module).map((c) => c.name) : []}
               />
+            </Suspense>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="brand" className="mt-0 flex flex-1 flex-col rounded-none">
+          {tab === 'brand' ? (
+            <Suspense fallback={<Loader className="py-24" />}>
+              <BrandTab projectId={p.id} />
             </Suspense>
           ) : null}
         </TabsContent>

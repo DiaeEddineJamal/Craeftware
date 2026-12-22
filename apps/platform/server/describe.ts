@@ -7,6 +7,8 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readBrand, type BrandSite } from '@frescokit/cli';
+import type { Brand } from '@frescokit/schema';
 
 type Label = string | Record<string, string>;
 export type FieldSummary = {
@@ -22,7 +24,7 @@ export type SiteSummary = {
   name: string;
   locales: { code: string; label: string; dir: 'ltr' | 'rtl' }[];
   defaultLocale: string;
-  brand: { name: string; logo?: string; colors?: Record<string, string>; font?: string };
+  brand: Brand;
   pages: {
     slug: string;
     label: Label;
@@ -81,18 +83,30 @@ process.stdout.write(JSON.stringify({
 }));
 `;
 
-const newest = (dir: string): number =>
+const newest = (dir: string, except: readonly string[] = []): number =>
   fs.existsSync(dir)
     ? Math.max(
         0,
-        ...fs.readdirSync(dir, { withFileTypes: true }).map((e) => {
-          const p = path.join(dir, e.name);
-          return e.isDirectory() ? newest(p) : fs.statSync(p).mtimeMs;
-        }),
+        ...fs
+          .readdirSync(dir, { withFileTypes: true })
+          .filter((e) => !except.includes(e.name))
+          .map((e) => {
+            const p = path.join(dir, e.name);
+            return e.isDirectory() ? newest(p) : fs.statSync(p).mtimeMs;
+          }),
       )
     : 0;
+/**
+ * When the project's code last changed. Its identity is not code (D167): the server reads custom/brand.json
+ * and custom/assets as they are when it starts, so changing them asks for no build.
+ */
+const stampOf = (root: string) =>
+  Math.max(newest(path.join(root, 'custom'), ['brand.json', 'assets']), newest(path.join(root, 'core')));
 
 const cache = new Map<string, { stamp: number; result: Description }>();
+/** The last reading of each project, failed ones too, and the last one that worked: for its identity (D167). */
+const latest = new Map<string, { stamp: number; result: Description }>();
+const good = new Map<string, SiteSummary>();
 /** A read in progress per project: requests that arrive meanwhile share it (D129). */
 const reading = new Map<string, Promise<Description>>();
 
@@ -126,7 +140,15 @@ function run(
 export function describeSite(root: string): Promise<Description> {
   const going = reading.get(root);
   if (going) return going;
-  const p = read(root).finally(() => reading.delete(root));
+  // before reading: a change made meanwhile is read again
+  const stamp = stampOf(root);
+  const p = read(root)
+    .then((result) => {
+      latest.set(root, { stamp, result });
+      if (result.ok) good.set(root, result.site);
+      return result;
+    })
+    .finally(() => reading.delete(root));
   reading.set(root, p);
   return p;
 }
@@ -135,7 +157,7 @@ async function read(root: string): Promise<Description> {
   if (!fs.existsSync(path.join(root, 'node_modules', '@frescokit', 'schema')))
     return { ok: false, reason: 'not-installed', output: '' };
   const built = path.join(root, 'dist', 'custom', 'site', 'index.js');
-  const stamp = Math.max(newest(path.join(root, 'custom')), newest(path.join(root, 'core')));
+  const stamp = stampOf(root);
   const hit = cache.get(root);
   if (hit && hit.stamp === stamp && fs.existsSync(built)) return hit.result;
 
@@ -157,20 +179,60 @@ async function read(root: string): Promise<Description> {
 
 const HEX = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i;
 
+export type Reading = 'ok' | Extract<Description, { ok: false }>['reason'];
+
 /**
- * The project's own colour (D125): brand.colors.primary in its site definition (custom/site), the
- * colour chosen in the wizard. Read through describeSite when the project is installed; before that,
- * from custom/site/index.ts as written, without running it. Only a hex colour is returned, so the
- * value can go into a style as it is; anything else (a variable, oklch()) gives null.
+ * What a project's site definition says of its identity and menu (D167). `known` is false when it was never
+ * read in this launch (not installed, or it does not build): then the colour written in custom/site/index.ts,
+ * found without running it, and the folder's name, with no collections or settings.
+ * `how`: 'read' reads when the code changed since the last reading, whatever that one gave; 'fresh' again in
+ * any case; 'last' never runs anything.
+ */
+export async function brandSite(
+  root: string,
+  how: 'read' | 'fresh' | 'last',
+): Promise<{ site: BrandSite; summary: SiteSummary | null; known: boolean; reading: Reading }> {
+  let l = latest.get(root);
+  if (
+    how !== 'last' &&
+    (how === 'fresh' ||
+      !l ||
+      l.stamp !== stampOf(root) ||
+      // cheap to ask again, and an install changes the answer
+      (!l.result.ok && l.result.reason === 'not-installed'))
+  ) {
+    await describeSite(root);
+    l = latest.get(root);
+  }
+  const reading: Reading = !l ? 'not-installed' : l.result.ok ? 'ok' : l.result.reason;
+  const summary = good.get(root) ?? null;
+  if (summary) return { site: summary, summary, known: true, reading };
+  const file = path.join(root, 'custom', 'site', 'index.ts');
+  const code = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const primary = /colors\s*:\s*\{[^}]*?\bprimary\s*:\s*['"](#[0-9a-f]{3,6})['"]/i.exec(code)?.[1];
+  const name = path.basename(root);
+  return {
+    site: { name, brand: { name, ...(primary ? { colors: { primary } } : {}) } },
+    summary: null,
+    known: false,
+    reading,
+  };
+}
+
+/**
+ * The project's own colour (D125): the identity in effect, custom/brand.json over the site definition
+ * (D159). Only a hex colour is returned, so the value can go into a style as it is; anything else (a
+ * variable, oklch()) gives null.
  */
 export async function siteBrand(root: string): Promise<{ primary: string | null }> {
-  const d = await describeSite(root);
-  let primary: unknown = d.ok ? d.site.brand?.colors?.primary : undefined;
-  if (!d.ok) {
-    const file = path.join(root, 'custom', 'site', 'index.ts');
-    const code = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    primary = /colors\s*:\s*\{[^}]*?\bprimary\s*:\s*['"](#[0-9a-f]{3,6})['"]/i.exec(code)?.[1];
+  const { site } = await brandSite(root, 'read');
+  let brand = site.brand;
+  try {
+    brand = readBrand(root, site).brand;
+  } catch {
+    // a file that can't be read: the Brand tab says so, the card keeps the site definition's colour
   }
+  const primary = brand?.colors?.primary;
   return { primary: typeof primary === 'string' && HEX.test(primary) ? primary.toLowerCase() : null };
 }
 

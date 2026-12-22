@@ -13,7 +13,7 @@
   },
   "scripts": {
     "build": "tsc -b && npm run build -w @frescokit/admin && npm run build -w @frescokit/platform",
-    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p packages/ui && tsc -p packages/admin && tsc -p apps/platform",
+    "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p packages/ui && tsc -p packages/admin && tsc -p apps/platform && tsc -p apps/platform/preview",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

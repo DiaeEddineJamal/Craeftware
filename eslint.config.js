@@ -39,7 +39,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/admin/src/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}', 'apps/platform/src/**/*.{ts,tsx}'],
+    files: [
+      'packages/admin/src/**/*.{ts,tsx}',
+      'packages/ui/src/**/*.{ts,tsx}',
+      'apps/platform/{src,preview}/**/*.{ts,tsx}',
+    ],
     plugins: { 'react-hooks': reactHooks },
     languageOptions: { globals: { ...globals.browser } },
     rules: {

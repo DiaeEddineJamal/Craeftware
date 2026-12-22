@@ -184,6 +184,31 @@ describe('reading a project’s site definition', () => {
     expect((await json(await api(`/api/projects/${projectId(acme)}/brand`))).body).toEqual({ primary: '#2563eb' });
   }, 400_000);
 
+  it('reads its identity and menu, and saving it builds nothing (D167)', async () => {
+    const read = async () => json(await api(`/api/projects/${projectId(acme)}/identity`));
+    const before = (await read()).body;
+    expect(before).toMatchObject({ known: true, reading: 'ok', applies: true, site: { defaultLocale: 'fr' } });
+    expect(before.menu.map((m: any) => m.key)).toContain('collection:news');
+    expect(before.site.pages.map((p: any) => p.slug)).toContain('home');
+    const built = path.join(acme, 'dist', 'custom', 'site', 'index.js');
+    const stamp = fs.statSync(built).mtimeMs;
+    const save = (file: unknown, version: string) =>
+      api(`/api/projects/${projectId(acme)}/identity`, { method: 'PUT', body: JSON.stringify({ file, version }) });
+    // an entry the menu doesn't have is refused: now it is known
+    expect((await json(await save({ menu: [{ key: 'nope' }] }, before.version))).body.problems[0].code).toBe(
+      'menu_key',
+    );
+    const saved = await json(await save({ colors: { primary: '#0f766e' } }, before.version));
+    expect(saved.status).toBe(200);
+    // older than custom/brand.json now, and still not built again
+    const started = Date.now();
+    expect((await json(await api(`/api/projects/${projectId(acme)}`))).body.site.ok).toBe(true);
+    expect((await read()).body.file).toEqual({ colors: { primary: '#0f766e' } });
+    expect(fs.statSync(built).mtimeMs).toBe(stamp);
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect((await json(await api(`/api/projects/${projectId(acme)}/brand`))).body).toEqual({ primary: '#0f766e' });
+  }, 60_000);
+
   it('rebuilds after a change without holding up the other requests (D129)', async () => {
     // a change in custom/ (an Apply, say) makes the next reading build the project again
     fs.appendFileSync(path.join(acme, 'custom', 'hooks.ts'), '\n// changed\n');
@@ -257,6 +282,14 @@ describe('a new client from the wizard', () => {
     );
     expect(bad).toMatchObject({ status: 400, body: { error: 'site_invalid' } });
     expect(bad.body.problems).toContain('privacy.email: an e-mail address');
+    // the identity's own problems, for each to show at its field (D167)
+    const name = await json(
+      await api('/api/projects/new', {
+        method: 'POST',
+        body: JSON.stringify({ site: { ...site, name: 'x'.repeat(81) } }),
+      }),
+    );
+    expect(name).toMatchObject({ status: 400, body: { fields: [{ path: 'name', code: 'text' }] } });
   });
 });
 
@@ -646,6 +679,11 @@ describe('projects from scratch (D126)', () => {
       ['POST', 'modules/from-library'],
       ['GET', 'database'],
       ['PUT', 'database'],
+      ['GET', 'identity'],
+      ['PUT', 'identity'],
+      ['POST', 'identity/assets/logo'],
+      ['GET', 'identity/assets/logo.png'],
+      ['POST', 'install'],
     ];
     for (const [method, route] of routes) {
       const r = await json(

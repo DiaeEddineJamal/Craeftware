@@ -1671,3 +1671,20 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **A site's own block** replaces a ready-made one of the same name.
 - **Alternative:** a rendering package, not before two client projects need it.
 - **Decided by:** Luzi (all four groups of blocks, 2026-12-21); details by Claude, open to review.
+
+## D167. The Brand tab
+
+- **What:** a Brand tab in a template project's workspace edits every field of the client's identity (D159) without code or AI. A project from scratch has no back office, so no tab, and the routes refuse it.
+- **One source:** the form edits the whole `custom/brand.json`. Checks, merge and look are `@frescokit/schema`'s and the CLI's functions, in the page as on the server. A few more moved there from the engine (`initialIcon`, `clientFont`, `mailLogos`, `menuLabel`), so the engine and the preview can't drift apart.
+- **The preview is the back office itself:** its sign-in page, shell and list of pages, built from their sources into a page of their own (`apps/platform/preview`) and shown in a frame; the e-mail is the engine's `mailLayout`. It gets the project's real pages and collections, and is inert. Compared with a running project on 2026-12-22, light and dark, French and Arabic, 1120 and 390 wide.
+- **That page alone may be framed**, by the platform only, and its policy allows no connection: it shares the platform's address, so it must not be able to call the API.
+- **A save** sends the version that was read. If the file changed meanwhile, nothing is written: one takes the other version, or puts one's own changes over it, field by field. Leaving with changes asks.
+- **Files** are checked in the page as they are chosen and sent only with the save, so what was tried and dropped never reaches the client's repository. An SVG is served with a policy that lets it run nothing. Files no longer used are not deleted: the client's code may name them (as in D164).
+- **"Original"** is the site definition's value. The wizard writes the same values in both places, so the tab compares values rather than saying where each is written.
+- **Before the project is installed** the menu and the original values are unknown: the tab says so, offers to install, and edits the rest.
+- **Saving builds nothing:** the identity is not code, so it no longer counts as a change to the project's code. A running local back office reads it at start: the tab offers to restart it. The client sees it at the next deployment, once the change is committed; the tab has no Commit button of its own.
+- **A project whose core is older than D159** ignores the file: the tab says so and points to Upgrades.
+- **SVG files with a plain `<!DOCTYPE svg …>` line** (older Illustrator exports) are accepted; one that declares entities is still refused.
+- **The wizard** checks the identity as the tab does, shows each problem in the interface's language, offers the back office's fonts, and no longer takes a logo's web address, which the project refused at the last step.
+- **Alternatives:** a drawing of the back office with its own styles (it would lie sooner or later); showing the running back office (it needs a build and a database, and shows only what is saved); uploading files as they are chosen (leftovers in the client's repository).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

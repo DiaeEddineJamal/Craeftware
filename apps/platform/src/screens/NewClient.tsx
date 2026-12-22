@@ -9,6 +9,7 @@ import { BorderBeam } from 'border-beam';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { BRAND_FONTS, BRAND_TEXT_MAX, brandFont, checkBrandAsset, type BrandProblem } from '@frescokit/schema';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Spinner } from '@frescokit/ui/loader';
@@ -22,7 +23,7 @@ import { RadioGroup, RadioGroupItem } from '@frescokit/ui/motion/radio';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
-import { api, errorKey, useSession } from '@/api';
+import { api, errorKey, PlatformError, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { DatabaseChoice, databaseBody, databaseValid, type DatabaseValue } from './DatabaseChoice';
 import { JobLog, useJob } from '@/jobs';
@@ -53,7 +54,12 @@ export function readTokens(json: unknown): { primary?: string; font?: string } {
     const name = path.join('.').toLowerCase();
     if (typeof value === 'string') {
       if (!out.primary && /primary|brand/.test(name) && HEX.test(value)) out.primary = value.toLowerCase();
-      if (!out.font && /font|family/.test(name) && !HEX.test(value) && !/^\d/.test(value)) out.font = value;
+      if (!out.font && /font|family/.test(name) && !HEX.test(value) && !/^\d/.test(value))
+        // a stack (`Inter, sans-serif`): its first family is the one chosen
+        out.font = value
+          .split(',')[0]!
+          .trim()
+          .replace(/^['"]|['"]$/g, '');
       return;
     }
     for (const [k, v] of Object.entries(node)) if (!k.startsWith('$')) walk(v, [...path, k]);
@@ -61,30 +67,6 @@ export function readTokens(json: unknown): { primary?: string; font?: string } {
   walk(json, []);
   return out;
 }
-
-/** Common site fonts on Google Fonts, and whether each also draws Arabic (BRIEF §5). */
-const FONTS: [string, boolean][] = [
-  ['Inter', false],
-  ['Geist', false],
-  ['IBM Plex Sans', false],
-  ['IBM Plex Sans Arabic', true],
-  ['Noto Sans Arabic', true],
-  ['Readex Pro', true],
-  ['Cairo', true],
-  ['Tajawal', true],
-  ['Almarai', true],
-  ['Rubik', true],
-  ['DM Sans', false],
-  ['Manrope', false],
-  ['Poppins', false],
-  ['Montserrat', false],
-  ['Roboto', false],
-  ['Open Sans', false],
-  ['Lato', false],
-  ['Work Sans', false],
-  ['Playfair Display', false],
-  ['Fraunces', false],
-];
 
 const STEPS: MessageKey[] = [
   'step_name',
@@ -109,11 +91,13 @@ export function NewClient() {
   const [backend, setBackend] = useState<'express' | 'nest' | 'spring'>('express');
   const [modules, setModules] = useState<Module[]>(['news', 'contact']);
   const [primary, setPrimary] = useState('#2563eb');
-  const [font, setFont] = useState('');
-  const [logo, setLogo] = useState('');
+  // one the back office has too (D167); another is for the site alone
+  const [font, setFont] = useState(BRAND_FONTS[0]!.name);
   // a logo dropped or browsed (D108): sent with the request, saved in the project's custom/assets
   const [logoItems, setLogoItems] = useState<AttachmentUploadItem[]>([]);
-  const [logoFile, setLogoFile] = useState<{ type: string; data: string } | null>(null);
+  const [logoFile, setLogoFile] = useState<{ name: string; data: string } | null>(null);
+  const [logoReading, setLogoReading] = useState(false);
+  const [logoProblem, setLogoProblem] = useState<BrandProblem | null>(null);
   const [locales, setLocales] = useState<Locale[]>(['fr', 'en', 'ar']);
   const [defaultLocale, setDefaultLocale] = useState<Locale>(locale);
   const [address, setAddress] = useState('');
@@ -127,7 +111,7 @@ export function NewClient() {
     1: !!name.trim(),
     2: databaseValid(database),
     3: true,
-    4: HEX.test(primary) && (!!logoFile || !logo || /^(https?:\/\/|\/)\S+$/.test(logo)),
+    4: HEX.test(primary) && !logoReading,
     5: locales.length > 0 && locales.includes(defaultLocale),
     6: !!address.trim() && EMAIL.test(email),
   };
@@ -149,7 +133,7 @@ export function NewClient() {
             locales,
             defaultLocale,
             modules,
-            brand: { primary, font: font.trim() || undefined, logo: logoFile ? undefined : logo.trim() || undefined },
+            brand: { primary, font: font.trim() || undefined },
             privacy: { address: address.trim(), email: email.trim() },
           },
           frontend,
@@ -161,6 +145,28 @@ export function NewClient() {
       }),
     onSuccess: ({ job }) => follow(job),
   });
+
+  /** Checked as the project will check it, before the last step (D167). */
+  const onLogo = async (file: File) => {
+    setLogoReading(true);
+    setLogoProblem(null);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const checked = checkBrandAsset('logo', file.name, bytes);
+      if ('problem' in checked) {
+        setLogoProblem(checked.problem);
+        setLogoItems([]);
+        return setLogoFile(null);
+      }
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      setLogoFile({ name: file.name, data: btoa(binary) });
+    } finally {
+      setLogoReading(false);
+    }
+  };
+  const refused = (generate.error instanceof PlatformError ? generate.error.details.fields : undefined) as
+    BrandProblem[] | undefined;
 
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
   const onTokens = async (file: File | undefined) => {
@@ -252,6 +258,7 @@ export function NewClient() {
                 <Label htmlFor="client-name">{t('client_name')}</Label>
                 <Input
                   id="client-name"
+                  maxLength={BRAND_TEXT_MAX.name}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Acme Motors"
@@ -334,29 +341,28 @@ export function NewClient() {
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="font">{t('font')}</Label>
-                  {/* Rare UI's orbit list (D101): turn through common site fonts; any other one is typed below */}
+                  {/* Rare UI's orbit list (D101): turn through the back office's fonts; another one is typed below */}
                   <div className="rounded-lg border bg-background-subtle">
                     <OrbitList
                       aria-label={t('font')}
                       // it moves only when turned: playing by itself would change the chosen font
                       autoPlay={false}
                       className="h-56 text-base"
-                      items={FONTS.map(([name, arabic]) => ({
-                        id: name,
-                        label: name,
-                        meta: arabic ? (
-                          <span className="text-xs text-foreground-subtle">{t('font_arabic')}</span>
-                        ) : null,
-                      }))}
-                      value={Math.max(
-                        0,
-                        FONTS.findIndex(([name]) => name === font),
-                      )}
-                      onValueChange={(i) => setFont(FONTS[i]![0])}
+                      items={BRAND_FONTS.map((f) => ({ id: f.key, label: f.name, meta: null }))}
+                      value={Math.max(0, BRAND_FONTS.indexOf(brandFont(font) ?? BRAND_FONTS[0]!))}
+                      onValueChange={(i) => setFont(BRAND_FONTS[i]!.name)}
                     />
                   </div>
-                  <Input id="font" value={font} onChange={(e) => setFont(e.target.value)} placeholder="Inter" />
-                  <p className="text-xs text-muted-foreground">{t('font_lead')}</p>
+                  <Input
+                    id="font"
+                    dir="ltr"
+                    value={font}
+                    onChange={(e) => setFont(e.target.value)}
+                    aria-describedby="font-lead"
+                  />
+                  <p id="font-lead" className="text-xs text-pretty text-muted-foreground" aria-live="polite">
+                    {t(font.trim() && !brandFont(font) ? 'font_site_only' : 'font_lead')}
+                  </p>
                 </div>
                 <div className="grid gap-1.5">
                   <span className="text-sm font-medium">{t('logo')}</span>
@@ -379,31 +385,17 @@ export function NewClient() {
                       if (!items.length) setLogoFile(null);
                     }}
                     onFilesAdded={(_items, files) => {
-                      const file = files[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () =>
-                        setLogoFile({ type: file.type, data: String(reader.result).split(',')[1] ?? '' });
-                      reader.readAsDataURL(file);
+                      if (files[0]) void onLogo(files[0]);
                     }}
                     onFilesRejected={(_files, reason) =>
                       toast.error(t(reason === 'too-large' ? 'logo_too_large' : 'logo_one'))
                     }
                   />
-                  {logoFile ? null : (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="logo" className="text-xs font-normal text-muted-foreground">
-                        {t('logo_or_url')}
-                      </Label>
-                      <Input
-                        id="logo"
-                        dir="ltr"
-                        value={logo}
-                        onChange={(e) => setLogo(e.target.value)}
-                        placeholder="https://…"
-                      />
-                    </div>
-                  )}
+                  {logoProblem ? (
+                    <p role="alert" className="text-xs text-destructive">
+                      {logoProblem.message[locale]}
+                    </p>
+                  ) : null}
                 </div>
                 <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-primary-ink hover:underline">
                   <FileArrowUp className="size-4" />
@@ -485,7 +477,17 @@ export function NewClient() {
                   </dl>
                 </BorderBeam>
                 <Checkbox checked={install} onCheckedChange={setInstall} label={t('install_too')} disabled={running} />
-                {generate.error ? <p className="text-sm text-destructive">{t(errorKey(generate.error))}</p> : null}
+                {generate.error ? (
+                  <div role="alert" className="grid gap-1 text-sm text-destructive">
+                    <p>{t(errorKey(generate.error))}</p>
+                    {refused?.map((p) => (
+                      <p key={`${p.path}${p.code}`}>
+                        {t(p.path === 'name' ? 'client_name' : p.path === 'logo' ? 'logo' : 'primary_colour')} ·{' '}
+                        {p.message[locale]}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
                 <JobLog lines={lines} />
               </div>
             )}

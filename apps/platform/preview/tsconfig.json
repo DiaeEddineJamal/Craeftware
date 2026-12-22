@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@/*": ["../../../packages/admin/src/*"],
+      "@frescokit/ui/*": ["../../../packages/ui/src/*"]
+    }
+  },
+  "include": [".", "../vite.preview.config.ts"]
+}

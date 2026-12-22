@@ -6,7 +6,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -b server && vite build",
+    "build": "tsc -b server && vite build && vite build -c vite.preview.config.ts",
     "dev": "vite",
     "start": "node dist/server/main.js"
   },
@@ -22,6 +22,9 @@
     "simple-icons": "^16.41.0"
   },
   "devDependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "@frescokit/ui": "0.1.0",
     "@monaco-editor/react": "^4.7.0",

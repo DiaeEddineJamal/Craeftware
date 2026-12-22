@@ -67,7 +67,7 @@ describe('the wizard’s logo', () => {
       body: JSON.stringify({
         site: site('Logo Garage'),
         install: false,
-        logoFile: { type: 'image/png', data: PNG.toString('base64') },
+        logoFile: { name: 'My logo.PNG', data: PNG.toString('base64') },
       }),
     });
     expect(r.status).toBe(200);
@@ -80,18 +80,28 @@ describe('the wizard’s logo', () => {
     );
   }, 120_000);
 
-  it('refuses a file that is not an image', async () => {
-    const r = await api('/api/projects/new', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        site: site('Bad Logo'),
-        install: false,
-        logoFile: { type: 'text/html', data: Buffer.from('<script>').toString('base64') },
-      }),
-    });
-    expect(r.status).toBe(400);
-    expect((await r.json()).problems).toContain('logo: a PNG, JPEG, SVG or WebP image');
+  it('refuses at its field one that is not a picture, or that carries code, before making anything', async () => {
+    const refused = async (name: string, content: string) => {
+      const r = await api('/api/projects/new', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          site: site('Bad Logo'),
+          install: false,
+          logoFile: { name, data: Buffer.from(content).toString('base64') },
+        }),
+      });
+      const body = await r.json();
+      return [r.status, body.error, ...body.fields.map((f: any) => `${f.path}: ${f.code}`)];
+    };
+    expect(await refused('logo.html', '<script>')).toEqual([400, 'site_invalid', 'logo: file_type']);
+    expect(await refused('logo.png', '<script>')).toEqual([400, 'site_invalid', 'logo: file_content']);
+    expect(await refused('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')).toEqual([
+      400,
+      'site_invalid',
+      'logo: svg_unsafe',
+    ]);
+    expect(fs.existsSync(path.join(projects, 'bad-logo'))).toBe(false);
   });
 });
 

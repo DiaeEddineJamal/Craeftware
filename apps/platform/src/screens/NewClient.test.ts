@@ -16,6 +16,10 @@ describe('the new client wizard', () => {
       }),
     ).toEqual({ primary: '#0f766e', font: 'Inter' });
     expect(readTokens({ colors: { primary: { value: '#2563eb' } } })).toEqual({ primary: '#2563eb' });
+    // a stack of families: the first is the one chosen
+    expect(readTokens({ font: { family: { $value: "'IBM Plex Sans Arabic', sans-serif" } } })).toEqual({
+      font: 'IBM Plex Sans Arabic',
+    });
     expect(readTokens({ spacing: { 1: { $value: '4px' } } })).toEqual({});
   });
 });

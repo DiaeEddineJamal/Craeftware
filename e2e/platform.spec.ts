@@ -1,7 +1,7 @@
 /*
  * The platform end to end (PLAN-phase-5), in a real browser, against e2e/platform-serve.mjs: the
  * session, the empty dashboard, a new client from the wizard (generated and installed for real),
- * its canvas and side panel, the code tab's read-only core, the upgrades view, a module built with
+ * its canvas and side panel, the code tab's read-only core, the upgrades view, its identity in the Brand tab, a module built with
  * the module builder and shown on the canvas, a (fake) AI CLI's proposal applied, then dark mode and Arabic, each screen checked with axe.
  */
 import { execFileSync } from 'node:child_process';
@@ -137,6 +137,32 @@ test('finds the new project up to date in the upgrades view', async () => {
     .click();
   await expect(page.getByText(/Le cœur est à jour avec ce FrescoKit/)).toBeVisible({ timeout: 120_000 });
   await accessible(page);
+});
+
+// the client's identity (D167): changed in the form, seen at once in the back office's own page, then saved
+test('sets the client’s identity, with a preview that follows, accessibly', async () => {
+  test.setTimeout(3 * 60_000);
+  await page
+    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('button', { name: 'Identité', exact: true })
+    .click();
+  const button = page.frameLocator('iframe').getByText('Continuer', { exact: true });
+  await expect(button).toBeVisible({ timeout: 60_000 });
+  await page.locator('#brand-colors-primary').fill('#0f766e');
+  await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+  await page.getByRole('button', { name: 'Page de connexion' }).click();
+  await page.getByLabel('Titre').fill('Bienvenue à l’Atlas');
+  await expect(page.frameLocator('iframe').getByText('Bienvenue à l’Atlas')).toBeAttached();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Masquer « Corbeille »' }).click();
+  await expect(page.getByText('3 modifications non enregistrées')).toBeVisible();
+  await accessible(page);
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText(/^Enregistré dans le projet/)).toBeVisible({ timeout: 30_000 });
+  const file = path.join(process.env.E2E_PLATFORM_STATE!, 'clients', 'atlas-cafe', 'custom', 'brand.json');
+  const brand = JSON.parse(fs.readFileSync(file, 'utf8'));
+  expect(brand).toMatchObject({ colors: { primary: '#0f766e' }, signIn: { title: { fr: 'Bienvenue à l’Atlas' } } });
+  expect(brand.menu).toContainEqual({ key: 'bin', hidden: true });
 });
 
 test('builds a module, and finds it on the canvas', async () => {

@@ -14,6 +14,7 @@ import {
   Keyboard,
   MagnifyingGlass,
   PaintBrushBroad,
+  Palette,
   Graph,
   Cube,
   ArrowCircleUp,
@@ -75,6 +76,7 @@ import { UsageWindow } from './UsageWindow';
 const SECTIONS = [
   ['canvas', Graph, 'tab_canvas'],
   ['modules', Cube, 'tab_modules'],
+  ['brand', Palette, 'tab_brand'],
   ['code', Code, 'tab_code'],
   ['upgrades', ArrowCircleUp, 'tab_upgrades'],
   ['activity', Pulse, 'tab_activity'],

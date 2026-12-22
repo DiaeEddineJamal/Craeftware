@@ -13,6 +13,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import {
   applyUpgrade,
   BACKENDS,
+  BrandError,
   checkSiteOptions,
   CliError,
   create,
@@ -22,8 +23,10 @@ import {
   REPO,
   planUpgrade,
   projectName,
+  siteBrandProblems,
   type SiteOptions,
 } from '@frescokit/cli';
+import { BRAND_ASSET_PATHS, BRAND_ASSETS, brandProblem, checkBrandAsset, type BrandProblem } from '@frescokit/schema';
 import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type CliName, type LimitHit } from './ai.js';
 import {
   contextFor,
@@ -63,6 +66,15 @@ import { createJobs, run } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan } from './commit.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
+import {
+  identityOf,
+  IdentityError,
+  isAssetKind,
+  LARGEST_ASSET,
+  readAsset,
+  saveAsset,
+  saveIdentity,
+} from './identity.js';
 import { activityOf } from './activity.js';
 import { createRunner, track } from './runner.js';
 import { CHECK_LIMIT, lacksDependencies, runCommand } from './commands.js';
@@ -112,6 +124,19 @@ const MAX_IMPORT = 50;
 const MAX_CONTEXT_SUMMARY = 24_000;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
+/** Where the Brand tab's preview is built and served (vite.preview.config.ts, D167). */
+const BRAND_PREVIEW = '/brand-preview/';
+const PREVIEW_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' blob:",
+  "frame-ancestors 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
 
 export type PlatformOptions = {
   home: Home;
@@ -278,7 +303,11 @@ export function createPlatform({
     const origin = req.headers.origin;
     if (!LOCAL_HOST.test(req.headers.host ?? '') || (origin && !LOCAL_ORIGIN.test(origin)))
       return res.status(403).json({ error: 'not_local' });
-    res.setHeader('X-Frame-Options', 'DENY');
+    // the Brand tab shows the back office's own screens in a frame of this address (D167): the only page that may
+    // be framed, and the only thing it can do is draw. It cannot call the API, whose session is on this address too
+    const preview = req.path.startsWith(BRAND_PREVIEW);
+    res.setHeader('X-Frame-Options', preview ? 'SAMEORIGIN' : 'DENY');
+    if (preview) res.setHeader('Content-Security-Policy', PREVIEW_POLICY);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   });
@@ -669,7 +698,9 @@ export function createPlatform({
     const dev = devFor(req.params.id!);
     const root = projectRoot(req.params.id!);
     const name = path.basename(root);
-    if (req.query.restart === '1') runner.stop(req.params.id!);
+    // one that is starting goes on: a second click must not begin another beside it
+    if (req.query.restart === '1' && runner.status(req.params.id!, name).state !== 'starting')
+      runner.stop(req.params.id!);
     if (dev) {
       void runner.startDev(req.params.id!, root, dev.command, dev.url);
       return res.json(runner.status(req.params.id!, name));
@@ -695,6 +726,80 @@ export function createPlatform({
   api.get('/projects/:id/brand', async (req, res) => {
     templateOnly(req.params.id!);
     res.json(await siteBrand(projectRoot(req.params.id!)));
+  });
+  /**
+   * The client's identity, for the Brand tab (D167): read, saved whole when nobody changed it meanwhile,
+   * and its pictures and fonts. A project from scratch has no back office, so none of it.
+   */
+  api.get('/projects/:id/identity', async (req, res) => {
+    templateOnly(req.params.id!);
+    res.json(await identityOf(projectRoot(req.params.id!), { fresh: req.query.fresh === '1' }));
+  });
+  api.put('/projects/:id/identity', async (req, res) => {
+    templateOnly(req.params.id!);
+    const root = projectRoot(req.params.id!);
+    const { file, version } = req.body ?? {};
+    // without a version the write would not look for someone else's change
+    if (typeof version !== 'string' || !file || typeof file !== 'object') throw new PlatformError(400, 'bad_request');
+    const r = await saveIdentity(root, file, version);
+    if ('current' in r) throw new PlatformError(409, 'identity_changed', { current: r.current });
+    res.json(r.saved);
+  });
+  /**
+   * A picture or a font, saved in custom/assets: the body is the file, `?name=` its name. The one type taken
+   * is one a page of another local address can't send without being asked first (CORS), and never is allowed.
+   */
+  api.post(
+    '/projects/:id/identity/assets/:kind',
+    (req, _res, next) => {
+      templateOnly(req.params.id!);
+      projectRoot(req.params.id!);
+      const kind = req.params.kind!;
+      if (!isAssetKind(kind)) throw new PlatformError(404, 'file_unknown');
+      if (!/^application\/octet-stream\b/i.test(req.headers['content-type'] ?? ''))
+        throw new PlatformError(415, 'bad_request');
+      const { maxBytes } = BRAND_ASSETS[kind];
+      if (Number(req.headers['content-length']) > maxBytes)
+        throw new BrandError([
+          brandProblem(BRAND_ASSET_PATHS[kind], 'file_too_big', { max: Math.round(maxBytes / 1024) }),
+        ]);
+      next();
+    },
+    express.raw({ type: 'application/octet-stream', limit: LARGEST_ASSET }),
+    (req, res) => {
+      const kind = req.params.kind as keyof typeof BRAND_ASSETS;
+      const bytes = Buffer.isBuffer(req.body) ? req.body : new Uint8Array();
+      res.json(saveAsset(projectRoot(req.params.id!), kind, String(req.query.name ?? ''), bytes));
+    },
+  );
+  /**
+   * One of them, for the preview. An SVG is on this very address, where the session is: as the engine does at
+   * /assets (D108), its policy keeps it from running or loading anything, however it is opened.
+   */
+  api.get('/projects/:id/identity/assets/:name', (req, res) => {
+    templateOnly(req.params.id!);
+    const found = readAsset(projectRoot(req.params.id!), req.params.name!);
+    if (!found) throw new PlatformError(404, 'file_unknown');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    // the wizard's logo keeps its name when it is replaced by hand: asked again each time (ETag)
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.type(found.contentType).send(Buffer.from(found.bytes));
+  });
+  /** Installs a project's packages, as a job: what reading its site definition needs first. */
+  const installing = new Map<string, string>();
+  api.post('/projects/:id/install', (req, res) => {
+    const id = req.params.id!;
+    templateOnly(id);
+    const root = projectRoot(id);
+    if (!req.is('application/json')) throw new PlatformError(415, 'bad_request');
+    if (!installing.has(id)) {
+      const job = jobs.start('install', (log) =>
+        run('npm install --no-audit --no-fund', root, log).finally(() => installing.delete(id)),
+      );
+      installing.set(id, job.id);
+    }
+    res.json({ job: installing.get(id) });
   });
   /** The project's commits over the last year, from its git history (D108). */
   api.get('/projects/:id/activity', (req, res) => {
@@ -1992,30 +2097,25 @@ export function createPlatform({
     const frontend = String(req.body?.frontend ?? 'by-hand');
     const backend = String(req.body?.backend ?? 'express');
     // a logo dropped in the wizard (D108): saved in custom/assets, which the project serves at /assets
-    const logoFile = req.body?.logoFile as { type?: string; data?: string } | undefined;
-    const LOGO: Record<string, string> = {
-      'image/png': 'png',
-      'image/jpeg': 'jpg',
-      'image/svg+xml': 'svg',
-      'image/webp': 'webp',
-    };
+    const logoFile = req.body?.logoFile as { name?: string; data?: string } | undefined;
     let assets: Record<string, Uint8Array> | undefined;
-    const logoProblems: string[] = [];
+    // the identity's problems, for each to show at its field in the person's language (D167)
+    const fields: BrandProblem[] = [];
     if (logoFile && site?.brand) {
-      const ext = LOGO[String(logoFile.type)];
       const bytes = Buffer.from(String(logoFile.data ?? ''), 'base64');
-      if (!ext) logoProblems.push('logo: a PNG, JPEG, SVG or WebP image');
-      else if (!bytes.length || bytes.length > 1024 * 1024) logoProblems.push('logo: up to 1 MB');
+      const checked = checkBrandAsset('logo', String(logoFile.name ?? ''), bytes);
+      if ('problem' in checked) fields.push(checked.problem);
       else {
-        assets = { [`logo.${ext}`]: bytes };
-        site.brand.logo = `/assets/logo.${ext}`;
+        assets = { [`logo.${checked.extension}`]: bytes };
+        site.brand.logo = `/assets/logo.${checked.extension}`;
       }
     }
     const problems = site ? checkSiteOptions(site) : ['site is required'];
-    problems.push(...logoProblems);
+    problems.push(...fields.map((p) => `brand.${p.path}: ${p.message.en}`));
+    if (site) fields.push(...siteBrandProblems(site));
     if (!(FRONTENDS as readonly string[]).includes(frontend)) problems.push('frontend');
     if (!(BACKENDS as readonly string[]).includes(backend)) problems.push('backend');
-    if (problems.length) throw new PlatformError(400, 'site_invalid', { problems });
+    if (problems.length) throw new PlatformError(400, 'site_invalid', { problems, fields });
     const folder = path.join(home.read().projectsDir, projectName(site.name));
     if (fs.existsSync(folder) && fs.readdirSync(folder).length)
       throw new PlatformError(400, 'folder_exists', { folder });
@@ -2084,7 +2184,8 @@ export function createPlatform({
 
   if (uiDir && fs.existsSync(path.join(uiDir, 'index.html'))) {
     app.use(express.static(uiDir, { index: false }));
-    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(uiDir, 'index.html')));
+    // a preview that isn't built is missing, not the platform inside itself
+    app.get(/^(?!\/api\/|\/brand-preview\/).*/, (_req, res) => res.sendFile(path.join(uiDir, 'index.html')));
   }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
@@ -2101,13 +2202,18 @@ export function createPlatform({
       err instanceof MemoryError ||
       err instanceof ConnectorError ||
       err instanceof TerminalError ||
-      err instanceof BridgeError
+      err instanceof BridgeError ||
+      err instanceof IdentityError
     )
       return res.status(err.status).json({ error: err.code });
     if (err instanceof ModuleProblem)
       return res
         .status(err.status)
         .json({ error: err.code, ...(err.problems.length ? { problems: err.problems } : {}) });
+    if (err instanceof BrandError) return res.status(400).json({ error: 'identity_invalid', problems: err.problems });
+    // a body the parsers refuse (Express): the page's mistake, not the platform's
+    if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large' });
+    if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_request' });
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });

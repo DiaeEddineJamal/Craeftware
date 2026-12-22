@@ -8,7 +8,8 @@ import { defineConfig } from 'vitest/config';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // The platform's UI, served by its local server (server/, DECISIONS.md D44). In development,
-// `npm run dev -w @frescokit/platform` proxies /api to a server started with `npm run platform`.
+// `npm run dev -w @frescokit/platform` proxies /api and the built preview of the
+// back office (vite.preview.config.ts) to a server started with `npm run platform`.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -16,7 +17,7 @@ export default defineConfig({
     alias: { '@': path.join(here, 'src'), '@frescokit/ui': path.join(here, '../../packages/ui/src') },
     conditions: ['source', ...defaultClientConditions],
   },
-  server: { port: 4401, proxy: { '/api': 'http://localhost:4400' } },
+  server: { port: 4401, proxy: { '/api': 'http://localhost:4400', '/brand-preview': 'http://localhost:4400' } },
   build: {
     outDir: 'dist/ui',
     emptyOutDir: true,
