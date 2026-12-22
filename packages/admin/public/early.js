@@ -3,6 +3,7 @@
  * theme and the language, so the page never shows in the wrong one for a moment. The app then keeps
  * them (ui/theme/theme.tsx, i18n/i18n.tsx), with the same rules.
  */
+/* global document, matchMedia */
 (function () {
   try {
     var root = document.documentElement;
@@ -22,7 +23,7 @@
       })[0];
     root.lang = wanted || 'fr';
     root.dir = root.lang === 'ar' ? 'rtl' : 'ltr';
-  } catch (e) {
+  } catch {
     /* the app sets them a moment later */
   }
 })();
