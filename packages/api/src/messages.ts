@@ -291,6 +291,11 @@ const catalogue = {
     en: 'This submission is only kept for a legal obligation: it can no longer be changed.',
     ar: 'هذا الطلب محفوظ فقط لالتزام قانوني ولا يمكن تعديله.',
   },
+  undrawn_warning: {
+    fr: '« {label} » n’est pas prévu sur votre site. Les visiteurs pourraient ne rien voir à cet endroit : vérifiez avec l’aperçu, ou demandez à votre prestataire.',
+    en: '“{label}” is not planned on your site. Visitors may see nothing there: check with the preview, or ask your provider.',
+    ar: '«{label}» غير مُعد على موقعك. قد لا يرى الزوار شيئا في هذا المكان: تحقق بالمعاينة، أو اسأل مزود الخدمة.',
+  },
   sensitive_field_warning: {
     fr: 'Le champ « {label} » semble demander une donnée sensible (loi 09-08, art. 21) : il faut une autorisation de la CNDP avant de la collecter.',
     en: 'The field “{label}” seems to ask for sensitive data (law 09-08 art. 21): collecting it needs a CNDP authorisation first.',
@@ -387,6 +392,11 @@ const catalogue = {
     fr: 'Fichier trop volumineux (250 Mo maximum).',
     en: 'File too large (250 MB maximum).',
     ar: 'الملف كبير جدا (250 ميغابايت كحد أقصى).',
+  },
+  upload_full: {
+    fr: 'Plus assez de place : {left} Mo libres sur {max} Mo. Supprimez des fichiers de la médiathèque, ou demandez plus de place à votre prestataire.',
+    en: 'Not enough room: {left} MB left of {max} MB. Delete files from the media library, or ask your provider for more room.',
+    ar: 'المساحة غير كافية: بقي {left} ميغابايت من {max}. احذف ملفات من مكتبة الوسائط، أو اطلب مساحة أكبر من مزود الخدمة.',
   },
   upload_too_many: {
     fr: 'Trop de fichiers en une fois (30 maximum).',

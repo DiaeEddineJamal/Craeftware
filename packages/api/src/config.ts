@@ -28,6 +28,8 @@ export type ApiOptions = {
   trustProxy?: boolean | number | string;
   /** Where uploaded media go. Default: local disk in `./uploads`, served at `/uploads`. */
   storage?: StorageAdapter;
+  /** Room for all the uploaded media together, in bytes. Default: no limit. */
+  maxStorage?: number;
   /** Outgoing e-mail (sign-in codes). Required while OTP is on. */
   mailer?: Mailer;
   /**

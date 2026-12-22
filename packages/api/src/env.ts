@@ -34,6 +34,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     adminFrameAncestors: list(env.ADMIN_FRAME_ANCESTORS),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     storage: localDiskStorage({ dir: env.UPLOAD_DIR || 'uploads' }),
+    maxStorage: num(env.UPLOAD_MAX_TOTAL_MB) ? num(env.UPLOAD_MAX_TOTAL_MB)! * 1024 * 1024 : undefined,
     mailer: smtpHost
       ? smtpMailer({
           host: smtpHost,

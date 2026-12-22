@@ -131,6 +131,7 @@ export function createApi(definition: Site, options: ApiOptions): Api {
     opts,
     log,
     storage: options.storage ?? localDiskStorage(),
+    maxStorage: options.maxStorage || undefined,
     mailer,
     audit,
     lockout: createLockout(db, opts.lockout),

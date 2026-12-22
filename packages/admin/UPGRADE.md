@@ -8,6 +8,7 @@ Newest first. Each version says what changed and what a client project must do.
 - **Forgotten password** and **invitations by e-mail** (Team), when the API has a mailer and `ADMIN_URL`.
 - **What is left to translate** shows in the lists (a mark per language, a filter), on the language tabs and over a translation being edited, with a button that goes to the next text.
 - **One list of pages**: the site's pages and the ones built here, one row per page with its state, languages, address and last change. The old address of built pages leads to it; same permission as before.
+- The media library keeps its shape while it loads, and shows the room left when the project has a limit.
 - **The activity log in sentences**, day by day ("Sara published the page Home"), with the way to what changed, and filters by person, kind and date. Actions of your own code show their code.
 - **A dashboard of what waits**: content to publish, new submissions, data requests and their date, texts to translate, the last changes, and shortcuts according to the person's rights.
 - **Draft, Preview, Publish** in every editor, with where the content is in words: online, unpublished changes, never published, taken off the site.

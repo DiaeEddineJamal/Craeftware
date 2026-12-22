@@ -36,6 +36,8 @@ export type Ctx = {
   site: Site;
   db: Db;
   opts: ResolvedOptions;
+  /** Room for the media, in bytes; none: no limit. */
+  maxStorage?: number;
   log: Logger;
   storage: StorageAdapter;
   mailer?: Mailer;

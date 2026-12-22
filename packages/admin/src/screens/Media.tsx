@@ -7,6 +7,7 @@ import { api, ApiError } from '@/api/client';
 import { useCrumbs } from '@/app/crumbs';
 import { formatDate } from '@/app/format';
 import { can, useSession } from '@/app/session';
+import { useStats } from '@/app/Shell';
 import { useI18n } from '@/i18n/i18n';
 import { MediaGrid } from '@/media/MediaGrid';
 import { fileSize, isImage, isVideo, type Media } from '@/media/media';
@@ -23,6 +24,7 @@ import {
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
+import { cn } from '@frescokit/ui/lib/utils';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@frescokit/ui/sheet';
 
 export function MediaLibrary() {
@@ -31,11 +33,40 @@ export function MediaLibrary() {
   useCrumbs([{ label: t('nav_media') }]);
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 p-6">
-      <div>
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
         <p className="text-sm text-muted-foreground">{t('media_lead')}</p>
+        <Room />
       </div>
       <MediaGrid onSelect={setOpen} />
       <Details media={open} onClose={() => setOpen(null)} />
+    </div>
+  );
+}
+
+/** The room the files take, when the project has a limit. */
+function Room() {
+  const { t, locale } = useI18n();
+  const media = useStats().data?.media;
+  if (!media?.max) return null;
+  const used = Number(media.size);
+  const part = Math.min(1, used / media.max);
+  const text = t('media_room', { used: fileSize(used, locale), max: fileSize(media.max, locale) });
+  return (
+    <div className="w-full sm:w-56">
+      <p className="mb-1.5 text-xs text-muted-foreground">{text}</p>
+      <div
+        role="meter"
+        aria-label={text}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(part * 100)}
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className={cn('h-full rounded-full', part >= 0.9 ? 'bg-destructive' : 'bg-foreground/60')}
+          style={{ width: `${part * 100}%` }}
+        />
+      </div>
     </div>
   );
 }

@@ -2,6 +2,9 @@
  * Media library (lifted from Legacy's server.ts). Uploads are received in a temporary folder,
  * checked (security/uploads.ts), then handed to the storage adapter.
  *
+ * With a limit on the whole library (`maxStorage`), the room left is counted under a lock as the files
+ * are recorded: uploads sent together can't each take the same room.
+ *
  * Listing and uploading are open to every signed-in user (the image pickers of every form need
  * them); changing alt text and deleting
  * need `media`.
@@ -35,6 +38,21 @@ export function mediaRoutes(ctx: Ctx): Router {
     limits: { fileSize: 250 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => cb(null, isAllowedMime(file.mimetype)),
   });
+  const MB = 1024 * 1024;
+  const roomLeft = async (q: { query: Ctx['db']['pool']['query'] }) => {
+    const { rows } = await q.query('SELECT coalesce(sum(size), 0)::float8 AS size FROM media');
+    return ctx.maxStorage! - rows[0].size;
+  };
+  const full = (left: number): never =>
+    fail(413, 'upload_full', { left: Math.max(0, Math.floor(left / MB)), max: Math.floor(ctx.maxStorage! / MB) });
+  /** Refused before it is received when it can't fit: the form around the files takes a few KB. */
+  const checkRoom = async (req: Request, _res: Response, next: NextFunction) => {
+    if (!ctx.maxStorage) return next();
+    const left = await roomLeft(db.pool);
+    if (left > 0 && Number(req.headers['content-length'] ?? 0) - 64 * 1024 <= left) return next();
+    req.resume(); // read and dropped, so that the browser gets the answer
+    full(left);
+  };
   /** A malformed multipart body (not a multer limit) is the client's fault: 400. */
   const receiveFiles = (req: Request, res: Response, next: NextFunction) =>
     upload.array('files', 30)(req, res, (err: any) => {
@@ -60,7 +78,7 @@ export function mediaRoutes(ctx: Ctx): Router {
     res.json(await db.q(`SELECT * FROM media ${where} ORDER BY created_at DESC, id DESC`));
   });
 
-  r.post('/media', receiveFiles, async (req, res) => {
+  r.post('/media', checkRoom, receiveFiles, async (req, res) => {
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
     if (!files.length) fail(400, 'upload_none');
     try {
@@ -80,16 +98,31 @@ export function mediaRoutes(ctx: Ctx): Router {
           fail(400, problem, { name: file.originalname });
         }
       }
-      const out = [];
-      for (const file of files) {
-        const { url } = await storage.put(file.filename, { tmpPath: file.path, contentType: file.mimetype });
-        out.push(
-          await db.one(
-            'INSERT INTO media (storage_key, filename, original_name, mime, size, url) VALUES ($1, $1, $2, $3, $4, $5) RETURNING *',
-            [file.filename, file.originalname, file.mimetype, file.size, url],
-          ),
-        );
-      }
+      const stored: string[] = [];
+      const out = await db
+        .tx(async (q) => {
+          if (ctx.maxStorage) {
+            await q.query("SELECT pg_advisory_xact_lock(hashtext('frescokit media'))");
+            const left = await roomLeft(q);
+            if (files.reduce((n, f) => n + f.size, 0) > left) full(left);
+          }
+          const rows = [];
+          for (const file of files) {
+            const { url } = await storage.put(file.filename, { tmpPath: file.path, contentType: file.mimetype });
+            stored.push(file.filename);
+            const { rows: added } = await q.query(
+              'INSERT INTO media (storage_key, filename, original_name, mime, size, url) VALUES ($1, $1, $2, $3, $4, $5) RETURNING *',
+              [file.filename, file.originalname, file.mimetype, file.size, url],
+            );
+            rows.push(added[0]);
+          }
+          return rows;
+        })
+        .catch(async (e) => {
+          // nothing of this upload is in the library: nothing of it stays on the disk either
+          for (const key of stored) await storage.delete(key).catch(() => {});
+          throw e;
+        });
       audit(req, req.admin, {
         action: 'media.upload',
         section: 'media',

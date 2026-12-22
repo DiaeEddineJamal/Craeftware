@@ -69,7 +69,8 @@ import { roleName } from '@/app/roles';
 export type Stats = {
   entries: { collection: string; n: number }[];
   submissions: { type: string; n: number; unread: number }[];
-  media: { n: number; size: number };
+  /** `max`: the room the project has, null without a limit. */
+  media: { n: number; size: number | string; max?: number | null };
   recentSubmissions: { id: number; type: string; data: Record<string, any>; status: string; created_at: string }[];
 };
 export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/api/admin/stats') });

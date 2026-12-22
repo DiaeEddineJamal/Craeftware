@@ -119,7 +119,7 @@ export function contentRoutes(
     res.json({
       entries: entries.filter((e: any) => can(u, `collection:${e.collection}`)),
       submissions: subs,
-      media,
+      media: { ...media, max: ctx.maxStorage ?? null },
       recentPages: pages,
       recentSubmissions: recent,
     });

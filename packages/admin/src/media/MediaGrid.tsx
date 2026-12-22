@@ -3,7 +3,7 @@
  * button or by dropping files anywhere on it.
  */
 import { Check, File as FileIcon, ImagesSquare, MagnifyingGlass, Play, UploadSimple } from '@phosphor-icons/react';
-import { EmptyState } from '@frescokit/ui/empty-state';
+import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from '@frescokit/ui/toast';
 import { ApiError } from '@/api/client';
@@ -11,7 +11,6 @@ import { useI18n } from '@/i18n/i18n';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Segmented } from '@frescokit/ui/segmented';
-import { Loader } from '@frescokit/ui/loader';
 import { cn } from '@frescokit/ui/lib/utils';
 import { VideoThumb } from './VideoThumb';
 import { isImage, isVideo, useMedia, useUpload, type Media, type MediaKind } from './media';
@@ -122,7 +121,15 @@ export function MediaGrid({
       </div>
 
       {media.isPending ? (
-        <Loader className="flex-1" />
+        <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
+          <span className="sr-only">{t('loading')}</span>
+          {Array.from({ length: 10 }, (_, i) => (
+            <div key={i} className="overflow-hidden rounded-lg border">
+              <Skeleton className="aspect-[4/3] w-full rounded-none" />
+              <Skeleton className="mx-2 my-2.5 h-3 w-2/3" />
+            </div>
+          ))}
+        </div>
       ) : list.length === 0 ? (
         <EmptyState icon={<ImagesSquare />} title={t('media_empty')} description={t('media_empty_lead')} />
       ) : (

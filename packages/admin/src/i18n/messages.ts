@@ -253,6 +253,7 @@ export const messages = {
     en: 'Pages your team edits show up here.',
     ar: 'تظهر هنا الصفحات التي يعدّلها فريقك.',
   },
+  media_room: { fr: '{used} utilisés sur {max}', en: '{used} used of {max}', ar: '{used} مستخدمة من {max}' },
   media_empty_lead: {
     fr: 'Déposez des images, vidéos ou PDF ici, ou ajoutez-les depuis votre ordinateur.',
     en: 'Drop images, videos or PDFs here, or add them from your computer.',
