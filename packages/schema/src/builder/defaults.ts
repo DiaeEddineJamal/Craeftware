@@ -181,6 +181,11 @@ export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'heading',
     label: { en: 'Heading', fr: 'Titre', ar: 'العنوان' },
+    description: {
+      en: 'A title, with a line above and below it.',
+      fr: 'Un titre, avec une ligne au-dessus et en dessous.',
+      ar: 'عنوان مع سطر فوقه وسطر تحته.',
+    },
     category: 'text',
     icon: 'TextHOne',
     fields: [
@@ -204,6 +209,11 @@ export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'text',
     label: { en: 'Text', fr: 'Texte', ar: 'نص' },
+    description: {
+      en: 'Paragraphs, lists and links.',
+      fr: 'Des paragraphes, des listes et des liens.',
+      ar: 'فقرات وقوائم وروابط.',
+    },
     category: 'text',
     icon: 'TextAlignLeft',
     fields: [f.rich('body', { en: 'Text', fr: 'Texte', ar: 'نص' })],
@@ -212,6 +222,11 @@ export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'buttons',
     label: { en: 'Buttons', fr: 'Boutons', ar: 'أزرار' },
+    description: {
+      en: 'One or more links that stand out.',
+      fr: 'Un ou plusieurs liens bien visibles.',
+      ar: 'رابط واحد أو أكثر بشكل بارز.',
+    },
     category: 'text',
     icon: 'CursorClick',
     fields: [
@@ -235,6 +250,11 @@ export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'image',
     label: { en: 'Image', fr: 'Image', ar: 'صورة' },
+    description: {
+      en: 'One picture, with a caption.',
+      fr: 'Une seule image, avec une légende.',
+      ar: 'صورة واحدة مع تعليق.',
+    },
     category: 'media',
     icon: 'Image',
     fields: [
@@ -251,6 +271,11 @@ export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'video',
     label: { en: 'Video', fr: 'Vidéo', ar: 'فيديو' },
+    description: {
+      en: 'A file, YouTube or Vimeo.',
+      fr: 'Un fichier, YouTube ou Vimeo.',
+      ar: 'ملف أو يوتيوب أو فيميو.',
+    },
     category: 'media',
     icon: 'FilmStrip',
     fields: [
@@ -289,6 +314,11 @@ export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'divider',
     label: { en: 'Divider', fr: 'Séparateur', ar: 'فاصل' },
+    description: {
+      en: 'A line or a space between two blocks.',
+      fr: 'Une ligne ou un espace entre deux blocs.',
+      ar: 'خط أو مساحة بين كتلتين.',
+    },
     category: 'text',
     icon: 'Minus',
     fields: [

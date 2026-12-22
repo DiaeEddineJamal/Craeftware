@@ -15,7 +15,8 @@
   },
   "files": [
     "dist",
-    "UPGRADE.md"
+    "UPGRADE.md",
+    "BLOCKS.md"
   ],
   "scripts": {
     "build": "tsc -b"
