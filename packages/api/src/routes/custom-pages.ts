@@ -434,7 +434,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       doc.hero.title = title;
     } else {
       const tpl = b.templates.find((tp) => tp.key === x.template) ?? b.templates[0]!;
-      doc = b.cleanDoc(tpl.build(title, b));
+      doc = b.cleanDoc(tpl.build(title, b, locale));
       template = label(site, tpl.label);
     }
     const route = b.normalizeRoute(x.route || title);

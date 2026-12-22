@@ -3,7 +3,7 @@
  * other stacks are held to. The same suite runs against generated projects in
  * packages/cli/test/projects.test.ts.
  */
-import { everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
+import { builderSuite, everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
 import { withModules } from '@frescokit/schema';
 import { afterAll, beforeAll, describe } from 'vitest';
 import { startApi } from './helpers.js';
@@ -21,3 +21,4 @@ beforeAll(async () => {
 afterAll(() => env.close());
 
 describe.each(specs)('Express: $name', (spec) => specSuite(spec, () => target));
+describe('Express: pages and media', () => builderSuite(() => target));

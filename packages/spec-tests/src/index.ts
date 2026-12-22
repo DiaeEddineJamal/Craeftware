@@ -35,7 +35,13 @@ export function sampleValue(field: Field, locale: string, ref: (collection: stri
     case 'image':
       return '/uploads/spec.png';
     case 'video':
-      return { src: 'https://www.youtube.com/watch?v=spec' };
+      return {
+        src: 'https://www.youtube.com/watch?v=spec',
+        poster: '/uploads/spec.jpg',
+        alt: field.name,
+        playback: 'auto',
+        loop: true,
+      };
     case 'link':
       return { label: `${field.name} (${locale})`, href: 'https://example.test/link' };
     case 'select':
@@ -49,31 +55,37 @@ export function sampleValue(field: Field, locale: string, ref: (collection: stri
   }
 }
 
+type Call = (method: string, path: string, o?: { token?: string | null; body?: unknown }) => Promise<Res>;
+
+const caller =
+  (target: () => SpecTarget): Call =>
+  async (method, path, o = {}) => {
+    const t = target();
+    const headers: Record<string, string> = {};
+    const token = o.token === undefined ? t.adminToken : o.token;
+    if (token) headers.authorization = `Bearer ${token}`;
+    const form = o.body instanceof FormData ? o.body : null;
+    if (o.body !== undefined && !form) headers['content-type'] = 'application/json';
+    const res = await fetch(t.base + path, {
+      method,
+      headers,
+      body: form ?? (o.body === undefined ? undefined : JSON.stringify(o.body)),
+    });
+    const text = await res.text();
+    try {
+      return { status: res.status, body: JSON.parse(text) };
+    } catch {
+      return { status: res.status, body: text }; // not JSON
+    }
+  };
+
 export function specSuite(spec: ModuleSpec, target: () => SpecTarget) {
   let t: SpecTarget;
   let schema: SchemaOut;
   const refs = new Map<string, number>();
   const ref = (collection: string) => refs.get(collection)!;
   const path = `/api/admin/collections/${spec.name}`;
-  const call = async (method: string, p: string, o: { token?: string | null; body?: unknown } = {}): Promise<Res> => {
-    const headers: Record<string, string> = {};
-    const token = o.token === undefined ? t.adminToken : o.token;
-    if (token) headers.authorization = `Bearer ${token}`;
-    if (o.body !== undefined) headers['content-type'] = 'application/json';
-    const res = await fetch(t.base + p, {
-      method,
-      headers,
-      body: o.body === undefined ? undefined : JSON.stringify(o.body),
-    });
-    const text = await res.text();
-    let body: any = text;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      /* not JSON */
-    }
-    return { status: res.status, body };
-  };
+  const call = caller(target);
   const localized = (f: Field) => f.localized ?? (schema.localizeByDefault && TEXT_FIELD_TYPES.has(f.type));
   /** The module's fields with a value in one language: shared fields take the same value in every one. */
   const values = (locale: string) =>
@@ -330,3 +342,85 @@ export function specSuite(spec: ModuleSpec, target: () => SpecTarget) {
 }
 
 export { everyField, forEditors } from './fixtures.js';
+
+/**
+ * The page builder on a running API of any stack: a built page holding every block the site offers,
+ * its header's video, an unsafe address inside an item, and a video of the media library.
+ */
+export function builderSuite(target: () => SpecTarget) {
+  const call = caller(target);
+  let page: any;
+  let blocks: { type: string; fields: Field[] }[];
+  const path = () => `/api/admin/custom-pages/${page.id}`;
+  const section = (...column: unknown[]) => ({ layout: '1', columns: [column] });
+
+  it('the page builder: keeps and publishes every block, item by item', async () => {
+    const schema = (await call('GET', '/api/admin/schema')).body;
+    blocks = schema.builder.blocks;
+    const made = await call('POST', '/api/admin/custom-pages', { body: { title: 'Spec blocks', template: 'blank' } });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    page = made.body;
+    const value = (f: Field) => sampleValue(f, 'fr', () => 0);
+    const data = Object.fromEntries(
+      blocks.map((b) => [b.type, Object.fromEntries(b.fields.map((f) => [f.name, value(f)]))]),
+    );
+    const video = { src: '/uploads/spec.mp4', poster: '/uploads/spec.jpg', alt: 'Spec', playback: 'auto', loop: true };
+    const doc = {
+      ...page.doc,
+      hero: { ...page.doc.hero, style: 'image', video, align: 'center', height: 'full', overlay: 'light' },
+      sections: [section(...blocks.map((b, i) => ({ id: `spec${i}`, type: b.type, data: data[b.type] })))],
+    };
+    const saved = await call('PUT', path(), { body: { doc } });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect((await call('POST', `${path()}/publish`, { body: {} })).status).toBe(200);
+    const online = await call('GET', `/api/public/custom-pages/resolve?path=${encodeURIComponent(page.route)}`, {
+      token: null,
+    });
+    expect(online.status, JSON.stringify(online.body)).toBe(200);
+    expect(online.body.doc.hero).toMatchObject({ video, align: 'center', height: 'full', overlay: 'light' });
+    const got = online.body.doc.sections[0].columns[0] as { type: string; data: unknown }[];
+    expect(Object.fromEntries(got.map((b) => [b.type, b.data]))).toEqual(data);
+  });
+
+  it('the page builder: refuses an unsafe address in an item of any block', async () => {
+    const lists = blocks.flatMap((b) =>
+      b.fields.flatMap((f) =>
+        f.type === 'list' && f.fields.some((x) => x.name === 'href' || x.type === 'link' || x.type === 'image')
+          ? [{ type: b.type, list: f }]
+          : [],
+      ),
+    );
+    expect(lists.length).toBeGreaterThan(0);
+    const bad = 'java\tscript:alert(1)';
+    for (const { type, list } of lists) {
+      const item = Object.fromEntries(
+        list.fields.flatMap((f): [string, unknown][] =>
+          f.type === 'link'
+            ? [[f.name, { label: 'x', href: bad }]]
+            : f.type === 'image'
+              ? [[f.name, { src: bad }]]
+              : f.name === 'href'
+                ? [[f.name, bad]]
+                : [],
+        ),
+      );
+      const doc = { ...page.doc, sections: [section({ id: 'bad', type, data: { [list.name]: [{}, item] } })] };
+      const r = await call('PUT', path(), { body: { doc } });
+      expect(r.status, type).toBe(400);
+      expect(r.body.code, type).toBe('address_refused');
+    }
+  });
+
+  it('the media library: takes a video and serves it in parts', async () => {
+    const bytes = new Uint8Array(4096).fill(7);
+    bytes.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]); // an mp4's first box
+    const form = new FormData();
+    form.append('files', new Blob([bytes], { type: 'video/mp4' }), 'spec.mp4');
+    const r = await call('POST', '/api/admin/media', { body: form });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const part = await fetch(target().base + r.body[0].url, { headers: { range: 'bytes=100-199' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-type')).toBe('video/mp4');
+    expect((await part.arrayBuffer()).byteLength).toBe(100);
+  });
+}

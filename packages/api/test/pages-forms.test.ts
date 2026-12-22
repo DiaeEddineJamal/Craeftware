@@ -242,6 +242,70 @@ describe('forms', () => {
   });
 });
 
+describe('ready-made pages and their blocks', () => {
+  const create = async (template: string, locale: string, title: string) => {
+    const r = await env.req('POST', '/api/admin/custom-pages', { token: owner, body: { title, template, locale } });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body;
+  };
+
+  it('offers them with the blocks they are made of', async () => {
+    const { builder } = (await env.req('GET', '/api/admin/schema', { token: owner })).body;
+    const faq = builder.templates.find((x: any) => x.key === 'faq');
+    expect(faq).toMatchObject({ header: true, outline: [[['faq']], [['heading'], ['form']]] });
+    expect(builder.templates.find((x: any) => x.key === 'home').header).toBe(false);
+  });
+
+  it('makes a page in its own language, and publishes it with every item', async () => {
+    const page = await create('home', 'ar', 'بداية');
+    expect(JSON.stringify(page.doc)).toContain('خدماتنا');
+    const items = [
+      { question: 'أين؟', answer: '<p onclick="x()">فاس</p><script>1</script>' },
+      { question: 'متى؟', answer: 'غدا' },
+    ];
+    const doc = {
+      ...page.doc,
+      hero: {
+        ...page.doc.hero,
+        style: 'image',
+        video: { src: '/uploads/a.mp4', poster: '/uploads/a.jpg', loop: true },
+      },
+      sections: [sectionWith({ id: 'q1', type: 'faq', data: { items, firstOpen: true } })],
+    };
+    const saved = await env.req('PUT', `/api/admin/custom-pages/${page.id}`, { token: owner, body: { doc } });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    await env.req('POST', `/api/admin/custom-pages/${page.id}/publish`, { token: owner, body: {} });
+    const pub = await env.req('GET', `/api/public/custom-pages/resolve?path=${encodeURIComponent(page.route)}`);
+    expect(pub.body.doc.hero.video).toEqual({ src: '/uploads/a.mp4', poster: '/uploads/a.jpg', loop: true });
+    expect(pub.body.doc.sections[0].columns[0][0].data).toEqual({
+      items: [{ question: 'أين؟', answer: '<p>فاس</p>' }, items[1]],
+      firstOpen: true,
+    });
+    // the history says what changed
+    const versions = await env.req('GET', `/api/admin/revisions/custom-page/${page.id}`, { token: owner });
+    expect(versions.body[0].changes).toEqual(expect.arrayContaining(['hero.video', 'sections']));
+  });
+
+  it('refuses an unsafe address inside an item, and names it', async () => {
+    const page = await create('blank', 'fr', 'Adresses');
+    const save = (block: unknown) =>
+      env.req('PUT', `/api/admin/custom-pages/${page.id}`, {
+        token: owner,
+        headers: { 'accept-language': 'fr' },
+        body: { doc: { ...page.doc, sections: [sectionWith(block)] } },
+      });
+    const bad = 'javascript:alert(1)';
+    const cards = await save({ id: 'c', type: 'cards', data: { items: [{ link: { label: 'x', href: bad } }] } });
+    expect(cards.status).toBe(400);
+    expect(cards.body.error).toContain('Cartes › Cartes › Lien');
+    const map = await save({ id: 'm', type: 'map', data: { embed: bad } });
+    expect(map.body.error).toContain('Carte et adresse › Carte à afficher');
+    expect(
+      (await save({ id: 'm', type: 'map', data: { embed: 'https://www.google.com/maps/embed?pb=1' } })).status,
+    ).toBe(200);
+  });
+});
+
 describe('media', () => {
   const png = Buffer.from(
     '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6300010000050001',
@@ -267,6 +331,33 @@ describe('media', () => {
     expect(file.headers.get('x-content-type-options')).toBe('nosniff');
     expect((await env.req('DELETE', `/api/admin/media/${r.body[0].id}`, { token: owner })).status).toBe(200);
     expect((await fetch(env.base + r.body[0].url)).status).toBe(404);
+  });
+
+  it('stores a video and serves it in parts, so it can be moved forward, on any site', async () => {
+    const box = Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex');
+    const mp4 = Buffer.concat([box, Buffer.alloc(5000, 7)]);
+    const webm = Buffer.concat([Buffer.from('1a45dfa3', 'hex'), Buffer.alloc(100)]);
+    const r = await upload('Visite de l’atelier.mp4', 'video/mp4', mp4);
+    expect(r.status).toBe(200);
+    expect(r.body[0]).toMatchObject({ mime: 'video/mp4', url: expect.stringMatching(/\.mp4$/) });
+    expect((await upload('a.webm', 'video/webm', webm)).status).toBe(200);
+    // a web page renamed to look like one
+    expect((await upload('b.mp4', 'video/mp4', '<html></html>')).status).toBe(400);
+
+    const url = env.base + r.body[0].url;
+    const whole = await fetch(url);
+    expect(whole.headers.get('content-type')).toBe('video/mp4');
+    expect(whole.headers.get('accept-ranges')).toBe('bytes');
+    // the client's site is on another address
+    expect(whole.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    const part = await fetch(url, { headers: { range: 'bytes=1000-1999' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe(`bytes 1000-1999/${mp4.length}`);
+    expect((await part.arrayBuffer()).byteLength).toBe(1000);
+
+    const videos = await env.req('GET', '/api/admin/media?kind=video', { token: owner });
+    expect(videos.body.map((m: any) => m.mime).sort()).toEqual(['video/mp4', 'video/webm']);
+    for (const m of videos.body) await env.req('DELETE', `/api/admin/media/${m.id}`, { token: owner });
   });
 
   it('rejects a file whose content does not match its type, and unsafe SVG', async () => {

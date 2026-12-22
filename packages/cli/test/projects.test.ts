@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
+import { builderSuite, everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../api/test/helpers.js';
 import { frescokitVersion, REPO } from '../src/core.js';
@@ -372,6 +372,8 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
   // the spec suite (D61), on the project as it runs: the reference for the other stacks
   if (from === 'starter')
     describe.each([TEST_DRIVES, forEditors])('the spec suite: $name', (spec) => specSuite(spec, () => target!));
+  // its pages and media answer the same on every stack
+  if (from === 'starter') describe('the page builder', () => builderSuite(() => target!));
 
   // a removed module's changed service is set aside, so the project still builds (D80)
   if (from === 'starter' && backend !== 'express')

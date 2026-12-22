@@ -52,7 +52,7 @@ function fieldType(f: Field, indent: string): string {
     case 'boolean':
       return 'boolean';
     case 'video':
-      return '{ src: string; poster?: string }';
+      return "{ src: string; poster?: string; alt?: string; playback?: 'auto' | 'click'; loop?: boolean }";
     case 'link':
       return '{ label: Localized<string>; href: string }';
     case 'select':

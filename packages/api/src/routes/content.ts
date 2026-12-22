@@ -39,6 +39,18 @@ export function contentRoutes(
   const by = (req: Request) => req.admin?.email;
   const fieldsLabels = (fields: Parameters<typeof fieldLabels>[0]) => fieldLabels(fields, site.defaultLocale);
 
+  /** The pages to start from, each with the blocks it is made of, for the back office to draw it. */
+  const templates = site.builder.templates.map(({ key, label: l, description, build }) => {
+    const doc = site.builder.cleanDoc(build('', site.builder, site.defaultLocale));
+    return {
+      key,
+      label: l,
+      description,
+      header: doc.hero.style !== 'none',
+      outline: doc.sections.map((s) => s.columns.map((c) => c.map((x) => x.type))),
+    };
+  });
+
   /** The site definition, for the back office to build its forms and menus. */
   r.get('/schema', (_req, res) => {
     res.json({
@@ -62,7 +74,7 @@ export function contentRoutes(
         heroStyles: site.builder.heroStyles,
         textStyle: site.builder.textStyle,
         previewRoute: site.builder.previewRoute,
-        templates: site.builder.templates.map(({ key, label: l, description }) => ({ key, label: l, description })),
+        templates,
         heroFields: site.builder.heroFields,
         seoFields: site.builder.seoFields,
       },
