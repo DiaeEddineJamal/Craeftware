@@ -27,7 +27,6 @@ describe('the menu', () => {
     expect(paths(nav)).toEqual([
       '/',
       '/pages',
-      '/custom-pages',
       '/collections/news',
       '/collections/events',
       '/settings/site',

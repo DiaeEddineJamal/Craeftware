@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Direction } from 'radix-ui';
 import { SoundProvider } from '@frescokit/ui/lib/sound';
-import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from 'react-router';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { KitLocale } from '@frescokit/ui/kit';
 import { ThemeProvider } from '@frescokit/ui/theme/theme';
@@ -18,7 +18,7 @@ import { Activity } from '@/screens/Activity';
 import { Privacy } from '@/screens/Privacy';
 import { Submissions } from '@/screens/Submissions';
 import { Team } from '@/screens/Team';
-import { CustomPageEditor, CustomPagesList } from '@/screens/CustomPages';
+import { CustomPageEditor } from '@/screens/CustomPages';
 import { PageBlocksEditor } from '@/screens/PageBlocks';
 import { NotFound } from '@/screens/Soon';
 import { PageEditor, PagesList } from '@/screens/Pages';
@@ -79,7 +79,8 @@ export const routes: RouteObject[] = [
       { path: 'pages', element: <PagesList /> },
       { path: 'pages/:slug', element: <PageEditor /> },
       { path: 'pages/:slug/blocks', element: <PageBlocksEditor /> },
-      { path: 'custom-pages', element: <CustomPagesList /> },
+      // built pages had their own list before
+      { path: 'custom-pages', element: <Navigate to="/pages" replace /> },
       { path: 'custom-pages/:id', element: <CustomPageEditor /> },
       { path: 'settings/:key', element: <SettingsEditor /> },
       { path: 'collections/:name', element: <CollectionList /> },

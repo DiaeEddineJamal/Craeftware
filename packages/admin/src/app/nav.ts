@@ -13,7 +13,6 @@ import {
   IdentificationCard,
   Images,
   type Icon,
-  Layout,
   Newspaper,
   Package,
   Question,
@@ -80,10 +79,7 @@ export const collectionIcon = (name: string) =>
 /** What this person may open (their rights alone decide), in the order the client's brand gives. */
 export function buildNav(schema: AdminSchema, me: Admin, unread = 0, menu: readonly BrandMenuEntry[] = []): NavGroup[] {
   const content: NavItem[] = [];
-  if (can(me, 'pages')) {
-    content.push({ key: 'pages', to: '/pages', label: ui('nav_pages'), icon: Files });
-    content.push({ key: 'custom-pages', to: '/custom-pages', label: ui('nav_custom_pages'), icon: Layout });
-  }
+  if (can(me, 'pages')) content.push({ key: 'pages', to: '/pages', label: ui('nav_pages'), icon: Files });
   for (const c of schema.collections)
     if (can(me, `collection:${c.name}`))
       content.push({

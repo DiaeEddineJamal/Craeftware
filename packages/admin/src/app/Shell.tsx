@@ -93,7 +93,9 @@ export function Shell() {
   if (!schema.data) return <p className="p-6 text-destructive">{t('error_network')}</p>;
   const unread = stats.data?.submissions.reduce((n, s) => n + s.unread, 0) ?? 0;
   const nav = buildNav(schema.data, me, unread, brand?.menu);
-  const active = (to: string) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(to + '/'));
+  // a built page is one of the pages
+  const at = pathname.replace(/^\/custom-pages(?=\/|$)/, '/pages');
+  const active = (to: string) => (to === '/' ? at === '/' : at === to || at.startsWith(to + '/'));
   const name = brand?.name ?? schema.data.name;
   const mark = <BrandMark name={name} size="sm" />;
   const sidebar = nav.map((g) => ({ ...g, items: g.items.filter((i) => !i.hidden) })).filter((g) => g.items.length);

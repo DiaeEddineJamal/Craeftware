@@ -329,11 +329,6 @@ export const messages = {
   undo: { fr: 'Annuler', en: 'Undo', ar: 'تراجع' },
   redo: { fr: 'Rétablir', en: 'Redo', ar: 'إعادة' },
   // pages and documents
-  pages_lead: {
-    fr: 'Le contenu des pages du site, section par section.',
-    en: 'The content of the site’s pages, section by section.',
-    ar: 'محتوى صفحات الموقع، قسما بقسم.',
-  },
   pages_all: { fr: 'Toutes les pages', en: 'All pages', ar: 'كل الصفحات' },
   pages_site: { fr: 'Pages du site', en: 'Site pages', ar: 'صفحات الموقع' },
   pages_count: {

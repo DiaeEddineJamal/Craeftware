@@ -1,18 +1,19 @@
 /*
- * New pages built from blocks (BRIEF §3): the list, one row per language version (DECISIONS.md
- * D7), creating one from a template, and the editor (builder, page header, SEO, links, languages,
- * preview, history). A page's title, address, content and links are one draft until Publish.
+ * New pages built from blocks (BRIEF §3), one version per language (DECISIONS.md D7): creating one
+ * from a template, and the editor (builder, page header, SEO, links, languages, preview, history).
+ * They are listed with the site's own pages (Pages.tsx). A page's title, address, content and links
+ * are one draft until Publish.
  */
-import { ArrowSquareOut, Copy, DotsThree, Layout, Plus, Trash } from '@phosphor-icons/react';
+import { Copy, Plus } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { toast } from '@frescokit/ui/toast';
 import type { CPDoc, CPPlacement, CustomPage } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
-import { PageActions, useCrumbs } from '@/app/crumbs';
-import { siteHref, timeAgo } from '@/app/format';
+import { useCrumbs } from '@/app/crumbs';
+import { siteHref } from '@/app/format';
 import { Builder, useUndo } from '@/builder/Builder';
 import { HeroInspector } from '@/builder/Inspector';
 import { LinksEditor } from '@/builder/Links';
@@ -21,23 +22,14 @@ import { EditorFrame } from '@/editor/EditorFrame';
 import { LanguageTabs } from '@/editor/editing';
 import { HistorySheet } from '@/editor/History';
 import { PreviewPane } from '@/editor/Preview';
-import { EditorSkeleton, ListSkeleton, LoadError } from '@/editor/skeletons';
-import { StatusBadge, type DocStatus } from '@/editor/status';
+import { EditorSkeleton, LoadError } from '@/editor/skeletons';
+import type { DocStatus } from '@/editor/status';
+import { TranslationBar } from '@/editor/translations';
 import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { PagePreview } from '@/builder/BlockPreview';
 import { useI18n } from '@/i18n/i18n';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@frescokit/ui/dialog';
 import { Button } from '@frescokit/ui/button';
 import {
   Dialog,
@@ -47,21 +39,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@frescokit/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
-import { EmptyState } from '@frescokit/ui/empty-state';
 import { cn } from '@frescokit/ui/lib/utils';
 
 type Page = CustomPage & { status: DocStatus; base: string; liveRoute: string | null; warnings?: string[] };
-type Row = Page & { sections: number; blocks: number };
+/** One language version in the list. */
+export type BuiltRow = Page & { sections: number; blocks: number };
 type Full = Page & {
   translations: { id: number; locale: string; route: string; title: string; published: boolean }[];
 };
@@ -88,174 +74,21 @@ function useRouteCheck(route: string, id = 0) {
   return route.trim() ? r : null;
 }
 
-/* ------------------------------------------------------------------ list */
+/* ------------------------------------------------------------------ a new page */
 
-export function CustomPagesList() {
-  const { t, locale: ui } = useI18n();
-  const { data: schema } = useSchema();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const [lang, setLang] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [toDelete, setToDelete] = useState<Row | null>(null);
-  useCrumbs([{ label: t('nav_custom_pages') }]);
-  const code = lang || schema?.defaultLocale || '';
-  const rows = useQuery({
-    queryKey: ['custom-pages', code],
-    queryFn: () => api<Row[]>(`/api/admin/custom-pages?locale=${encodeURIComponent(code)}`),
-    enabled: !!code,
-  });
-  if (!schema || rows.isPending) return <ListSkeleton />;
-  if (rows.isError) return <LoadError error={rows.error} retry={() => void rows.refetch()} />;
-  const refresh = () => qc.invalidateQueries({ queryKey: ['custom-pages'] });
-
-  return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
-      {/* an empty list says it in its middle: one way to start, not two */}
-      {rows.data.length ? (
-        <PageActions>
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus data-icon="inline-start" />
-            {t('new_page')}
-          </Button>
-        </PageActions>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="me-auto text-sm text-muted-foreground">{t('custom_pages_lead')}</p>
-        <LanguageTabs locales={schema.locales} value={code} onChange={setLang} />
-      </div>
-      {!rows.data.length ? (
-        <EmptyState
-          icon={<Layout />}
-          title={t('no_pages')}
-          action={
-            <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus data-icon="inline-start" />
-              {t('new_page')}
-            </Button>
-          }
-        />
-      ) : (
-        <ul className="divide-y rounded-xl border bg-card">
-          {rows.data.map((p) => (
-            <li
-              key={p.id}
-              className="flex items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-accent/40"
-            >
-              <Link to={`/custom-pages/${p.id}`} className="min-w-0 flex-1">
-                <span className="block truncate font-medium" dir="auto">
-                  {p.title}
-                </span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  <bdi dir="ltr">{p.route}</bdi>
-                  <span className="hidden md:inline">
-                    {' '}
-                    · {t('blocks_n', { n: p.blocks })}
-                    {p.updatedAt ? ` · ${timeAgo(p.updatedAt, ui)}` : ''}
-                  </span>
-                </span>
-                <StatusBadge status={p.status} className="mt-1 sm:hidden" />
-              </Link>
-              <StatusBadge status={p.status} className="hidden sm:inline-flex" />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label={t('actions_for', { name: p.title })}>
-                    <DotsThree weight="bold" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onSelect={async () => {
-                      try {
-                        const copy = await api<CustomPage>(`/api/admin/custom-pages/${p.id}/duplicate`, {
-                          method: 'POST',
-                        });
-                        toast.success(t('duplicated'));
-                        void refresh();
-                        navigate(`/custom-pages/${copy.id}`);
-                      } catch (e) {
-                        toast.error(errorText(e, t('error_network')));
-                      }
-                    }}
-                  >
-                    <Copy />
-                    {t('duplicate')}
-                  </DropdownMenuItem>
-                  {p.liveRoute && schema.siteUrl ? (
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        window.open(siteHref(schema.siteUrl!, p.liveRoute!), '_blank', 'noopener,noreferrer')
-                      }
-                    >
-                      <ArrowSquareOut />
-                      {t('view_on_site')}
-                    </DropdownMenuItem>
-                  ) : null}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onSelect={() => setToDelete(p)}>
-                    <Trash />
-                    {t('delete')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </li>
-          ))}
-        </ul>
-      )}
-      <NewPageDialog
-        schema={schema}
-        locale={code}
-        open={creating}
-        onOpenChange={setCreating}
-        onCreated={(id) => {
-          void refresh();
-          navigate(`/custom-pages/${id}`);
-        }}
-      />
-      <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('delete_title', { name: toDelete?.title ?? '' })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('delete_text')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={async () => {
-                try {
-                  await api(`/api/admin/custom-pages/${toDelete!.id}`, { method: 'DELETE' });
-                  toast.success(t('moved_to_bin'));
-                  void qc.invalidateQueries({ queryKey: ['bin'] });
-                  void refresh();
-                } catch (e) {
-                  toast.error(errorText(e, t('error_network')));
-                }
-              }}
-            >
-              {t('delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
-  );
-}
-
-function NewPageDialog({
+export function NewPageDialog({
   schema,
-  locale,
   open,
   onOpenChange,
   onCreated,
 }: {
   schema: AdminSchema;
-  locale: string;
   open: boolean;
   onOpenChange(o: boolean): void;
   onCreated(id: number): void;
 }) {
   const { t, label } = useI18n();
+  const [locale, setLocale] = useState(schema.defaultLocale);
   const [title, setTitle] = useState('');
   const [route, setRoute] = useState('');
   const [template, setTemplate] = useState(schema.builder.templates[0]?.key ?? '');
@@ -288,6 +121,7 @@ function NewPageDialog({
           </DialogHeader>
           {/* the choices scroll; the button to create stays in sight */}
           <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-1">
+            <LanguageTabs locales={schema.locales} value={locale} onChange={setLocale} />
             <div className="grid gap-1.5">
               <Label htmlFor="np-title">{t('page_title')}</Label>
               <Input
@@ -403,7 +237,7 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
   const [liveRoute, setLiveRoute] = useState(page.liveRoute);
   const check = useRouteCheck(route !== page.route ? route : '', page.id);
   const locale = schema.locales.find((l) => l.code === page.locale) ?? schema.locales[0]!;
-  useCrumbs([{ label: t('nav_custom_pages'), to: '/custom-pages' }, { label: title || page.title }]);
+  useCrumbs([{ label: t('nav_pages'), to: '/pages' }, { label: title || page.title }]);
 
   const path = `/api/admin/custom-pages/${page.id}`;
   const take = (p: Page) => {
@@ -423,7 +257,7 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
       load: async () => take(await api<Page>(path)),
     },
     onSaved: () => {
-      for (const key of ['custom-pages', 'links', 'targets', 'revisions'])
+      for (const key of ['custom-pages', 'translations', 'links', 'targets', 'revisions'])
         void qc.invalidateQueries({ queryKey: [key] });
     },
   });
@@ -473,7 +307,7 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
             () => {
               for (const key of ['custom-pages', 'bin', 'links']) void qc.invalidateQueries({ queryKey: [key] });
               toast.success(t('moved_to_bin'));
-              navigate('/custom-pages', { state: { force: true } });
+              navigate('/pages', { state: { force: true } });
             },
             (e) => toast.error(errorText(e, t('error_network'))),
           )
@@ -487,6 +321,11 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
         undo={undo}
         notice={
           <div className="mb-4 grid gap-3 sm:grid-cols-2" onClick={(e) => e.stopPropagation()}>
+            {page.locale === schema.defaultLocale ? null : (
+              <div className="sm:col-span-2">
+                <TranslationBar whole doc={{ kind: 'custom-page', ref: page.translationGroup }} locale={locale} />
+              </div>
+            )}
             <div className="grid gap-1.5">
               <Label htmlFor="cp-title">{t('page_title')}</Label>
               <Input
