@@ -2,7 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createPreviews } from './previews.js';
+import { createPreviews, withLog } from './previews.js';
 
 const site = http.createServer((req, res) => {
   if (req.url === '/app.js') {
@@ -40,5 +40,16 @@ describe('a preview', () => {
     expect(await (await fetch(`http://localhost:${port}/__frescokit/overlay.js`)).text()).toContain(
       'frescokit-overlay',
     );
+  });
+
+  it('hears the errors of a page that leaves its head out, as HTML allows', () => {
+    const log = '<script src="/__frescokit/log.js"></script>';
+    expect(withLog('<!doctype html><title>x</title><h1>Hi</h1>')).toBe(
+      `<!doctype html>${log}<title>x</title><h1>Hi</h1>`,
+    );
+    expect(withLog('<html lang="fr"><body><header>Hi</header></body></html>')).toBe(
+      `<html lang="fr">${log}<body><header>Hi</header></body></html>`,
+    );
+    expect(withLog('<p>Hi')).toBe(`${log}<p>Hi`);
   });
 });

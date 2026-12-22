@@ -15,6 +15,12 @@ type Preview = { target: number; port: number; server: http.Server };
 
 const OVERLAY_PATH = '/__frescokit/overlay.js';
 const LOG_PATH = '/__frescokit/log.js';
+/** The log's script first in the page: in its head, or, as HTML lets a page leave that out, after what opens it. */
+export function withLog(page: string) {
+  const at = [/<head(\s[^>]*)?>/i, /<html(\s[^>]*)?>/i, /<!doctype[^>]*>/i].map((r) => r.exec(page)).find(Boolean);
+  const end = at ? at.index + at[0].length : 0;
+  return `${page.slice(0, end)}<script src="${LOG_PATH}"></script>${page.slice(end)}`;
+}
 
 /**
  * First in the page (D153): its console errors and failed requests, the last 50, for browser_logs. They stay
@@ -561,7 +567,7 @@ export function createPreviews() {
             let body = Buffer.concat(chunks).toString('utf8');
             body = /<\/head>/i.test(body) ? body.replace(/<\/head>/i, `${tag}</head>`) : body + tag;
             // before the page's own scripts, so their errors are heard
-            body = body.replace(/<head(\s[^>]*)?>/i, (head) => `${head}<script src="${LOG_PATH}"></script>`);
+            body = withLog(body);
             delete headers['content-length'];
             res.writeHead(up.statusCode ?? 200, headers);
             res.end(body);

@@ -247,7 +247,10 @@ const line = (prompt: string) => {
 };
 /** The message suggested, from the requests that Apply settled; no AI is asked. */
 export function commitMessage(title: string, turns: Pick<Turn, 'prompt'>[]): string {
-  const asked = [...new Set(turns.map((t) => line(t.prompt)).filter(Boolean))];
+  const all = [...new Set(turns.map((t) => line(t.prompt)).filter(Boolean))];
+  // "My notes on your changes:" opens a list of notes (D150) and says nothing of the change
+  const telling = all.filter((a) => !/[:：]$/.test(a));
+  const asked = telling.length ? telling : all;
   if (asked.length < 2) return asked[0] ?? line(title);
   return `${line(title) || asked[0]}\n\n${asked.map((a) => `- ${a}`).join('\n')}`;
 }

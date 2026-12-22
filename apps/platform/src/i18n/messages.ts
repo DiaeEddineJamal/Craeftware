@@ -2248,7 +2248,7 @@ export const messages = {
   version_hosted_lead: {
     fr: 'Le projet utilise une base de données en ligne. L’essai y écrirait pour de vrai, et Sinopis ne sait copier que la base locale. Relisez les changements, ou passez le projet sur la base locale pour essayer.',
     en: 'The project uses an online database. Trying it would write there for real, and Sinopis can only copy the local one. Review the changes instead, or switch the project to the local database to try them.',
-    ar: 'يستخدم المشروع قاعدة بيانات على الإنترنت، وستكتب التجربة فيها فعليًا، ولا يستطيع Sinopis إلا نسخ القاعدة المحلية. راجع التغييرات، أو حوّل المشروع إلى القاعدة المحلية لتجربتها.',
+    ar: 'يستخدم المشروع قاعدة بيانات على الإنترنت، وستكتب التجربة فيها فعليًا، ولا يستطيع سينوبيس إلا نسخ القاعدة المحلية. راجع التغييرات، أو حوّل المشروع إلى القاعدة المحلية لتجربتها.',
   },
   version_db_busy_title: { fr: 'Le projet tourne en ce moment', en: 'The project is running', ar: 'المشروع يعمل الآن' },
   version_db_busy_lead: {
@@ -2265,7 +2265,7 @@ export const messages = {
   version_confirm_lead: {
     fr: 'Sinopis lance la commande du projet dans la copie de l’IA. Elle utilise la base de données, les e-mails et les services vers lesquels pointent les fichiers et les variables du projet : Sinopis ne peut pas les remplacer. Le fichier .env n’est pas dans la copie. Cette question n’est posée qu’une fois par projet.',
     en: 'Sinopis runs the project’s command in the AI’s copy. It uses the database, e-mail and services the project’s files and variables point to: Sinopis cannot replace them. The .env file is not in the copy. This is asked once per project.',
-    ar: 'يشغّل Sinopis أمر المشروع داخل نسخة الذكاء الاصطناعي. ويستخدم قاعدة البيانات والبريد والخدمات التي تشير إليها ملفات المشروع ومتغيراته، ولا يستطيع Sinopis استبدالها. ملف ‎.env‎ غير موجود في النسخة. يُطرح هذا السؤال مرة واحدة لكل مشروع.',
+    ar: 'يشغّل سينوبيس أمر المشروع داخل نسخة الذكاء الاصطناعي. ويستخدم قاعدة البيانات والبريد والخدمات التي تشير إليها ملفات المشروع ومتغيراته، ولا يستطيع سينوبيس استبدالها. ملف ‎.env‎ غير موجود في النسخة. يُطرح هذا السؤال مرة واحدة لكل مشروع.',
   },
   version_confirm_do: { fr: 'Lancer la commande', en: 'Run the command', ar: 'تشغيل الأمر' },
   version_no_dev_title: {
@@ -2276,7 +2276,7 @@ export const messages = {
   version_no_dev_lead: {
     fr: 'Indiquez la commande qui lance le projet, et son adresse, dans les réglages de Sinopis pour ce projet.',
     en: 'Set the command that runs the project, and its address, in Sinopis’s settings for this project.',
-    ar: 'حدّد الأمر الذي يشغّل المشروع وعنوانه في إعدادات Sinopis لهذا المشروع.',
+    ar: 'حدّد الأمر الذي يشغّل المشروع وعنوانه في إعدادات سينوبيس لهذا المشروع.',
   },
   error_version_db_busy: {
     fr: 'La base de données du projet est encore utilisée : fermez ce qui y est connecté, puis réessayez.',

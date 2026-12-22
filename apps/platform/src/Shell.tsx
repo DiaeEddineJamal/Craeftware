@@ -503,7 +503,7 @@ export function Shell() {
                   <SettingsGroup key={group.title} title={group.title}>
                     {group.rows.map(([keys, what]) => (
                       <SettingsRow key={keys} label={what}>
-                        <Kbd>{keys}</Kbd>
+                        <Kbd dir="ltr">{keys}</Kbd>
                       </SettingsRow>
                     ))}
                   </SettingsGroup>

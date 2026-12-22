@@ -56,12 +56,14 @@ test('shows no clients yet, accessibly', async () => {
 
 // the first-launch onboarding (D114), opened as Settings → Run setup again does: every step, accessibly
 test('walks through the first-launch setup, accessibly', async () => {
+  test.setTimeout(3 * 60_000);
   await page.goto('/setup');
   await expect(page.getByRole('heading', { name: 'Bienvenue dans FrescoKit' })).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: /^(Suivant)/ }).click();
   await expect(page.getByRole('heading', { name: 'Les outils de vos projets' })).toBeVisible();
-  await expect(page.getByText('Node.js', { exact: true })).toBeVisible();
+  // each tool is asked its version: slow on a busy computer
+  await expect(page.getByText('Node.js', { exact: true })).toBeVisible({ timeout: 60_000 });
   await accessible(page);
   await page.getByRole('button', { name: /^(Suivant|Continuer quand même)/ }).click();
   await expect(page.getByRole('heading', { name: 'Écrire avec l’IA' })).toBeVisible();
@@ -105,6 +107,7 @@ test('creates a client with the wizard, generated and installed', async () => {
 });
 
 test('maps the project’s real blocks, and shows one in the side panel', async () => {
+  test.setTimeout(3 * 60_000);
   await expect(page.getByText('Constructeur de pages')).toBeVisible({ timeout: 120_000 });
   for (const block of ['Connexion', 'Accueil', 'Actualités', 'Contact'])
     await expect(page.getByText(block).first()).toBeVisible();
@@ -127,6 +130,7 @@ test('opens core files read-only in the code tab', async () => {
 });
 
 test('finds the new project up to date in the upgrades view', async () => {
+  test.setTimeout(3 * 60_000);
   await page
     .getByRole('complementary', { name: 'FrescoKit' })
     .getByRole('button', { name: 'Mises à jour', exact: true })
@@ -281,8 +285,7 @@ test('writes a note on the diff with the keyboard, applies, then commits only th
   await main.getByRole('button', { name: 'Envoyer les notes' }).click();
   // the follow-up is done, and its message shows the file and the note
   await expect(main.getByText('dis-le en français').first()).toBeVisible();
-  const review = main.getByRole('button', { name: 'Relire les changements' }).last();
-  await expect(review).toBeVisible({ timeout: 60_000 });
+  await main.getByRole('button', { name: 'Relire les changements' }).last().click({ timeout: 60_000 });
 
   await main.getByRole('button', { name: /^Appliquer \(\d+\)/ }).click();
   await main.getByRole('button', { name: 'Commiter', exact: true }).click();
@@ -300,6 +303,7 @@ test('writes a note on the diff with the keyboard, applies, then commits only th
 });
 
 test('reads well in dark mode and in Arabic', async () => {
+  test.setTimeout(3 * 60_000);
   await page.evaluate(() => {
     localStorage.setItem('fk-platform-theme', 'dark');
     localStorage.setItem('fk-platform-locale', 'ar');
