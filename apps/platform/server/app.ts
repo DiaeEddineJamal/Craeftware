@@ -191,8 +191,17 @@ export function createPlatform({
   const previews = createPreviews();
   // the AI's hands on that browser: commands from atelier-browser, carried out by the open panel (D116)
   const bridge = createBridge();
+  /** A request to run: the message, a hand-over, or one the person sent meanwhile (`mine`), with its files (D140). */
+  type Step = {
+    cli: CliName;
+    prompt: string;
+    mine?: boolean;
+    note?: string;
+    files?: ReturnType<typeof uploads.pick>;
+    attached?: NonNullable<Turn['attached']>;
+  };
   type Running = {
-    steps: { cli: CliName; prompt: string }[];
+    steps: Step[];
     cli: CliName;
     runId: string | null;
     turnId: string;
@@ -1252,6 +1261,29 @@ export function createPlatform({
     if (c.undo) ai.dropUndo(c.undo.id);
     res.json({ ok: true });
   });
+  /**
+   * The files sent with a message (D116, D140): their paths for the AI, and what stays in the conversation.
+   * One that is no longer kept is refused, never left out without a word.
+   */
+  const attachmentsOf = (pid: string, body: any) => {
+    const files = uploads.pick(pid, body?.files);
+    if (Array.isArray(body?.files) && files.length < body.files.length) throw new PlatformError(400, 'upload_missing');
+    const kept = new Set(files.map((f) => path.basename(f.path)));
+    const attached = (Array.isArray(body?.attachments) ? body.attachments : [])
+      .filter((a: any) => kept.has(String(a?.upload)))
+      .slice(0, 20)
+      .map((a: any) => ({
+        upload: String(a.upload),
+        name:
+          String(a.name ?? '')
+            .split('')
+            .filter((ch) => ch >= ' ')
+            .join('')
+            .slice(0, 200) || String(a.upload).slice(9),
+        size: Number.isFinite(a.size) ? Math.max(0, Math.round(a.size)) : 0,
+      })) as NonNullable<Turn['attached']>;
+    return { files, attached };
+  };
   api.post('/projects/:id/conversations/:cid/turns', async (req, res) => {
     const pid = req.params.id!;
     const cid = req.params.cid!;
@@ -1310,7 +1342,7 @@ export function createPlatform({
             permission: req.body?.permission,
             ultracode: picks[name]?.ultracode,
           });
-    const steps: { cli: CliName; prompt: string }[] = [{ cli: first, prompt }];
+    const steps: Step[] = [{ cli: first, prompt, note: preface, ...attachmentsOf(pid, req.body) }];
     const waiting = mentioned.filter((name) => name !== first);
     const record = (change: (c: Conversation) => void) => {
       try {
@@ -1327,47 +1359,35 @@ export function createPlatform({
         // deleted while it worked
       }
     };
-    const begin = (step: { cli: CliName; prompt: string }, attached?: Turn['attached']) =>
+    const begin = (step: Step) =>
       conversations.begin(pid, cid, {
         cli: step.cli,
         prompt: step.prompt,
         web,
         ...choiceOf(step.cli),
         ...(skill && step.cli === cli ? { skill } : {}),
-        ...(attached?.length ? { attached } : {}),
+        ...(step.attached?.length ? { attached: step.attached } : {}),
       });
     /** A conversation deleted while it worked leaves no copy behind. */
     const gone = (run: string | null | undefined) => {
       if (run && !conversations.has(pid, cid)) ai.discard(run);
     };
-    // the files attached stay with the request in the conversation (D116): only uploads that exist
-    const kept = new Set(uploads.pick(pid, req.body?.files).map((f) => path.basename(f.path)));
-    const attached = (Array.isArray(req.body?.attachments) ? req.body.attachments : [])
-      .filter((a: any) => kept.has(String(a?.upload)))
-      .slice(0, 20)
-      .map((a: any) => ({
-        upload: String(a.upload),
-        name:
-          String(a.name ?? '')
-            .split('')
-            .filter((ch) => ch >= ' ')
-            .join('')
-            .slice(0, 200) || String(a.upload).slice(9),
-        size: Number.isFinite(a.size) ? Math.max(0, Math.round(a.size)) : 0,
-      }));
-    const firstTurn = begin(steps[0]!, attached);
+    const firstTurn = begin(steps[0]!);
     // what is running in this conversation, for messages sent meanwhile (steering, D116)
     const live: Running = { steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id };
     running.set(`${pid}:${cid}`, live);
     const job = jobs.start('ai', async (log) => {
       let runFrom = before.run;
       let result: Awaited<ReturnType<typeof ai.run>> | null = null;
-      for (let n = 0; steps.length && n < 5; n++) {
+      // five turns at most for one message, hand-overs included (D116); what the person sends meanwhile always runs
+      let handed = 0;
+      for (let n = 0; steps.length; n++) {
         const step = steps.shift()!;
+        if (n > 0 && !step.mine && ++handed > 4) continue;
         const turn = n === 0 ? firstTurn : begin(step);
         Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
         if (n > 0) {
-          log(`Handing over to ${step.cli === 'claude' ? 'Claude Code' : 'Codex'}.`);
+          if (!step.mine) log(`Handing over to ${step.cli === 'claude' ? 'Claude Code' : 'Codex'}.`);
           try {
             await ai.check(root, step.cli, step.prompt, `${pid}:${cid}`);
           } catch (e) {
@@ -1395,7 +1415,7 @@ export function createPlatform({
           log(l);
         };
         try {
-          const r = await ai.run(root, step.cli, n === 0 ? preface + step.prompt : step.prompt, tee, {
+          const r = await ai.run(root, step.cli, (step.note ?? '') + step.prompt, tee, {
             web,
             context,
             continue: runFrom,
@@ -1406,7 +1426,7 @@ export function createPlatform({
             commands,
             browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid, conversation: cid },
             asking: () => bridge.asking(pid, cid),
-            files: n === 0 ? uploads.pick(pid, req.body?.files) : [],
+            files: step.files ?? [],
             lane: `${pid}:${cid}`,
             folder: cid,
             // the project's working copy, setup, checks and dev server, from Forge's settings (D135)
@@ -1436,14 +1456,14 @@ export function createPlatform({
             c.run = r.run;
           });
           // a hand-over to the other AI: it takes the next turn
-          const handed = new Set<CliName>();
+          const given = new Set<CliName>();
           for (const h of split.said.flatMap((said) => handoffsIn(said, step.cli))) {
             steps.push(h);
-            handed.add(h.cli);
+            given.add(h.cli);
           }
           // after the first reply, an AI mentioned but not handed anything does its part (D121)
           if (n === 0)
-            for (const name of waiting.filter((w) => !handed.has(w)))
+            for (const name of waiting.filter((w) => !given.has(w)))
               steps.push({
                 cli: name,
                 prompt: `${prompt}\n\n(You are mentioned too: do your part, building on the turn just before.)`,
@@ -1489,11 +1509,18 @@ export function createPlatform({
     if (!text || text.length > 4000) throw new AiError(400, 'ai_prompt');
     const live = running.get(`${pid}:${cid}`);
     if (!live) throw new AiError(409, 'ai_not_running');
-    const now = live.runId ? ai.steer(live.runId, text) : false;
-    if (!now) live.steps.unshift({ cli: live.cli, prompt: text });
+    const note = typeof req.body?.note === 'string' ? req.body.note : '';
+    const { files, attached } = attachmentsOf(pid, req.body);
+    const now = live.runId ? ai.steer(live.runId, note + text, files) : false;
+    if (!now) {
+      // after the ones already waiting, in the order they were sent, and before any hand-over
+      const at = live.steps.findIndex((s) => !s.mine);
+      const step: Step = { cli: live.cli, prompt: text, mine: true, note, files, attached };
+      live.steps.splice(at < 0 ? live.steps.length : at, 0, step);
+    }
     conversations.update(pid, cid, (c) => {
       const t = c.turns.find((x) => x.id === live.turnId);
-      if (t) t.steered = [...(t.steered ?? []), text];
+      if (t) t.steered = [...(t.steered ?? []), attached.length ? { text, attached } : text];
     });
     res.json({ mode: now ? 'live' : 'queued' });
   });

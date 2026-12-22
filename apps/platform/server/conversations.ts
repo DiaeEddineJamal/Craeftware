@@ -40,8 +40,8 @@ export type Turn = {
   todos?: { text: string; status: string }[];
   /** The files the person attached to the request (D116), as they named them. */
   attached?: { upload: string; name: string; size: number }[];
-  /** Messages the person sent while it worked (steering, D116). */
-  steered?: string[];
+  /** Messages the person sent while it worked (steering, D116), with their files when they had any (D140). */
+  steered?: (string | { text: string; attached: NonNullable<Turn['attached']> })[];
   /** The commands it ran and their output (D116), the last ones; `setup`: Sinopis's setup command (D135). */
   tools?: { command: string; output: string; exit: number | null; setup?: boolean }[];
   /** The files Apply wrote, once applied. */
@@ -141,6 +141,7 @@ export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
               : 'failed';
   const block = (t: Turn, n: number, whole: boolean) => {
     const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${t.prompt}`];
+    for (const s of t.steered ?? []) lines.push(`   Added while it worked: ${typeof s === 'string' ? s : s.text}`);
     if (whole && t.said.length) lines.push(`   Answer: ${t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
     if (t.files.length) lines.push(`   Files changed: ${t.files.map((f) => f.path).join(', ')} (${fate(t)})`);
     else lines.push(`   No files changed (${fate(t)}).`);

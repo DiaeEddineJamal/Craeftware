@@ -78,6 +78,8 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Fixed
 
+- **Nothing you type is lost:** each conversation keeps its unsent text and attachments when you open another one, reload or restart. Files attached while the AI works are now sent with your message, and a message the AI never got comes back to the box.
+- Messages sent to Codex while it works are now read in the order you sent them.
 - **Questions from the AI reach the right conversation:** each shows where it was asked, waits for up to 30 minutes even with FrescoKit's window closed, comes back after a reload, and marks its conversation in the list as needing your answer.
 - Opening a conversation that is still working shows its reply as it is written, with Stop, instead of only its end.
 - **Your AI's work is no longer lost when FrescoKit closes:** changes waiting for review are still there after a restart, an update or a crash, and a run that was at work comes back as stopped with what it had done.

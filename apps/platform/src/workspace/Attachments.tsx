@@ -21,6 +21,7 @@ import {
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
+import { updateDraft, useDraft } from './drafts';
 
 type Element = { selector: string; tag: string; text: string; html: string };
 /** A page annotated in the browser (D124): its picture, uploaded, and what was picked and written on it. */
@@ -42,23 +43,20 @@ export type Attachment = NewAttachment & { id: string };
 type Store = {
   items: Attachment[];
   add(a: NewAttachment): void;
-  remove(id: string): void;
-  clear(): void;
+  remove(...ids: string[]): void;
 };
 const Ctx = createContext<Store | null>(null);
 
-export function AttachmentsProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<Attachment[]>([]);
+/** `draft`: the draft these belong to (drafts.ts), so each conversation keeps its own (D140). */
+export function AttachmentsProvider({ children, draft = 'new' }: { children: ReactNode; draft?: string }) {
+  const { items } = useDraft(draft);
   const store: Store = {
     items,
-    add: (a) => setItems((all) => [...all, { ...a, id: Math.random().toString(36).slice(2) } as Attachment].slice(-12)),
-    remove: (id) =>
-      setItems((all) => {
-        const gone = all.find((x) => x.id === id);
-        if ((gone?.kind === 'file' || gone?.kind === 'annotation') && gone.preview) URL.revokeObjectURL(gone.preview);
-        return all.filter((x) => x.id !== id);
-      }),
-    clear: () => setItems([]),
+    add: (a) =>
+      updateDraft(draft, (d) => ({
+        items: [...d.items, { ...a, id: Math.random().toString(36).slice(2) } as Attachment].slice(-12),
+      })),
+    remove: (...ids) => updateDraft(draft, (d) => ({ items: d.items.filter((x) => !ids.includes(x.id)) })),
   };
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

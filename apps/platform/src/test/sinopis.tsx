@@ -66,7 +66,7 @@ export function fakeServer(answer: (c: Call) => unknown = () => undefined) {
       if (url === '/api/ai/models') return json({ claude: [], codex: [] });
       if (url === `/api/projects/${P}/conversations`)
         return call.method === 'POST'
-          ? json({ ...conversation('c00000000003', ''), ...body })
+          ? json((conversations.c00000000003 = conversation('c00000000003', '')))
           : json(Object.values(conversations).map((c) => ({ ...c, turns: c.turns.length })));
       const one = new RegExp(`^/api/projects/${P}/conversations/([0-9a-f]{12})$`).exec(url)?.[1];
       if (one && conversations[one]) return json(conversations[one]);

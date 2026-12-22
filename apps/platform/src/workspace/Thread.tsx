@@ -8,7 +8,7 @@
  * the turn ended and what it used. While it works: the thinking orbs (D114) and beUI's Thinking Shimmer.
  */
 import { Brain, DownloadSimple, FloppyDisk, Globe, ListMagnifyingGlass, Trash, Wrench } from '@phosphor-icons/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { AgentActivity, type AgentActivityItem, type AgentActivityMessages } from '@frescokit/ui/agents/agent-activity';
 import type { CitationItem } from '@frescokit/ui/agents/citations';
 import { ThinkingShimmer } from '@frescokit/ui/agents/loading-states/thinking-shimmer';
@@ -68,7 +68,7 @@ export type Turn = {
   todos?: { text: string; status: string }[];
   /** `setup`: the project's setup command, run by Forge before the AI (D135). */
   tools?: { command: string; output: string; exit: number | null; setup?: boolean }[];
-  steered?: string[];
+  steered?: Steered[];
 };
 
 export const CLI_LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CLI' };
@@ -607,6 +607,9 @@ function TurnImages({
   );
 }
 
+/** A message sent while the AI worked (D116), with the files attached to it when there were any (D140). */
+export type Steered = string | { text: string; attached: SentFile[] };
+
 /** The person's side of a turn: the files sent, the request, and what they sent while the AI worked (D116). */
 function Request({
   prompt,
@@ -616,7 +619,7 @@ function Request({
 }: {
   prompt: string;
   attached?: SentFile[];
-  steered: string[];
+  steered: Steered[];
   projectId: string;
 }) {
   const { t } = useI18n();
@@ -629,15 +632,21 @@ function Request({
             {withMentions(prompt)}
           </MessageBubbleContent>
         </MessageBubble>
-        {steered.map((x, i) => (
+        {steered.map((x, i) => {
           // a message sent while the AI worked: under the request, marked as such
-          <MessageBubble key={i} variant="outline" className="gap-1">
-            <MessageHeader>{t('ai_steered')}</MessageHeader>
-            <MessageBubbleContent dir="auto" className="text-[15px] whitespace-pre-wrap">
-              {withMentions(x)}
-            </MessageBubbleContent>
-          </MessageBubble>
-        ))}
+          const { text, attached: files } = typeof x === 'string' ? { text: x, attached: [] } : x;
+          return (
+            <Fragment key={i}>
+              {files.length ? <SentFiles files={files} projectId={projectId} /> : null}
+              <MessageBubble variant="outline" className="gap-1">
+                <MessageHeader>{t('ai_steered')}</MessageHeader>
+                <MessageBubbleContent dir="auto" className="text-[15px] whitespace-pre-wrap">
+                  {withMentions(text)}
+                </MessageBubbleContent>
+              </MessageBubble>
+            </Fragment>
+          );
+        })}
       </MessageContent>
     </Message>
   );
@@ -877,7 +886,7 @@ export function LiveTurn({
 }: {
   prompt: string;
   attached?: SentFile[];
-  steered: string[];
+  steered: Steered[];
   cli: CliName;
   model?: string;
   /** The job's activity lines so far. */

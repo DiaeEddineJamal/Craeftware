@@ -112,6 +112,7 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
       for (const t of c.turns ?? []) {
         for (const i of t.images ?? []) set.add(i);
         for (const a of t.attached ?? []) set.add(a.upload);
+        for (const s of t.steered ?? []) if (typeof s !== 'string') for (const a of s.attached) set.add(a.upload);
       }
       files.set(project, set);
     }

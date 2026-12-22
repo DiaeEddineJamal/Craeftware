@@ -1402,3 +1402,22 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Limits:** a question does not survive the platform's own restart: its run is stopped (D138), and the AI asks again when the conversation goes on. What is half typed in a question's own box is lost by leaving the conversation.
 - **Alternatives:** keeping questions in the conversation's file (the AI that asked is gone after a restart, so no one would read the answer).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D140. Nothing typed is lost: a draft per conversation, and files sent while the AI works
+
+- **What:** each conversation keeps what is written and attached in its box and not sent yet, text and files together, when the person opens another conversation, reloads or restarts. A project's new conversation has its own draft. Files attached while the AI works go with the message that steers it.
+- **Why:** the text lived in the open conversation's component and vanished with it; the attachments belonged to the page, so they followed the person into whichever conversation came next; and a message sent while the AI worked left its attachments behind without a word.
+- **How:**
+  - `src/workspace/drafts.ts`: one entry per conversation in the browser's storage (`fk-draft:<project>:<conversation or new>`). The files are already uploaded when they are attached; the draft holds their ids. An upload that ends after the person left goes to the conversation it was started in.
+  - Steering (`POST …/steer`) takes `files`, `attachments` and `note`, like a request. Claude Code gets them at once, put beside its copy; Codex, which cannot be steered (D116), gets them with the message as its next turn, and the person is told it waits, as before.
+  - The files stay with the message in the conversation (`steered` entries become `{ text, attached }` when they have some), and Storage counts them as used.
+- **Also fixed on the way:**
+  - A request that fails to leave comes back above what was typed since, instead of over it.
+  - Messages waiting for Codex ran in the reverse of the order they were sent, and counted towards the five turns of a hand-over; now they run in order and always. If the step they waited for fails or is stopped, they come back to the box with their files, and the person is told.
+  - Two attached files of the same name (every pasted image is `image.png`) no longer replace each other.
+  - An attached file the platform no longer has is refused with a message (`upload_missing`) instead of being left out.
+  - The text an AI is given about earlier turns includes what the person added while they were at work.
+- **Limits:** drafts are this browser's (the desktop app's), not shared between computers. Clean up now in Settings → Storage may remove a file attached more than a day ago and never sent; sending then says so.
+- **Tests:** `src/workspace/Drafts.test.tsx`, and "takes the files attached with a message sent meanwhile" in `test/ai.test.ts`.
+- **Alternatives:** drafts on the platform (a request at each key for something only this window needs).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

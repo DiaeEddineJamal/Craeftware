@@ -57,7 +57,7 @@ async function platform(env: NodeJS.ProcessEnv) {
       .map((l: string) => JSON.parse(l.replace(/^data: /, '')));
   /** A plain request: headers and bytes. */
   const raw = (p: string) => fetch(base + p, { headers: { authorization: `Bearer ${TOKEN}` } });
-  return { api, id, follow, raw, home };
+  return { api, id, follow, raw, home, base };
 }
 
 beforeAll(async () => {
@@ -455,7 +455,7 @@ describe("the Atelier's instructions and memory (D115)", () => {
 describe('two AIs in one conversation (D116)', () => {
   let p: Awaited<ReturnType<typeof platform>>;
   beforeAll(async () => {
-    p = await platform(fakeAiEnv().env);
+    p = await platform({ ...fakeAiEnv().env, FAKE_AI_IMAGE_MS: '2500' });
   });
 
   it('takes a message while Claude Code works, without stopping it (steering)', async () => {
@@ -479,6 +479,62 @@ describe('two AIs in one conversation (D116)', () => {
         .status,
     ).toBe(409);
   });
+
+  it('takes the files attached with a message sent meanwhile, at once or in its turn (D140)', async () => {
+    const up = async (name: string, text: string) => {
+      const f = await fetch(`${p.base}/api/projects/${p.id}/atelier/uploads?name=${name}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: text,
+      });
+      return ((await f.json()) as { upload: string }).upload;
+    };
+    const send = (id: string, route: string, body: object) =>
+      p.api(`/api/projects/${p.id}/conversations/${id}/${route}`, { method: 'POST', body });
+    const files = async (text: string) => {
+      const upload = await up('shade.txt', text);
+      return { files: [upload], attachments: [{ upload, name: 'shade.txt', size: text.length }] };
+    };
+    const start = async (cli: string, prompt: string) => {
+      const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+      const r = await send(c.id, 'turns', { cli, prompt, ...(await files('the first')) });
+      await new Promise((ok) => setTimeout(ok, 700));
+      return { id: c.id as string, job: r.body.job as string };
+    };
+    const read = async (id: string) => (await p.api(`/api/projects/${p.id}/conversations/${id}`)).body;
+
+    // Claude Code gets it at once; the file beside the first one of the same name, both kept
+    const a = await start('claude', 'take a moment, add a hook');
+    expect((await send(a.id, 'steer', { text: 'use this one', ...(await files('the second')) })).body.mode).toBe(
+      'live',
+    );
+    const lines = (await p.follow(a.job)).map((e: any) => e.text ?? '');
+    expect(lines.join('\n')).toMatch(/Noted while working: The person attached these files.*\.atelier\/2-shade\.txt/);
+    const kept = path.join(p.home.dir, 'worktrees', a.id, '.atelier');
+    expect(fs.readFileSync(path.join(kept, 'shade.txt'), 'utf8')).toBe('the first');
+    expect(fs.readFileSync(path.join(kept, '2-shade.txt'), 'utf8')).toBe('the second');
+    expect((await read(a.id)).turns[0].steered).toMatchObject([
+      { text: 'use this one', attached: [{ name: 'shade.txt' }] },
+    ]);
+
+    // Codex reads them after its step, in the order they were sent, each with its own files
+    const b = await start('codex', 'an image of the wall');
+    expect((await send(b.id, 'steer', { text: 'second' })).body.mode).toBe('queued');
+    expect((await send(b.id, 'steer', { text: 'third', ...(await files('the third')) })).body.mode).toBe('queued');
+    await p.follow(b.job);
+    const turns = (await read(b.id)).turns;
+    expect(turns.map((t: any) => [t.prompt, t.attached?.length ?? 0])).toEqual([
+      ['an image of the wall', 1],
+      ['second', 0],
+      ['third', 1],
+    ]);
+
+    // a file no longer kept is said, never left out in silence
+    expect(await send(b.id, 'turns', { cli: 'codex', prompt: 'x', files: ['00000000-gone.txt'] })).toMatchObject({
+      status: 400,
+      body: { error: 'upload_missing' },
+    });
+  }, 60_000);
 
   it('runs the AI mentioned, then the one it hands over to, on the same copy', async () => {
     const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;

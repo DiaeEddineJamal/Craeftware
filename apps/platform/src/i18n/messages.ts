@@ -1274,6 +1274,16 @@ export const messages = {
   ai_tool_error: { fr: 'Échec', en: 'Failed', ar: 'فشل' },
   ai_tool_cancelled: { fr: 'Annulé', en: 'Cancelled', ar: 'أُلغي' },
   ai_tool_copy: { fr: 'Copier la sortie', en: 'Copy the output', ar: 'نسخ المخرجات' },
+  ai_steer_back: {
+    fr: 'Votre message n’a pas été envoyé à l’IA : il est de retour dans la zone de saisie.',
+    en: 'Your message did not reach the AI: it is back in the message box.',
+    ar: 'لم تصل رسالتك إلى الذكاء الاصطناعي: عادت إلى مربع الكتابة.',
+  },
+  error_upload_missing: {
+    fr: 'Un fichier joint n’est plus sur la plateforme : retirez-le et joignez-le à nouveau.',
+    en: 'An attached file is no longer on the platform: remove it and attach it again.',
+    ar: 'لم يعد أحد الملفات المرفقة موجودًا على المنصة: أزله وأرفقه من جديد.',
+  },
   ai_steer_queued: {
     fr: 'Codex le lira juste après son étape en cours.',
     en: 'Codex will read it right after its current step.',

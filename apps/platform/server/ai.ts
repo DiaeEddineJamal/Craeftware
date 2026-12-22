@@ -212,12 +212,17 @@ function attachFiles(copy: string, files: { path: string; name: string; image: b
     /* not a git copy: nothing to keep out */
   }
   const names = files.map((f) => {
-    fs.copyFileSync(f.path, path.join(dir, f.name));
-    return `.atelier/${f.name}`;
+    // two files of the same name (every pasted image is image.png) are both kept (D140)
+    const bytes = fs.readFileSync(f.path);
+    const at = (name: string) => path.join(dir, name);
+    let name = f.name;
+    for (let n = 2; fs.existsSync(at(name)) && !fs.readFileSync(at(name)).equals(bytes); n++) name = `${n}-${f.name}`;
+    fs.writeFileSync(at(name), bytes);
+    return `.atelier/${name}`;
   });
   return {
     text: `The person attached these files to the request (read them): ${names.join(', ')}.\n\n`,
-    images: files.filter((f) => f.image).map((f) => `.atelier/${f.name}`),
+    images: names.filter((_, i) => files[i]!.image),
   };
 }
 
@@ -1347,7 +1352,11 @@ export function createAi(
     },
 
     /** Send a running AI a message (D116): false when it cannot take one now (Codex, or not running). */
-    steer: (id: string, text: string) => runs.get(id)?.steer?.(text) ?? false,
+    steer(id: string, text: string, files: { path: string; name: string; image: boolean }[] = []): boolean {
+      const run = runs.get(id);
+      if (!run?.steer) return false;
+      return run.steer(attachFiles(run.copy, files).text + text);
+    },
 
     /** A run's working copy, while it is kept (to show an image it made, D114). */
     copyOf: (id: string) => runOf(id)?.copy ?? null,

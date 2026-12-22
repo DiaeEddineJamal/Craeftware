@@ -55,6 +55,7 @@ import { PageHeader } from '@frescokit/ui/page-header';
 import { api, errorKey, PlatformError, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
+import { draftKey, updateDraft } from './drafts';
 import { useForgeSettings } from './forge-settings';
 import { ImportHistoryDialog } from './ImportHistory';
 import { notify } from './notify';
@@ -411,6 +412,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
         : `/api/projects/${row.pid}/folders/${row.x}`;
     void api(url, { method: 'DELETE' })
       .then(() => {
+        if (row.kind === 'c') updateDraft(draftKey(row.pid, row.x), () => ({ text: '', items: [] }));
         refresh(row.pid);
         if (row.kind === 'c' && row.x === cid) navigate(`/atelier/${row.pid}`, { replace: true });
       })

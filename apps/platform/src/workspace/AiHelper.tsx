@@ -41,6 +41,7 @@ import {
   useAttachFiles,
   useAttachments,
   uploadAttachments,
+  type Attachment,
   type NewAttachment,
 } from './Attachments';
 import { BrowserPanel, type BrowserCommand } from './Browser';
@@ -49,6 +50,7 @@ import { TerminalDock } from './Terminal';
 import { Asks, type Ask } from './Asks';
 import { ComposerMenu } from './ComposerMenu';
 import { useActiveConnectors } from './Connectors';
+import { draftKey, putBack, readDraft, updateDraft, useDraft } from './drafts';
 import { useForgeMigration, useForgeSettings } from './forge-settings';
 import { notify } from './notify';
 import {
@@ -61,7 +63,7 @@ import {
   useSkills,
   type CliName,
 } from './Choices';
-import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Turn } from './Thread';
+import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Steered, type Turn } from './Thread';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
 import {
@@ -350,7 +352,7 @@ export function AiPage() {
           />
           <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
           {clis.ready.length ? (
-            <AttachmentsProvider>
+            <AttachmentsProvider draft={draftKey(p.id, cid)}>
               <div className="flex min-h-0 flex-1">
                 {browserOpen && browserWide ? null : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -467,7 +469,10 @@ export function Session({
   const [cli, setCli] = useState<CliName>(
     arrivalCli && clis.some((x) => x.name === arrivalCli) ? arrivalCli : clis[0]!.name,
   );
-  const [prompt, setPrompt] = useState('');
+  // what is written and not sent, kept per conversation (D140)
+  const draft = draftKey(projectId, cid);
+  const prompt = useDraft(draft).text;
+  const setPrompt = (text: string) => updateDraft(draft, () => ({ text }));
   // the model and effort per CLI, and a skill picked with / (D115)
   const models = useModels();
   const skills = useSkills(projectId);
@@ -596,7 +601,13 @@ export function Session({
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
     void qc.refetchQueries({ queryKey: key }).finally(() => {
       // the turns this job made: this page watched them, so their pictures are revealed
-      for (const x of qc.getQueryData<Conversation>(key)?.turns ?? []) if (!until.has(x.id)) watchTurn(x.id);
+      const turns = qc.getQueryData<Conversation>(key)?.turns ?? [];
+      for (const x of turns) if (!until.has(x.id)) watchTurn(x.id);
+      // a message that waited for a step which failed or was stopped never ran: back in the box (D140)
+      const lost = queued.current.filter((q) => !turns.some((x) => !until.has(x.id) && x.prompt === q.text));
+      queued.current = [];
+      for (const q of [...lost].reverse()) putBack(draft, q.text, q.items);
+      if (lost.length) toast(t('ai_steer_back'));
       // after the conversation's new turns have rendered (hidden while `until` holds)
       setTimeout(() => setLive(null), 0);
     });
@@ -612,7 +623,9 @@ export function Session({
   }, []);
 
   // messages sent while it works (steering, D116): shown under the request, answered in the run
-  const [steered, setSteered] = useState<string[]>([]);
+  const [steered, setSteered] = useState<Steered[]>([]);
+  /** Messages waiting for the AI's current step to end (Codex): put back in the box if they never run (D140). */
+  const queued = useRef<{ text: string; items: Attachment[] }[]>([]);
   // a request on its way, before its run exists (D133): nothing else is sent until it starts or fails, so a
   // message typed meanwhile waits in the box instead of being refused as a second request
   const [sending, setSending] = useState(false);
@@ -644,20 +657,37 @@ export function Session({
    * when this fails, so the composer is left alone and the error is thrown back (review fix D128).
    */
   const send = async (text: string, extra: NewAttachment[] = [], from: { note?: string; viewer?: boolean } = {}) => {
-    const items = [...(attachments?.items ?? []), ...extra];
+    const waiting = attachments?.items ?? [];
+    const items = [...waiting, ...extra];
     const failed = (e: unknown) => {
       if (from.viewer) throw e;
-      setPrompt(text);
+      // above what was typed meanwhile, which stays too (D140)
+      putBack(draft, text);
       toast.error(t(errorKey(e)));
     };
+    // read by the AI before the request, kept out of the person's bubble (D124, D123; review fix D128)
+    const note = attachmentsText(items) + (from.note ? `${from.note}\n\n` : '');
+    const sentFiles = sentAttachments(items);
+    const attached = sentFiles.map(({ upload, name, size }) => ({ upload, name, size }));
+    /** Sent: what went leaves the composer; what was attached meanwhile stays. */
+    const sent = () => attachments?.remove(...waiting.map((x) => x.id));
     if (job.running && cid) {
       if (!from.viewer) setPrompt('');
       try {
         const r = await api<{ mode: 'live' | 'queued' }>(`/api/projects/${projectId}/conversations/${cid}/steer`, {
-          body: { text },
+          // what is attached goes with it, as with a request (D140)
+          body: {
+            text,
+            ...(note ? { note } : {}),
+            ...(attached.length ? { files: attachedFiles(items), attachments: attached } : {}),
+          },
         });
-        setSteered((x) => [...x, text]);
-        if (r.mode === 'queued') toast(t('ai_steer_queued'));
+        sent();
+        setSteered((x) => [...x, sentFiles.length ? { text, attached: sentFiles } : text]);
+        if (r.mode === 'queued') {
+          queued.current.push({ text, items: waiting });
+          toast(t('ai_steer_queued'));
+        }
       } catch (e) {
         failed(e);
       }
@@ -667,7 +697,6 @@ export function Session({
     // the web and commands are the AI's to use when it needs them (D115), as far as Forge's settings
     // allow for the project (D134): the server applies them
     const useWeb = forge.effective.web;
-    const sentFiles = sentAttachments(items);
     const next: Live = {
       prompt: text,
       web: useWeb,
@@ -681,8 +710,6 @@ export function Session({
     try {
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
-      // read by the AI before the request, kept out of the person's bubble (D124, D123; review fix D128)
-      const note = attachmentsText(items) + (from.note ? `${from.note}\n\n` : '');
       const skill = skillIn(text);
       const asked = skill ? text.slice(skill.length + 1).trim() : text;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
@@ -699,16 +726,20 @@ export function Session({
           connectors: activeConnectors.names,
           choices: choices.all,
           files: attachedFiles(items),
-          attachments: sentFiles.map(({ upload, name, size }) => ({ upload, name, size })),
+          attachments: attached,
         },
       });
-      attachments?.clear();
+      sent();
       if (cid) {
         setLive(next);
         job.follow(r.job);
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
       } else {
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+        // what was written while it left goes along to the conversation just made
+        const rest = readDraft(draft);
+        updateDraft(draftKey(projectId, id), () => rest);
+        updateDraft(draft, () => ({ text: '', items: [] }));
         navigate(`/atelier/${projectId}/${id}`, { state: { job: r.job, live: next } });
       }
     } catch (e) {
