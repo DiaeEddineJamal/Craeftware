@@ -1,12 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { f } from '../fields.js';
-import { checkForm, createBuilder, DEFAULT_BLOCKS, formFields, sectionZone, zonePlace } from './index.js';
+import { addressProblems, cleanAddresses } from '../address.js';
+import { BASIC_BLOCKS, checkForm, createBuilder, DEFAULT_BLOCKS, formFields, sectionZone, zonePlace } from './index.js';
 
 describe('createBuilder', () => {
   it('uses the neutral defaults', () => {
     const b = createBuilder();
-    expect(b.blocks.map((x) => x.type)).toEqual(['heading', 'text', 'buttons', 'image', 'video', 'form', 'divider']);
-    expect(b.templates.map((x) => x.key)).toEqual(['blank', 'article']);
+    expect(b.blocks.map((x) => x.type)).toEqual([
+      ...['heading', 'text', 'buttons', 'image', 'video', 'form', 'divider'],
+      ...['hero', 'banner', 'gallery', 'cards', 'faq', 'testimonials', 'figures', 'logos', 'map'],
+    ]);
+    expect(b.templates.map((x) => x.key)).toEqual([
+      ...['blank', 'article', 'home', 'about', 'services', 'landing', 'contact', 'faq'],
+    ]);
+  });
+
+  it('keeps the definitions of sites made before the new blocks', () => {
+    const own = { type: 'faq', label: 'Own FAQ', category: 'text', fields: [f.text('q', 'Q')], defaults: { q: '' } };
+    // a site that added a block with a name the defaults now use
+    const added = createBuilder({ blocks: [...DEFAULT_BLOCKS, own] });
+    expect(added.blocks.filter((x) => x.type === 'faq')).toEqual([own]);
+    // its own two blocks of one name stay a mistake
+    expect(() => createBuilder({ blocks: [own, { ...own }] })).toThrow(/defined twice/);
+    // a site with its own categories
+    const named = createBuilder({ categories: [{ value: 'text', label: 'Words' }] });
+    expect(named.categories[0]).toEqual({ value: 'text', label: 'Words' });
+    expect(named.categories.map((c) => c.value)).toContain('gallery');
+    // a site that shows only the simple blocks is offered only the pages made of them
+    const basic = createBuilder({ blocks: BASIC_BLOCKS });
+    expect(basic.templates.map((x) => x.key)).toEqual(['blank', 'article']);
+    // and one with its own header styles, only the pages whose header it has
+    const plain = createBuilder({ heroStyles: [{ value: 'plain', label: 'Plain' }] });
+    expect(plain.templates.map((x) => x.key)).not.toContain('home');
   });
 
   it('takes the block library and colours from the site', () => {
@@ -95,6 +120,87 @@ describe('sections and documents', () => {
     expect(sectionZone({ place: 'after:intro' })).toBe('after:intro');
     expect(sectionZone({ place: 'after:<script>' })).toBe('bottom');
     expect(zonePlace('bottom')).toBeUndefined();
+  });
+
+  it('keeps a video, and how the header looks, only when an editor chose them', () => {
+    const before = b.cleanDoc({ hero: { style: 'image', title: 'T', image: { src: '/a.jpg' } } });
+    expect(Object.keys(before.hero)).toEqual(['style', 'eyebrow', 'title', 'lead', 'image', 'crumbs', 'buttons']);
+    const { hero } = b.cleanDoc({
+      hero: {
+        style: 'image',
+        video: { src: '/uploads/a.mp4', alt: 'L’atelier', playback: 'auto', loop: true, onload: 'x' },
+        align: 'center',
+        height: '9000px',
+        overlay: '',
+      },
+    });
+    expect(hero.video).toEqual({ src: '/uploads/a.mp4', alt: 'L’atelier', playback: 'auto', loop: true });
+    expect(hero).toMatchObject({ align: 'center' });
+    expect(hero).not.toHaveProperty('height');
+    expect(hero).not.toHaveProperty('overlay');
+  });
+
+  it('gives every block a value for each of its fields', () => {
+    for (const d of DEFAULT_BLOCKS)
+      expect(
+        d.fields.map((x) => x.name).filter((n) => !(n in d.defaults)),
+        d.type,
+      ).toEqual([]);
+  });
+
+  it('finds the text and the addresses inside the items of its blocks', () => {
+    const block = (type: string, data: Record<string, any>) => b.newBlock(type, data);
+    const doc = {
+      ...b.emptyDoc('Accueil'),
+      sections: [
+        b.newSection('1', [
+          [
+            block('faq', { items: [{ question: 'Où ?', answer: '<p>À <b>Fès</b></p>' }] }),
+            block('figures', { items: [{ value: '12', label: 'écoles', note: '' }] }),
+            block('cards', { items: [{ title: 'Carte', text: '', link: { label: 'Voir', href: '/voir' } }] }),
+          ],
+        ]),
+      ],
+    };
+    expect(b.docText(doc)).toBe('Accueil Où ? À Fès 12 écoles Carte Voir');
+    const bad = 'javascript:alert(1)';
+    const cases: [string, Record<string, any>, string][] = [
+      ['hero', { buttons: [{ label: 'x', href: bad }] }, 'buttons.0.href'],
+      ['hero', { video: { src: '/a.mp4', poster: bad } }, 'video.poster'],
+      ['banner', { buttons: [{ label: 'x', href: bad }] }, 'buttons.0.href'],
+      ['gallery', { items: [{ image: { src: '/a.png' } }, { image: { src: bad } }] }, 'items.1.image.src'],
+      ['cards', { items: [{ link: { label: 'x', href: bad } }] }, 'items.0.link.href'],
+      ['testimonials', { items: [{ photo: { src: bad } }] }, 'items.0.photo.src'],
+      ['logos', { items: [{ href: bad }] }, 'items.0.href'],
+      ['map', { directions: bad }, 'directions'],
+      ['map', { embed: bad }, 'embed'],
+    ];
+    for (const [type, data, path] of cases) {
+      const { fields } = b.getBlockDef(type)!;
+      expect(
+        addressProblems(fields, data).map((x) => x.path),
+        type,
+      ).toEqual([path]);
+      expect(JSON.stringify(cleanAddresses(fields, data))).not.toContain('javascript');
+    }
+  });
+
+  it('writes the sample text of its pages in the language of the page', () => {
+    const doc = (key: string, locale?: string) => b.templates.find((x) => x.key === key)!.build('Titre', b, locale);
+    for (const { key } of b.templates.filter((x) => x.key !== 'blank' && x.key !== 'article')) {
+      const [en, fr, ar] = ['en', 'fr', 'ar-MA'].map((l) => b.docText(doc(key, l)).replace(/Titre/g, ''));
+      expect(ar, key).toMatch(/[\u0600-\u06ff]/);
+      // no French or English left in the Arabic page (E-mail has its Arabic name)
+      expect(ar, key).not.toMatch(/[A-Za-z]{3,}/);
+      expect(new Set([en, fr, ar]).size, key).toBe(3);
+      // nothing is lost when the page is stored, and its buttons lead somewhere
+      const page = doc(key, 'fr');
+      expect(b.cleanDoc(page).sections).toEqual(page.sections);
+      const anchors = page.sections.map((s) => s.anchor);
+      const links = JSON.stringify(page).match(/"href":"#[^"]+"/g) ?? [];
+      for (const l of links) expect(anchors, key).toContain(l.slice(9, -1));
+    }
+    expect(b.docText(doc('faq'))).toContain('How do I ask for a quote?');
   });
 
   it('builds templates', () => {

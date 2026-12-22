@@ -4,6 +4,7 @@
  * back-office block must have a matching front-end component (BRIEF §3).
  */
 import { f, type Field } from '../fields.js';
+import { ALIGN, SECTION_BLOCKS, SECTION_CATEGORIES } from './blocks.js';
 import { FORM_FIELD_TYPES } from './forms.js';
 import type { BlockDef, ColorOption, LayoutDef, Option, TextStyleConfig } from './types.js';
 
@@ -30,13 +31,17 @@ export const DEFAULT_SECTION_SPACING: Option[] = [
 
 export const DEFAULT_HERO_STYLES: Option[] = [
   { value: 'plain', label: { en: 'Plain', fr: 'Simple', ar: 'بسيط' } },
-  { value: 'image', label: { en: 'Large image', fr: 'Grande image', ar: 'صورة كبيرة' } },
+  {
+    value: 'image',
+    label: { en: 'Large image or video', fr: 'Grande image ou vidéo', ar: 'صورة كبيرة أو فيديو' },
+  },
   { value: 'none', label: { en: 'No header', fr: 'Pas d’en-tête', ar: 'بدون رأس' } },
 ];
 
 export const DEFAULT_CATEGORIES: Option[] = [
   { value: 'text', label: { en: 'Text', fr: 'Texte', ar: 'نص' } },
   { value: 'media', label: { en: 'Media', fr: 'Médias', ar: 'وسائط' } },
+  ...SECTION_CATEGORIES,
   { value: 'forms', label: { en: 'Forms', fr: 'Formulaires', ar: 'استمارات' } },
   { value: 'structure', label: { en: 'Structure', fr: 'Structure', ar: 'الهيكل' } },
 ];
@@ -82,16 +87,6 @@ export const DEFAULT_TEXT_STYLE: TextStyleConfig = {
     { value: 'primary', label: { en: 'Primary', fr: 'Principale', ar: 'أساسي' }, hex: '#1F4FD1' },
   ],
 };
-
-const ALIGN = f.select(
-  'align',
-  { en: 'Alignment', fr: 'Alignement', ar: 'المحاذاة' },
-  [
-    { value: 'start', label: { en: 'Start', fr: 'Début', ar: 'البداية' } },
-    { value: 'center', label: { en: 'Center', fr: 'Centré', ar: 'في الوسط' } },
-  ],
-  { half: true },
-);
 
 const FORM_BLOCK_FIELDS: Field[] = [
   f.text('title', { en: 'Form title', fr: 'Titre du formulaire', ar: 'عنوان الاستمارة' }),
@@ -181,8 +176,8 @@ const FORM_BLOCK_FIELDS: Field[] = [
   ),
 ];
 
-/** A small, neutral block set. A real site provides its designer's block library instead. */
-export const DEFAULT_BLOCKS: BlockDef[] = [
+/** The simple blocks: a site whose front end shows no others passes them as its `blocks`. */
+export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'heading',
     label: { en: 'Heading', fr: 'Titre', ar: 'العنوان' },
@@ -294,7 +289,7 @@ export const DEFAULT_BLOCKS: BlockDef[] = [
   {
     type: 'divider',
     label: { en: 'Divider', fr: 'Séparateur', ar: 'فاصل' },
-    category: 'structure',
+    category: 'text',
     icon: 'Minus',
     fields: [
       f.select(
@@ -311,6 +306,9 @@ export const DEFAULT_BLOCKS: BlockDef[] = [
     defaults: { style: 'line', size: 'md' },
   },
 ];
+
+/** A neutral block set. A real site provides its designer's block library instead, or adds to it. */
+export const DEFAULT_BLOCKS: BlockDef[] = [...BASIC_BLOCKS, ...SECTION_BLOCKS];
 
 /**
  * First URL segments the engine and common front ends use: a custom page cannot live under them.

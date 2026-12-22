@@ -6,11 +6,21 @@
  * text styles, templates, reserved routes) is now site config with neutral defaults: a site
  * passes `builder` to defineSite, and gets a Builder bound to it.
  */
-import { f, type Field } from '../fields.js';
+import { f, type Field, type VideoValue } from '../fields.js';
 import { createTranslate } from '../messages.js';
 import { plainText } from '../text.js';
 import { clone, slugify, uid } from '../util.js';
 import {
+  buttonList,
+  ALIGN_OPTIONS,
+  HEIGHT_OPTIONS,
+  OVERLAY_HELP,
+  OVERLAY_OPTIONS,
+  PARTS,
+  SECTION_BLOCKS,
+} from './blocks.js';
+import {
+  BASIC_BLOCKS,
   DEFAULT_BLOCKS,
   DEFAULT_CATEGORIES,
   DEFAULT_HERO_STYLES,
@@ -20,6 +30,7 @@ import {
   DEFAULT_TEXT_STYLE,
   ENGINE_RESERVED_SEGMENTS,
 } from './defaults.js';
+import { DEFAULT_TEMPLATES } from './templates.js';
 import type {
   BlockDef,
   ColorOption,
@@ -38,16 +49,22 @@ import type {
 export * from './types.js';
 export * from './forms.js';
 export * from './defaults.js';
+export { SECTION_BLOCKS, SECTION_CATEGORIES } from './blocks.js';
+export { DEFAULT_TEMPLATES } from './templates.js';
 
 export type TemplateDef = {
   key: string;
   label: Option['label'];
   description?: Option['label'];
-  build: (title: string, builder: Builder) => CPDoc;
+  /** `locale`: the language of the page being made, for its sample text. */
+  build: (title: string, builder: Builder, locale?: string) => CPDoc;
 };
 
 export type BuilderConfig = {
-  /** Replaces the default block library. Spread DEFAULT_BLOCKS to keep the defaults. */
+  /**
+   * Replaces the default block library. Spread DEFAULT_BLOCKS to keep the defaults; a block of yours
+   * with the type of a default one takes its place. BASIC_BLOCKS: only the simple ones.
+   */
   blocks?: BlockDef[];
   categories?: Option[];
   layouts?: LayoutDef[];
@@ -95,22 +112,41 @@ const t = createTranslate({
   },
 });
 
+/** A setting of the page header nobody chose: the site's own design. */
+const AS_DESIGNED: Option = { value: '', label: { en: 'As designed', fr: 'Selon le site', ar: 'حسب تصميم الموقع' } };
+
 /** The hero (page header) fields of a custom page. */
 export const HERO_FIELDS: Field[] = [
-  f.image('image', { en: 'Hero image', fr: 'Image de l’en-tête', ar: 'صورة الرأس' }),
-  f.text('eyebrow', { en: 'Eyebrow', fr: 'Surtitre', ar: 'العنوان التمهيدي' }, { half: true }),
-  f.bool('crumbs', { en: 'Breadcrumb', fr: 'Fil d’Ariane', ar: 'مسار التنقل' }, { half: true }),
-  f.textarea('title', { en: 'Page title', fr: 'Titre de la page', ar: 'عنوان الصفحة' }),
-  f.textarea('lead', { en: 'Introduction', fr: 'Introduction', ar: 'مقدمة' }),
-  f.list(
-    'buttons',
-    { en: 'Buttons', fr: 'Boutons', ar: 'أزرار' },
-    [
-      f.text('label', { en: 'Text', fr: 'Texte', ar: 'نص' }, { half: true }),
-      f.text('href', { en: 'Link', fr: 'Lien', ar: 'الرابط' }, { half: true, localized: false }),
-    ],
-    { itemLabel: 'label' },
+  f.text('eyebrow', { en: 'Eyebrow', fr: 'Surtitre', ar: 'العنوان التمهيدي' }, { half: true, part: PARTS.content }),
+  f.bool('crumbs', { en: 'Breadcrumb', fr: 'Fil d’Ariane', ar: 'مسار التنقل' }, { half: true, part: PARTS.content }),
+  f.textarea('title', { en: 'Page title', fr: 'Titre de la page', ar: 'عنوان الصفحة' }, { part: PARTS.content }),
+  f.textarea('lead', { en: 'Introduction', fr: 'Introduction', ar: 'مقدمة' }, { part: PARTS.content }),
+  buttonList(PARTS.content),
+  f.image('image', { en: 'Hero image', fr: 'Image de l’en-tête', ar: 'صورة الرأس' }, { part: PARTS.media }),
+  f.video(
+    'video',
+    { en: 'Hero video', fr: 'Vidéo de l’en-tête', ar: 'فيديو الرأس' },
+    {
+      part: PARTS.media,
+      help: {
+        en: 'Shown in place of the image, which stays as its still picture.',
+        fr: 'Affichée à la place de l’image, qui reste son image fixe.',
+        ar: 'يظهر مكان الصورة، التي تبقى صورته الثابتة.',
+      },
+    },
   ),
+  f.select('align', { en: 'Alignment', fr: 'Alignement', ar: 'المحاذاة' }, [AS_DESIGNED, ...ALIGN_OPTIONS], {
+    half: true,
+    part: PARTS.look,
+  }),
+  f.select('height', { en: 'Height', fr: 'Hauteur', ar: 'الارتفاع' }, [AS_DESIGNED, ...HEIGHT_OPTIONS], {
+    half: true,
+    part: PARTS.look,
+  }),
+  f.select('overlay', { en: 'Dark veil', fr: 'Voile sombre', ar: 'طبقة داكنة' }, [AS_DESIGNED, ...OVERLAY_OPTIONS], {
+    part: PARTS.look,
+    help: OVERLAY_HELP,
+  }),
 ];
 
 export const SEO_FIELDS: Field[] = [
@@ -139,8 +175,17 @@ export const SEO_FIELDS: Field[] = [
 export const EMPTY_SEO: CPSeo = { title: '', description: '', image: { src: '', alt: '' }, noindex: false };
 
 export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegments?: string[] } = {}) {
-  const blocks = config.blocks ?? DEFAULT_BLOCKS;
-  const categories = config.categories ?? DEFAULT_CATEGORIES;
+  const blocks = libraryOf(config.blocks ?? DEFAULT_BLOCKS);
+  // a site with categories of its own keeps them; the default blocks it uses bring theirs
+  const own = config.categories ?? DEFAULT_CATEGORIES;
+  const categories = [
+    ...own,
+    ...DEFAULT_CATEGORIES.filter(
+      (c) =>
+        !own.some((x) => x.value === c.value) &&
+        blocks.some((x) => x.category === c.value && DEFAULT_BLOCKS.includes(x)),
+    ),
+  ];
   const layouts = config.layouts ?? DEFAULT_LAYOUTS;
   const sectionBackgrounds = config.sectionBackgrounds ?? DEFAULT_SECTION_BACKGROUNDS;
   const sectionSpacing = config.sectionSpacing ?? DEFAULT_SECTION_SPACING;
@@ -183,6 +228,16 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
     alt: str(v?.alt, 300),
     ...(v?.position ? { position: str(v.position, 20) } : {}),
   });
+  const videoVal = (v: any): VideoValue => ({
+    src: str(v.src, 500),
+    ...(v.poster ? { poster: str(v.poster, 500) } : {}),
+    ...(v.alt ? { alt: str(v.alt, 300) } : {}),
+    ...(v.playback === 'auto' || v.playback === 'click' ? { playback: v.playback } : {}),
+    ...(typeof v.loop === 'boolean' ? { loop: v.loop } : {}),
+  });
+  /** A value the editor chose among the known ones, else nothing. */
+  const chosen = (key: string, v: any, options: readonly Option[]) =>
+    options.some((o) => o.value === v) ? { [key]: v } : {};
 
   const defaultBg = sectionBackgrounds[0]!.value;
   const defaultSpace = sectionSpacing.find((s) => s.value === 'md')?.value ?? sectionSpacing[0]!.value;
@@ -262,10 +317,14 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
       title: str(h.title, 400),
       lead: str(h.lead, 1200),
       image: imgVal(h.image),
+      ...(h.video?.src || h.video?.poster ? { video: videoVal(h.video) } : {}),
       crumbs: h.crumbs !== false,
       buttons: (Array.isArray(h.buttons) ? h.buttons : [])
         .slice(0, 3)
         .map((b: any) => ({ label: str(b?.label, 120), href: str(b?.href, 500) })),
+      ...chosen('align', h.align, ALIGN_OPTIONS),
+      ...chosen('height', h.height, HEIGHT_OPTIONS),
+      ...chosen('overlay', h.overlay, OVERLAY_OPTIONS),
     };
     const s = doc?.seo ?? {};
     const seo: CPSeo = {
@@ -390,13 +449,28 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
     zonePlace,
     templates: [] as TemplateDef[],
   };
-  builder.templates = config.templates ?? DEFAULT_TEMPLATES;
+  // a ready-made page is offered only where all its blocks exist
+  const fits = (tpl: TemplateDef) => {
+    const doc = tpl.build('', builder);
+    return (
+      heroStyles.some((h) => h.value === doc.hero.style) &&
+      doc.sections.every((s) => s.columns.every((c) => c.every((x) => getBlockDef(x.type))))
+    );
+  };
+  builder.templates = config.templates ?? DEFAULT_TEMPLATES.filter(fits);
   const seenTemplates = new Set<string>();
   for (const tpl of builder.templates) {
     if (seenTemplates.has(tpl.key)) throw new Error(`template "${tpl.key}" is defined twice`);
     seenTemplates.add(tpl.key);
   }
   return builder;
+}
+
+/** Default blocks a site replaced with one of its own of the same type are left out. */
+function libraryOf(list: BlockDef[]): BlockDef[] {
+  const defaults = new Set<BlockDef>([...BASIC_BLOCKS, ...SECTION_BLOCKS]);
+  const own = new Set(list.filter((x) => !defaults.has(x)).map((x) => x.type));
+  return list.filter((x) => !defaults.has(x) || !own.has(x.type));
 }
 
 export function cleanPlacements(list: any): CPPlacement[] {
@@ -442,30 +516,3 @@ export const sectionZone = (s: Pick<CPSection, 'place'>): string =>
 /** The `place` that puts a section in a spot ('bottom' is the default, so no value). */
 export const zonePlace = (zone: unknown): string | undefined =>
   zone === 'top' || (typeof zone === 'string' && ZONE_RE.test(zone)) ? zone : undefined;
-
-export const DEFAULT_TEMPLATES: TemplateDef[] = [
-  {
-    key: 'blank',
-    label: { en: 'Blank page', fr: 'Page vierge', ar: 'صفحة فارغة' },
-    description: { en: 'A header and one empty section.', fr: 'Un en-tête et une section vide.', ar: 'رأس وقسم فارغ.' },
-    build: (title, b) => ({ ...b.emptyDoc(title), sections: [b.newSection(undefined, [[b.newBlock('text')]])] }),
-  },
-  {
-    key: 'article',
-    label: { en: 'Content page', fr: 'Page de contenu', ar: 'صفحة محتوى' },
-    description: {
-      en: 'One comfortable reading column, for long text.',
-      fr: 'Une colonne de lecture, pour un texte long.',
-      ar: 'عمود واحد مريح للقراءة، لنص طويل.',
-    },
-    build: (title, b) => ({
-      ...b.emptyDoc(title),
-      sections: [
-        {
-          ...b.newSection(undefined, [[b.newBlock('text'), b.newBlock('image'), b.newBlock('text')]]),
-          width: 'narrow',
-        },
-      ],
-    }),
-  },
-];

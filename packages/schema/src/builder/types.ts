@@ -9,7 +9,7 @@
  * (`place`): under the page header ('top'), after one of the page's own sections
  * ('after:<key of that section>'), or at the end of the page (the default).
  */
-import type { Field, ImageValue, Label } from '../fields.js';
+import type { Field, ImageValue, Label, VideoValue } from '../fields.js';
 
 export type CPBlock = { id: string; type: string; data: Record<string, any>; hidden?: boolean };
 
@@ -36,8 +36,14 @@ export type CPHero = {
   title: string;
   lead: string;
   image: ImageValue;
+  /** Shown in place of the image, which stays its still picture. Absent when the header has none. */
+  video?: VideoValue;
   crumbs: boolean;
   buttons: { label: string; href: string }[];
+  /** How the header looks, when an editor chose it; absent, the site's design decides. */
+  align?: 'start' | 'center';
+  height?: 'sm' | 'md' | 'full';
+  overlay?: 'none' | 'light' | 'strong';
 };
 
 export type CPSeo = { title: string; description: string; image: ImageValue; noindex: boolean };

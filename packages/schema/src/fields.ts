@@ -17,8 +17,21 @@ export function labelText(label: Label | undefined, locale: string, fallback = '
 }
 
 export type ImageValue = { src: string; alt?: string; position?: string };
-/** A video is either an uploaded file (mp4/webm) or a YouTube / Vimeo link. */
-export type VideoValue = { src: string; poster?: string };
+/** A video is either an uploaded file (mp4/webm) or a YouTube / Vimeo link (`videoSource` tells which). */
+export type VideoValue = {
+  src: string;
+  /** The picture shown before it plays, and instead of it when a visitor asks for less motion. */
+  poster?: string;
+  /** What the video shows, for people who can't see it. */
+  alt?: string;
+  /**
+   * `auto`: plays by itself, without sound, unless the visitor prefers reduced motion. `click`: waits
+   * for the visitor, with sound. Nothing: the site decides, `click` unless its design says otherwise.
+   */
+  playback?: 'auto' | 'click';
+  /** Starts again at its end. */
+  loop?: boolean;
+};
 export type LinkValue = { label: string; href: string };
 
 export type FieldBase = {
@@ -32,6 +45,11 @@ export type FieldBase = {
    * decides for text, textarea and richtext fields; other types are shared across languages.
    */
   localized?: boolean;
+  /**
+   * The part of the form it belongs to ("Appearance"), for long forms: fields that follow each other
+   * with the same part are shown under that title. Only changes the form, never the data.
+   */
+  part?: Label;
 };
 
 export type SelectOption = { value: string; label: Label };
