@@ -337,13 +337,14 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
-      className="relative flex h-full flex-col overflow-hidden rounded-xl border bg-card transition-colors duration-100 hover:border-border-strong"
+      className="relative flex h-full flex-col rounded-xl border bg-card transition-colors duration-100 hover:border-border-strong"
     >
-      {/* Rare UI's folder in the project's own colour (D100): its papers lift on hover, fan out on open */}
-      <div className="relative flex h-44 items-center justify-center overflow-hidden border-b bg-background-subtle">
+      {/* Rare UI's folder in the project's own colour (D100): its papers lift on hover, fan out on open.
+          The card must not clip to its corners: the browser would leave out the flap's blur */}
+      <div className="relative flex h-52 items-center justify-center rounded-t-[calc(var(--radius)+3px)] border-b bg-background-subtle">
         <Folder
           color={pigmentOf(p.name)}
-          size="xs"
+          size="sm"
           hovered={hovered}
           open={opening}
           className="h-auto w-auto translate-y-2"

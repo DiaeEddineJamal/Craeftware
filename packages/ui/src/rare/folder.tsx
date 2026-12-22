@@ -1,8 +1,11 @@
 /*
  * Rare UI: Folder (https://rareui.com), adapted for FrescoKit (D100): a project's folder on its card,
  * drawn in the project's own colour (any hex; the flap and edge are mixed from it), opened by the
- * card around it (hovered, open) instead of its own pointer handlers, springs with less overshoot,
- * and still under reduced motion.
+ * card around it (hovered, open) instead of its own pointer handlers, and still under reduced motion.
+ * Its springs, glass and papers are the original's.
+ *
+ * Nothing around it may clip to rounded corners (overflow hidden with a radius): the browser then
+ * leaves out the flap's blur.
  *
  * Copyright (c) 2026 Swami Malode
  * MIT + Commons Clause License Condition v1.0 + Attribution. Permission is granted to use, copy,
@@ -32,24 +35,23 @@ const mix = (c: string, to: number, t: number) =>
     )
     .join('');
 
-/** The folder's colours from one: its body, a darker glassy flap, a lighter edge, paper inside. */
+/** The folder's colours from one, as the original's blue theme makes them from its blue. */
 export function folderTheme(color: string) {
   return {
     backFill: color,
-    backInsetShadow: 'inset 0 0 6px 2px rgba(255,255,255,0.3)',
-    flapFill: mix(color, 0, 0.18),
-    flapFillOpacity: 0.5,
-    flapStroke: mix(color, 255, 0.4),
+    backInsetShadow: 'inset 0 0 6px 2px rgba(255,255,255,0.35)',
+    flapFill: mix(color, 0, 0.14),
+    flapFillOpacity: 0.45,
+    flapStroke: mix(color, 255, 0.28),
     flapInsetColor: '0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.12 0',
-    cardFill: '#F4F3F1',
-    cardStroke: '#E3E1DD',
-    cardLineFill: '#D6D3CE',
+    cardFill: '#F1F1F1',
+    cardStroke: '#E0E0E0',
+    cardLineFill: '#D4D4D4',
     cardInsetColor: '0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0',
   };
 }
 
 const sizeScales = {
-  xs: 0.5,
   sm: 0.65,
   md: 1,
   lg: 1.35,
@@ -58,7 +60,7 @@ const sizeScales = {
 type FolderComponentProps = Omit<React.ComponentProps<'div'>, 'color'> & {
   /** Any hex colour. */
   color?: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg';
   /** The papers lift (the card around it is hovered). */
   hovered?: boolean;
   /** The papers fan out (the project is opening). */
@@ -109,7 +111,8 @@ const FolderComponent = ({
             width: BASE_WIDTH,
             height: BASE_HEIGHT,
             transform: `translate(-50%, -50%) scale(${scale})`,
-            perspective: 800 * scale,
+            // the same at every size: scaled with the folder, a small one would flare more than the original
+            perspective: 800,
           }}
         >
           <div className="absolute top-1/2 start-1/2 -translate-x-1/2 -translate-y-1/2">
@@ -137,8 +140,8 @@ const FolderComponent = ({
                   ? { duration: 0 }
                   : {
                       type: 'spring',
-                      stiffness: 160,
-                      damping: 18,
+                      stiffness: 120,
+                      damping: 13,
                       delay: isOpen ? 0.1 : isHovered ? 0.12 : 0,
                     }
               }
@@ -157,8 +160,8 @@ const FolderComponent = ({
                   ? { duration: 0 }
                   : {
                       type: 'spring',
-                      stiffness: 160,
-                      damping: 18,
+                      stiffness: 120,
+                      damping: 13,
                       delay: isOpen ? 0.05 : isHovered ? 0.06 : 0,
                     }
               }
@@ -177,8 +180,8 @@ const FolderComponent = ({
                   ? { duration: 0 }
                   : {
                       type: 'spring',
-                      stiffness: 160,
-                      damping: 18,
+                      stiffness: 120,
+                      damping: 13,
                       delay: isOpen ? 0 : 0,
                     }
               }
@@ -196,7 +199,7 @@ const FolderComponent = ({
               height: 241,
             }}
             animate={{ rotateX: isOpen ? -55 : isHovered ? -45 : -15 }}
-            transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 160, damping: 20 }}
+            transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 120, damping: 14 }}
           >
             <div
               className="absolute inset-0"

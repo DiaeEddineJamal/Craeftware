@@ -1733,3 +1733,10 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Why:** a `git add` by the AI hid its work from the review; Windows line endings made false conflicts; a locked file left half an Apply with no Undo.
 - **Known limits:** a file the AI adds inside an untracked folder made by the setup command or the dev server is not listed in the review. The version of a project from scratch is found by the address its command prints: a command that prints another local server's address shows that server.
 - **Decided by:** Claude, after the review of 2026-12-22, open to review.
+
+## D173. The project folder is Rare UI's own, glass and springs included
+
+- **Decision:** Luzi asked (2026-12-22, testing the demo) for the folder on the project cards to look and move exactly like Rare UI's. It now has the original's values: springs (120/13 for the papers, 120/14 for the flap, with their overshoot), 6 px of blur behind the flap, paper colours, and a flap and edge mixed from the project's colour in the proportions of the original's blue theme. This replaces D100's calmer springs for this component only.
+- **Why the blur was missing:** Chrome leaves out a backdrop blur inside a 3D transform when an ancestor clips to rounded corners. The card had `overflow-hidden` with `rounded-xl`; it no longer clips, and its picture area rounds its own top corners.
+- **What stays ours:** the project's colour (the original has black, white and blue), hover and open given by the whole card, no movement under reduced motion, and one perspective at every size, so a small folder keeps the proportions of the original's full-size one. The folder is larger (0.65 instead of 0.5) in a taller area, and its papers may rise above the card while the project opens.
+- **Decided by:** Luzi.
