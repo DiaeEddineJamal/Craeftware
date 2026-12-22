@@ -4,7 +4,7 @@
  */
 import { Crosshair, Image as ImageIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import type { Field, ImageValue, LinkValue, VideoValue } from '@frescokit/schema';
+import type { Field, ImageValue, LinkValue } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
 import { FocusPoint, MediaPicker } from '@/media/MediaPicker';
 import { Button } from '@frescokit/ui/button';
@@ -19,6 +19,7 @@ import { holdsAddress, LinkInput } from './LinkPicker';
 import { ListEditor } from './ListEditor';
 import { ReferenceEditor } from './ReferenceEditor';
 import { RichText } from './RichText';
+import { VideoEditor } from './VideoEditor';
 
 export type EditorProps<T = any> = {
   id: string;
@@ -82,7 +83,14 @@ export function FieldEditor(p: EditorProps) {
     case 'image':
       return <ImageEditor {...p} />;
     case 'video':
-      return <VideoEditor {...p} />;
+      return (
+        <VideoEditor
+          id={p.id}
+          value={p.value}
+          onChange={p.onChange}
+          describedBy={field.help ? `${p.id}-help` : undefined}
+        />
+      );
     case 'link':
       return <LinkEditor {...p} />;
     case 'group':
@@ -192,7 +200,7 @@ function SelectEditor({ id, field, value, onChange }: EditorProps<string>) {
   const known = field.options.some((o) => o.value === value);
   return (
     <Select id={id} value={value ? String(value) : EMPTY} onValueChange={(v) => onChange(v === EMPTY ? '' : v)}>
-      <SelectTrigger className="w-full sm:w-auto sm:min-w-48">
+      <SelectTrigger className={field.half ? 'w-full' : 'w-full @sm:w-auto @sm:min-w-48'}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -214,8 +222,8 @@ function ImageEditor({ id, value, onChange }: EditorProps<ImageValue | undefined
   const [focus, setFocus] = useState(false);
   const v = value ?? { src: '' };
   return (
-    <div className="flex flex-col gap-3 rounded-lg border p-3">
-      <div className="flex flex-col gap-3 sm:flex-row">
+    <div className="@container flex flex-col gap-3 rounded-lg border p-3">
+      <div className="flex flex-col gap-3 @xs:flex-row">
         <MediaPicker
           kind="image"
           selected={v.src}
@@ -243,6 +251,7 @@ function ImageEditor({ id, value, onChange }: EditorProps<ImageValue | undefined
             <Input
               id={id}
               dir="ltr"
+              className="min-w-0 flex-1"
               aria-label={t('image_address')}
               placeholder={t('image_address')}
               value={v.src}
@@ -285,44 +294,6 @@ function ImageEditor({ id, value, onChange }: EditorProps<ImageValue | undefined
       {focus && v.src ? (
         <FocusPoint src={v.src} value={v.position} onChange={(position) => onChange({ ...v, position })} />
       ) : null}
-    </div>
-  );
-}
-
-function VideoEditor({ id, value, onChange }: EditorProps<VideoValue | undefined>) {
-  const { t } = useI18n();
-  const v = value ?? { src: '' };
-  return (
-    <div className="grid gap-2 rounded-lg border p-3">
-      <div className="flex gap-2">
-        <Input
-          id={id}
-          dir="ltr"
-          aria-label={t('video_address')}
-          placeholder={t('video_address')}
-          value={v.src}
-          onChange={(e) => onChange({ ...v, src: e.target.value })}
-        />
-        <MediaPicker kind="video" selected={v.src} onPick={(m) => onChange({ ...v, src: m.url })}>
-          <Button type="button" variant="outline">
-            {t('choose')}
-          </Button>
-        </MediaPicker>
-      </div>
-      <div className="flex gap-2">
-        <Input
-          dir="ltr"
-          aria-label={t('video_poster')}
-          placeholder={t('video_poster')}
-          value={v.poster ?? ''}
-          onChange={(e) => onChange({ ...v, poster: e.target.value })}
-        />
-        <MediaPicker kind="image" selected={v.poster} onPick={(m) => onChange({ ...v, poster: m.url })}>
-          <Button type="button" variant="outline">
-            {t('choose')}
-          </Button>
-        </MediaPicker>
-      </div>
     </div>
   );
 }

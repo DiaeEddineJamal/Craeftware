@@ -26,6 +26,7 @@ import { StatusBadge, type DocStatus } from '@/editor/status';
 import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
+import { PagePreview } from '@/builder/BlockPreview';
 import { useI18n } from '@/i18n/i18n';
 import {
   AlertDialog,
@@ -262,7 +263,7 @@ function NewPageDialog({
   const check = useRouteCheck(route || title);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
         <form
           className="flex flex-col gap-4"
           onSubmit={async (e) => {
@@ -316,32 +317,32 @@ function NewPageDialog({
             </p>
           </div>
           {schema.builder.templates.length > 1 ? (
-            <fieldset className="grid gap-2">
-              <legend className="mb-1 text-sm font-medium">{t('template')}</legend>
-              {schema.builder.templates.map((tp) => (
-                <label
-                  key={tp.key}
-                  className={cn(
-                    'flex cursor-pointer gap-3 rounded-lg border p-3',
-                    template === tp.key && 'border-primary bg-primary-soft',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="template"
-                    value={tp.key}
-                    checked={template === tp.key}
-                    onChange={() => setTemplate(tp.key)}
-                    className="mt-1 accent-(--primary)"
-                  />
-                  <span>
-                    <span className="block font-medium">{label(tp.label)}</span>
-                    {tp.description ? (
-                      <span className="block text-xs text-muted-foreground">{label(tp.description)}</span>
-                    ) : null}
-                  </span>
-                </label>
-              ))}
+            <fieldset className="min-w-0">
+              <legend className="mb-2 text-sm font-medium">{t('template')}</legend>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {schema.builder.templates.map((tp) => (
+                  <label
+                    key={tp.key}
+                    className="group flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-1.5 pb-2.5 transition-colors duration-100 hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                  >
+                    <input
+                      type="radio"
+                      name="template"
+                      value={tp.key}
+                      checked={template === tp.key}
+                      onChange={() => setTemplate(tp.key)}
+                      className="sr-only"
+                    />
+                    <PagePreview header={tp.header} outline={tp.outline} className="aspect-[80/84] w-full" />
+                    <span className="grid gap-0.5 px-1.5">
+                      <span className="text-sm font-medium">{label(tp.label)}</span>
+                      {tp.description ? (
+                        <span className="text-xs text-pretty text-muted-foreground">{label(tp.description)}</span>
+                      ) : null}
+                    </span>
+                  </label>
+                ))}
+              </div>
             </fieldset>
           ) : null}
           {error ? (

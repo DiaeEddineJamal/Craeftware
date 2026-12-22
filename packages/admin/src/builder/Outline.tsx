@@ -48,6 +48,7 @@ import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
 import { cn } from '@frescokit/ui/lib/utils';
 import { BlockIcon } from './BlockIcon';
 import type { Zone } from './Inspector';
+import { useDragMessages } from '@/fields/dragMessages';
 import { locate, type BlockTarget, type Sel } from './model';
 
 export type Act = 'up' | 'down' | 'dup' | 'hide' | 'del';
@@ -74,7 +75,7 @@ const strip = (v: unknown) =>
  * What a block shows, in a line: its title or text, its image or video's name, its buttons; never a
  * setting's code. `fields` tell which values are content.
  */
-const FIRST = ['title', 'heading', 'text', 'body', 'label', 'name', 'quote', 'intro', 'lead', 'caption'];
+const FIRST = 'title heading question text body quote value label name intro lead caption'.split(' ');
 const fileName = (src: string) => {
   const last = src.split(/[?#]/)[0]!.split('/').filter(Boolean).at(-1) ?? src;
   try {
@@ -130,11 +131,18 @@ export function blockContent(
 }
 
 export function Outline(p: Props) {
-  const { t } = useI18n();
+  const { t, label } = useI18n();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const { data: schema } = useSchema();
+  const spoken = useDragMessages((id) => {
+    const at = locate(p.sections, String(id));
+    if (!at) return t('empty_column');
+    const def = schema?.builder.blocks.find((b) => b.type === at.block.type);
+    return blockContent(at.block.data, def?.fields).text || (def ? label(def.label) : at.block.type);
+  });
   const onDragEnd = (e: DragEndEvent) => {
     const id = String(e.active.id);
     const over = e.over ? String(e.over.id) : '';
@@ -158,7 +166,7 @@ export function Outline(p: Props) {
     : [{ sections: p.sections }];
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd} accessibility={spoken}>
       <div className="flex flex-col gap-3">
         {groups.map((g, gi) => (
           <div key={g.zone?.id ?? gi} className="flex flex-col gap-2">
@@ -173,9 +181,6 @@ export function Outline(p: Props) {
           </div>
         ))}
       </div>
-      <span className="sr-only" aria-live="polite">
-        {t('drag_to_move')}
-      </span>
     </DndContext>
   );
 }

@@ -30,6 +30,12 @@ export type LinkTarget = {
 };
 export type Picked = { href: string; label?: string };
 
+/** The address inside an “embed” code pasted whole (a map, a video), else what was typed. */
+export function embedAddress(typed: string): string {
+  const src = /<iframe\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/i.exec(typed)?.[1];
+  return src ? src.replace(/&amp;/g, '&') : typed;
+}
+
 /** What someone types as an address, as a link: a domain, an e-mail and a phone number get their scheme. */
 export function toHref(typed: string): string {
   const v = typed.trim();
@@ -266,7 +272,7 @@ export function LinkInput({
           placeholder="/contact"
           inputMode="url"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(embedAddress(e.target.value))}
           // left as people type it while they type, a link once they are done
           onBlur={() => {
             const next = toHref(value);

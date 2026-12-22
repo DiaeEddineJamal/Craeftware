@@ -20,12 +20,25 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowDown, ArrowUp, CaretDown, Copy, DotsSixVertical, Plus, Trash } from '@phosphor-icons/react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CaretDown,
+  Copy,
+  DotsSixVertical,
+  DotsThree,
+  Images,
+  Plus,
+  Trash,
+} from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { Field } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@frescokit/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
+import { MediaPicker } from '@/media/MediaPicker';
 import { cn } from '@frescokit/ui/lib/utils';
+import { useDragMessages } from './dragMessages';
 import type { EditorProps } from './FieldEditor';
 import { FieldsForm } from './FieldsForm';
 
@@ -80,7 +93,13 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const titleOf = (i: number) =>
+    (field.type === 'list' && items[i] && itemTitle(field, items[i])) || t('item_n', { n: i + 1 });
+  const spoken = useDragMessages((id) => titleOf(keys.indexOf(String(id))));
   if (field.type !== 'list') return null;
+  // a list of pictures (a gallery, logos): several can be added at once, and each shows its own
+  const picture = field.fields.find((x) => x.type === 'image');
+  const pictures = field.fields[0]?.type === 'image' ? field.fields[0] : undefined;
   const name = field.itemName ? label(field.itemName) : '';
 
   const commit = (next: Item[], nextKeys: string[]) => {
@@ -124,7 +143,7 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
   return (
     <fieldset className="min-w-0 rounded-lg border">
       <legend className="ms-3 px-1 text-sm font-medium">{label(field.label)}</legend>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={spoken}>
         <SortableContext items={keys} strategy={verticalListSortingStrategy}>
           <ol className="flex flex-col gap-2 p-3" dir={dir}>
             {items.length === 0 ? <li className="py-2 text-center text-muted-foreground">{t('empty_list')}</li> : null}
@@ -134,7 +153,8 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
                 <SortableItem
                   key={k}
                   id={k}
-                  title={itemTitle(field, item) || t('item_n', { n: i + 1 })}
+                  title={titleOf(i)}
+                  image={picture ? (item?.[picture.name]?.src ?? '') : undefined}
                   open={open.has(k)}
                   onToggle={() => toggle(k)}
                   onUp={i > 0 ? () => move(i, i - 1) : undefined}
@@ -159,11 +179,33 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
           </ol>
         </SortableContext>
       </DndContext>
-      <div className="border-t px-3 py-2">
+      <div className="flex flex-wrap gap-1 border-t px-3 py-2">
         <Button type="button" variant="ghost" size="sm" onClick={add}>
           <Plus data-icon="inline-start" />
           {name ? t('add_named', { name }) : t('add_item')}
         </Button>
+        {pictures ? (
+          <MediaPicker
+            kind="image"
+            onPickMany={(list) =>
+              commit(
+                [
+                  ...items,
+                  ...list.map((m) => ({
+                    ...emptyItem(field.fields),
+                    [pictures.name]: { src: m.url, alt: m.alt ?? '' },
+                  })),
+                ],
+                [...keys, ...list.map(newKey)],
+              )
+            }
+          >
+            <Button type="button" variant="ghost" size="sm">
+              <Images data-icon="inline-start" />
+              {t('choose_images')}
+            </Button>
+          </MediaPicker>
+        ) : null}
       </div>
     </fieldset>
   );
@@ -172,6 +214,7 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
 function SortableItem({
   id,
   title,
+  image,
   open,
   onToggle,
   onUp,
@@ -182,6 +225,8 @@ function SortableItem({
 }: {
   id: string;
   title: string;
+  /** Its picture, '' when it has none yet; undefined when its items have no picture. */
+  image?: string;
   open: boolean;
   onToggle(): void;
   onUp?: () => void;
@@ -198,7 +243,7 @@ function SortableItem({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn('rounded-md border bg-card', isDragging && 'relative z-10 shadow-lg')}
+      className={cn('@container rounded-md border bg-card', isDragging && 'relative z-10 shadow-lg')}
     >
       <div className="flex items-center gap-1 px-1.5 py-1">
         <button
@@ -206,7 +251,7 @@ function SortableItem({
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
-          aria-label={t('drag_to_move')}
+          aria-label={t('move_named', { name: title })}
           className="flex size-7 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:bg-accent active:cursor-grabbing"
         >
           <DotsSixVertical />
@@ -218,27 +263,75 @@ function SortableItem({
           className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-start hover:bg-accent"
         >
           <CaretDown className={cn('size-3.5 shrink-0 transition-transform', !open && '-rotate-90 rtl:rotate-90')} />
-          <span className="truncate">{title}</span>
+          {image ? <img src={image} alt="" className="size-7 shrink-0 rounded-sm bg-muted object-cover" /> : null}
+          <span className="truncate" dir="auto">
+            {title}
+          </span>
         </button>
-        <Button type="button" variant="ghost" size="icon-sm" onClick={onUp} disabled={!onUp} aria-label={t('move_up')}>
-          <ArrowUp />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onDown}
-          disabled={!onDown}
-          aria-label={t('move_down')}
-        >
-          <ArrowDown />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" onClick={onDuplicate} aria-label={t('duplicate')}>
-          <Copy />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={t('remove')}>
-          <Trash />
-        </Button>
+        {/* one menu where the row is narrow, buttons where there is room */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="@sm:hidden"
+              aria-label={t('actions_for', { name: title })}
+            >
+              <DotsThree weight="bold" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {onUp ? (
+              <DropdownMenuItem onSelect={onUp}>
+                <ArrowUp />
+                {t('move_up')}
+              </DropdownMenuItem>
+            ) : null}
+            {onDown ? (
+              <DropdownMenuItem onSelect={onDown}>
+                <ArrowDown />
+                {t('move_down')}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onSelect={onDuplicate}>
+              <Copy />
+              {t('duplicate')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onRemove}>
+              <Trash />
+              {t('remove')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="hidden items-center gap-1 @sm:flex">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onUp}
+            disabled={!onUp}
+            aria-label={t('move_up')}
+          >
+            <ArrowUp />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onDown}
+            disabled={!onDown}
+            aria-label={t('move_down')}
+          >
+            <ArrowDown />
+          </Button>
+          <Button type="button" variant="ghost" size="icon-sm" onClick={onDuplicate} aria-label={t('duplicate')}>
+            <Copy />
+          </Button>
+          <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={t('remove')}>
+            <Trash />
+          </Button>
+        </div>
       </div>
       {open ? <div className="border-t p-3">{children}</div> : null}
     </li>

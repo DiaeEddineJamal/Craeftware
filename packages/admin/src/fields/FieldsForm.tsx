@@ -4,7 +4,7 @@
  * default language, shown in empty translations.
  */
 import { Translate } from '@phosphor-icons/react';
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
 import type { Field } from '@frescokit/schema';
 import { useI18n } from '@/i18n/i18n';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
@@ -27,18 +27,31 @@ export function FieldsForm({
   hint?: Data;
   className?: string;
 }) {
+  const { label } = useI18n();
   const data = value ?? {};
+  const part = (f?: Field) => (f?.part ? label(f.part) : '');
+  // two columns where the form itself has room: a side panel or an item of a list may have none
   return (
-    <div className={cn('grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2', className)}>
-      {fields.map((field) => (
-        <FieldRow
-          key={field.name}
-          field={field}
-          value={data[field.name]}
-          hint={hint?.[field.name]}
-          onChange={(v) => onChange({ ...data, [field.name]: v })}
-        />
-      ))}
+    <div className={cn('@container', className)}>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-5 @sm:grid-cols-2">
+        {fields.map((field, i) => (
+          <Fragment key={field.name}>
+            {part(field) && part(field) !== part(fields[i - 1]) ? (
+              <h3
+                className={cn('col-span-full text-xs font-medium text-muted-foreground', i > 0 && 'mt-2 border-t pt-5')}
+              >
+                {part(field)}
+              </h3>
+            ) : null}
+            <FieldRow
+              field={field}
+              value={data[field.name]}
+              hint={hint?.[field.name]}
+              onChange={(v) => onChange({ ...data, [field.name]: v })}
+            />
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }
@@ -51,7 +64,7 @@ function FieldRow({ field, value, hint, onChange }: { field: Field; value: any; 
   // groups and lists have their own frame and title; a switch carries its label beside it
   const fieldset = field.type === 'group' || field.type === 'list';
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5', wide && 'sm:col-span-2')}>
+    <div className={cn('flex min-w-0 flex-col gap-1.5', wide && 'col-span-full')}>
       {fieldset || field.type === 'boolean' ? null : (
         <FieldLabel htmlFor={id} text={label(field.label)} localized={localized} />
       )}

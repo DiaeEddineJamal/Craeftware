@@ -10,6 +10,9 @@ Newest first. Each version says what changed and what a client project must do.
 - A warning when someone else changed the same content, versions that say what changed, and a bin (Corbeille) that gives back deleted items and pages.
 - One link picker everywhere; links to a built page at the top level of the menu.
 - Blocks added to a page are reached from the page and the list of pages, and edited on an outline when the site has no live canvas.
+- **Video heroes, nine new blocks and six page templates** (`@frescokit/schema`): a block list with previews and a search, templates shown as small plans, long forms in parts.
+- A video field has a thumbnail, a description, automatic or on-click playback, and looping. The code YouTube, Vimeo or a map gives to embed it can be pasted whole. The media library shows videos.
+- Lists of images take several at once; items show their picture, and say in the interface's language what the keyboard moves.
 - Needs the matching `@frescokit/api`.
 
 ## 0.8.0

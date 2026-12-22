@@ -161,3 +161,68 @@ describe('field editors', () => {
     expect(screen.getByLabelText('Jour').textContent).toContain('2026');
   });
 });
+
+describe('videos and lists of pictures', () => {
+  it('shows the settings of a video once there is one, and none that YouTube cannot follow', () => {
+    const spy = mount([f.video('video', 'Vidéo')], {});
+    expect(screen.queryByLabelText('Image avant lecture')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Vidéo'), { target: { value: '/uploads/a.mp4' } });
+    fireEvent.change(screen.getByLabelText('Description de la vidéo'), { target: { value: 'L’atelier' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Automatique, sans le son' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'En boucle' }));
+    expect(last(spy).video).toEqual({ src: '/uploads/a.mp4', alt: 'L’atelier', playback: 'auto', loop: true });
+    // the code YouTube gives to embed a video, pasted whole
+    fireEvent.change(screen.getByLabelText('Vidéo'), {
+      target: { value: '<iframe width="560" src="https://www.youtube.com/embed/abcdefghijk?a=1&amp;b=2"></iframe>' },
+    });
+    expect(last(spy).video.src).toBe('https://www.youtube.com/embed/abcdefghijk?a=1&b=2');
+    expect(screen.queryByRole('switch', { name: 'En boucle' })).toBeNull();
+    expect(screen.getByText(/YouTube se lance au clic/)).toBeTruthy();
+    // nothing of YouTube is loaded
+    expect(document.querySelector('iframe, img[src^="http"], video[src^="http"]')).toBeNull();
+  });
+
+  it('keeps the address of a map from its embed code', () => {
+    const spy = mount([f.url('embed', 'Carte')], { embed: '' });
+    fireEvent.change(screen.getByLabelText('Carte'), {
+      target: { value: '<iframe src="https://www.google.com/maps/embed?pb=1" style="border:0"></iframe>' },
+    });
+    expect(last(spy).embed).toBe('https://www.google.com/maps/embed?pb=1');
+  });
+
+  it('adds several pictures at once, in the order they were chosen', async () => {
+    const media = (n: number) => ({
+      ...{ id: n, filename: `${n}.jpg`, original_name: `photo${n}.jpg`, mime: 'image/jpeg', size: 1 },
+      ...{ url: `/uploads/${n}.jpg`, alt: n === 2 ? 'Deux' : null, folder: null, created_at: '2026-12-01' },
+    });
+    mockApi({ 'GET /api/admin/media': () => [media(1), media(2), media(3)] });
+    const spy = mount([f.list('items', 'Images', [f.image('image', 'Image'), f.text('caption', 'Légende')])], {
+      items: [],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Choisir des images' }));
+    for (const n of [3, 1, 2, 1]) fireEvent.click(await screen.findByRole('button', { name: new RegExp(`photo${n}`) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter 2 images' }));
+    expect(last(spy).items).toEqual([
+      { image: { src: '/uploads/3.jpg', alt: '' }, caption: '' },
+      { image: { src: '/uploads/2.jpg', alt: 'Deux' }, caption: '' },
+    ]);
+  });
+
+  it('duplicates an item beside it', () => {
+    const spy = mount([f.list('faq', 'Questions', [f.text('q', 'Question')])], { faq: [{ q: 'Un' }, { q: 'Deux' }] });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Dupliquer' })[0]!);
+    expect(last(spy).faq.map((x: any) => x.q)).toEqual(['Un', 'Un', 'Deux']);
+  });
+
+  it('names the parts of a long form', () => {
+    mount(
+      [
+        f.text('a', 'A', { part: 'Contenu' }),
+        f.text('b', 'B', { part: 'Contenu' }),
+        f.text('c', 'C', { part: 'Apparence' }),
+      ],
+      {},
+    );
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Contenu', 'Apparence']);
+  });
+});

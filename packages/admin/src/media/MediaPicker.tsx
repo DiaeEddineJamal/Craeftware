@@ -5,10 +5,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@frescokit/ui/dialog';
+import { Button } from '@frescokit/ui/button';
 import { MediaGrid } from './MediaGrid';
 import type { Media, MediaKind } from './media';
 
@@ -16,18 +18,32 @@ export function MediaPicker({
   kind,
   selected,
   onPick,
+  onPickMany,
   children,
 }: {
   kind: Exclude<MediaKind, ''>;
   selected?: string;
-  onPick(m: Media): void;
+  onPick?(m: Media): void;
+  /** Lets several be chosen, in the order they are clicked. */
+  onPickMany?(m: Media[]): void;
   children: ReactElement;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const title = kind === 'image' ? t('choose_image') : kind === 'video' ? t('choose_video') : t('choose_file');
+  const [chosen, setChosen] = useState<Media[]>([]);
+  const show = (o: boolean) => {
+    setChosen([]);
+    setOpen(o);
+  };
+  const title = onPickMany
+    ? t('choose_images')
+    : kind === 'image'
+      ? t('choose_image')
+      : kind === 'video'
+        ? t('choose_video')
+        : t('choose_file');
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={show}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="flex max-h-[85svh] flex-col sm:max-w-3xl">
         <DialogHeader>
@@ -38,12 +54,29 @@ export function MediaPicker({
           <MediaGrid
             kind={kind}
             selected={selected}
+            chosen={onPickMany ? chosen.map((m) => m.url) : undefined}
             onSelect={(m) => {
-              onPick(m);
-              setOpen(false);
+              if (onPickMany)
+                return setChosen((c) => (c.some((x) => x.id === m.id) ? c.filter((x) => x.id !== m.id) : [...c, m]));
+              onPick?.(m);
+              show(false);
             }}
           />
         </div>
+        {onPickMany ? (
+          <DialogFooter>
+            <Button
+              type="button"
+              disabled={!chosen.length}
+              onClick={() => {
+                onPickMany(chosen);
+                show(false);
+              }}
+            >
+              {chosen.length ? t('add_images_n', { n: chosen.length }) : t('add_item')}
+            </Button>
+          </DialogFooter>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

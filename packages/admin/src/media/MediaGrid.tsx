@@ -2,7 +2,7 @@
  * The media grid, shared by the library and the pickers: kind filter, name search, upload with the
  * button or by dropping files anywhere on it.
  */
-import { File as FileIcon, FilmStrip, ImagesSquare, MagnifyingGlass, UploadSimple } from '@phosphor-icons/react';
+import { Check, File as FileIcon, ImagesSquare, MagnifyingGlass, Play, UploadSimple } from '@phosphor-icons/react';
 import { EmptyState } from '@frescokit/ui/empty-state';
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from '@frescokit/ui/toast';
@@ -13,6 +13,7 @@ import { Input } from '@frescokit/ui/input';
 import { Segmented } from '@frescokit/ui/segmented';
 import { Loader } from '@frescokit/ui/loader';
 import { cn } from '@frescokit/ui/lib/utils';
+import { VideoThumb } from './VideoThumb';
 import { isImage, isVideo, useMedia, useUpload, type Media, type MediaKind } from './media';
 
 export const ACCEPT = 'image/*,video/mp4,video/webm,application/pdf';
@@ -20,12 +21,15 @@ export const ACCEPT = 'image/*,video/mp4,video/webm,application/pdf';
 export function MediaGrid({
   kind: fixedKind,
   selected,
+  chosen,
   onSelect,
   toolbar,
 }: {
   /** A picker shows one kind only. */
   kind?: MediaKind;
   selected?: string;
+  /** Several at once: the addresses chosen so far. `onSelect` then adds one or takes it away. */
+  chosen?: readonly string[];
   onSelect(m: Media): void;
   toolbar?: ReactNode;
 }) {
@@ -44,7 +48,8 @@ export function MediaGrid({
     try {
       const out = await upload(files);
       toast.success(t('uploaded', { n: out.length }));
-      if (out.length === 1 && fixedKind) onSelect(out[0]!);
+      if (chosen) out.forEach(onSelect);
+      else if (out.length === 1 && fixedKind) onSelect(out[0]!);
     } catch (e) {
       toast.error(e instanceof ApiError && e.message ? e.message : t('error_network'));
     } finally {
@@ -53,6 +58,8 @@ export function MediaGrid({
   };
   const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const list = (media.data ?? []).filter((m) => !q || norm(`${m.original_name} ${m.alt ?? ''}`).includes(norm(q)));
+
+  const on = (m: Media) => (chosen ? chosen.includes(m.url) : selected === m.url);
 
   return (
     <div
@@ -125,20 +132,30 @@ export function MediaGrid({
               <button
                 type="button"
                 onClick={() => onSelect(m)}
-                aria-pressed={selected === m.url}
+                aria-pressed={on(m)}
                 className={cn(
                   'group flex w-full flex-col overflow-hidden rounded-lg border bg-card text-start hover:border-border-strong',
-                  selected === m.url && 'border-primary ring-2 ring-primary/40',
+                  on(m) && 'border-primary ring-2 ring-primary/40',
                 )}
               >
-                <span className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-muted">
+                <span className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-muted">
                   {isImage(m) ? (
                     <img src={m.url} alt={m.alt ?? ''} loading="lazy" className="size-full object-cover" />
                   ) : isVideo(m) ? (
-                    <FilmStrip className="size-7 text-muted-foreground" />
+                    <>
+                      <VideoThumb src={m.url} />
+                      <span className="absolute flex size-8 items-center justify-center rounded-full bg-background/90 text-foreground">
+                        <Play weight="fill" className="size-3.5" />
+                      </span>
+                    </>
                   ) : (
                     <FileIcon className="size-7 text-muted-foreground" />
                   )}
+                  {chosen && on(m) ? (
+                    <span className="absolute end-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <Check weight="bold" className="size-3" />
+                    </span>
+                  ) : null}
                 </span>
                 <span className="truncate px-2 py-1.5 text-xs" dir="auto">
                   {m.original_name || m.filename}
