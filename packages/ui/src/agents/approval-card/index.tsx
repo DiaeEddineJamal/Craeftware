@@ -483,10 +483,10 @@ export function ApprovalCard({
                         ) : currentStep === questions.length - 1 ? (
                           <>
                             {submitLabel ?? t('submit')}
-                            <ArrowRight className="size-3.5" />
+                            <ArrowRight className="size-3.5 rtl:-scale-x-100" />
                           </>
                         ) : (
-                          <ArrowRight className="size-4" />
+                          <ArrowRight className="size-4 rtl:-scale-x-100" />
                         )}
                       </Button>
                     </Tooltip>
