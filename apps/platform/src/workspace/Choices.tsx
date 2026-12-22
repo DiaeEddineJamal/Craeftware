@@ -36,6 +36,7 @@ import { Switch } from '@frescokit/ui/switch';
 import { api } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { messages, type MessageKey } from '@/i18n/messages';
+import type { useMentions } from './Mentions';
 import { ProviderIcon } from './ProviderIcons';
 import { useForgeSettings, useSaveForgeSettings, type ForgeEffective, type Permission } from './forge-settings';
 
@@ -212,40 +213,21 @@ export function SkillChip({ name, onRemove }: { name: string; onRemove(): void }
  * The skills that match what follows a / at the start of the message, above the message box; the
  * arrow keys move, Enter or Tab picks, Escape closes.
  */
-export function useSkillMenu(skills: Skill[], prompt: string, pick: (name: string) => void) {
-  const query = /^\/([\w:.-]*)$/.exec(prompt)?.[1];
-  const matches =
-    query === undefined ? [] : skills.filter((s) => s.name.toLowerCase().includes(query.toLowerCase())).slice(0, 8);
-  const [active, setActive] = useState(0);
-  const [closed, setClosed] = useState(false);
-  const open = matches.length > 0 && !closed;
-  const last = useRef(prompt);
-  useEffect(() => {
-    if (last.current !== prompt) {
-      last.current = prompt;
-      setActive(0);
-      setClosed(false);
-    }
-  }, [prompt]);
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!open) return;
-    if (e.key === 'ArrowDown') setActive((a) => (a + 1) % matches.length);
-    else if (e.key === 'ArrowUp') setActive((a) => (a - 1 + matches.length) % matches.length);
-    else if (e.key === 'Enter' || e.key === 'Tab') pick(matches[active]!.name);
-    else if (e.key === 'Escape') setClosed(true);
-    else return;
-    e.preventDefault();
-  };
-  return { open, matches, active, onKeyDown, pick };
-}
-
-export function SkillMenu({ menu, prefix = '/' }: { menu: ReturnType<typeof useSkillMenu>; prefix?: string }) {
+export function SkillMenu({
+  menu,
+  prefix = '/',
+  label,
+}: {
+  menu: ReturnType<typeof useMentions>;
+  prefix?: string;
+  label?: string;
+}) {
   const { t } = useI18n();
   if (!menu.open) return null;
   return (
     <div
       role="listbox"
-      aria-label={t('ai_skills')}
+      aria-label={label ?? t('ai_skills')}
       className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-xl border bg-popover p-1 shadow-lg"
     >
       {menu.matches.map((s, i) => (
@@ -263,7 +245,7 @@ export function SkillMenu({ menu, prefix = '/' }: { menu: ReturnType<typeof useS
             i === menu.active ? 'bg-accent' : 'hover:bg-accent/60',
           )}
         >
-          <span className="font-mono text-sm">
+          <span dir="ltr" className="max-w-full justify-self-start truncate font-mono text-sm">
             {prefix}
             {s.name}
           </span>

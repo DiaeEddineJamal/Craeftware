@@ -248,7 +248,7 @@ describe('the composer', () => {
     forge();
     await screen.findByRole('group', { name: saved.prompt });
     type('ask @');
-    const list = screen.getByRole('listbox', { name: 'Skills' });
+    const list = screen.getByRole('listbox', { name: 'AIs and files' });
     expect(
       within(list)
         .getAllByRole('option')

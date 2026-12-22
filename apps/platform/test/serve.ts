@@ -11,9 +11,15 @@ import { fakeAiEnv } from './fake-cli/bin.mjs';
 
 const TOKEN = crypto.randomBytes(16).toString('hex');
 
-export async function serve(dir: string, env: NodeJS.ProcessEnv = {}) {
-  const home = createHome(fs.mkdtempSync(path.join(dir, 'home-')));
-  const app = createPlatform({ home, token: TOKEN, aiEnv: { ...fakeAiEnv().env, ...env } });
+export async function serve(
+  dir: string,
+  env: NodeJS.ProcessEnv = {},
+  options: { home?: string; limitMargin?: number } = {},
+) {
+  const { home: homeDir = fs.mkdtempSync(path.join(dir, 'home-')), ...rest } = options;
+  const home = createHome(homeDir);
+  const fake = fakeAiEnv();
+  const app = createPlatform({ home, token: TOKEN, aiEnv: { ...fake.env, ...env }, ...rest });
   const server: Server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const base = `http://localhost:${(server.address() as AddressInfo).port}/api`;
@@ -49,5 +55,5 @@ export async function serve(dir: string, env: NodeJS.ProcessEnv = {}) {
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   };
-  return { app, home, api, base, token: TOKEN, conversation, scratch, close };
+  return { app, home, bin: fake.bin as string, api, base, token: TOKEN, conversation, scratch, close };
 }

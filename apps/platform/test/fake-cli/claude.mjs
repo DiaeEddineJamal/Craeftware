@@ -20,7 +20,10 @@ const remember = (message) => {
   session.messages.push(message);
   session.args.push(args);
   fs.mkdirSync(path.dirname(sessionFile(session.id)), { recursive: true });
-  fs.writeFileSync(sessionFile(session.id), JSON.stringify(session));
+  // whole, then in place: a test may be reading it
+  const part = path.join(import.meta.dirname, `${session.id}.part`);
+  fs.writeFileSync(part, JSON.stringify(session));
+  fs.renameSync(part, sessionFile(session.id));
   return session.messages.join('\n');
 };
 /** Calls a tool of the atelier-browser server it was given (D139), through that server, as the real one does. */
@@ -90,6 +93,24 @@ if (args[0] === '--version') {
     // a message that only carries the request on a resumed session is the request
     const request = prompt.split('The request:\n')[1] ?? (resumeId ? prompt : '');
     say({ type: 'system', subtype: 'init', session_id: session.id });
+    // its usage limit (D154), as the real one says it: "hit the limit for 3 seconds"; reached until then only,
+    // so the same request goes through afterwards
+    const limited = /hit the limit for (\d+) seconds?/.exec(request);
+    const until = path.join(import.meta.dirname, 'limit.txt');
+    if (limited && !fs.existsSync(until))
+      fs.writeFileSync(until, String(Math.ceil(Date.now() / 1000) + Number(limited[1])));
+    if (limited && Number(fs.readFileSync(until, 'utf8')) > Date.now() / 1000) {
+      const resetsAt = Number(fs.readFileSync(until, 'utf8'));
+      say({
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          ...{ status: 'rejected', resetsAt, rateLimitType: 'five_hour' },
+          unifiedWindows: { five_hour: { utilization: 1, resetsAt, status: 'rejected' } },
+        },
+      });
+      say({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your session limit" });
+      process.exit(1);
+    }
     // its own summing up, when the conversation grew too long (D141)
     if (request.includes('compact yourself')) say({ type: 'system', subtype: 'compact_boundary' });
     // what its working folder holds (D130): where it is, a .env, an uncommitted draft

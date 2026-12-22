@@ -38,6 +38,7 @@ import { useI18n } from '@/i18n/i18n';
 import { SentFiles, type SentFile } from './Attachments';
 import type { CliName } from './Choices';
 import { ImageViewer, type ViewedImage } from './ImageViewer';
+import { AI_MENTION } from './Mentions';
 import { ProviderIcon } from './ProviderIcons';
 
 type ChangeKind = 'added' | 'changed' | 'deleted';
@@ -59,6 +60,8 @@ export type Turn = {
   kept?: boolean;
   /** Its Apply was undone (D129). */
   undone?: boolean;
+  /** Its AI's usage limit stopped it (D154). */
+  limit?: boolean;
   model?: string;
   effort?: string;
   skill?: string;
@@ -363,7 +366,7 @@ export function usageText(u: { input: number; output: number; cost?: number }, l
 
 /** A sent message with @Claude and @Codex in their colours (D116). */
 export const withMentions = (text: string) =>
-  text.split(/(@(?:claude|codex)\b)/gi).map((part, i) =>
+  text.split(AI_MENTION).map((part, i) =>
     /^@(claude|codex)$/i.test(part) ? (
       <span key={i} className="font-medium" style={{ color: /codex/i.test(part) ? '#2f6fde' : '#c96442' }}>
         {part}
@@ -736,12 +739,14 @@ export function SavedTurn({
   run,
   onImageRequest,
   busy,
+  found,
 }: {
   turn: Turn;
   projectId: string;
   run: string | null;
   onImageRequest?: ImageRequest;
   busy?: boolean;
+  found?: boolean;
 }) {
   const { t, locale } = useI18n();
   const activity = readActivity(turn.actions);
@@ -765,10 +770,25 @@ export function SavedTurn({
   };
   const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
   // an Apply undone says so beside what it wrote (D129)
-  const end = settled && turn.undone ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` } : settled;
+  const end = !settled
+    ? null
+    : turn.undone
+      ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` }
+      : turn.limit && !turn.kept
+        ? { label: t('ai_out_limit'), tone: 'text-foreground-subtle' }
+        : settled;
   const stopped = turn.outcome === 'failed' || turn.outcome === 'stopped';
   return (
-    <MessageGroup spacing="default" role="group" aria-label={turn.prompt} className="min-w-0">
+    <MessageGroup
+      spacing="default"
+      role="group"
+      aria-label={turn.prompt}
+      id={`t-${turn.id}`}
+      tabIndex={-1}
+      // reached from a search (D155): tinted for a moment
+      data-found={found || undefined}
+      className="min-w-0 scroll-mt-6 rounded-xl outline-none transition-shadow duration-200 motion-reduce:transition-none data-found:bg-primary/5 data-found:shadow-[0_0_0_10px_color-mix(in_oklab,var(--primary)_5%,transparent)]"
+    >
       <Request prompt={turn.prompt} attached={turn.attached} steered={turn.steered ?? []} projectId={projectId} />
       <Answer cli={turn.cli} model={turn.model} at={turn.at}>
         <Steps steps={stepsOf(turn.actions)} />

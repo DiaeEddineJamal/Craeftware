@@ -5,6 +5,7 @@
  */
 import {
   ArrowsClockwise,
+  ChatCircle,
   Code,
   Desktop,
   ChartLine,
@@ -62,6 +63,7 @@ import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
+import { hitPath, useMessageSearch } from './workspace/Search';
 import { ConnectorsSettings } from './workspace/Connectors';
 import { ForgeSettings } from './workspace/ForgeSettings';
 import { Monogram } from './Monogram';
@@ -169,6 +171,9 @@ export function Shell() {
   const session = useSession();
   const projects = useProjects();
   const [palette, setPalette] = useState(false);
+  // Ctrl+K looks in the conversations' messages too (D155)
+  const [typed, setTyped] = useState('');
+  const { words, hits } = useMessageSearch(palette ? typed : '');
   const sidebar = useStoredWidth('fk-platform-sidebar-width', 240, 200, 360);
   const [settings, setSettings] = useState(false);
   const [usage, setUsage] = useState(false);
@@ -257,6 +262,15 @@ export function Shell() {
       keywords: ['language', 'langue', 'لغة'],
       icon: Translate,
       onSelect: () => setLocale(l.code),
+    })),
+    // already matched by the server; its words as keywords keep them in the palette's own filter
+    ...hits.slice(0, 12).map((h) => ({
+      id: `message:${h.turn}:${h.from}`,
+      label: `${h.title || t('ai_conv_untitled')}: ${h.before}${h.match}${h.after}`,
+      group: t('atelier_search_messages'),
+      keywords: words.split(/\s+/),
+      icon: ChatCircle,
+      onSelect: () => navigate(hitPath(h)),
     })),
   ];
 
@@ -391,6 +405,7 @@ export function Shell() {
         items={items}
         open={palette}
         onOpenChange={setPalette}
+        onQueryChange={setTyped}
         placeholder={t('palette_placeholder')}
         emptyMessage={t('palette_none')}
         labels={{ dialog: t('palette_title') }}

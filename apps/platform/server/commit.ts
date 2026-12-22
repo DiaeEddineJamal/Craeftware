@@ -242,7 +242,7 @@ export async function commitApplied(
 
 /** A request's first line as a line of a commit message: without its mentions, a capital first. */
 const line = (prompt: string) => {
-  const said = titleFrom(prompt.replace(/@(claude|codex)\b[,:]?\s*/gi, '').trim());
+  const said = titleFrom(prompt.replace(/@(claude|codex)\b(?![./\\-]\w)[,:]?\s*/gi, '').trim());
   return said.charAt(0).toUpperCase() + said.slice(1);
 };
 /** The message suggested, from the requests that Apply settled; no AI is asked. */

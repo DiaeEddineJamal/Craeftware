@@ -1161,6 +1161,57 @@ export const messages = {
   ai_limit_week: { fr: 'Semaine', en: 'Week', ar: 'الأسبوع' },
   ai_limit_other: { fr: 'Autre', en: 'Other', ar: 'أخرى' },
   ai_limit_resets: { fr: 'Repart {when}', en: 'Resets {when}', ar: 'يُعاد {when}' },
+  ai_limit_hit_session: {
+    fr: '{cli} a atteint sa limite de session (5 h).',
+    en: '{cli} reached its session limit (5 h).',
+    ar: 'بلغ {cli} حد الجلسة (5 ساعات).',
+  },
+  ai_limit_hit_week: {
+    fr: '{cli} a atteint sa limite de la semaine.',
+    en: '{cli} reached its weekly limit.',
+    ar: 'بلغ {cli} حد الأسبوع.',
+  },
+  ai_limit_hit: {
+    fr: '{cli} a atteint sa limite d’usage.',
+    en: '{cli} reached its usage limit.',
+    ar: 'بلغ {cli} حد الاستخدام.',
+  },
+  ai_limit_kept_until: {
+    fr: 'La demande est gardée. La limite repart à zéro : {when}.',
+    en: 'The request is kept. The limit resets: {when}.',
+    ar: 'الطلب محفوظ. يُعاد ضبط الحد: {when}.',
+  },
+  ai_limit_kept_reset: {
+    fr: 'La demande est gardée, et la limite est repartie à zéro.',
+    en: 'The request is kept, and the limit has reset.',
+    ar: 'الطلب محفوظ، وأُعيد ضبط الحد.',
+  },
+  ai_limit_kept: {
+    fr: 'La demande est gardée. Le moment où la limite repart n’a pas été donné.',
+    en: 'The request is kept. When the limit resets was not given.',
+    ar: 'الطلب محفوظ. لم يُذكر موعد إعادة ضبط الحد.',
+  },
+  ai_limit_waiting: {
+    fr: 'La demande continue toute seule : {when}. Sinopis doit rester ouvert.',
+    en: 'The request goes on by itself: {when}. Sinopis has to stay open.',
+    ar: 'يستمر الطلب وحده: {when}. يجب أن يبقى Sinopis مفتوحًا.',
+  },
+  ai_limit_cancel: { fr: 'Annuler l’attente', en: 'Cancel the wait', ar: 'إلغاء الانتظار' },
+  ai_limit_continue_at: { fr: 'Continuer : {when}', en: 'Continue at {when}', ar: 'المتابعة: {when}' },
+  ai_limit_continue_now: { fr: 'Continuer avec {cli}', en: 'Continue with {cli}', ar: 'المتابعة مع {cli}' },
+  ai_out_limit: { fr: 'Arrêté par la limite d’usage', en: 'Stopped by the usage limit', ar: 'توقف بسبب حد الاستخدام' },
+  atelier_search_messages: { fr: 'Dans les messages', en: 'In the messages', ar: 'في الرسائل' },
+  atelier_search_none: {
+    fr: 'Aucun message ne contient ces mots.',
+    en: 'No message has these words.',
+    ar: 'لا توجد رسالة تحتوي هذه الكلمات.',
+  },
+  atelier_conv_waits: {
+    fr: 'Attend la fin d’une limite d’usage',
+    en: 'Waiting for a usage limit to reset',
+    ar: 'بانتظار إعادة ضبط حد الاستخدام',
+  },
+  ai_mentions: { fr: 'IA et fichiers', en: 'AIs and files', ar: 'الذكاء الاصطناعي والملفات' },
   ai_mention_hint: { fr: 'Demander à {name}', en: 'Ask {name}', ar: 'اسأل {name}' },
   ai_img_download: { fr: 'Télécharger', en: 'Download', ar: 'تنزيل' },
   ai_img_save: { fr: 'Enregistrer dans le projet', en: 'Save to project', ar: 'حفظ في المشروع' },
@@ -2245,8 +2296,16 @@ export const messages = {
     ar: 'لم يستجب خادمها.',
   },
   ai_paste_title: { fr: 'Texte collé', en: 'Pasted text', ar: 'نص ملصق' },
-  ai_paste_lead: { fr: 'Joint au message comme fichier : l’IA le lit quand elle en a besoin.', en: 'Attached to the message as a file: the AI reads it when it needs to.', ar: 'مرفق بالرسالة كملف: يقرؤه الذكاء الاصطناعي عند الحاجة.' },
-  ai_paste_large: { fr: 'Trop long pour revenir dans le message ({n} caractères au plus) : il reste joint comme fichier.', en: 'Too long to go back into the message ({n} characters at most): it stays attached as a file.', ar: 'أطول من أن يعود إلى الرسالة ({n} حرف على الأكثر): يبقى مرفقًا كملف.' },
+  ai_paste_lead: {
+    fr: 'Joint au message comme fichier : l’IA le lit quand elle en a besoin.',
+    en: 'Attached to the message as a file: the AI reads it when it needs to.',
+    ar: 'مرفق بالرسالة كملف: يقرؤه الذكاء الاصطناعي عند الحاجة.',
+  },
+  ai_paste_large: {
+    fr: 'Trop long pour revenir dans le message ({n} caractères au plus) : il reste joint comme fichier.',
+    en: 'Too long to go back into the message ({n} characters at most): it stays attached as a file.',
+    ar: 'أطول من أن يعود إلى الرسالة ({n} حرف على الأكثر): يبقى مرفقًا كملف.',
+  },
   ai_paste_back: { fr: 'Remettre dans le message', en: 'Put back in the message', ar: 'إعادته إلى الرسالة' },
   ai_followup_hint: {
     fr: 'Une nouvelle demande continue sur la même copie.',
@@ -2334,6 +2393,21 @@ export const messages = {
     ar: 'صف ما تريده (20000 حرف على الأكثر).',
   },
   error_ai_unknown: { fr: 'Outil inconnu.', en: 'Unknown tool.', ar: 'أداة غير معروفة.' },
+  error_ai_limit: {
+    fr: 'L’IA a atteint sa limite d’usage. La demande est gardée.',
+    en: 'The AI reached its usage limit. The request is kept.',
+    ar: 'بلغ الذكاء الاصطناعي حد الاستخدام. الطلب محفوظ.',
+  },
+  error_limit_gone: {
+    fr: 'Cette demande n’attend plus.',
+    en: 'This request is no longer waiting.',
+    ar: 'لم يعد هذا الطلب في الانتظار.',
+  },
+  error_limit_passed: {
+    fr: 'La limite est déjà repartie à zéro : vous pouvez continuer.',
+    en: 'The limit has already reset: you can continue.',
+    ar: 'أُعيد ضبط الحد بالفعل: يمكنك المتابعة.',
+  },
   error_ai_failed: {
     fr: 'L’IA s’est arrêtée sur une erreur. Le projet n’a pas changé.',
     en: 'The AI stopped on an error. The project didn’t change.',

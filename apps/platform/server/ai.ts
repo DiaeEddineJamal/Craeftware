@@ -13,6 +13,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isSecretFile, plainPaths } from './mentions.js';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { WAIT_PERSON } from './bridge.js';
@@ -293,6 +294,45 @@ function codexSession(env: NodeJS.ProcessEnv, id: string, since: number): { cont
 
 type Limits = { at: number; windows: { name: string; used: number; resetsAt: number | null }[] };
 const limits: { claude?: Limits } = {};
+
+/** The limit a run stopped on (D154), and when it lets work go on, when the CLI said so. */
+export type LimitHit = { name: string; resetsAt: number | null };
+
+/**
+ * Whether a line of a CLI's output says its usage limit is reached (D154). Claude Code sends an event naming
+ * the limit, then fails; Codex fails with a sentence, and its session file has the figures. A refused limit
+ * is no failure by itself (paid extra usage may carry on), so this only explains a run that failed.
+ */
+export function limitIn(line: string, known: () => Limits | undefined): LimitHit | null {
+  if (!/limit/i.test(line)) return null;
+  let e: any;
+  try {
+    e = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  const info = e.type === 'rate_limit_event' ? e.rate_limit_info : null;
+  if (info?.status === 'rejected')
+    return {
+      name: String(info.rateLimitType ?? 'other'),
+      resetsAt: typeof info.resetsAt === 'number' ? info.resetsAt * 1000 : null,
+    };
+  const said =
+    e.type === 'result' && e.is_error
+      ? e.result
+      : e.type === 'turn.failed'
+        ? e.error?.message
+        : e.type === 'error'
+          ? e.message
+          : '';
+  if (!/(hit|reached|exceeded) your [\w\s-]{0,30}limit|usage limit (has been )?reached/i.test(String(said ?? '')))
+    return null;
+  // the full window, the last to open again when both are
+  const full = (known()?.windows ?? [])
+    .filter((w) => w.used >= 0.99 && (w.resetsAt ?? 0) > Date.now())
+    .sort((a, b) => b.resetsAt! - a.resetsAt!)[0];
+  return { name: full?.name ?? 'other', resetsAt: full?.resetsAt ?? null };
+}
 
 /** Codex's usage limits, from the newest of its session files that has them (it reports them there, D116). */
 function codexLimits(env: NodeJS.ProcessEnv): Limits | undefined {
@@ -881,7 +921,10 @@ export function createAi(
    * git lists them: through a scratch repository outside the folder, so nothing is written into it.
    * Ignored folders come whole ("dist/"). Empty when git cannot tell.
    */
-  function ignoredIn(root: string, ignore: string, skip: string[]): Set<string> {
+  const ignoredIn = (root: string, ignore: string, skip: string[]) =>
+    listedIn(root, ignore, skip, ['--ignored', '--directory']);
+  /** What git lists in a folder with these excludes: the files it would take, or with `--ignored` the others. */
+  function listedIn(root: string, ignore: string, skip: string[], how: string[] = []): Set<string> {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ignored-'));
     try {
       // installs and builds are listed as ignored too, so git never walks into them
@@ -897,9 +940,8 @@ export function createAi(
         `core.excludesFile=${file}`,
         'ls-files',
         '--others',
-        '--ignored',
         '--exclude-standard',
-        '--directory',
+        ...how,
         '-z',
       ]);
       return r.status === 0 ? new Set(r.stdout.split('\0').filter(Boolean)) : new Set();
@@ -1438,7 +1480,22 @@ export function createAi(
     steer(id: string, text: string, files: { path: string; name: string; image: boolean }[] = []): boolean {
       const run = runs.get(id);
       if (!run?.steer) return false;
-      return run.steer(attachFiles(run.copy, files).text + text);
+      return run.steer(plainPaths(attachFiles(run.copy, files).text + text, run.copy));
+    },
+
+    /**
+     * The files of the project a working copy would hold (D156), as git lists them, without those that hold
+     * secrets: what @ offers in a message.
+     */
+    filesOf(root: string, patterns: string[] = []): string[] {
+      const id = `paths-${crypto.randomBytes(6).toString('hex')}`;
+      const ignore = ignoreFile(root, id, patterns);
+      try {
+        const skip = [...SKIP, ...(isTemplate(root) ? [] : SCRATCH_SKIP)];
+        return [...listedIn(root, ignore, skip)].filter((f) => !f.endsWith('/') && !isSecretFile(f));
+      } finally {
+        fs.rmSync(ignore, { force: true });
+      }
     },
 
     /** A run's working copy, while it is kept (to show an image it made, D114). */
@@ -1691,6 +1748,7 @@ export function createAi(
             let pending = 1;
             let rest = '';
             let failure: unknown = null;
+            let hit: LimitHit | null = null;
             // stopped after a long silence (D129); any word from the CLI starts the wait again
             const stall = () => {
               if (opts.asking?.()) {
@@ -1723,6 +1781,7 @@ export function createAi(
                 }
                 // the CLI summed the conversation up to fit: the rules go again with the next message
                 if (l.includes('"compact_boundary"')) keep({ rules: '' });
+                hit = limitIn(l, () => (cli === 'claude' ? limits.claude : codexLimits(envNow()))) ?? hit;
                 try {
                   if (!writing(l)) activity(l, run.copy).forEach(tell);
                 } catch (e) {
@@ -1762,9 +1821,11 @@ export function createAi(
               if (cut) tell(cut);
               if (run.child === null) return reject(new AiError(499, run.stalled ? 'ai_stalled' : 'ai_stopped'));
               if (!signal && !failure && code === 0) return resolve();
+              if (hit) return reject(new AiError(429, 'ai_limit', { ...hit }));
               reject(failure ?? new AiError(502, 'ai_failed'));
             });
-            const message = withSkill(cli, opts.skill, messageFor(resumed));
+            // files named with @ as plain paths, so the CLI does not read them in by itself (D156)
+            const message = withSkill(cli, opts.skill, plainPaths(messageFor(resumed), run.copy));
             if (cli === 'claude') {
               const send = (text: string) =>
                 child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`);

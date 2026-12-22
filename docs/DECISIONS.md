@@ -1559,3 +1559,30 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Dark mode** is the frame's `color-scheme`, which the page reads as `prefers-color-scheme`.
 - **Errors** are heard by a small script put first in each page the proxy serves. They stay in the page until the AI asks. The proxy still reaches this computer's own addresses only (D115).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D154. A usage limit reached: the request is kept
+
+- **What:** when a run fails on its AI's usage limit, Sinopis names the limit (session, week) and when it resets, as the CLI reported them, and keeps the whole request: its text, files, notes and settings. "Continue with the other AI" sends it there at once, whatever the message mentions. "Continue at <time>" starts it 30 seconds after the reset.
+- **Never by itself unless asked:** the wait starts with a click, for that request only. It shows in the conversation and in the list, can be cancelled, and gives way to any new request in that conversation.
+- **Restart:** the wait is written in the conversation. Opened again before the time, the platform waits on; after it, or when the computer slept more than 15 minutes past it, nothing starts and the page asks.
+- **How it is known:** Claude Code sends an event naming the limit and its reset. Codex only says it in a sentence, so the figures come from its own session file; when they are missing, the page says the time was not given and offers to try again. The sentences are those found in the installed programs (Claude Code 2.1.353, codex-cli 0.179.0) and were tested with the stand-ins: no real limit was reached to check them.
+- **Tokens:** the AI's own session is kept, so going on does not send the conversation again.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D155. Searching what was said
+
+- **What:** Sinopis's Search keeps filtering conversations and folders by name, and lists under them the messages that hold the words, each with its conversation, its date and the words marked. Ctrl+K shows up to 12 of them after its own commands. A result opens the conversation, scrolls to the message, focuses it and tints it for a moment; its address (`#t-<turn>`) can be opened again.
+- **How:** the server reads the conversation files of the projects it lists, keeps their text in memory until a file changes, and matches every word without case or accents (Arabic vowel marks too). Newest first, 40 at most. Commands' output and files' contents are not searched.
+- **Local only:** nothing leaves the computer and no AI is asked.
+- **Alternative left aside:** an index on disk (SQLite). To look at again if reading the files gets slow.
+- **Shared part:** the command palette (packages/ui) gained an optional `onQueryChange`.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D156. Naming a file with @
+
+- **What:** after @, the two AIs come first, then up to eight of the project's files whose name or path holds the letters typed. The one picked stays in the message as `@path` (in quotes when it has a space).
+- **Only the path is sent.** Claude Code reads a file named with @ into the request by itself, so the server takes the @ off paths that exist in the working copy and sends `path`; the AI opens it if it needs it.
+- **What is offered:** what git would take from the folder: not what `.gitignore`, the person's own excludes or the project's list leave out, nor installs and builds. Files that usually hold secrets (`.env` and its variants, keys, `credentials.json`, `.npmrc`…) are never offered.
+- **@claude.md is a file:** `@claude` or `@codex` followed by `.`, `/` or `-` and a letter no longer calls that AI.
+- **Limit:** the list opens for the @ at the end of the text, as it did for the AIs.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

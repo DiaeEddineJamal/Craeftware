@@ -24,7 +24,7 @@ import {
   projectName,
   type SiteOptions,
 } from '@frescokit/cli';
-import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type CliName } from './ai.js';
+import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type CliName, type LimitHit } from './ai.js';
 import {
   contextFor,
   contextOf,
@@ -91,6 +91,8 @@ import { createFoundConnectors } from './connectors-found.js';
 import { createMemory, createUploads, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
 import { createForgeVars, ForgeEnvError } from './forge-env.js';
+import { matching } from './mentions.js';
+import { createSearch } from './search.js';
 import { createStorage } from './storage.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
@@ -121,6 +123,8 @@ export type PlatformOptions = {
   aiEnv?: NodeJS.ProcessEnv;
   /** Set when the desktop app started this server (D111): its window asks it to stop through /api/quit. */
   quit?: () => void;
+  /** How long after a usage limit resets a waiting request goes (D154). */
+  limitMargin?: number;
 };
 
 /** An error the UI shows: a code it translates, and a status. */
@@ -160,6 +164,9 @@ const fail404 = (): never => {
   throw new PlatformError(404, 'job_unknown');
 };
 
+/** A wait on a usage limit that ends this late (the computer slept) asks again instead (D154). */
+const LATE = 15 * 60_000;
+
 export function createPlatform({
   home,
   token,
@@ -167,6 +174,7 @@ export function createPlatform({
   libraryDir = path.join(REPO, 'modules'),
   aiEnv,
   quit,
+  limitMargin = 30_000,
 }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
@@ -228,6 +236,8 @@ export function createPlatform({
     const used = new Map(all.flatMap(({ project, c }) => (c.run ? [[c.run, roots.get(project) ?? '']] : [])));
     ai.sweep([...roots.values()], whole ? used : null);
     for (const { project, c } of all) {
+      // one whose time passed meanwhile stays as it is: the page asks (D154)
+      if (c.limited?.at && c.limited.at > Date.now()) schedule(project, c.id, c.limited.at);
       if (!c.turns.some((t) => t.outcome === 'working') || running.has(`${project}:${c.id}`)) continue;
       if (c.run && ai.elsewhere(c.run)) continue;
       const changes = (c.run && ai.changesOf(c.run)) || [];
@@ -259,6 +269,8 @@ export function createPlatform({
   // the project's checks at work in a conversation's working copy (D135): a way to stop each
   const checking = new Map<string, () => void>();
   app.disable('x-powered-by');
+  /** The port the pages use, for a request that goes on by itself (D154). */
+  let seenPort = 0;
 
   app.use((req, res, next) => {
     const origin = req.headers.origin;
@@ -280,6 +292,7 @@ export function createPlatform({
   api.use((req, res, next) => {
     const bearer = req.headers.authorization?.replace(/^Bearer /, '');
     if (cookie(req, COOKIE) !== token && bearer !== token) return res.status(401).json({ error: 'no_session' });
+    seenPort = req.socket.localPort ?? seenPort;
     next();
   });
   api.use(express.json({ limit: '2mb' }));
@@ -925,6 +938,18 @@ export function createPlatform({
     fs.copyFileSync(f!, target);
     res.json({ path: rel });
   });
+  /** The project's files a message can name with @ (D156), listed again after ten seconds. */
+  const paths = new Map<string, { at: number; files: string[] }>();
+  api.get('/projects/:id/atelier/paths', (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    let known = paths.get(pid);
+    if (!known || Date.now() - known.at > 10_000) {
+      known = { at: Date.now(), files: ai.filesOf(root, effectiveFor(home.read(), entry(pid)).exclude) };
+      paths.set(pid, known);
+    }
+    res.json(matching(known.files, String(req.query.q ?? '').slice(0, 200)));
+  });
   /** A text pasted large enough to be attached (D152), to read again or put back in the message. */
   api.get('/projects/:id/atelier/pasted/:file', (req, res) => {
     projectRoot(req.params.id!);
@@ -1162,6 +1187,41 @@ export function createPlatform({
 
   // conversations with the AI about a project (D105): kept in the platform's home, shared by both CLIs
   /** A conversation as the page needs it: with the working copy's changes when one is still kept. */
+  /** The same request for another AI (D154): its own model and settings; a skill belongs to the first one. */
+  const bodyFor = (body: any, cli: CliName) => {
+    if (body.cli === cli) return body;
+    const { model, effort, speed, ultracode } = body.choices?.[cli] ?? {};
+    return { ...body, cli, model, effort, speed, ultracode, skill: undefined };
+  };
+  const checkedCli = (x: unknown): CliName => {
+    if (x !== 'claude' && x !== 'codex') throw new AiError(400, 'ai_unknown');
+    return x;
+  };
+  /** The requests that go on by themselves (D154), by conversation. */
+  const waits = new Map<string, NodeJS.Timeout>();
+  const unschedule = (pid: string, cid: string) => {
+    clearTimeout(waits.get(`${pid}:${cid}`));
+    waits.delete(`${pid}:${cid}`);
+  };
+  const schedule = (pid: string, cid: string, at: number) => {
+    unschedule(pid, cid);
+    // no longer than a timer can hold; the time is looked at again then
+    const timer = setTimeout(
+      () => {
+        waits.delete(`${pid}:${cid}`);
+        if (at > Date.now()) return schedule(pid, cid, at);
+        // the computer slept through it: the person is asked again
+        if (Date.now() - at > LATE) return;
+        const limited = conversations.has(pid, cid) ? conversations.get(pid, cid).limited : undefined;
+        if (limited?.at !== at || running.has(`${pid}:${cid}`)) return;
+        // refused (signed out, the project moved): the page offers it again, its time passed
+        startTurn(pid, cid, limited.body, seenPort, limited.alone).catch(() => {});
+      },
+      Math.min(Math.max(at - Date.now(), 0), 2 ** 31 - 1),
+    );
+    timer.unref();
+    waits.set(`${pid}:${cid}`, timer);
+  };
   const conversationOut = (pid: string, c: Conversation) => {
     // while a turn works, its copy is not to be reviewed yet
     const settled = !running.has(`${pid}:${c.id}`) && !c.turns.some((t) => t.outcome === 'working');
@@ -1178,9 +1238,17 @@ export function createPlatform({
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     const changes = c.run && settled ? ai.changesOf(c.run) : null;
     const live = running.get(`${pid}:${c.id}`);
-    const { sessions: _sessions, ...shown } = c;
+    const { sessions: _sessions, limited, ...shown } = c;
     return {
       ...shown,
+      ...(limited
+        ? {
+            limited: {
+              ...{ turn: limited.turn, cli: limited.cli, name: limited.name },
+              ...{ resetsAt: limited.resetsAt, at: limited.at ?? null },
+            },
+          }
+        : {}),
       review: c.run && changes ? { run: c.run, changes } : null,
       // at work now: a page that opens it follows the job, so Stop and steering work there too (D139)
       ...(live?.job ? { job: { id: live.job, turn: live.first } } : {}),
@@ -1203,6 +1271,16 @@ export function createPlatform({
     return { c, settled };
   };
 
+  /** What was said in every project's conversations (D155), read on this computer only. */
+  const search = createSearch(home.dir);
+  api.get('/conversations/search', (req, res) => {
+    res.json(
+      search(
+        home.read().projects.map((p) => projectId(p.path)),
+        String(req.query.q ?? '').slice(0, 200),
+      ),
+    );
+  });
   api.get('/projects/:id/conversations', (req, res) => {
     const pid = req.params.id!;
     projectRoot(pid);
@@ -1275,6 +1353,7 @@ export function createPlatform({
     checking.get(`${req.params.id!}:${req.params.cid!}`)?.();
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     const c = conversations.remove(req.params.id!, req.params.cid!);
+    unschedule(req.params.id!, req.params.cid!);
     // one at work is stopped first; its copy goes once it has ended (the turns route)
     if (live) {
       live.steps.length = 0;
@@ -1306,29 +1385,28 @@ export function createPlatform({
       })) as NonNullable<Turn['attached']>;
     return { files, attached };
   };
-  api.post('/projects/:id/conversations/:cid/turns', async (req, res) => {
-    const pid = req.params.id!;
-    const cid = req.params.cid!;
+  /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
+  const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false) => {
     const root = projectRoot(pid);
-    const cli = String(req.body?.cli ?? '');
-    const prompt = String(req.body?.prompt ?? '');
+    const cli = String(body?.cli ?? '');
+    const prompt = String(body?.prompt ?? '');
     // what the AI reads before the request but the person's bubble does not show: what was pointed at in
     // the browser, what an image's marks are (D123, D124; review fix D128). It goes to the first step only
-    const preface = typeof req.body?.note === 'string' ? req.body.note : '';
+    const preface = typeof body?.note === 'string' ? body.note : '';
     // the web and commands as Forge's settings allow them for the project (D134), unless the request turns
     // one off; the model, effort and skill are checked (D115)
     const allowed = effectiveFor(home.read(), entry(pid));
-    const web = allowed.web && req.body?.web !== false;
-    const commands = allowed.commands && req.body?.commands !== false;
-    const choice = checkedChoice(cli as CliName, req.body?.model, req.body?.effort, harnessEnv(), {
-      speed: req.body?.speed,
-      permission: req.body?.permission,
-      ultracode: req.body?.ultracode,
+    const web = allowed.web && body?.web !== false;
+    const commands = allowed.commands && body?.commands !== false;
+    const choice = checkedChoice(cli as CliName, body?.model, body?.effort, harnessEnv(), {
+      speed: body?.speed,
+      permission: body?.permission,
+      ultracode: body?.ultracode,
     });
-    const skill = checkedSkill(root, cli as CliName, req.body?.skill, harnessEnv());
-    const conns = connectors.pick(req.body?.connectors);
+    const skill = checkedSkill(root, cli as CliName, body?.skill, harnessEnv());
+    const conns = connectors.pick(body?.connectors);
     // claude.ai connectors switched on (D116): only ones Claude Code reports as connected
-    const accountAsked = (Array.isArray(req.body?.connectors) ? req.body.connectors : [])
+    const accountAsked = (Array.isArray(body?.connectors) ? body.connectors : [])
       .map(String)
       .filter((n: string) => n.startsWith('claude.ai:'))
       .map((n: string) => n.slice('claude.ai:'.length));
@@ -1344,17 +1422,23 @@ export function createPlatform({
     // message opens with ("@Claude add …"), else the one picked ("give @Codex a prompt …"); an AI can
     // hand work over with a HANDOFF line. The others mentioned wait for its reply: one it hands over
     // to runs that prompt only, one it does not runs the person's message after it
-    const mentioned = [
-      ...new Set([...prompt.matchAll(/@(claude|codex)\b/gi)].map((m) => m[1]!.toLowerCase() as CliName)),
-    ];
-    const lead = /^\s*@(claude|codex)\b/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined;
+    const mentioned = alone
+      ? []
+      : [
+          ...new Set(
+            [...prompt.matchAll(/@(claude|codex)\b(?![./\\-]\w)/gi)].map((m) => m[1]!.toLowerCase() as CliName),
+          ),
+        ];
+    const lead = alone
+      ? undefined
+      : (/^\s*@(claude|codex)\b(?![./\\-]\w)/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined);
     const first = (lead ?? cli) as CliName;
     // one run per conversation (D130): others on the same project go side by side
     if (preface.length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
     await ai.check(root, first, prompt, `${pid}:${cid}`);
     // checks at work in this conversation's copy give way to the new request (D135)
     checking.get(`${pid}:${cid}`)?.();
-    const picks = (req.body?.choices ?? {}) as Partial<
+    const picks = (body?.choices ?? {}) as Partial<
       Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown; ultracode?: unknown }>
     >;
     const choiceOf = (name: CliName) =>
@@ -1362,10 +1446,10 @@ export function createPlatform({
         ? choice
         : checkedChoice(name, picks[name]?.model, picks[name]?.effort, harnessEnv(), {
             speed: picks[name]?.speed,
-            permission: req.body?.permission,
+            permission: body?.permission,
             ultracode: picks[name]?.ultracode,
           });
-    const steps: Step[] = [{ cli: first, prompt, note: preface, ...attachmentsOf(pid, req.body) }];
+    const steps: Step[] = [{ cli: first, prompt, note: preface, ...attachmentsOf(pid, body) }];
     const waiting = mentioned.filter((name) => name !== first);
     const record = (change: (c: Conversation) => void) => {
       try {
@@ -1396,6 +1480,9 @@ export function createPlatform({
       if (run && !conversations.has(pid, cid)) ai.discard(run);
     };
     const firstTurn = begin(steps[0]!);
+    // a new request takes the place of one that waited on a limit (D154)
+    unschedule(pid, cid);
+    note((c) => void delete c.limited);
     // what is running in this conversation, for messages sent meanwhile (steering, D116)
     const live: Running = { steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id };
     running.set(`${pid}:${cid}`, live);
@@ -1462,7 +1549,7 @@ export function createPlatform({
             connectors: conns,
             account,
             commands,
-            browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid, conversation: cid },
+            browser: { url: `http://127.0.0.1:${port}`, token, projectId: pid, conversation: cid },
             asking: () => bridge.asking(pid, cid),
             live: log.live,
             files: step.files ?? [],
@@ -1518,17 +1605,40 @@ export function createPlatform({
           // a run that stops or fails keeps what it did (D129): its copy, with this turn's changes, waits for review
           const kept = [live.runId, runFrom].find((id) => id && ai.changesOf(id)) ?? null;
           const keptChanges = kept ? (ai.changesOf(kept) ?? []) : [];
+          const limit = e instanceof AiError && e.code === 'ai_limit' ? (e.details as LimitHit) : null;
           record((c) => {
             const t = c.turns.find((x) => x.id === turn.id);
+            if (limit)
+              // the step it stopped at, to go on when the person says so (D154)
+              c.limited = {
+                turn: turn.id,
+                cli: step.cli,
+                name: limit.name,
+                resetsAt: limit.resetsAt,
+                ...(n === 0
+                  ? { body, alone }
+                  : {
+                      body: {
+                        ...bodyFor(body, step.cli),
+                        prompt: step.prompt,
+                        note: step.note ?? '',
+                        files: (step.files ?? []).map((f) => path.basename(f.path)),
+                        attachments: step.attached ?? [],
+                      },
+                      alone: true,
+                    }),
+              };
             if (t)
               Object.assign(t, conversations.split(lines), {
                 outcome:
                   e instanceof AiError && (e.code === 'ai_stopped' || e.code === 'ai_stalled') ? 'stopped' : 'failed',
                 files: keptChanges.map(({ path: p, kind }) => ({ path: p, kind })),
                 ...(keptChanges.length ? { kept: true } : {}),
+                ...(limit ? { limit: true } : {}),
               });
-            // a session that failed may fail again: the next turn starts a new one, with the text (D141)
-            if (t?.outcome === 'failed') delete c.sessions?.[step.cli];
+            // a session that failed may fail again: the next turn starts a new one, with the text (D141). One
+            // stopped by a limit is sound, and going on in it costs less (D154)
+            if (t?.outcome === 'failed' && !limit) delete c.sessions?.[step.cli];
             c.run = kept;
           });
           running.delete(`${pid}:${cid}`);
@@ -1543,7 +1653,54 @@ export function createPlatform({
       return { ...result!, turn: firstTurn.id };
     });
     live.job = job.id;
-    res.json({ job: job.id, turn: firstTurn.id });
+    return { job: job.id, turn: firstTurn.id };
+  };
+  api.post('/projects/:id/conversations/:cid/turns', async (req, res) => {
+    res.json(await startTurn(req.params.id!, req.params.cid!, req.body, req.socket.localPort!));
+  });
+
+  /**
+   * A request stopped by a usage limit goes on (D154): now, with either AI, or by itself once the limit
+   * resets, only after the person asked for it. The wait is written in the conversation, so a restart finds it.
+   */
+  api.post('/projects/:id/conversations/:cid/continue', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    projectRoot(pid);
+    idle(pid, cid);
+    const { limited } = conversations.get(pid, cid);
+    if (!limited) throw new PlatformError(409, 'limit_gone');
+    if (req.body?.wait === true) {
+      if (!limited.resetsAt || limited.resetsAt <= Date.now()) throw new PlatformError(409, 'limit_passed');
+      const at = limited.resetsAt + limitMargin;
+      const c = conversations.amend(pid, cid, (x) => void (x.limited!.at = at));
+      schedule(pid, cid, at);
+      return void res.json(conversationOut(pid, c));
+    }
+    const cli = req.body?.cli === undefined ? limited.cli : checkedCli(req.body.cli);
+    const other = cli !== limited.cli;
+    res.json(
+      await startTurn(
+        pid,
+        cid,
+        other ? bodyFor(limited.body, cli) : limited.body,
+        req.socket.localPort!,
+        other || limited.alone,
+      ),
+    );
+  });
+  /** The wait called off; the request stays, to go on or not. */
+  api.delete('/projects/:id/conversations/:cid/continue', (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    projectRoot(pid);
+    unschedule(pid, cid);
+    res.json(
+      conversationOut(
+        pid,
+        conversations.amend(pid, cid, (x) => void delete x.limited?.at),
+      ),
+    );
   });
   /**
    * A message while the AI works (steering, D116): Claude Code gets it at once and carries on; Codex,

@@ -59,12 +59,21 @@ if (args[0] === '--version') {
     const history = session.messages.join('\n');
     if (!args.includes('--ephemeral')) {
       fs.mkdirSync(path.dirname(file(session.id)), { recursive: true });
-      fs.writeFileSync(file(session.id), JSON.stringify(session));
+      const part = path.join(import.meta.dirname, `${session.id}.part`);
+      fs.writeFileSync(part, JSON.stringify(session));
+      fs.renameSync(part, file(session.id));
     }
     say({ type: 'thread.started', thread_id: session.id });
     if (sandbox === 'read-only') {
       say({ type: 'item.completed', item: { type: 'agent_message', text: 'read only: nothing written' } });
       return finish();
+    }
+    // its usage limit (D154), as the real one says it
+    if (prompt.includes('codex is at its limit')) {
+      const message = "You've hit your usage limit. Try again later.";
+      say({ type: 'error', message });
+      say({ type: 'turn.failed', error: { message } });
+      process.exit(1);
     }
     // the variables it was started with (D136): `show vars A,B` gives each value, or none
     const vars = /show vars ([A-Za-z0-9_,]+)/.exec(prompt);

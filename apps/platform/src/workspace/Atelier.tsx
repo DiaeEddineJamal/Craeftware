@@ -13,6 +13,7 @@ import {
   FolderPlus,
   FolderSimplePlus,
   GearSix,
+  Hourglass,
   MagnifyingGlass,
   NotePencil,
   PaintBrushBroad,
@@ -59,6 +60,7 @@ import { draftKey, updateDraft } from './drafts';
 import { useForgeSettings } from './forge-settings';
 import { ImportHistoryDialog } from './ImportHistory';
 import { notify } from './notify';
+import { MessageHits } from './Search';
 import { ProviderIcon } from './ProviderIcons';
 import type { CliName } from './Choices';
 import { Monogram } from '@/Monogram';
@@ -166,6 +168,8 @@ export type ConvSummary = {
   review?: boolean;
   /** Its AI waits for the person's answer (D139). */
   asking?: boolean;
+  /** A request goes on by itself then, after a usage limit (D154). */
+  waitsUntil?: number;
   /** The folder of its project it is filed in, and whether it is pinned (D132). */
   folder?: string | null;
   pinned?: boolean;
@@ -491,6 +495,8 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
               className="size-4 text-primary motion-safe:animate-spin"
             />
           );
+        if (c?.waitsUntil)
+          return <Hourglass role="img" aria-label={t('atelier_conv_waits')} className="size-4 text-muted-foreground" />;
         if (c?.review)
           return (
             <span role="img" aria-label={t('atelier_conv_review')} className="grid size-4 place-items-center">
@@ -719,6 +725,8 @@ export function ForgeSidebar({
             </AnimatedSidebarGroupLabel>
             <AnimatedSidebarGroupContent>
               <ProjectTree projectId={projectId} cid={cid} query={query} />
+              {/* and what was said in them (D155) */}
+              {searching || query ? <MessageHits query={query} /> : null}
             </AnimatedSidebarGroupContent>
           </AnimatedSidebarGroup>
         </AnimatedSidebarContent>

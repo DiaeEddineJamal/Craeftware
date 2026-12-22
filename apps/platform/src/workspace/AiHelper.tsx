@@ -52,13 +52,13 @@ import {
   useAtelierChoice,
   useAtelierPermission,
   useModels,
-  useSkillMenu,
   useSkills,
   type CliName,
 } from './Choices';
 import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Steered, type Turn } from './Thread';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
+import { useMentions } from './Mentions';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -85,6 +85,7 @@ import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
+import { LimitCard, type Limited } from '@/workspace/Limit';
 import { isLargePaste, MAX_MESSAGE, PasteDialog, pasteFile } from '@/workspace/Paste';
 import { useTryVersion, VersionButton } from '@/workspace/Version';
 import { NotedDiff, NotesBar, useDiffNotes } from '@/workspace/DiffNotes';
@@ -100,6 +101,8 @@ type Conversation = {
   run: string | null;
   review: { run: string; changes: Change[] } | null;
   undo?: Undo | null;
+  /** The request its AI's usage limit stopped (D154). */
+  limited?: Limited;
   compactedAt?: string;
   /** At work now (D139): its job, and the first turn that job made. */
   job?: { id: string; turn: string };
@@ -517,7 +520,7 @@ export function Session({
   // a /skill at the start and @Claude / @Codex anywhere, highlighted in the text (D116)
   const decorate = (text: string) => {
     const name = skillIn(text);
-    const parts = text.split(/(@(?:claude|codex)\b)/gi);
+    const parts = text.split(/(@(?:claude|codex)\b(?![./\\-]\w)|(?<=^|\s)@(?:"[^"\n]+"|[^\s@"]*[./][^\s@"]*\w))/gi);
     if (!name && parts.length === 1) return null;
     const mark = (k: number, label: string, tone: string) => (
       <mark
@@ -530,7 +533,10 @@ export function Session({
     );
     let skillLeft = name ? name.length + 1 : 0;
     return parts.map((part, k) => {
-      if (/^@(claude|codex)$/i.test(part)) return mark(k, part, /codex/i.test(part) ? '#2f6fde' : '#c96442');
+      if (/^@/.test(part) && k % 2) {
+        if (!/^@(claude|codex)$/i.test(part)) return mark(k, part, 'var(--primary)');
+        return mark(k, part, /codex/i.test(part) ? '#2f6fde' : '#c96442');
+      }
       if (skillLeft && k === 0) {
         const head = part.slice(0, skillLeft);
         skillLeft = 0;
@@ -544,11 +550,12 @@ export function Session({
       return <span key={k}>{part}</span>;
     });
   };
-  // typing @ offers the two AIs, as typing / offers the skills
-  const mentionMenu = useSkillMenu(
+  // typing @ offers the two AIs, as typing / offers the skills, and the project's files (D156)
+  const mentionMenu = useMentions(
+    projectId,
     clis.map((x) => ({ name: x.label.split(' ')[0]!, description: t('ai_mention_hint', { name: x.label }) })),
-    /(?:^|\s)@(\w*)$/.exec(prompt) ? `/${/@(\w*)$/.exec(prompt)![1]}` : '',
-    (name) => setPrompt(prompt.replace(/@\w*$/, `@${name} `)),
+    prompt,
+    setPrompt,
   );
   const choice = choices.all[cli] ?? {};
   /** `until`: the job has ended; the turns saved before it, the only ones shown until the conversation is read again. */
@@ -578,7 +585,12 @@ export function Session({
     queryFn: () => api<Conversation>(`/api/projects/${projectId}/conversations/${cid}`),
     enabled: !!cid,
     // a turn left working (another tab, a reload) is followed until it ends
-    refetchInterval: (q) => (q.state.data?.turns.some((x) => x.outcome === 'working') && !live ? 2000 : false),
+    refetchInterval: (q) => {
+      if (live) return false;
+      if (q.state.data?.turns.some((x) => x.outcome === 'working')) return 2000;
+      // a request that goes on by itself (D154): seen as it starts
+      return q.state.data?.limited?.at ? 5000 : false;
+    },
   });
   const c = conversation.data;
   // a turn seen at work here (this tab's job, or one followed from another tab) reveals its pictures (D128)
@@ -664,8 +676,33 @@ export function Session({
 
   // a new message, or a reply saved: to the end; while the AI works, the Message Scroller follows it (D122)
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' });
+    if (!aimed.current) bottom.current?.scrollIntoView({ block: 'end' });
   }, [c?.turns.length, live]);
+  // a message found by a search (D155): its conversation opens at it, and it is focused and tinted a moment
+  const aim = /^#t-([0-9a-f]+)$/.exec(location.hash)?.[1];
+  const aimed = useRef(!!aim);
+  const [found, setFound] = useState<string | null>(null);
+  const loaded = !!c;
+  useEffect(() => {
+    const at = aim && loaded ? document.getElementById(`t-${aim}`) : null;
+    aimed.current = !!at;
+    if (!at) return;
+    // after the thread has gone to its end, as it does when it opens
+    const go = setTimeout(() => {
+      at.scrollIntoView({ block: 'start' });
+      at.focus({ preventScroll: true });
+      setFound(aim!);
+    }, 50);
+    const done = setTimeout(() => {
+      aimed.current = false;
+      setFound(null);
+    }, 2500);
+    return () => {
+      clearTimeout(go);
+      clearTimeout(done);
+    };
+    // the same result picked again goes there again
+  }, [aim, loaded, location.key]);
 
   /**
    * The request, with the attachments waiting in the composer and any given here (an image's marks, D123).
@@ -1031,6 +1068,7 @@ export function Session({
             run={c?.review?.run ?? c?.run ?? null}
             onImageRequest={requestImageChange}
             busy={job.running}
+            found={found === x.id}
           />
         ))}
         {live ? (
@@ -1050,6 +1088,23 @@ export function Session({
         ) : null}
         {/* the AI waits on the person: its question or its permission request (D116) */}
         <Asks projectId={projectId} asks={asks} onDone={(id) => onAsked?.(id)} />
+        {c?.limited && cid && !live ? (
+          <LimitCard
+            projectId={projectId}
+            cid={cid}
+            limited={c.limited}
+            clis={clis}
+            onChanged={refresh}
+            onStarted={(id, by) => {
+              const asked = c.turns.find((x) => x.id === c.limited!.turn);
+              setFailed(false);
+              setSteered([]);
+              setLive({ prompt: asked?.prompt ?? '', web: asked?.web ?? false, cli: by, attached: asked?.attached });
+              job.follow(id);
+              void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+            }}
+          />
+        ) : null}
         {review && !live && review.changes.length ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
             <p className="min-w-0 flex-1 text-sm">
@@ -1100,7 +1155,7 @@ export function Session({
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
         {/* typing @ offers the two AIs, above the box (D116) */}
-        <SkillMenu menu={mentionMenu} prefix="@" />
+        <SkillMenu menu={mentionMenu} prefix="@" label={t('ai_mentions')} />
         {/* beUI's Prompt Input (D133): Enter sends, Shift+Enter breaks the line, / lists the skills; its
             send sound plays (Chat App's sounds are on in Forge, D131) */}
         <PromptInput

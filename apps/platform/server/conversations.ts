@@ -50,6 +50,23 @@ export type Turn = {
   kept?: boolean;
   /** Its Apply was undone (D129). */
   undone?: boolean;
+  /** It failed on its AI's usage limit (D154). */
+  limit?: boolean;
+};
+
+/**
+ * A request its AI's usage limit stopped (D154), kept whole so it can go on: with the other AI, or with the
+ * same one once the limit resets. `at`: the person asked for that, and when it goes; never set otherwise.
+ */
+export type Limited = {
+  turn: string;
+  cli: CliName;
+  name: string;
+  resetsAt: number | null;
+  at?: number;
+  /** The request as the page sent it; `alone`: for this AI only, whatever it mentions. */
+  body: Record<string, any>;
+  alone: boolean;
 };
 
 /**
@@ -83,6 +100,8 @@ export type Conversation = {
   imported?: { cli: CliName; session: string; at: string };
   /** Each AI's own session (D141); dropped by Compact and after a failed turn. */
   sessions?: Partial<Record<CliName, AiSession>>;
+  /** The request that waits on a usage limit (D154), until another one is sent. */
+  limited?: Limited;
   /** The project's folder it is filed in (D132), or none: the project's root. */
   folder?: string | null;
   /** Pinned at the top of its folder (D132). */
@@ -96,6 +115,8 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   imported?: CliName;
   folder: string | null;
   pinned: boolean;
+  /** A request goes on by itself then, as the person asked (D154). */
+  waitsUntil?: number;
 };
 
 /** A folder of a project's conversations (D132), inside another or at the project's root. */
@@ -332,6 +353,7 @@ export function createConversations(homeDir: string) {
             ...(c.imported ? { imported: c.imported.cli } : {}),
             folder: c.folder ?? null,
             pinned: c.pinned === true,
+            ...(c.limited?.at ? { waitsUntil: c.limited.at } : {}),
           };
         } catch {
           return null;
