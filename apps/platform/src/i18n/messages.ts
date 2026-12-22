@@ -2019,6 +2019,116 @@ export const messages = {
     en: '{n, plural, one {# file} other {# files}} put back as they were.',
     ar: 'ملفات أُعيدت كما كانت: {n}.',
   },
+  ai_commit: { fr: 'Commiter', en: 'Commit', ar: 'تثبيت' },
+  ai_commit_title: {
+    fr: 'Commiter les fichiers appliqués',
+    en: 'Commit the applied files',
+    ar: 'تثبيت الملفات المطبَّقة',
+  },
+  ai_commit_lead: {
+    fr: 'Seuls ces fichiers, sur la branche {branch}. Rien n’est envoyé.',
+    en: 'Only these files, on the branch {branch}. Nothing is pushed.',
+    ar: 'هذه الملفات فقط، على الفرع {branch}. لا يُرسَل شيء.',
+  },
+  ai_commit_message: { fr: 'Message', en: 'Message', ar: 'الرسالة' },
+  ai_commit_edited: {
+    fr: 'Vos changements faits depuis restent non commités.',
+    en: 'Your changes made since stay uncommitted.',
+    ar: 'تبقى تغييراتك اللاحقة غير مثبَّتة.',
+  },
+  ai_commit_left: { fr: 'Laissés de côté', en: 'Left out', ar: 'متروكة' },
+  ai_commit_left_mixed: {
+    fr: 'Contient aussi vos propres changements, impossibles à séparer : commitez-le vous-même.',
+    en: 'Also holds changes of your own that can’t be told apart: commit it yourself.',
+    ar: 'يحتوي أيضًا على تغييرات لك لا يمكن فصلها: ثبّته بنفسك.',
+  },
+  ai_commit_left_gone: {
+    fr: 'Supprimé ou renommé depuis.',
+    en: 'Deleted or renamed since.',
+    ar: 'حُذف أو أُعيدت تسميته منذ ذلك الحين.',
+  },
+  ai_commit_left_ignored: {
+    fr: 'Ignoré par git (.gitignore).',
+    en: 'Ignored by git (.gitignore).',
+    ar: 'يتجاهله git ‏(.gitignore).',
+  },
+  ai_commit_left_changed: {
+    fr: 'Modifié depuis : commitez-le vous-même.',
+    en: 'Changed since: commit it yourself.',
+    ar: 'تغيّر منذ ذلك الحين: ثبّته بنفسك.',
+  },
+  ai_commit_output: { fr: 'Ce que git a répondu', en: 'What git answered', ar: 'ما أجاب به git' },
+  ai_commit_running: { fr: 'Commit en cours…', en: 'Committing…', ar: 'جارٍ التثبيت…' },
+  ai_committed: {
+    fr: 'Commité : {hash} sur {branch}.',
+    en: 'Committed: {hash} on {branch}.',
+    ar: 'ثُبّت: {hash} على {branch}.',
+  },
+  ai_undo_committed_hint: {
+    fr: 'Annuler remet les fichiers comme avant ; le commit reste dans l’historique.',
+    en: 'Undo puts the files back as they were; the commit stays in the history.',
+    ar: 'يعيد التراجع الملفات كما كانت؛ ويبقى الالتزام في السجل.',
+  },
+  ai_undo_committed_title: {
+    fr: 'Annuler l’application, déjà commitée ?',
+    en: 'Undo the Apply, already committed?',
+    ar: 'التراجع عن تطبيق مثبَّت بالفعل؟',
+  },
+  ai_undo_committed_lead: {
+    fr: 'Les fichiers reviennent comme avant l’application. Le commit {hash} reste dans l’historique : le retour en arrière apparaît comme un nouveau changement, à commiter vous-même si vous voulez le garder.',
+    en: 'The files go back to how they were before the Apply. The commit {hash} stays in the history: going back shows as a new change, yours to commit if you want to keep it.',
+    ar: 'تعود الملفات كما كانت قبل التطبيق. يبقى الالتزام {hash} في السجل: يظهر الرجوع كتغيير جديد، تثبّته بنفسك إن أردت الاحتفاظ به.',
+  },
+  error_commit_no_git: {
+    fr: 'Ce projet n’est pas un dépôt git. Dans son dossier, lancez « git init » (le Terminal de Sinopis convient), puis réessayez.',
+    en: 'This project is not a git repository. Run “git init” in its folder (Sinopis’s Terminal will do), then try again.',
+    ar: 'هذا المشروع ليس مستودع git. نفّذ «git init» في مجلده (تكفي طرفية سينوبيس)، ثم أعد المحاولة.',
+  },
+  error_commit_no_identity: {
+    fr: 'Git ne sait pas qui vous êtes. Lancez « git config --global user.name "Votre nom" » et « git config --global user.email vous@exemple.com », puis réessayez.',
+    en: 'Git doesn’t know who you are. Run “git config --global user.name "Your name"” and “git config --global user.email you@example.com”, then try again.',
+    ar: 'لا يعرف git من أنت. نفّذ «git config --global user.name "اسمك"» و«git config --global user.email you@example.com»، ثم أعد المحاولة.',
+  },
+  error_commit_detached: {
+    fr: 'Le projet n’est sur aucune branche (HEAD détachée) : un commit y serait vite perdu. Passez sur une branche, puis réessayez.',
+    en: 'The project is on no branch (detached HEAD), where a commit is easily lost. Switch to a branch, then try again.',
+    ar: 'المشروع ليس على أي فرع (HEAD منفصل)، وقد يضيع الالتزام هناك بسهولة. انتقل إلى فرع ثم أعد المحاولة.',
+  },
+  error_commit_merging: {
+    fr: 'Une fusion, un rebase ou un cherry-pick est en cours dans ce projet. Terminez-le ou abandonnez-le d’abord.',
+    en: 'A merge, rebase or cherry-pick is under way in this project. Finish or abort it first.',
+    ar: 'هناك دمج أو rebase أو cherry-pick جارٍ في هذا المشروع. أنهه أو ألغه أولًا.',
+  },
+  error_commit_locked: {
+    fr: 'Un autre programme git travaille dans ce projet. Réessayez dans un instant.',
+    en: 'Another git program is working in this project. Try again in a moment.',
+    ar: 'برنامج git آخر يعمل في هذا المشروع. أعد المحاولة بعد لحظة.',
+  },
+  error_commit_nothing: {
+    fr: 'Rien à commiter : ces changements le sont déjà, ou sont laissés de côté.',
+    en: 'Nothing to commit: these changes already are, or are left out.',
+    ar: 'لا شيء للتثبيت: هذه التغييرات مثبَّتة بالفعل أو متروكة.',
+  },
+  error_commit_changed: {
+    fr: 'Les fichiers ont changé entre-temps : relisez la liste.',
+    en: 'The files changed in the meantime: check the list again.',
+    ar: 'تغيّرت الملفات في الأثناء: راجع القائمة من جديد.',
+  },
+  error_commit_message: {
+    fr: 'Écrivez un message, 5 000 caractères au plus.',
+    en: 'Write a message, 5,000 characters at most.',
+    ar: 'اكتب رسالة، 5000 حرف على الأكثر.',
+  },
+  error_commit_busy: {
+    fr: 'Un commit est déjà en cours pour ce projet.',
+    en: 'A commit is already under way for this project.',
+    ar: 'هناك تثبيت جارٍ بالفعل لهذا المشروع.',
+  },
+  error_commit_failed: {
+    fr: 'Git a refusé le commit. Rien n’a changé.',
+    en: 'Git refused the commit. Nothing changed.',
+    ar: 'رفض git التثبيت. لم يتغير شيء.',
+  },
   ai_back_to_conv: { fr: 'Retour à la conversation', en: 'Back to the conversation', ar: 'العودة إلى المحادثة' },
   ai_followup_hint: {
     fr: 'Une nouvelle demande continue sur la même copie.',

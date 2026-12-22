@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import { WAIT_PERSON } from './bridge.js';
 import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
+import type { AppliedFile } from './commit.js';
 import { runCommand } from './commands.js';
 
 export const CLIS = ['claude', 'codex'] as const;
@@ -34,6 +35,16 @@ export type Change = {
   reason?: 'file_core' | 'file_forbidden' | 'file_new_outside_custom' | 'file_delete';
   diff: string;
 };
+
+/** What an Apply keeps to be undone (D129) and committed (D148). */
+type UndoFile = {
+  path: string;
+  existed: boolean;
+  hash: string;
+  /** What its commit starts from, when an uncommitted Apply had written it already: a file of its own, or none. */
+  base?: 'own' | 'none';
+};
+type UndoRecord = { root: string; at: string; files: UndoFile[]; slots: string[]; also?: string[] };
 
 export class AiError extends Error {
   constructor(
@@ -1849,6 +1860,8 @@ export function createAi(
       id: string,
       files: string[],
       force = false,
+      /** The Apply before it, not committed yet: a file it wrote too is committed with both changes (D148). */
+      previous?: string,
     ): { applied: string[]; merged: string[]; undo: string } {
       const run = runOf(id);
       if (!run || run.root !== root) throw new AiError(404, 'ai_run_unknown');
@@ -1879,13 +1892,23 @@ export function createAi(
       if (conflicts.length && !force) throw new AiError(409, 'ai_apply_conflict', { files: conflicts });
       // what Apply replaces, kept to undo it: the file as it was (or that it was not there), and what was written
       const dir = path.join(undoRoot, id);
+      const earlier = previous && this.canUndo(previous) ? this.appliedFiles(root, previous) : [];
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
-      const kept: { path: string; existed: boolean; hash: string }[] = [];
+      const kept: UndoFile[] = [];
       plans.forEach((p, i) => {
         if (!p.write) return;
         if (p.now) fs.writeFileSync(path.join(dir, String(i)), p.now);
-        kept.push({ path: p.path, existed: !!p.now, hash: sha1(p.write) });
+        // and what was written, for the Commit button, which commits these changes only (D148)
+        fs.writeFileSync(path.join(dir, `${i}.after`), p.write);
+        const before = earlier.find((f) => f.path === p.path && f.after && p.now?.equals(f.after));
+        if (before?.before) fs.writeFileSync(path.join(dir, `${i}.base`), before.before);
+        kept.push({
+          path: p.path,
+          existed: !!p.now,
+          hash: sha1(p.write),
+          ...(before ? { base: before.before ? 'own' : 'none' } : {}),
+        });
       });
       fs.writeFileSync(
         path.join(dir, 'undo.json'),
@@ -1908,11 +1931,7 @@ export function createAi(
       const dir = path.join(undoRoot, id);
       const file = path.join(dir, 'undo.json');
       if (!fs.existsSync(file)) throw new AiError(404, 'ai_undo_none');
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as {
-        root: string;
-        files: { path: string; existed: boolean; hash: string }[];
-        slots: string[];
-      };
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as UndoRecord;
       if (path.resolve(saved.root) !== path.resolve(root)) throw new AiError(404, 'ai_undo_none');
       const target = (p: string) => path.join(root, inside(root, p));
       const changed = saved.files
@@ -1926,6 +1945,50 @@ export function createAi(
       }
       fs.rmSync(dir, { recursive: true, force: true });
       return { restored: saved.files.map((f) => f.path) };
+    },
+
+    /** What an Apply wrote (D148): each file before and after it; `after` null when it is no longer known. */
+    appliedFiles(root: string, id: string): AppliedFile[] {
+      const dir = path.join(undoRoot, id);
+      const read = (name: string) => {
+        const f = path.join(dir, name);
+        return fs.existsSync(f) ? fs.readFileSync(f) : null;
+      };
+      let saved: UndoRecord;
+      try {
+        saved = JSON.parse(fs.readFileSync(path.join(dir, 'undo.json'), 'utf8'));
+      } catch {
+        throw new AiError(404, 'ai_undo_none');
+      }
+      if (path.resolve(saved.root) !== path.resolve(root)) throw new AiError(404, 'ai_undo_none');
+      const own = saved.files.map((f) => {
+        const i = saved.slots.indexOf(f.path);
+        // applied before D148: what was written is what the file holds, if nothing changed it since
+        const now = () => {
+          const file = path.join(root, inside(root, f.path));
+          const b = fs.existsSync(file) ? fs.readFileSync(file) : null;
+          return b && sha1(b) === f.hash ? b : null;
+        };
+        const before =
+          f.base === 'none' ? null : f.base === 'own' ? read(`${i}.base`) : f.existed ? read(`${i}`) : null;
+        return { path: f.path, before, after: read(`${i}.after`) ?? now() };
+      });
+      const also = (saved.also ?? []).map((p, i) => ({
+        path: p,
+        before: read(`also-${i}.base`),
+        after: read(`also-${i}.after`),
+      }));
+      return [...own, ...also];
+    },
+    /** A file Sinopis itself wrote because of an Apply (the modules index): committed with it (D148). */
+    alsoWrote(id: string, file: AppliedFile) {
+      const dir = path.join(undoRoot, id);
+      const record = path.join(dir, 'undo.json');
+      const saved = JSON.parse(fs.readFileSync(record, 'utf8')) as UndoRecord;
+      const i = (saved.also ??= []).push(file.path) - 1;
+      if (file.before) fs.writeFileSync(path.join(dir, `also-${i}.base`), file.before);
+      if (file.after) fs.writeFileSync(path.join(dir, `also-${i}.after`), file.after);
+      fs.writeFileSync(record, JSON.stringify(saved));
     },
 
     /** Whether an Apply can still be undone. */

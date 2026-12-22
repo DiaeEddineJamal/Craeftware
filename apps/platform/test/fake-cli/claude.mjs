@@ -177,6 +177,9 @@ if (args[0] === '--version') {
         fs.mkdirSync(path.dirname(path.join(process.cwd(), into)), { recursive: true });
         fs.writeFileSync(path.join(process.cwd(), into), 'from the AI\n');
       }
+      // changes a file again, over several requests (D148): "append WORD to notes.txt"
+      const more = /append (\w+) to (\S+)/.exec(request);
+      if (more) fs.appendFileSync(path.join(process.cwd(), more[2]), `${more[1]}\n`);
       // what it was told of the project's checks and dev server (D135)
       if (request.includes('show rules'))
         say({

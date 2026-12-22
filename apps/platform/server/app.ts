@@ -60,6 +60,7 @@ import {
   saveModule,
 } from './modules.js';
 import { createJobs, run } from './jobs.js';
+import { commitApplied, commitMessage, commitPlan } from './commit.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
 import { activityOf } from './activity.js';
@@ -1565,11 +1566,18 @@ export function createPlatform({
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     // checks still at work in the copy stop: it is about to go (D135)
     checking.get(`${pid}:${c.id}`)?.();
-    const out = ai.apply(root, c.run, files, req.body?.force === true);
+    const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
     // a module the AI wrote reaches the back office through the modules index (D116)
     // only in a template project: a project from scratch may have its own custom/modules/ (D126)
-    if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
+    if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f))) {
+      const index = path.join(root, 'custom', 'modules', 'index.ts');
+      const now = () => (fs.existsSync(index) ? fs.readFileSync(index) : null);
+      const before = now();
       writeIndex(root);
+      // the project does not build without it, so it is committed with them (D148)
+      if (!out.applied.includes('custom/modules/index.ts'))
+        ai.alsoWrote(out.undo, { path: 'custom/modules/index.ts', before, after: now() });
+    }
     // this Apply can be undone; an earlier one no longer can (D129)
     if (c.undo) ai.dropUndo(c.undo.id);
     const { settled } = settle(pid, c.id, 'applied', out.applied);
@@ -1594,6 +1602,34 @@ export function createPlatform({
     if (entry(pid).kind !== 'scratch' && out.restored.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
       writeIndex(root);
     res.json(out);
+  });
+  /**
+   * The Commit button (D148): what a commit of the last Apply would hold and a message for it, then the
+   * commit itself, of those files only. Never a push.
+   */
+  api.get('/projects/:id/conversations/:cid/commit', (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    const c = conversations.get(pid, req.params.cid!);
+    if (!c.undo) throw new AiError(404, 'ai_undo_none');
+    const turns = c.turns.filter((t) => c.undo!.turns.includes(t.id));
+    res.json({ ...commitPlan(root, ai.appliedFiles(root, c.undo.id)), message: commitMessage(c.title, turns) });
+  });
+  api.post('/projects/:id/conversations/:cid/commit', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const root = projectRoot(pid);
+    const { undo } = conversations.get(pid, cid);
+    if (!undo) throw new AiError(404, 'ai_undo_none');
+    if (undo.commit) throw new AiError(409, 'commit_nothing');
+    const shown = Array.isArray(req.body?.files) ? req.body.files.map(String) : undefined;
+    const commit = await commitApplied(root, ai.appliedFiles(root, undo.id), String(req.body?.message ?? ''), shown);
+    // a hook can take minutes: the conversation is read again, and may be gone
+    if (conversations.has(pid, cid))
+      conversations.amend(pid, cid, (x) => {
+        if (x.undo?.id === undo.id) x.undo.commit = commit;
+      });
+    res.json(commit);
   });
   api.post('/projects/:id/conversations/:cid/discard', (req, res) => {
     const pid = req.params.id!;

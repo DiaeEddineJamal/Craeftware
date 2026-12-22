@@ -67,7 +67,14 @@ export type Conversation = {
   /** The working copy follow-ups build on, until Apply or Discard. */
   run: string | null;
   /** The last Apply, while it can be undone (D129): its id, when, and the turns it settled. */
-  undo?: { id: string; at: string; files: string[]; turns: string[] } | null;
+  undo?: {
+    id: string;
+    at: string;
+    files: string[];
+    turns: string[];
+    /** Committed with the Commit button (D148). */
+    commit?: { hash: string; branch: string; files: string[] };
+  } | null;
   /** After Compact (D116): the summary of the turns before summaryUpTo, which later requests carry instead. */
   summary?: string;
   summaryUpTo?: number;

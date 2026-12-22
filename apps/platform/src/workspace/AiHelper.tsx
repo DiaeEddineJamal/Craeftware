@@ -7,14 +7,7 @@
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
  */
-import {
-  ArrowCounterClockwise,
-  Brain,
-  Browsers,
-  ChatCircle,
-  SidebarSimple,
-  TerminalWindow,
-} from '@phosphor-icons/react';
+import { Brain, Browsers, ChatCircle, SidebarSimple, TerminalWindow } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatApp } from '@frescokit/ui/agents/chat-app';
@@ -91,6 +84,7 @@ import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { ChecksBar } from './Checks';
+import { AppliedCard, type Undo } from './Commit';
 import { DiffView } from '@/workspace/DiffView';
 
 export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
@@ -103,8 +97,7 @@ type Conversation = {
   turns: Turn[];
   run: string | null;
   review: { run: string; changes: Change[] } | null;
-  /** The last Apply, while it can be undone (D129). */
-  undo?: { id: string; at: string; files: string[]; turns: string[] } | null;
+  undo?: Undo | null;
   compactedAt?: string;
   /** At work now (D139): its job, and the first turn that job made. */
   job?: { id: string; turn: string };
@@ -804,6 +797,10 @@ export function Session({
           toast.error(t('error_ai_undo_changed'), { description: (e.details.files ?? []).join(', ') });
         else toast.error(t(errorKey(e)));
       });
+  const committed = () => {
+    void qc.invalidateQueries({ queryKey: ['project', projectId] });
+    refresh();
+  };
   const conflictDialog = (
     <AlertDialog open={!!conflicts} onOpenChange={(o) => !o && setConflicts(null)}>
       <AlertDialogContent>
@@ -1023,17 +1020,8 @@ export function Session({
           </div>
         ) : null}
         {/* the last Apply can be undone while nothing changed its files since (D129) */}
-        {c?.undo && !review && !live ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
-            <p className="min-w-0 flex-1 text-sm">
-              {t('ai_undo_lead', { n: c.undo.files.length })}
-              <span className="block text-xs text-muted-foreground">{t('ai_undo_hint')}</span>
-            </p>
-            <Button size="sm" variant="outline" onClick={undo}>
-              <ArrowCounterClockwise />
-              {t('ai_undo')}
-            </Button>
-          </div>
+        {c?.undo && cid && !review && !live ? (
+          <AppliedCard projectId={projectId} cid={cid} undo={c.undo} onUndo={undo} onCommitted={committed} />
         ) : null}
         <div ref={bottom} />
       </MessageScroller>

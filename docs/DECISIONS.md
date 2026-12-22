@@ -1499,3 +1499,18 @@ In Codex's "after" run, its first answer said it had made the change without mak
 
 - **What:** the 100 latest deletions per collection. A restored item keeps its ID, its history and, when it is free, its address; it comes back off the site.
 - **Decided by:** Claude, open to review.
+
+## D148. A Commit button after Apply
+
+- **What:** step 6 of `docs/PLAN-sinopis-back-office.md` begins here. The card shown after Apply gains **Commit**: the branch, the files, a message to edit, what is left out and why. It commits what that Apply wrote and nothing else, runs the project's hooks, and never pushes.
+- **Why:** Luzi's answer 5: "a Commit button with a suggested message that can be edited. Only the applied files. Never a push."
+- **How** (`server/commit.ts`):
+  - Apply keeps, beside what it replaced (D129), what it wrote. The commit is prepared in an index of its own (`GIT_INDEX_FILE`): the last commit plus the difference between the two, merged line by line as Apply merges. So changes the person made in the same file, before or since, are not committed, and what they had staged is still staged afterwards.
+  - Left out, by name and with the reason: a file whose changes cannot be told apart from the person's, one deleted or renamed since, one git ignores.
+  - Two Applies in a row without a commit: a file both wrote is committed with both changes.
+  - The modules index Sinopis writes when a module is applied goes with it, since the project does not build without it.
+  - Refused, saying what to do: no repository, no name and e-mail for git, no branch (detached HEAD), a merge, rebase or cherry-pick under way, another git program at work. A hook that refuses: its output is shown, the message typed stays, nothing changed. `--no-verify` is never used.
+  - The message is the request's first line, or the conversation's title and a line per request. No AI is asked.
+- **Undo after a commit** says first that the files go back and the commit stays in the history: going back is a new change, theirs to commit. History is never rewritten.
+- **Alternatives:** `git commit --only -- <files>` (commits the person's own changes in those files, and unstages theirs); committing on a detached HEAD with a warning (easily lost).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
