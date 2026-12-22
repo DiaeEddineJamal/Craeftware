@@ -21,6 +21,7 @@ fs.mkdirSync(state, { recursive: true });
 const port = Number(process.env.E2E_PORT ?? 4300);
 const sitePort = Number(process.env.E2E_SITE_PORT ?? 4305);
 const siteUrl = `http://localhost:${sitePort}`;
+const pgPort = Number(process.env.E2E_PG_PORT ?? 55433);
 
 let embedded;
 let adminUrl = process.env.E2E_DATABASE_URL;
@@ -30,7 +31,7 @@ if (!adminUrl) {
     databaseDir: path.join(state, 'pg'),
     user: 'e2e',
     password: 'e2e',
-    port: 55433,
+    port: pgPort,
     persistent: false,
     initdbFlags: ['--encoding=UTF8', '--locale=C'],
     onLog: () => {},
@@ -38,7 +39,7 @@ if (!adminUrl) {
   });
   await embedded.initialise();
   await embedded.start();
-  adminUrl = 'postgresql://e2e:e2e@127.0.0.1:55433/postgres';
+  adminUrl = `postgresql://e2e:e2e@127.0.0.1:${pgPort}/postgres`;
 }
 const c = new pg.Client({ connectionString: adminUrl });
 await c.connect();

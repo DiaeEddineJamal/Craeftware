@@ -197,6 +197,77 @@ test('builds a new page from a template and saves a block', async () => {
   await accessible(page);
 });
 
+/** The built page open in the editor, as the public API gives it, once published. */
+async function publishedBlocks() {
+  await page.getByRole('button', { name: 'Publier' }).click();
+  await expect(page.getByRole('button', { name: 'Publié' })).toBeVisible();
+  const id = /custom-pages\/(\d+)/.exec(page.url())![1];
+  const { route } = await (await page.request.get(`/api/admin/custom-pages/${id}`)).json();
+  const online = await page.request.get(`/api/public/custom-pages/resolve?path=${encodeURIComponent(route)}`);
+  return (await online.json()).doc.sections.flatMap((s: any) => s.columns.flat()) as { type: string; data: any }[];
+}
+
+test('adds a FAQ to a page, moves a question with the keyboard, and publishes it', async () => {
+  await page.goto('custom-pages');
+  await page.getByRole('button', { name: 'Nouvelle page' }).click();
+  await page.getByLabel('Titre de la page').fill('Aide');
+  await page.getByRole('button', { name: 'Créer' }).click();
+  await expect(page).toHaveURL(/custom-pages\/\d+/);
+  await page
+    .getByRole('button', { name: /Ajouter un bloc/ })
+    .first()
+    .click();
+  await page.getByRole('textbox', { name: 'Rechercher un bloc' }).fill('questions');
+  await accessible(page);
+  await page.keyboard.press('Enter');
+  const list = page.getByRole('group', { name: 'Questions' });
+  for (const q of ['Où êtes-vous ?', 'Livrez-vous ?']) {
+    await list.getByRole('button', { name: 'Ajouter : question' }).click();
+    await list.getByLabel('Question', { exact: true }).last().fill(q);
+  }
+  // both items fold, then the second goes first: Space, up, Space
+  for (const q of ['Où êtes-vous ?', 'Livrez-vous ?']) await list.getByRole('button', { name: q, exact: true }).click();
+  const handle = list.getByRole('button', { name: 'Déplacer « Livrez-vous ? »' });
+  await handle.focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('« Livrez-vous ? » est pris.')).toBeAttached();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByText('« Livrez-vous ? » est à la place de « Où êtes-vous ? ».')).toBeAttached();
+  await page.keyboard.press('Space');
+  await expect(list.getByRole('listitem').first()).toContainText('Livrez-vous ?');
+  await accessible(page);
+  const faq = (await publishedBlocks()).find((b) => b.type === 'faq')!;
+  expect(faq.data.items.map((x: any) => x.question)).toEqual(['Livrez-vous ?', 'Où êtes-vous ?']);
+});
+
+test('puts a video of the library in a hero, and publishes it', async () => {
+  // the start of an MP4: enough for the library, which reads the first bytes
+  const bytes = Buffer.concat([
+    Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex'),
+    Buffer.alloc(2000),
+  ]);
+  await page.goto('custom-pages');
+  await page.getByRole('button', { name: 'Nouvelle page' }).click();
+  await page.getByLabel('Titre de la page').fill('Accueil en vidéo');
+  await page.getByText('Page d’accueil', { exact: true }).click();
+  await page.getByRole('button', { name: 'Créer' }).click();
+  await expect(page).toHaveURL(/custom-pages\/\d+/);
+  await page.getByText('Grand bandeau', { exact: true }).click();
+  await page.getByRole('button', { name: 'Choisir une vidéo' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('dialog').getByRole('button', { name: 'Ajouter des fichiers' }).click();
+  await (await chooser).setFiles({ name: 'atelier.mp4', mimeType: 'video/mp4', buffer: bytes });
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByLabel('Description de la vidéo').fill('L’atelier au travail');
+  await expect(page.getByRole('button', { name: 'Automatique, sans le son' })).toHaveAttribute('aria-pressed', 'true');
+  await accessible(page);
+  const hero = (await publishedBlocks()).find((b) => b.type === 'hero')!;
+  expect(hero.data.video).toMatchObject({ alt: 'L’atelier au travail', playback: 'auto', loop: true });
+  expect(hero.data.video.src).toMatch(/^\/uploads\/atelier-.+\.mp4$/);
+  const part = await page.request.get(hero.data.video.src, { headers: { range: 'bytes=0-99' } });
+  expect(part.status()).toBe(206);
+});
+
 test('finds and erases a person’s data (law 09-08)', async () => {
   const sent = await page.request.post('/api/public/submissions/contact', {
     data: { name: 'Salma', email: 'salma@example.test', message: 'Bonjour', consent: true },
