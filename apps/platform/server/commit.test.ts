@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AppliedFile, commitApplied, commitMessage, commitPlan } from './commit.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-commit-'));
@@ -14,6 +14,9 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 
 let root = '';
 let n = 0;
+// each test starts dozens of git processes, slow to start on a busy Windows computer
+vi.setConfig({ testTimeout: 120_000 });
+
 const git = (...args: string[]) => {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
