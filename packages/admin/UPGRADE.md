@@ -2,7 +2,15 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
-## Next version
+## 0.8.0
+
+### Security
+
+- "Sign out everywhere" in My account. Changing the password says the other sessions are signed out. New passwords take 12 characters.
+- Needs `@frescokit/api` 0.9.0.
+- In development (`npm run dev`), the proxy keeps the back office's own address, so `CORS_ORIGINS` no longer needs it.
+
+### Drafts, identity, pages and blocks
 
 - **The client's identity**: logo (and one for the dark theme), icon, colour, font, corners, starting theme, sign-in page and menu, from `custom/brand.json`. The page comes with its look, so nothing flashes; fonts are served by this package, with their licences in `licences/fonts.txt`. Hiding a menu entry is presentation, never a permission: its address keeps working for whoever may use it.
 - **Forgotten password** and **invitations by e-mail** (Team), when the API has a mailer and `ADMIN_URL`.
@@ -21,12 +29,6 @@ Newest first. Each version says what changed and what a client project must do.
 - A video field has a thumbnail, a description, automatic or on-click playback, and looping. The code YouTube, Vimeo or a map gives to embed it can be pasted whole. The media library shows videos.
 - Lists of images take several at once; items show their picture, and say in the interface's language what the keyboard moves.
 - Needs the matching `@frescokit/api`.
-
-## 0.8.0
-
-- "Sign out everywhere" in My account. Changing the password says the other sessions are signed out. New passwords take 12 characters.
-- Needs `@frescokit/api` 0.9.0.
-- In development (`npm run dev`), the proxy keeps the back office's own address, so `CORS_ORIGINS` no longer needs it.
 
 ## 0.7.1
 

@@ -1,6 +1,6 @@
 {
   "name": "@frescokit/schema",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "FrescoKit content model: fields, site definition, languages and the page-builder core.",
   "license": "UNLICENSED",
   "private": true,

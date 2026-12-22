@@ -10,8 +10,8 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@frescokit/admin": "0.7.1",
-    "@frescokit/api": "0.8.0",
-    "@frescokit/schema": "0.2.0"
+    "@frescokit/admin": "0.8.0",
+    "@frescokit/api": "0.9.0",
+    "@frescokit/schema": "0.3.0"
   }
 }

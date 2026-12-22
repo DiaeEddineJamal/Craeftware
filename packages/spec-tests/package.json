@@ -12,7 +12,7 @@
     }
   },
   "dependencies": {
-    "@frescokit/schema": "0.2.0"
+    "@frescokit/schema": "0.3.0"
   },
   "peerDependencies": {
     "vitest": "*"

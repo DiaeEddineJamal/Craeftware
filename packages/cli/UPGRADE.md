@@ -2,7 +2,16 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
-## Next version
+## 0.8.0
+
+### Security
+
+- **The back office's security** (`@frescokit/api` 0.9.0, `@frescokit/admin` 0.8.0): read the API's notes. Everyone signs in once more after the upgrade.
+- `core/DEPLOY.md` has a section on `TRUST_PROXY`, and `.env.example` puts it near the top; new variable `LOGIN_MAX_PER_ADDRESS`.
+- Spring Boot: without a module's permission the list gives published titles only, and malformed input answers 400 instead of 500. Unsafe addresses are refused before they reach the Java side; one returned by a Java hook is stored but never published.
+- To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`; set `TRUST_PROXY=1` behind a proxy.
+
+### Drafts, identity and settings
 
 - **The client's identity** in `custom/brand.json`, for Express, Nest and Spring Boot alike: it wins over `brand` in the site definition, field by field, and an upgrade never touches it. New projects have one; an existing project goes on without. `readBrand`, `checkBrand`, `writeBrand` and `saveBrandAsset` read and write it safely. `--logo` takes a file, no longer an address.
 - The Docker image holds `custom/`: the logo and the identity were missing from it.
@@ -16,13 +25,6 @@ Newest first. The CLI's version is the FrescoKit version a project's `core/manif
 - New projects have two more groups of settings, **Contact details** (phone, WhatsApp, e-mail, address, map, hours, social networks) and **Search and sharing** (title pattern, description, share image), saved and published like the others. The site's front end reads them in `/api/public/bootstrap`; it puts the page's title where the pattern says `{page}`. An existing project copies them from a new one if it wants them.
 - New projects declare the links of their menu and footer as address fields.
 - To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`. The database is migrated at the next start.
-
-## 0.8.0
-
-- **The back office's security** (`@frescokit/api` 0.9.0, `@frescokit/admin` 0.8.0): read the API's notes. Everyone signs in once more after the upgrade.
-- `core/DEPLOY.md` has a section on `TRUST_PROXY`, and `.env.example` puts it near the top; new variable `LOGIN_MAX_PER_ADDRESS`.
-- Spring Boot: without a module's permission the list gives published titles only, and malformed input answers 400 instead of 500. Unsafe addresses are refused before they reach the Java side; one returned by a Java hook is stored but never published.
-- To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`; set `TRUST_PROXY=1` behind a proxy.
 
 ## 0.7.0
 

@@ -1,6 +1,6 @@
 {
   "name": "@frescokit/cli",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "FrescoKit's command line: create a client project, check its core, upgrade it.",
   "license": "UNLICENSED",
   "private": true,
@@ -27,6 +27,6 @@
     "@frescokit/spec-tests": "0.1.0"
   },
   "dependencies": {
-    "@frescokit/schema": "0.2.0"
+    "@frescokit/schema": "0.3.0"
   }
 }
