@@ -5,18 +5,25 @@ the blocks of an existing page in place (DECISIONS.md D30). The site implements 
 office implements the other side. Legacy's site and back office used the same messages with a `legacy:`
 prefix; FrescoKit names them `fk:`.
 
-A site that implements nothing still works: the back office falls back to its outline canvas, and
-"view on the site" links to the published page.
+A site that implements nothing still works: the back office falls back to its outline canvas when
+`fk:ready` doesn't come (three seconds after the page loaded, twelve at most), says that the preview
+isn't there, and "view on the site" links to the published page.
 
 ## Addresses
 
 `SITE_URL` (sent to the back office as `siteUrl` in `/api/admin/schema`) is the site's address.
 
-| What                                         | The back office opens      | The site does                                                                                                                                                                                                        |
-| -------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unsaved edits of a site page                 | `<route>?fk-draft=<token>` | Reads the page with `GET /api/public/pages/:slug?draft=<token>`, which returns the draft instead of the saved content (valid two hours).                                                                             |
-| An unsaved new page (page builder)           | `<previewRoute>?t=<token>` | Reads `GET /api/public/custom-pages/preview/:token` and shows it. `previewRoute` comes from the site definition (`builder.previewRoute`, default `/preview`); its first segment is reserved, so no page can take it. |
-| Blocks added to a site page, edited in place | `<route>?fk-edit=1`        | Inside a frame and with `fk-edit`, turns the page into the live canvas below. Anywhere else, renders nothing extra.                                                                                                  |
+| What                                                                                 | The back office opens                                                                                                                                 | The site does                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is being edited, saved or not: a site page, a collection item, a settings group | `<page>?fk-draft=<token>&fk-locale=<language>`: the page's route, the item's (`/news/<slug>`), or the home page for settings and items without a page | Passes the token as `draft` to **every** public request it makes (`/api/public/bootstrap`, `/pages/:slug`, `/collections/:name`, `/collections/:name/:slug`): the answer holds the edited content in place of what is online. Shows the page in `fk-locale`.                            |
+| A page built with the page builder                                                   | `<previewRoute>?t=<token>&fk-draft=<token>&fk-locale=<language>`                                                                                      | Reads `GET /api/public/custom-pages/preview/:token` and shows it, with `draft` on `/bootstrap` for its links in the menu and footer. `previewRoute` comes from the site definition (`builder.previewRoute`, default `/preview`); its first segment is reserved, so no page can take it. |
+| Blocks added to a site page, edited in place                                         | `<route>?fk-edit=1&fk-locale=<language>`                                                                                                              | Inside a frame and with `fk-edit`, turns the page into the live canvas below. Anywhere else, renders nothing extra.                                                                                                                                                                     |
+
+## Tokens
+
+- A token is valid two hours. Every edit gets a new one, so a site or a proxy that keeps answers by address never shows an old draft. Answers to `draft` say `Cache-Control: no-store` and `X-Robots-Tag: noindex`; the site should not cache them either.
+- Without a `?locale=` in the request, a draft is answered in the language being edited.
+- **Whether a site supports the preview** is not declared: the API notes that a token was asked for. When a page loaded and nobody asked within about five seconds, the back office says "this site does not show drafts yet" instead of showing what is online as if it were the draft.
 
 ## Security
 
@@ -32,10 +39,11 @@ A site that implements nothing still works: the back office falls back to its ou
 
 ### Back office → site
 
-| Message    | Payload                                                                    | Meaning                                                                                                                                         |
-| ---------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fk:state` | `sections: CPSection[]`, `sel: { kind: 'block' \| 'section', id } \| null` | The page's added sections as they are being edited, and what is selected. Sent on every change. The site renders them in their zones (`place`). |
-| `fk:drag`  | `on: boolean`                                                              | A new block is being dragged from the back office's block list: show the drop targets.                                                          |
+| Message     | Payload                                                                    | Meaning                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `fk:state`  | `sections: CPSection[]`, `sel: { kind: 'block' \| 'section', id } \| null` | The page's added sections as they are being edited, and what is selected. Sent on every change. The site renders them in their zones (`place`).              |
+| `fk:scroll` | `y`                                                                        | Preview frames: after an edit the page is loaded again; go back to where the last one was (what it sent with `fk:pv-scroll`). Sent once the page has loaded. |
+| `fk:drag`   | `on: boolean`                                                              | A new block is being dragged from the back office's block list: show the drop targets.                                                                       |
 
 ### Site → back office
 
@@ -55,8 +63,8 @@ A site that implements nothing still works: the back office falls back to its ou
 
 ## For a client's front end
 
-1. Read `fk-draft` and pass it to the page request as `draft` (Legacy does it in a middleware, as a
-   request header, so every page gets it).
+1. Read `fk-draft` and pass it to every public request as `draft`, uncached (Legacy does it in a
+   middleware, as a request header, so every page gets it), and show the language in `fk-locale`.
 2. Serve `previewRoute` (Legacy: `/apercu`) for unsaved new pages.
 3. Optionally, mount the live canvas when framed with `fk-edit` (Legacy: `components/custom/EditCanvas.tsx`
    in `clients/legacy/front`, loaded only then).

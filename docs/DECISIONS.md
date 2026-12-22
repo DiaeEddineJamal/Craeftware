@@ -1454,3 +1454,48 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Tests:** `apps/platform/test/sessions.test.ts`, with fake CLIs that keep every message: it fails if a follow-up sends the rules or an earlier turn again.
 - **Alternatives:** the rules in Claude Code's system prompt (`--append-system-prompt-file`; the same tokens, but it keeps the first one on resume, so a changed rule would be ignored); one long-running process per conversation (a few hundred megabytes each, lost at every restart).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D142. The back office's sessions, addresses and sign-in limits after the security audit
+
+- **Decision (narrows D28):** the session cookie is accepted from the API's own address only, for reads and writes (`Sec-Fetch-Site`, else `Origin`). CORS covers the public API, `/api/custom`, the health check and the files, without credentials. A back office on another address needs a proxy on its own address; bearer tokens stay for scripts and servers.
+- **Sessions** have a row in the database (migration 4): signing out ends one, a password change the person's others, a reset or a deleted account all of them, and "Sign out everywhere" on request. Everyone signs in once more after the upgrade. The length is unchanged (7 days).
+- **Addresses:** http, https, mailto, tel, paths of the site and `#`. Others are refused when saved, with the field named. Ones already stored stay visible in the back office, are never published, and are listed once in the log at the upgrade. One a Java hook returns is stored but never published.
+- **Limits:** an attempt is counted in one statement before comparing, and given back when right. 30 failed sign-ins per address and 15 minutes; people who signed in from that address in the last 30 days are not stopped by it.
+- **Passwords:** 12 characters, not common, nor the person's name or e-mail; those in use keep working.
+- **Proxies:** forwarded headers are never trusted by default; one warning when they arrive undeclared.
+- **Why:** the audit showed that a script on the public site could act as the signed-in administrator, that `javascript:` links were published, that parallel requests passed the limits, and that sessions outlived sign-out and resets.
+- **Alternatives:** a CSRF token (doesn't stop cross-origin reads); a session version on the account (can't end one session only); emptying unsafe addresses on save; migrating stored values; a hard block per address (one person could lock out an office); trusting forwarded headers automatically.
+- **Decided by:** Luzi asked for the back office to be "perfect and secure" (2026-12-21); details by Claude, open to review.
+
+## D143. Drafts and Publish everywhere in the back office
+
+- **What:** saving keeps a draft; the public site changes on Publish only. A row's own columns are what is online; a `draft` column holds unpublished work (migration 5). A page's texts, SEO and added blocks, in every language, are one draft, published together.
+- **No publish permission:** whoever may edit something may publish it. Nobody asked for an approval step, and custom roles would have lost a right. Add one when two clients need it.
+- **Not drafted:** the order of a collection still changes the site at once, and the screen says so.
+- **Why:** public reads and clients' own queries keep working unchanged.
+- **Alternatives:** a drafts table; a status per block set; a `publish` permission.
+- **Decided by:** Luzi (drafts everywhere, 2026-12-21); details by Claude, open to review.
+
+## D144. Hooks and drafts
+
+- **What:** `before…Save` runs when a draft is saved (`published: false`) and again on Publish (`published: true`). `after…Save` tells of what the site shows, so it never runs for a draft of something online. `…beforePublish` still runs only when something that was off the site goes online.
+- **Why:** nothing goes online unchecked, and an existing after hook still means "this is what the site shows".
+- **Alternatives:** after hooks on every save (leaks drafts to other systems); new hook names (existing checks would be bypassed).
+- **Decided by:** Claude, open to review.
+
+## D145. Two people editing: a warning, not a lock
+
+- **What:** an editor sends back a fingerprint of what it was given, in its language; a version counter settles simultaneous saves. The second person is told who saved, when and what changed, and takes that version, keeps theirs or cancels.
+- **Alternatives:** locks (left behind by closed tabs); a page-wide counter (stops translators for nothing).
+- **Decided by:** Claude, open to review.
+
+## D146. A preview that tells the truth
+
+- **What:** one token per edit, `fk-locale`, `fk:scroll`, and a site's support detected by the API seeing the token used (docs/preview-protocol.md). When the site did not ask for the draft, the back office says so.
+- **Alternatives:** a handshake message, which would flag sites that already support drafts.
+- **Decided by:** Claude, open to review.
+
+## D147. The bin
+
+- **What:** the 100 latest deletions per collection. A restored item keeps its ID, its history and, when it is free, its address; it comes back off the site.
+- **Decided by:** Claude, open to review.

@@ -35,26 +35,30 @@ export default defineHooks({
   - A failure or a time-out is logged with a reference; **the save stands**.
   - Use them to tell a team, or send data to another system (a CRM, a ticketing service).
 - Every hook gets `site` (the site definition), `log` (the engine's logger) and `user` (the signed-in back-office user, or `null` for a visitor's form).
+- **Drafts and Publish.** Saving keeps a draft; the site changes on Publish.
+  - `before…Save` hooks run when a draft is saved (`published: false`) and again when it is published (`published: true`), so nothing goes online unchecked. Refuse early what is always wrong; keep for `published: true` what a draft may still lack. They see their own output again: a change they make must give the same result twice.
+  - `after…Save` hooks tell of what the site shows. They run on Publish, and when an item is taken off the site or saved while off it (`published: false`). They do **not** run for a draft of something online.
+  - `…beforePublish` hooks run when something that was off the site goes online, not when a change to something online is published: `entry.beforeSave` with `published: true` sees that one.
 - The time limit is `hookTimeoutMs` in `createApi`'s options (default 5000).
 
 ### Every hook
 
-| Hook                       | When                                                            | Arguments (besides `site`, `log`, `user`)                             | May return |
-| -------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------- | ---------- |
-| `entry.beforeSave`         | creating or editing a collection entry                          | `collection`, `id` (`null` when new), `data`, `published`             | the data   |
-| `entry.beforePublish`      | an entry goes online: created published, or switched from draft | `collection`, `id`, `data` (after `beforeSave`)                       | nothing    |
-| `entry.afterSave`          | after an entry is created or edited                             | `collection`, `id`, `data`, `published`, `created`                    | nothing    |
-| `entry.afterDelete`        | after an entry is deleted                                       | `collection`, `id`, `data` (as it was)                                | nothing    |
-| `page.beforeSave`          | saving a site page's fields                                     | `page` (its slug), `data`, `seo`                                      | the data   |
-| `page.afterSave`           | after a site page is saved                                      | `page`, `data`, `seo`                                                 | nothing    |
-| `settings.beforeSave`      | saving a settings group                                         | `key`, `data`                                                         | the data   |
-| `settings.afterSave`       | after a settings group is saved                                 | `key`, `data`                                                         | nothing    |
-| `submission.beforeSave`    | a visitor sends a form, once the engine's own checks passed     | `type` (`form` for a page-builder form), `data`, `locale`             | the data   |
-| `submission.afterSave`     | after a visitor's form is stored                                | `type`, `id`, `ref` (the reference the visitor got), `data`, `locale` | nothing    |
-| `customPage.beforePublish` | a page built with the page builder goes online                  | `id`, `title`, `route`, `locale`, `doc`                               | nothing    |
-| `customPage.afterDelete`   | after a built page is deleted                                   | `id`, `title`, `route`, `locale`                                      | nothing    |
+| Hook                       | When                                                                            | Arguments (besides `site`, `log`, `user`)                                      | May return |
+| -------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------- |
+| `entry.beforeSave`         | saving a collection entry, and publishing it                                    | `collection`, `id` (`null` when new), `data`, `published` (it goes online now) | the data   |
+| `entry.beforePublish`      | an entry that was off the site goes online                                      | `collection`, `id`, `data` (after `beforeSave`)                                | nothing    |
+| `entry.afterSave`          | after an entry is created, published, taken off the site, or saved while off it | `collection`, `id`, `data`, `published`, `created`                             | nothing    |
+| `entry.afterDelete`        | after an entry is deleted                                                       | `collection`, `id`, `data` (as it was)                                         | nothing    |
+| `page.beforeSave`          | saving a site page's fields, and publishing it                                  | `page` (its slug), `data`, `seo`, `published`                                  | the data   |
+| `page.afterSave`           | after a site page is published, its added blocks with it                        | `page`, `data`, `seo`                                                          | nothing    |
+| `settings.beforeSave`      | saving a settings group, and publishing it                                      | `key`, `data`, `published`                                                     | the data   |
+| `settings.afterSave`       | after a settings group is published                                             | `key`, `data`                                                                  | nothing    |
+| `submission.beforeSave`    | a visitor sends a form, once the engine's own checks passed                     | `type` (`form` for a page-builder form), `data`, `locale`                      | the data   |
+| `submission.afterSave`     | after a visitor's form is stored                                                | `type`, `id`, `ref` (the reference the visitor got), `data`, `locale`          | nothing    |
+| `customPage.beforePublish` | a built page that was off the site goes online                                  | `id`, `title`, `route`, `locale`, `doc`                                        | nothing    |
+| `customPage.afterDelete`   | after a built page is deleted                                                   | `id`, `title`, `route`, `locale`                                               | nothing    |
 
-Not hooked (on purpose, for now): duplicating an entry or a page (it makes a draft copy), reordering a collection, blocks added to site pages, media, users. Ask for one when two clients need it.
+Not hooked (on purpose, for now): duplicating an entry or a page (it makes a draft copy), restoring one from the bin (it comes back off the site), discarding a draft, reordering a collection, blocks added to site pages, media, users. Ask for one when two clients need it.
 
 ### Visitors' forms
 
