@@ -28,6 +28,10 @@ test.afterAll(async () => page.context().close());
 
 /** No serious or critical accessibility problem on the screen shown (axe). */
 async function accessible(p: Page) {
+  // a text measured while it fades in is too pale: the entrances end first
+  await p.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity),
+  );
   // toasts are measured while they fade in (false contrast failures): they are left out
   const r = await new AxeBuilder({ page: p }).exclude('[data-sonner-toaster]').disableRules(['region']).analyze();
   const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
