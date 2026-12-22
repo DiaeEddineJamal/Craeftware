@@ -33,6 +33,10 @@ const ACTIONS = new Set([
   'back',
   'forward',
   'press',
+  'screenshot',
+  'view',
+  'wait',
+  'logs',
   'ask',
   'approve',
 ]);

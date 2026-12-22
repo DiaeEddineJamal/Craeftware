@@ -25,6 +25,7 @@ import {
   DeviceMobile,
   DeviceTablet,
   Minus,
+  Moon,
   PencilSimple,
   Play,
   Scribble,
@@ -55,8 +56,8 @@ import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { annotationAttachment, useAttachments, type Capture } from './Attachments';
 import { devOf, useForgeSettings } from './forge-settings';
-
 import { useVersion, VersionStrip } from './Version';
+
 export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
 
 type RunStatus = {
@@ -139,6 +140,19 @@ function Tool({
   );
 }
 
+/** A picture no larger than an AI needs (D153): 1,024 pixels a side, about 1,000 tokens. */
+async function smaller(image: string): Promise<string> {
+  const img = new Image();
+  img.src = image;
+  await img.decode();
+  const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
 export function BrowserPanel({
   projectId,
   expanded,
@@ -148,8 +162,11 @@ export function BrowserPanel({
   commands = [],
   onHandled,
   scratch = false,
+  cid,
 }: {
   projectId: string;
+  /** The conversation beside it, whose AI's version it can show (D151). */
+  cid?: string;
   /** A project from scratch (D126): no back office, only local addresses; a run once its dev command is set (D135). */
   scratch?: boolean;
   expanded: boolean;
@@ -162,11 +179,8 @@ export function BrowserPanel({
   onHandled?(id: string): void;
 }) {
   const { t } = useI18n();
-  cid,
   const qc = useQueryClient();
   const attachments = useAttachments();
-  /** The conversation beside it, whose AI's version it can show (D151). */
-  cid?: string;
   const frame = useRef<HTMLIFrameElement>(null);
   // the AI at the controls (D116): its name while it acts, the overlay's answers, the next page load
   const [agent, setAgent] = useState<string | null>(null);
@@ -179,6 +193,7 @@ export function BrowserPanel({
   const [path, setPath] = useState(scratch ? '/' : '/admin/');
   const [address, setAddress] = useState('');
   const [width, setWidth] = useState<keyof typeof WIDTHS>('desktop');
+  const [dark, setDark] = useState(false);
   const [minimized, setMinimized] = useState(false);
   // annotating (D124): the layer on the page, the toolbar's choices, what the page says it holds
   const [annotating, setAnnotating] = useState(false);
@@ -237,21 +252,6 @@ export function BrowserPanel({
   // the run's own page while nothing else was chosen: the back office, or the dev server's address (D135)
   const shownPath = base ? path : dev ? devPath : path;
 
-  // the page's own origin: messages go only there, and are taken only from there (D124)
-  const frameOrigin = shownBase ? new URL(shownBase).origin : null;
-
-  // the overlay inside the page: where it is, what the annotation holds, the AI's answers, a capture
-  useEffect(() => {
-    const on = (e: MessageEvent) => {
-      const m = e.data;
-      if (!m || m.source !== 'frescokit-overlay' || e.source !== frame.current?.contentWindow) return;
-      if (e.origin !== frameOrigin) return;
-      if (m.type === 'location' && shownPort) setAddress(`localhost:${shownPort}${m.page}`);
-      if (m.type === 'result') results.current.get(m.id)?.(m);
-      if (m.type === 'annotation')
-        setMarks({ canUndo: !!m.canUndo, canRedo: !!m.canRedo, count: Number(m.count) || 0, selected: !!m.selected });
-      if (m.type === 'capture') captures.current.get(m.id)?.(m);
-      if (m.type === 'close') {
   // the AI's version (D151): shown when it answers, left when it ends
   const version = useVersion(projectId, cid);
   const versionPort = version.status?.port ?? null;
@@ -273,6 +273,21 @@ export function BrowserPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [versionPort]);
 
+  // the page's own origin: messages go only there, and are taken only from there (D124)
+  const frameOrigin = shownBase ? new URL(shownBase).origin : null;
+
+  // the overlay inside the page: where it is, what the annotation holds, the AI's answers, a capture
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      const m = e.data;
+      if (!m || m.source !== 'frescokit-overlay' || e.source !== frame.current?.contentWindow) return;
+      if (e.origin !== frameOrigin) return;
+      if (m.type === 'location' && shownPort) setAddress(`localhost:${shownPort}${m.page}`);
+      if (m.type === 'result') results.current.get(m.id)?.(m);
+      if (m.type === 'annotation')
+        setMarks({ canUndo: !!m.canUndo, canRedo: !!m.canRedo, count: Number(m.count) || 0, selected: !!m.selected });
+      if (m.type === 'capture') captures.current.get(m.id)?.(m);
+      if (m.type === 'close') {
         setAnnotating(false);
         setMarks(BLANK);
         (e.source as Window).postMessage({ source: 'frescokit-atelier', type: 'mode', mode: 'off' }, e.origin);
@@ -299,17 +314,22 @@ export function BrowserPanel({
     setTool(next);
     tell({ type: 'tool', tool: next });
   };
+  /** The page's picture, with what is drawn on it; null when the page does not answer. */
+  const capture = async () => {
+    const id = Math.random().toString(36).slice(2);
+    const c = await new Promise<(Capture & { ok: boolean }) | null>((resolve) => {
+      captures.current.set(id, resolve);
+      setTimeout(() => resolve(null), 20_000);
+      tell({ type: 'capture', id });
+    });
+    captures.current.delete(id);
+    return c;
+  };
   /** "Add to chat": the page's picture with the drawing, uploaded, and attached with what was picked. */
   const addToChat = async () => {
     setAdding(true);
     try {
-      const id = Math.random().toString(36).slice(2);
-      const c = await new Promise<(Capture & { ok: boolean }) | null>((resolve) => {
-        captures.current.set(id, resolve);
-        setTimeout(() => resolve(null), 20_000);
-        tell({ type: 'capture', id });
-      });
-      captures.current.delete(id);
+      const c = await capture();
       if (!c?.ok) throw new Error('capture');
       attachments?.add(await annotationAttachment(projectId, c));
       if (c.whole === false) toast.warning(t('br_ann_partial'));
@@ -367,10 +387,28 @@ export function BrowserPanel({
       return { ok: true, data: `Opened localhost:${where.port}${where.path}. Use browser_snapshot to read it.` };
     }
     if (!frame.current?.contentWindow) return { ok: false, error: 'No page is open: use browser_open first.' };
+    // its widths and its light or dark mode (D153), the same the person sees and can change
+    if (c.action === 'view') {
+      const w = c.args.width as keyof typeof WIDTHS;
+      if (w in WIDTHS) setWidth(w);
+      if (typeof c.args.dark === 'boolean') setDark(c.args.dark);
+      // laid out again before the next command
+      await new Promise((r) => setTimeout(r, 300));
+      return { ok: true, data: 'Done.' };
+    }
+    if (c.action === 'screenshot') {
+      const shot = await capture();
+      if (!shot?.ok || shot.whole === false)
+        return { ok: false, error: 'This page cannot be pictured: use browser_snapshot.' };
+      return { ok: true, data: { image: await smaller(shot.image) } };
+    }
     const load = c.action === 'navigate' || c.action === 'back' || c.action === 'forward' ? nextLoad() : null;
     const answer = await new Promise<{ ok: boolean; data?: unknown; error?: string }>((resolve) => {
       results.current.set(c.id, resolve);
-      setTimeout(() => resolve({ ok: false, error: 'The page did not answer (it may still be loading).' }), 15_000);
+      setTimeout(
+        () => resolve({ ok: false, error: 'The page did not answer (it may still be loading).' }),
+        c.action === 'wait' ? 25_000 : 15_000,
+      );
       tell({ type: 'command', id: c.id, action: c.action, args: c.args, agent: c.agent });
     });
     results.current.delete(c.id);
@@ -538,6 +576,9 @@ export function BrowserPanel({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        <Tool label={t('br_dark')} pressed={dark} onClick={() => setDark((d) => !d)}>
+          <Moon />
+        </Tool>
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <Tool label={expanded ? t('br_shrink') : t('br_expand')} onClick={onExpand}>
           {expanded ? <CornersIn /> : <CornersOut />}
@@ -552,6 +593,13 @@ export function BrowserPanel({
           <X />
         </Tool>
       </div>
+      {version.status ? (
+        <VersionStrip
+          status={version.status}
+          onUpdate={() => void version.start().catch((e) => toast.error(t(errorKey(e))))}
+          onStop={() => void version.stop()}
+        />
+      ) : null}
       {minimized ? null : (
         <div className="relative flex min-h-0 flex-1 justify-center overflow-auto bg-muted/40">
           {src ? (
@@ -567,7 +615,8 @@ export function BrowserPanel({
                 loaded.current = null;
               }}
               className="h-full border-0 bg-white"
-              style={{ width: WIDTHS[width], maxWidth: '100%' }}
+              // the page reads its light or dark mode from its frame's (prefers-color-scheme)
+              style={{ width: WIDTHS[width], maxWidth: '100%', colorScheme: dark ? 'dark' : 'light' }}
             />
           ) : (
             <div className="m-auto grid max-w-sm gap-3 p-6 text-center">
@@ -590,13 +639,6 @@ export function BrowserPanel({
                   </Button>
                 </div>
               )}
-      {version.status ? (
-        <VersionStrip
-          status={version.status}
-          onUpdate={() => void version.start().catch((e) => toast.error(t(errorKey(e))))}
-          onStop={() => void version.stop()}
-        />
-      ) : null}
             </div>
           )}
           {annotating && src ? (

@@ -2,7 +2,7 @@
 /* The overlay's annotation layer (D124), run in a page: it answers only the Atelier that frames it, draws
  * and picks, undoes and redoes, and "Add to chat" sends the page with the drawing and what was picked. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OVERLAY } from './previews.js';
+import { OVERLAY, PAGE_LOG } from './previews.js';
 
 const ATELIER = 'http://localhost:4400';
 const posts: { data: Record<string, unknown>; origin: string }[] = [];
@@ -34,6 +34,8 @@ beforeAll(() => {
     posts.push({ data, origin });
   }) as never);
   document.body.innerHTML = '<main><h1 id="title">Hello</h1><p class="lead">Some text</p></main>';
+  window.fetch = (async (url: string) => new Response('', { status: url.includes('missing') ? 404 : 200 })) as never;
+  new Function(PAGE_LOG)();
   new Function(OVERLAY)();
 });
 beforeEach(() => {
@@ -334,5 +336,38 @@ describe('the annotation layer', () => {
     expect(ink).not.toContain('data-hit');
     expect(drawn.filter((d) => d.startsWith('drawImage(')).length).toBe(2);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('the AI’s eyes on the page (D153)', () => {
+  const command = async (action: string, args: object = {}) => {
+    const id = Math.random().toString(36);
+    tell({ type: 'command', id, action, args, agent: 'Claude' });
+    return vi.waitFor(() => {
+      const r = posts.find((p) => p.data.type === 'result' && p.data.id === id)?.data;
+      if (!r) throw new Error('no answer');
+      return r;
+    });
+  };
+
+  it('hears the console’s errors and the requests that failed, without their query', async () => {
+    expect((await command('logs')).data).toBe('No errors.');
+    const spoken = vi.spyOn(console, 'error').mockImplementation(() => {});
+    spoken.mockRestore();
+    console.error('Broken', new Error('no colour'));
+    await window.fetch('/api/missing?token=made-up');
+    await window.fetch('/api/fine');
+    const { data } = await command('logs');
+    expect(data).toBe('error: Broken no colour\nfailed: GET /api/missing 404');
+  });
+
+  it('waits for a text, or for one to go', async () => {
+    const later = document.createElement('p');
+    later.textContent = 'Saved';
+    setTimeout(() => document.body.append(later), 200);
+    expect(await command('wait', { text: 'Saved' })).toMatchObject({ ok: true, data: 'There.' });
+    setTimeout(() => later.remove(), 200);
+    expect(await command('wait', { text: 'Saved', gone: true })).toMatchObject({ ok: true, data: 'Gone.' });
+    expect(await command('wait')).toMatchObject({ ok: false, error: 'Give a text or a selector.' });
   });
 });

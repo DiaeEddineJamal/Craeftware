@@ -32,6 +32,10 @@ describe('a preview', () => {
     expect(page.headers.get('x-frame-options')).toBeNull();
     expect(page.headers.get('content-security-policy')).toBeNull();
     expect(await page.text()).toContain('<script src="/__frescokit/overlay.js"></script></head>');
+    // its errors are heard from the first script on (D153)
+    expect(await (await fetch(`http://localhost:${port}/`)).text()).toContain(
+      '<head><script src="/__frescokit/log.js"></script>',
+    );
     expect(await (await fetch(`http://localhost:${port}/app.js`)).text()).toBe('console.log(1)');
     expect(await (await fetch(`http://localhost:${port}/__frescokit/overlay.js`)).text()).toContain(
       'frescokit-overlay',

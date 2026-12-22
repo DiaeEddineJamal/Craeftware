@@ -13,82 +13,57 @@ const AGENT = process.env.FK_AGENT ?? 'claude';
 /** The conversation this run belongs to (D139): its questions are shown there and nowhere else. */
 const CONVERSATION = process.env.FK_CONVERSATION || null;
 
-const ref = { ref: { type: 'string', description: 'An element reference from browser_snapshot, such as "e12".' } };
+// kept short: their definitions go to the AI with every request (D153)
+const text = { type: 'string' };
+const tool = (name: string, description: string, properties: object = {}, ...required: string[]) => ({
+  name,
+  description,
+  inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}) },
+});
+const ref = { type: 'string', description: 'From browser_snapshot, like "e12"' };
 const TOOLS = [
-  {
-    name: 'ask_person',
-    description:
-      'Ask the person a question and wait for the answer, when the request is unclear or a choice is theirs. Give short options when there are clear choices; they can also answer in their own words.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        question: { type: 'string' },
-        options: { type: 'array', items: { type: 'string' } },
-        multiple: { type: 'boolean' },
-      },
-      required: ['question'],
-    },
-  },
-  {
-    name: 'approve',
-    description: 'Asks the person to allow or deny a tool use (used by the CLI for permissions).',
-    inputSchema: {
-      type: 'object',
-      properties: { tool_name: { type: 'string' }, input: { type: 'object' } },
-      required: ['tool_name'],
-    },
-  },
-  {
-    name: 'browser_open',
-    description:
-      'Open a page in Sinopis\'s browser, beside the conversation. "backoffice" opens the project\'s back office (started if it is not running); "localhost:PORT/path" opens a local server.',
-    inputSchema: { type: 'object', properties: { target: { type: 'string' } }, required: ['target'] },
-  },
-  {
-    name: 'browser_snapshot',
-    description:
-      'Read the open page: its address, title, visible text and interactive elements with references to click or type into.',
-    inputSchema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'browser_click',
-    description: 'Click an element of the open page, by its reference from browser_snapshot.',
-    inputSchema: { type: 'object', properties: ref, required: ['ref'] },
-  },
-  {
-    name: 'browser_type',
-    description:
-      'Type text into a field of the open page (its reference from browser_snapshot); submit presses Enter after.',
-    inputSchema: {
-      type: 'object',
-      properties: { ...ref, text: { type: 'string' }, submit: { type: 'boolean' } },
-      required: ['ref', 'text'],
-    },
-  },
-  {
-    name: 'browser_press',
-    description: 'Press a key in the open page (Enter, Escape, Tab, ArrowDown…).',
-    inputSchema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] },
-  },
-  {
-    name: 'browser_scroll',
-    description: 'Scroll the open page down or up.',
-    inputSchema: {
-      type: 'object',
-      properties: { direction: { type: 'string', enum: ['down', 'up'] } },
-      required: ['direction'],
-    },
-  },
-  {
-    name: 'browser_navigate',
-    description: 'Go to another path on the same site, such as "/admin/pages".',
-    inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
-  },
-  {
-    name: 'browser_back',
-    description: 'Go back to the previous page.',
-    inputSchema: { type: 'object', properties: {} },
-  },
+  tool(
+    'ask_person',
+    'Ask the person and wait for the answer, when the request is unclear or a choice is theirs. Give short options when the choices are clear.',
+    { question: text, options: { type: 'array', items: text }, multiple: { type: 'boolean' } },
+    'question',
+  ),
+  tool(
+    'approve',
+    'For the CLI: asks the person to allow a tool use.',
+    { tool_name: text, input: { type: 'object' } },
+    'tool_name',
+  ),
+  tool(
+    'browser_open',
+    'Open a page in Sinopis\'s browser: "backoffice" (the project\'s, started if needed) or "localhost:PORT/path".',
+    { target: text },
+    'target',
+  ),
+  tool('browser_snapshot', 'Read the page: address, title, text, and elements with their refs.'),
+  tool('browser_screenshot', 'See the visible page as an image. To read text, browser_snapshot costs less.'),
+  tool('browser_view', "Set the page's width and light or dark mode.", {
+    width: { enum: ['phone', 'tablet', 'desktop'] },
+    dark: { type: 'boolean' },
+  }),
+  tool('browser_wait', 'Wait until a text or a CSS selector shows (or is gone), 20 s at most.', {
+    text,
+    selector: text,
+    gone: { type: 'boolean' },
+  }),
+  tool('browser_logs', "The page's console errors and failed requests since it loaded."),
+  tool('browser_click', 'Click an element.', { ref }, 'ref'),
+  tool(
+    'browser_type',
+    'Type into a field; submit presses Enter after.',
+    { ref, text, submit: { type: 'boolean' } },
+    'ref',
+    'text',
+  ),
+  tool('browser_press', 'Press a key (Enter, Escape, Tab…).', { key: text }, 'key'),
+  tool('browser_scroll', 'Scroll the page.', { direction: { enum: ['down', 'up'] } }, 'direction'),
+  tool('browser_navigate', 'Go to a path on the same site, like "/admin/pages".', { path: text }, 'path'),
+  tool('browser_back', 'Go back a page.'),
 ];
 
 const send = (msg: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
@@ -113,6 +88,11 @@ async function call(name: string, args: Record<string, unknown>) {
       : { behavior: 'deny', message: r.error ?? 'The person did not allow it.' };
     return { content: [{ type: 'text', text: JSON.stringify(decision) }] };
   }
+  // a picture goes as one, so the AI sees it (D153)
+  const image = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(
+    (r.ok && (r.data as { image?: string } | undefined)?.image) || '',
+  );
+  if (image) return { content: [{ type: 'image', data: image[2], mimeType: image[1] }] };
   const text = r.ok
     ? typeof r.data === 'string'
       ? r.data

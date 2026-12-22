@@ -152,14 +152,14 @@ function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
 
 /** The rule that tells both CLIs about Sinopis's browser (D116). */
 export const BROWSER_RULE =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page or browser_screenshot to see it, then the others to act, check widths and dark mode, wait, and read errors. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
 
 /**
  * The same rule for a project from scratch (D126): it has no back office, only local addresses. The
  * person's dev server can be started from Sinopis once its dev command is set (D135).
  */
 export const BROWSER_RULE_SCRATCH =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page, then browser_click, browser_type, browser_press, browser_scroll, browser_navigate, browser_back. This project has no back office. The person can start the project's own dev server from Sinopis's browser (Run the project) once its dev command is set in Sinopis's settings.\n\n";
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page or browser_screenshot to see it, then the others to act, check widths and dark mode, wait, and read errors. This project has no back office. The person can start the project's own dev server from Sinopis's browser (Run the project) once its dev command is set in Sinopis's settings.\n\n";
 
 /** A project from scratch with its dev server set (D135): where it runs, and that opening it starts it. */
 export const devRule = (dev: { command: string; url: string }) =>

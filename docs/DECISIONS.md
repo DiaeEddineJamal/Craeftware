@@ -1550,3 +1550,12 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Tokens:** an attached paste is sent as a path, which the AI reads as far as it needs. When earlier requests are told again to the other AI (D105, D141), each is cut at 4,000 characters, as long as it could be before.
 - **Notes sent before a message** (the code of diff notes, an annotated page) have their own limit of 100,000 characters, so they no longer eat into the message's.
 - **Decided by:** Luzi (plan approved 2026-12-21); the figures by Claude, open to review.
+
+## D153. The AI's browser: pictures, widths, dark mode, waiting, errors
+
+- **What:** four tools join the ten of D116. `browser_screenshot` returns the visible page as an image; `browser_view` sets the width (phone, tablet, desktop) and light or dark mode, in the browser the person sees; `browser_wait` waits up to 20 seconds for a text or a selector, or for it to go; `browser_logs` gives the console's errors and the requests that failed since the page loaded (the last 50, addresses without their query).
+- **Tokens:** definitions go to the AI with every request, so all of them were shortened. Ten tools took 2,551 characters as JSON; fourteen take 2,859 (about 80 tokens more at 4 characters a token). A test keeps them under 2,900. A picture is at most 1,024 pixels a side and is sent only when the AI asks for one.
+- **How the picture is made:** the overlay's own capture (D124), so no browser extension or debugging port. A page it cannot draw (a file from another site it may not read) is said to be so, and the AI reads the text instead.
+- **Dark mode** is the frame's `color-scheme`, which the page reads as `prefers-color-scheme`.
+- **Errors** are heard by a small script put first in each page the proxy serves. They stay in the page until the AI asks. The proxy still reaches this computer's own addresses only (D115).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

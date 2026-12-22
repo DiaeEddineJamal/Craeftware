@@ -14,6 +14,34 @@ import net from 'node:net';
 type Preview = { target: number; port: number; server: http.Server };
 
 const OVERLAY_PATH = '/__frescokit/overlay.js';
+const LOG_PATH = '/__frescokit/log.js';
+
+/**
+ * First in the page (D153): its console errors and failed requests, the last 50, for browser_logs. They stay
+ * in the page and go nowhere else unless the AI asks.
+ */
+export const PAGE_LOG = String.raw`(() => {
+  if (window.__frescokitLog) return;
+  const log = (window.__frescokitLog = []);
+  const add = (line) => { log.push(String(line).slice(0, 400)); if (log.length > 50) log.shift(); };
+  const word = (x) => { try { return x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x); } catch { return String(x); } };
+  const error = console.error;
+  console.error = (...a) => { add('error: ' + a.map(word).join(' ')); error.apply(console, a); };
+  // a page's own files that did not load are events too, which do not bubble
+  addEventListener('error', (e) => add(e.target && e.target !== window ? 'failed: ' + (e.target.src || e.target.href || e.target.tagName) : 'error: ' + (e.message || word(e.error))), true);
+  addEventListener('unhandledrejection', (e) => add('error: ' + word(e.reason)));
+  const failed = (method, url, why) => add('failed: ' + method + ' ' + String(url).split('?')[0] + ' ' + why);
+  const get = window.fetch;
+  if (get) window.fetch = function (...a) {
+    const url = a[0] && a[0].url || a[0], method = (a[1] && a[1].method) || (a[0] && a[0].method) || 'GET';
+    return get.apply(this, a).then((r) => { if (r.status >= 400) failed(method, url, r.status); return r; }, (e) => { if (!e || e.name !== 'AbortError') failed(method, url, word(e)); throw e; });
+  };
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    this.addEventListener('loadend', () => { if (this.status >= 400 || this.status === 0) failed(method, url, this.status || 'no answer'); });
+    return open.call(this, method, url, ...rest);
+  };
+})();`;
 
 /** The overlay, run inside the previewed page: the annotation layer (D124) and the AI's hands (D116). */
 export const OVERLAY = String.raw`(() => {
@@ -472,6 +500,14 @@ export const OVERLAY = String.raw`(() => {
     if (m.action === 'press') { const el = document.activeElement || document.body; await point(el, m.agent); keyEvent(el, String(a.key)); return 'Pressed ' + a.key + '.'; }
     if (m.action === 'scroll') { await point(null, m.agent); scrollBy({ top: (a.direction === 'up' ? -1 : 1) * innerHeight * 0.8, behavior: 'smooth' }); return 'Scrolled ' + a.direction + '.'; }
     if (m.action === 'navigate') { await point(null, m.agent); location.href = String(a.path); return 'Going to ' + a.path + '.'; }
+    if (m.action === 'logs') return (window.__frescokitLog || []).join('\n') || 'No errors.';
+    if (m.action === 'wait') {
+      if (!a.text && !a.selector) throw new Error('Give a text or a selector.');
+      const there = () => a.selector ? [...document.querySelectorAll(String(a.selector))].some((el) => !el.closest('[data-frescokit]') && visible(el) && (!a.text || el.innerText.includes(a.text))) : (document.body.innerText || '').includes(String(a.text));
+      const what = (a.text ? '"' + a.text + '"' : a.selector) + (a.gone ? ' to go' : '');
+      for (const end = Date.now() + 20000; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) if (there() !== !!a.gone) return a.gone ? 'Gone.' : 'There.';
+      throw new Error('Waited 20 s for ' + what + '.');
+    }
     if (m.action === 'back') { history.back(); return 'Went back.'; }
     if (m.action === 'forward') { history.forward(); return 'Went forward.'; }
     throw new Error('Unknown action ' + m.action);
@@ -494,9 +530,9 @@ export function createPreviews() {
     const known = previews.get(target);
     if (known) return known.port;
     const server = http.createServer((req, res) => {
-      if (req.url === OVERLAY_PATH) {
+      if (req.url === OVERLAY_PATH || req.url === LOG_PATH) {
         res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
-        return res.end(OVERLAY);
+        return res.end(req.url === LOG_PATH ? PAGE_LOG : OVERLAY);
       }
       const upstream = http.request(
         {
@@ -524,6 +560,8 @@ export function createPreviews() {
             const tag = `<script src="${OVERLAY_PATH}"></script>`;
             let body = Buffer.concat(chunks).toString('utf8');
             body = /<\/head>/i.test(body) ? body.replace(/<\/head>/i, `${tag}</head>`) : body + tag;
+            // before the page's own scripts, so their errors are heard
+            body = body.replace(/<head(\s[^>]*)?>/i, (head) => `${head}<script src="${LOG_PATH}"></script>`);
             delete headers['content-length'];
             res.writeHead(up.statusCode ?? 200, headers);
             res.end(body);
