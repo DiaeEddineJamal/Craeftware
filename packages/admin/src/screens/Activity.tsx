@@ -1,31 +1,21 @@
-/* The activity log (superadmin only): who did what, when, filterable, exportable. */
-import { DownloadSimple, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react';
+/* The activity log (superadmin only): who did what, day by day, in sentences; filterable, exportable. */
+import { ClockCounterClockwise, DownloadSimple, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from '@frescokit/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
+import { useSchema } from '@/api/schema';
+import { detailsOf, KINDS, REFUSED, Sentence, type Log } from '@/app/activity';
 import { PageActions, useCrumbs } from '@/app/crumbs';
-import { formatDate } from '@/app/format';
+import { ListSkeleton, LoadError } from '@/editor/skeletons';
 import { useI18n } from '@/i18n/i18n';
-import type { MessageKey } from '@/i18n/messages';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { Loader } from '@frescokit/ui/loader';
-import { cn } from '@frescokit/ui/lib/utils';
+import { DatePicker } from '@frescokit/ui/date-picker';
+import { EmptyState } from '@frescokit/ui/empty-state';
 
-type Log = {
-  id: number;
-  created_at: string;
-  user_email: string | null;
-  user_name: string | null;
-  action: string;
-  section: string | null;
-  target_label: string | null;
-  details: Record<string, unknown> | null;
-  ip: string | null;
-};
 type Facets = {
   users: { email: string; name: string | null; n: number }[];
   total: number;
@@ -33,24 +23,12 @@ type Facets = {
   failedToday: number;
 };
 
-/** Kinds of action, by the prefix of their code (`auth.`, `entry.`…), as the API filters them. */
-const ACTIONS: [string, MessageKey][] = [
-  ['auth.', 'act_auth'],
-  ['auth.login_failed', 'act_failed'],
-  ['page.', 'act_content'],
-  ['settings.', 'act_content'],
-  ['entry.', 'act_entries'],
-  ['media.', 'act_media'],
-  ['submission.', 'act_submissions'],
-  ['user.', 'act_team'],
-  ['role.', 'act_team'],
-  ['privacy.', 'act_privacy'],
-];
 const ALL = '__all__';
-const FAILED = /failed|blocked|locked|rejected/;
 
 export function Activity() {
-  const { t, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, locale } = i18n;
+  const { data: schema } = useSchema();
   useCrumbs([{ label: t('nav_activity') }]);
   const [user, setUser] = useState('');
   const [action, setAction] = useState('');
@@ -69,6 +47,23 @@ export function Activity() {
     getNextPageParam: (last) => (last.hasMore ? last.items.at(-1)?.id : undefined),
   });
   const items = logs.data?.pages.flatMap((p) => p.items) ?? [];
+  const dates = { previous: t('date_previous'), next: t('date_next'), placeholder: t('date_placeholder') };
+  const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
+  const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const days: [string, Log[]][] = [];
+  for (const l of items) {
+    const day = dayOf(new Date(l.created_at));
+    if (days.at(-1)?.[0] === day) days.at(-1)![1].push(l);
+    else days.push([day, [l]]);
+  }
+  const dayName = (day: string) => {
+    const now = new Date();
+    if (day === dayOf(now)) return t('today');
+    if (day === dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return t('yesterday');
+    const [y, m, d] = day.split('-').map(Number);
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(new Date(y!, m, d));
+  };
+  const clear = () => [setUser, setAction, setQ, setFrom, setTo].forEach((set) => set(''));
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
@@ -114,9 +109,9 @@ export function Activity() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>{t('every_action')}</SelectItem>
-            {ACTIONS.map(([v, k]) => (
-              <SelectItem key={v} value={v}>
-                {t(k)} <span className="text-muted-foreground">({v.replace(/\.$/, '')})</span>
+            {KINDS.map(([v, k]) => (
+              <SelectItem key={k} value={v}>
+                {t(k)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -129,53 +124,61 @@ export function Activity() {
           placeholder={t('filter')}
           aria-label={t('filter')}
         />
-        <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          {t('from_date')}
-          <Input type="date" dir="ltr" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          {t('to_date')}
-          <Input type="date" dir="ltr" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
+        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <label htmlFor="log-from">{t('from_date')}</label>
+          <DatePicker id="log-from" className="w-44" value={from} onChange={setFrom} locale={locale} labels={dates} />
+        </span>
+        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <label htmlFor="log-to">{t('to_date')}</label>
+          <DatePicker id="log-to" className="w-44" value={to} onChange={setTo} locale={locale} labels={dates} />
+        </span>
+        {filters ? (
+          <Button variant="ghost" size="sm" onClick={clear}>
+            {t('activity_clear')}
+          </Button>
+        ) : null}
       </div>
       {logs.isPending ? (
-        <Loader />
+        <ListSkeleton />
+      ) : logs.isError ? (
+        <LoadError error={logs.error} retry={() => void logs.refetch()} />
       ) : !items.length ? (
-        <p className="rounded-xl border px-4 py-10 text-center text-muted-foreground">{t('no_activity')}</p>
+        <EmptyState icon={<ClockCounterClockwise />} title={t('no_activity')} />
       ) : (
-        <ul className="divide-y rounded-xl border">
-          {items.map((l) => (
-            <li key={l.id} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[11rem_1fr]">
-              <time className="text-xs text-muted-foreground" dateTime={l.created_at}>
-                {formatDate(l.created_at, locale)}
-              </time>
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-x-2">
-                  {FAILED.test(l.action) ? <WarningCircle className="text-destructive" /> : null}
-                  <span className="font-medium">{l.user_name || l.user_email || '—'}</span>
-                  <code className={cn('rounded bg-muted px-1 text-xs', FAILED.test(l.action) && 'text-destructive')}>
-                    {l.action}
-                  </code>
-                  {l.target_label ? (
-                    <span className="truncate" dir="auto">
-                      {l.target_label}
-                    </span>
-                  ) : null}
-                </p>
-                {l.details && Object.keys(l.details).length ? (
-                  <p className="truncate text-xs text-muted-foreground" dir="auto">
-                    {Object.entries(l.details)
-                      .map(
-                        ([k, v]) =>
-                          `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v)}`,
-                      )
-                      .join(' · ')}
-                  </p>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+        days.map(([day, lines]) => (
+          <section key={day}>
+            <h2 className="mb-2 text-xs font-medium text-muted-foreground first-letter:uppercase">{dayName(day)}</h2>
+            <ol className="divide-y rounded-xl border bg-card">
+              {lines.map((l) => {
+                const details = detailsOf(l, schema, i18n);
+                const refused = REFUSED.test(l.action);
+                return (
+                  <li key={l.id} className="flex gap-4 px-4 py-2.5 text-sm">
+                    <time
+                      className="w-12 shrink-0 pt-px text-xs leading-5 tabular-nums text-foreground-subtle"
+                      dateTime={l.created_at}
+                    >
+                      {clock.format(new Date(l.created_at))}
+                    </time>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-pretty wrap-anywhere">
+                        {refused ? (
+                          <WarningCircle aria-hidden className="me-1.5 inline size-4 align-[-3px] text-destructive" />
+                        ) : null}
+                        <Sentence log={l} schema={schema} />
+                      </p>
+                      {details.length ? (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground" dir="auto">
+                          {details.join(' · ')}
+                        </p>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))
       )}
       {logs.hasNextPage ? (
         <Button

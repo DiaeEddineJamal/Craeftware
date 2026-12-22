@@ -15,7 +15,7 @@ Newest first. Each version says what changed and what a client project must do.
 
 **What is left to translate.** Migration 7 (`translation checks`): one new table. `GET /api/admin/translations` (`kind`, and `collection` or `ref`) and `/translations/summary` say, by language, which texts are missing or older than the default language's, from the content and its versions; `POST /translations/checked` says a translation still fits. Each person hears only about what they may open. Same on the three stacks.
 
-**The dashboard.** `GET /api/admin/dashboard`: what is saved and not published, the last changes and the data requests open, each limited to what the person may open.
+**The dashboard.** `GET /api/admin/dashboard`: what is saved and not published, the last changes and the data requests open, each limited to what the person may open. `GET /logs` takes several kinds of action at once (`action=page.,cpage.`).
 
 **Drafts and Publish everywhere.** Saving a page, a settings group, a collection item or a built page keeps a draft; the public site changes only on Publish.
 

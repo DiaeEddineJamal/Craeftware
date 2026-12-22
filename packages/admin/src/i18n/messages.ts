@@ -739,7 +739,6 @@ export const messages = {
   act_failed: { fr: 'Connexions refusées', en: 'Refused sign-ins', ar: 'عمليات دخول مرفوضة' },
   act_pages: { fr: 'Pages', en: 'Pages', ar: 'الصفحات' },
   act_settings: { fr: 'Apparence', en: 'Appearance', ar: 'المظهر' },
-  act_content: { fr: 'Pages et réglages', en: 'Pages and settings', ar: 'الصفحات والإعدادات' },
   act_entries: { fr: 'Collections', en: 'Collections', ar: 'المجموعات' },
   act_media: { fr: 'Médiathèque', en: 'Media library', ar: 'مكتبة الوسائط' },
   act_submissions: { fr: 'Demandes', en: 'Submissions', ar: 'الطلبات' },
