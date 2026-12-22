@@ -105,6 +105,7 @@ export function ResourceRow({
   t,
 }: ResourceRowProps) {
   const reduce = useReducedMotion() ?? false;
+  const ownIcon = renderIcon?.(row.item);
   // FrescoKit: the row's buttons stay on screen only where nothing hovers (a phone, a tablet). A laptop
   // with a touch screen also has a mouse: there they come on hover, focus or an open menu, and take no
   // room before, so the name has the whole row (beUI kept them for any touch-capable device).
@@ -245,8 +246,9 @@ export function ResourceRow({
           transition={{ duration: 0.16, ease: EASE_OUT }}
         />
       ) : null}
-      <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
-        {renderIcon?.(row.item) ?? defaultIcon(row.item, expanded)}
+      {/* an app's own icon can carry a state in words (running, needs an answer), so it is read out (D139) */}
+      <span aria-hidden={ownIcon ? undefined : true} className="grid size-5 shrink-0 place-items-center">
+        {ownIcon ?? defaultIcon(row.item, expanded)}
       </span>
 
       {renaming ? (
