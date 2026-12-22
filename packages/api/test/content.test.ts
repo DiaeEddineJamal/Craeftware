@@ -18,7 +18,9 @@ describe('schema and dashboard', () => {
     expect(r.body.locales.map((l: any) => l.code)).toEqual(['fr', 'en', 'ar']);
     expect(r.body.pages.map((p: any) => p.slug)).toEqual(['home', 'about', 'search']);
     expect(r.body.permissions.map((p: any) => p.key)).toContain('settings:header');
-    expect(r.body.builder.templates.map((t: any) => t.key)).toEqual(['blank', 'article']);
+    expect(r.body.builder.templates.map((t: any) => t.key)).toEqual([
+      ...['blank', 'article', 'home', 'about', 'services', 'landing', 'contact', 'faq'],
+    ]);
   });
 
   it('gives page and permission labels in the request language, with a stable group key', async () => {
