@@ -1712,3 +1712,10 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Left for later:** `npm install` in an upgrade still runs without Stop.
 - **Alternatives:** a time limit that kills the install (ends slow ones that work); `npm ci` (a new project has no lock file yet); removing the project and starting over (loses what the person changed since).
 - **Decided by:** the coordinating session asked for both; details by Claude, open to review.
+
+## D170. Taking something off the site is always possible
+
+- **What:** Unpublish, for an item or a built page, runs neither the address check nor the `beforeSave` hooks. A built page whose drafted address was taken by another page since goes off the site with the address it had. Unpublish sent with new content is still checked, as a save. The same in a Spring Boot project.
+- **Why:** a rule added after the content was written, or a hook that fails, could keep something on the site that a person wanted gone. What is stored was checked when it was saved.
+- **Alternatives:** let a hook forbid it (nobody asked for it; a new hook could, when two clients need it).
+- **Decided by:** Claude, after the review of 2026-12-22, open to review.

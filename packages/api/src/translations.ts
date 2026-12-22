@@ -147,14 +147,18 @@ export function translationStore(site: Site, db: Db, store: ContentStore) {
     });
   }
 
-  /** The last version that changed the content of a document kept one row per language. */
-  async function lastChanges(kind: string) {
+  /**
+   * The last version that changed the content of a document kept one row per language. For the ones
+   * in `online`, whose content in use is what is online, what came after its publication was discarded.
+   */
+  async function lastChanges(kind: string, online: string[]) {
     const rows = await db.q<any>(
       `SELECT ref, min(id) AS first, max(id) AS last,
               max(id) FILTER (WHERE jsonb_array_length(coalesce(meta->'changes', '[]'::jsonb)
-                - ARRAY['route', 'placements']) > 0) AS changed
-         FROM revisions WHERE kind = $1 GROUP BY ref`,
-      [kind],
+                - ARRAY['route', 'placements']) > 0 AND (NOT ref = ANY($2) OR id <= coalesce(live, id))) AS changed
+         FROM (SELECT ref, id, meta, max(id) FILTER (WHERE meta->>'published' IS NOT NULL) OVER (PARTITION BY ref) AS live
+                 FROM revisions WHERE kind = $1) v GROUP BY ref`,
+      [kind, online],
     );
     return new Map(
       rows.map((r) => [r.ref, { first: Number(r.first), last: Number(r.last), changed: Number(r.changed ?? 0) }]),
@@ -163,12 +167,15 @@ export function translationStore(site: Site, db: Db, store: ContentStore) {
 
   async function pages(ref: string | undefined, titleOf: (slug: string) => string) {
     const defs = site.pages.filter((p) => ref === undefined || p.slug === ref);
-    const [rows, blockRows, blockChanges, checked] = await Promise.all([
+    const [rows, blockRows, checked] = await Promise.all([
       db.q<any>('SELECT slug, data, seo, draft FROM pages'),
-      db.q<any>('SELECT slug, locale, coalesce(draft, sections) AS sections FROM page_blocks'),
-      lastChanges('page-blocks'),
+      db.q<any>('SELECT slug, locale, coalesce(draft, sections) AS sections, draft IS NULL AS online FROM page_blocks'),
       checks('page'),
     ]);
+    const blockChanges = await lastChanges(
+      'page-blocks',
+      blockRows.filter((r) => r.online).map((r) => `${r.slug}:${r.locale}`),
+    );
     const items = await documents(
       'page',
       defs.map((p) => {
@@ -205,15 +212,19 @@ export function translationStore(site: Site, db: Db, store: ContentStore) {
   }
 
   async function customPages(ref?: string): Promise<TranslationItem[]> {
-    const [rows, versions, checked] = await Promise.all([
+    const [rows, checked] = await Promise.all([
       db.q<any>(
-        `SELECT id, locale, translation_group, coalesce(draft->>'title', title) AS title
+        `SELECT id, locale, translation_group, coalesce(draft->>'title', title) AS title,
+                published AND draft IS NULL AS online
            FROM custom_pages ${ref === undefined ? '' : 'WHERE translation_group = $1'} ORDER BY id`,
         ref === undefined ? [] : [ref],
       ),
-      lastChanges('custom-page'),
       checks('custom-page'),
     ]);
+    const versions = await lastChanges(
+      'custom-page',
+      rows.filter((r) => r.online).map((r) => String(r.id)),
+    );
     const groups = new Map<string, any[]>();
     for (const r of rows) groups.set(r.translation_group, [...(groups.get(r.translation_group) ?? []), r]);
     return [...groups].map(([group, list]) => {

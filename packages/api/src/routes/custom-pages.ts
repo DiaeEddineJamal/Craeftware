@@ -501,15 +501,19 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     const prev = await findPage(id);
     const before = pageDoc(prev);
     await checkBase(db, body(req).base, before, pageRef(prev));
+    // taking a page off the site is always possible, whatever became wrong in it since it was saved
+    const asIs = go === 'offline' && ['title', 'route', 'doc', 'placements'].every((k) => x[k] === undefined);
     const title = String(x.title ?? before.title)
       .trim()
       .slice(0, 200);
     if (!title) fail(400, 'cpage_title_required', {}, { field: 'title' });
-    const route = b.normalizeRoute(x.route ?? before.route);
+    let route = b.normalizeRoute(x.route ?? before.route);
     const problem = await routeError(req, route, id);
-    if (problem) routeFail(problem);
+    // an address drafted here and taken by another page since: this one keeps the address it had
+    if (problem && asIs) route = prev.route;
+    else if (problem) routeFail(problem);
     const doc = cleanContent(b.cleanDoc(x.doc ?? before.doc));
-    refuse(site, req, docProblems(b, doc));
+    if (!asIs) refuse(site, req, docProblems(b, doc));
     const placements = cleanContent(cleanPlacements(x.placements ?? before.placements));
     checkPlacements(req, before.placements, placements);
     const live = go === 'live';

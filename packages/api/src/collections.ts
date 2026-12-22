@@ -116,7 +116,9 @@ export function collectionActions(ctx: Ctx, store: ContentStore) {
     const locale = editLocale(req);
     if (prev) await checkBase(db, body(req)._base, store.entryView(prev, def, locale), doc(prev));
     const live = go === 'live';
-    const data = await clean(req, def, prev, incoming, live);
+    // taking something off the site is always possible: its draft was checked when it was saved
+    const asIs = go === 'offline' && prev && !incoming;
+    const data = asIs ? structuredClone(prev.draft ?? prev.data) : await clean(req, def, prev, incoming, live);
     const before = prev ? (prev.draft ?? prev.data) : null;
     const asDraft = !!prev?.published && !go;
     const user = by(req);

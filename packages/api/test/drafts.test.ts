@@ -11,10 +11,12 @@ import { Db } from '../src/db.js';
 import { createTestDatabase, startApi } from './helpers.js';
 
 const seen: { name: string; args: any }[] = [];
+let refuseAll = false;
 const hooks = defineHooks({
   'entry.beforeSave': ({ data, published }) => {
     seen.push({ name: 'entry.beforeSave', args: { published } });
     if (published && /sans prix/i.test(JSON.stringify(data.title))) throw new HookError('Price required.');
+    if (!published && refuseAll) throw new HookError('No.');
   },
   'entry.beforePublish': () => void seen.push({ name: 'entry.beforePublish', args: {} }),
   'entry.afterSave': ({ data, published }) =>
@@ -22,6 +24,8 @@ const hooks = defineHooks({
   'page.beforeSave': ({ data, published }) => {
     seen.push({ name: 'page.beforeSave', args: { published } });
     if (published && /pas prêt/i.test(JSON.stringify(data))) throw new HookError('Not ready.');
+    // changed where it is, and nothing returned
+    if (published && data.hero?.title?.fr === 'À compléter') data.hero.title.fr = 'Complété';
   },
   'page.afterSave': ({ data }) => void seen.push({ name: 'page.afterSave', args: { title: data.hero?.title } }),
   'settings.afterSave': ({ key }) => void seen.push({ name: 'settings.afterSave', args: { key } }),
@@ -124,6 +128,21 @@ describe('a site page', () => {
     expect(names()).toEqual(['page.beforeSave', 'page.afterSave']);
     expect(seen[0]!.args.published).toBe(true);
   });
+
+  it('puts online what a hook changed in the data it was given', async () => {
+    await call('PUT', '/pages/home?locale=fr', { data: { hero: { title: 'À compléter', lead: '' } } });
+    await call('POST', '/pages/home/publish');
+    expect((await pub('/pages/home?locale=fr')).data.hero.title).toBe('Complété');
+  });
+
+  it('does not go back to the design content over a save the editor has not seen', async () => {
+    const { base } = (await call('GET', '/pages/home?locale=fr')).body;
+    await call('PUT', '/pages/home?locale=fr', { data: { hero: { title: 'Entre-temps', lead: '' } } });
+    const r = await call('POST', '/pages/home/reset?locale=fr', { base });
+    expect(r).toMatchObject({ status: 409, body: { code: 'edit_conflict' } });
+    expect((await call('GET', '/pages/home?locale=fr')).body.data.hero.title).toBe('Entre-temps');
+    await call('POST', '/pages/home/discard');
+  });
 });
 
 describe('shared settings', () => {
@@ -182,6 +201,14 @@ describe('a collection item', () => {
     expect((await env.req('GET', '/api/public/collections/news/prix-20')).status).toBe(404);
   });
 
+  it('can always be taken off the site, even with content that is refused today', async () => {
+    const { id } = (await call('POST', '/collections/news?locale=fr', { title: 'À retirer', _published: true })).body;
+    refuseAll = true;
+    const off = await call('POST', `/collections/news/${id}/unpublish`).finally(() => (refuseAll = false));
+    expect(off).toMatchObject({ status: 200, body: { _published: false } });
+    await call('DELETE', `/collections/news/${id}`);
+  });
+
   it('still takes `_published` as an order, for scripts written before drafts', async () => {
     const c = await call('POST', '/collections/news?locale=fr', { title: 'Script', _published: true });
     expect((await pub('/collections/news/script')).title).toBe('Script');
@@ -217,6 +244,18 @@ describe('a built page', () => {
     const off = await call('POST', `/custom-pages/${id}/unpublish`);
     expect(off.body.status.state).toBe('offline');
     expect((await pub('/bootstrap')).settings.header.nav.map((n: any) => n.href)).not.toContain('/notre-equipe');
+  });
+
+  it('can always be taken off the site, even when its drafted address was taken since', async () => {
+    const page = async (title: string) => (await call('POST', '/custom-pages', { title, locale: 'fr' })).body;
+    const mine = await page('À retirer');
+    await call('POST', `/custom-pages/${mine.id}/publish`);
+    await call('PUT', `/custom-pages/${mine.id}`, { route: '/convoitee' });
+    const other = await page('Autre page');
+    await env.api.db.q('UPDATE custom_pages SET route = $1 WHERE id = $2', ['/convoitee', other.id]);
+    const off = await call('POST', `/custom-pages/${mine.id}/unpublish`);
+    expect(off).toMatchObject({ status: 200, body: { published: false, route: mine.route } });
+    for (const x of [mine, other]) await call('DELETE', `/custom-pages/${x.id}`);
   });
 
   it('does not let someone without the menu permission publish menu links', async () => {

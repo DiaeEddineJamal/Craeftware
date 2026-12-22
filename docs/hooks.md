@@ -38,6 +38,7 @@ export default defineHooks({
 - **Drafts and Publish.** Saving keeps a draft; the site changes on Publish.
   - `before…Save` hooks run when a draft is saved (`published: false`) and again when it is published (`published: true`), so nothing goes online unchecked. Refuse early what is always wrong; keep for `published: true` what a draft may still lack. They see their own output again: a change they make must give the same result twice.
   - `after…Save` hooks tell of what the site shows. They run on Publish, and when an item is taken off the site or saved while off it (`published: false`). They do **not** run for a draft of something online.
+  - `…beforeSave` hooks do not run when something is taken off the site: that is always possible.
   - `…beforePublish` hooks run when something that was off the site goes online, not when a change to something online is published: `entry.beforeSave` with `published: true` sees that one.
 - The time limit is `hookTimeoutMs` in `createApi`'s options (default 5000).
 

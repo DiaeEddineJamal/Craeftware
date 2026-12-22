@@ -97,9 +97,8 @@ export function useDraft<V>({
 
   const publish = (o: { base?: string } = {}) =>
     run('publish', 'publish', async () => {
-      const base = dirty || o.base ? (await send(o.base ?? saved.base)).base : saved.base;
-      const sent = latest.current;
-      const out = adopt(await requests.publish(base), sent);
+      const draft = dirty || o.base ? await send(o.base ?? saved.base) : null;
+      const out = adopt(await requests.publish(draft?.base ?? saved.base), draft ? JSON.stringify(draft.value) : json);
       toast.success(t('published_now'));
       return out;
     });
@@ -116,9 +115,9 @@ export function useDraft<V>({
     });
   const unpublish = () =>
     run('unpublish', 'save', async () => {
-      if (dirty) await send(saved.base);
+      const draft = dirty ? await send(saved.base) : null;
       const now = await requests.load();
-      const out = adopt(await requests.unpublish!(now.base), latest.current);
+      const out = adopt(await requests.unpublish!(now.base), draft ? JSON.stringify(draft.value) : json);
       toast.success(t('unpublished'));
       return out;
     });
@@ -126,6 +125,8 @@ export function useDraft<V>({
   return {
     dirty,
     busy,
+    /** What the API compares to know nobody saved in between. */
+    base: saved.base,
     status: saved.status,
     warnings,
     conflict,

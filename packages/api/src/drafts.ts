@@ -145,7 +145,7 @@ export async function markPublished(q: Run, kind: string, ref: string, v: Snapsh
   }
 }
 
-/** Puts something deleted in the bin (routes/bin.ts): the 100 latest of each collection are kept. */
+/** Puts something deleted in the bin (routes/bin.ts): the 100 latest of each collection are kept, and every built page. */
 export async function toBin(
   q: Run,
   kind: 'deleted-entry' | 'deleted-custom-page',

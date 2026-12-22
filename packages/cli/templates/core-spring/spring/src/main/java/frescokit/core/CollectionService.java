@@ -103,7 +103,8 @@ public abstract class CollectionService {
 
   /**
    * Before an item is saved: return the data to store (the event's to keep it), or throw a Refusal.
-   * Runs for a draft ({@code published} false) and again when it is published ({@code published} true).
+   * Runs for a draft ({@code published} false) and again when it is published ({@code published} true),
+   * not when the item is taken off the site.
    */
   protected Map<String, Object> beforeSave(EntryEvent e) {
     return e.data();
@@ -275,7 +276,9 @@ public abstract class CollectionService {
     String locale = editLocale(req);
     if (prev != null) checkBase(body, prev, locale);
     boolean live = go == Go.LIVE;
-    Map<String, Object> data = clean(req, prev, incoming, live);
+    // taking an item off the site is always possible: its draft was checked when it was saved
+    boolean asIs = go == Go.OFFLINE && prev != null && incoming == null;
+    Map<String, Object> data = asIs ? new LinkedHashMap<>(asMap(prev.work())) : clean(req, prev, incoming, live);
     Object before = prev == null ? null : prev.work();
     boolean asDraft = prev != null && prev.published() && go == null;
     String by = req.user().email();

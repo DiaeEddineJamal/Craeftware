@@ -89,6 +89,13 @@ describe('a page', () => {
     expect((await page('about')).languages.ar).toEqual({ missing: [], outdated: [] });
     await call('PUT', '/page-blocks/about?locale=fr', blocks('<p>Au revoir</p>'));
     expect((await page('about')).languages.ar.outdated).toEqual(['_blocks']);
+    // a change that was discarded makes no translation older
+    await call('PUT', '/page-blocks/about?locale=ar', blocks('<p>وداعا</p>'));
+    await call('POST', '/pages/about/publish');
+    await call('PUT', '/page-blocks/about?locale=fr', blocks('<p>Un essai</p>'));
+    expect((await page('about')).languages.ar.outdated).toEqual(['_blocks']);
+    await call('POST', '/pages/about/discard');
+    expect((await page('about')).languages.ar.outdated).toEqual([]);
   });
 });
 

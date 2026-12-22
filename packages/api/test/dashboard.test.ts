@@ -57,6 +57,15 @@ describe('the dashboard', () => {
     expect(b.recent.map((x: any) => x.kind).slice(0, 2)).toEqual(['entry', 'page']);
   });
 
+  it('says who put a page online, not who saved its blocks before', async () => {
+    const block = { sections: [{ layout: '1', columns: [[{ id: 'b2', type: 'text', data: { body: '<p>A</p>' } }]] }] };
+    await call('PUT', '/page-blocks/about?locale=fr', block);
+    await call('POST', '/pages/about/publish');
+    await env.api.db.q("UPDATE page_blocks SET draft_at = now() + interval '1 day' WHERE slug = 'about'");
+    await call('PUT', '/settings/site?locale=fr', { data: { name: 'Plus récent' } });
+    expect((await board()).recent[0].kind).toBe('settings');
+  });
+
   it('counts the data requests still open, and those that are late', async () => {
     await env.api.db.q(
       `INSERT INTO privacy_requests (kind, subject, due_at, status) VALUES

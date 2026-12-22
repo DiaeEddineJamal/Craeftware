@@ -182,7 +182,10 @@ function Editor({
         onReset={
           canReset
             ? () =>
-                void api<DocOut>(withLocale(`${path}/reset`, locale.code), { method: 'POST' }).then(
+                void api<DocOut>(withLocale(`${path}/reset`, locale.code), {
+                  method: 'POST',
+                  body: { base: draft.base },
+                }).then(
                   (out) => {
                     draft.adopt(savedOf(out));
                     toast.success(t('reset_draft_done'));

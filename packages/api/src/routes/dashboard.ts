@@ -60,26 +60,26 @@ export function dashboardRoutes(ctx: Ctx, store: ContentStore): Router {
     const all = `
       WITH touched AS (
         SELECT 'page' AS kind, slug AS ref, NULL::jsonb AS data, draft IS NOT NULL AS waiting,
-               coalesce(draft_at, updated_at) AS at, CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END AS by
+               CASE WHEN draft IS NULL THEN updated_at ELSE draft_at END AS at, CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END AS by
           FROM (SELECT slug, draft, draft_at, draft_by, updated_at, updated_by, published_at FROM pages
                 UNION ALL
                 SELECT slug, draft, draft_at, draft_by, updated_at, updated_by, published_at FROM page_blocks) p
          WHERE $1 AND slug = ANY($2) AND (draft IS NOT NULL OR published_at IS NOT NULL)
         UNION ALL
         SELECT 'settings', key, NULL, draft IS NOT NULL,
-               coalesce(draft_at, updated_at), CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END
+               CASE WHEN draft IS NULL THEN updated_at ELSE draft_at END, CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END
           FROM settings WHERE key = ANY($3) AND (draft IS NOT NULL OR published_at IS NOT NULL)
         UNION ALL
         SELECT 'custom-page', id::text,
                jsonb_build_object('title', coalesce(draft->>'title', title), 'locale', locale),
                draft IS NOT NULL OR (NOT published AND published_at IS NULL),
-               coalesce(draft_at, updated_at), CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END
+               CASE WHEN draft IS NULL THEN updated_at ELSE draft_at END, CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END
           FROM custom_pages WHERE $1
         UNION ALL
         SELECT 'entry', id::text,
                jsonb_build_object('collection', collection, 'title', coalesce(draft, data)->($4::jsonb->>collection)),
                draft IS NOT NULL OR (NOT published AND published_at IS NULL),
-               coalesce(draft_at, updated_at), CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END
+               CASE WHEN draft IS NULL THEN updated_at ELSE draft_at END, CASE WHEN draft IS NULL THEN updated_by ELSE draft_by END
           FROM entries WHERE collection = ANY($5)
       ), one AS (
         SELECT DISTINCT ON (kind, ref) kind, ref, data, bool_or(waiting) OVER (PARTITION BY kind, ref) AS waiting, at, by

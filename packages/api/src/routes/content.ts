@@ -406,9 +406,11 @@ export function contentRoutes(
     if (!prev?.draft && !pending.length) return res.json({ ok: true, ...w.out });
     for (const x of pending) refuse(site, req, sectionProblems(site.builder, site.builder.cleanSections(x.draft)));
     const seo = w.seo;
+    // a hook may change the data it is given instead of returning another
+    const before = structuredClone(w.data);
     const checked = await cleanPage(req, def, w.data, seo, true);
     // the draft goes online as it was stored, so one that says "the design content" still follows the design
-    const data = checked === w.data ? prev?.draft?.data : checked;
+    const data = same(checked, before) ? prev?.draft?.data : checked;
     const saved = await inTx(db, async (q) => {
       if (data !== undefined) {
         const [row] = await q(
@@ -461,6 +463,7 @@ export function contentRoutes(
   r.post('/pages/:slug/reset', async (req, res) => {
     const locale = editLocale(req);
     const w = await pageState(param(req, 'slug'), locale);
+    await checkBase(db, body(req).base, w.view, w.doc);
     const saved = await savePageDraft(req, w, { data: {}, seo: {} });
     const now = await pageState(w.def.slug, locale);
     if (!saved) return refuseConflict(db, now.out.base, now.doc);
