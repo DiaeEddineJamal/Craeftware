@@ -8,6 +8,7 @@ import { Link } from 'react-router';
 import type { AdminSchema } from '@/api/schema';
 import { useI18n, type I18n } from '@/i18n/i18n';
 import { messages, type MessageKey } from '@/i18n/messages';
+import { roleSaid } from './roles';
 
 export type Log = {
   id: number;
@@ -80,7 +81,7 @@ export function detailsOf(l: Log, schema: AdminSchema | undefined, { t, label }:
   if (changed) out.push(t('did_changed', { list: changed }));
   if (l.action === 'media.upload' && list(d.files).length > 1) out.push(join(d.files));
   if (language(d.locale)) out.push(t('did_language', { language: language(d.locale)! }));
-  if (typeof d.role === 'string' && d.role) out.push(t('did_role', { role: d.role }));
+  if (typeof d.role === 'string' && d.role) out.push(t('did_role', { role: roleSaid(d.role, t) }));
   if ((l.action === 'user.rename' || l.action === 'auth.profile') && d.to)
     out.push(t('did_from_to', { from: String(d.from || '—'), to: String(d.to) }));
   if (join(d.added)) out.push(t('did_added', { list: join(d.added) }));
@@ -106,7 +107,7 @@ export function Sentence({ log: l, schema }: { log: Log; schema: AdminSchema | u
   const collection = l.section?.startsWith('collection:') ? l.section.slice(11) : '';
   const def = schema?.collections.find((c) => c.name === collection);
   const status = l.action === 'submission.status' ? 'status_' : l.action === 'privacy.request.status' ? 'req_' : '';
-  const to = String(d.to ?? '');
+  const to = l.action === 'user.role' ? roleSaid(String(d.to ?? ''), t) : String(d.to ?? '');
   const text = t((known ? key : 'did_other') as MessageKey, {
     who: '\uE000who\uE000',
     what: '\uE000what\uE000',

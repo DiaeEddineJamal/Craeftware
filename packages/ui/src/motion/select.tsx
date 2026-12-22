@@ -35,6 +35,7 @@ import { closeSound } from '@frescokit/ui/lib/sounds/close';
 import { openSound } from '@frescokit/ui/lib/sounds/open';
 import { selectSound } from '@frescokit/ui/lib/sounds/select';
 import { cn } from '@frescokit/ui/lib/utils';
+import { radiusMd } from '@frescokit/ui/lib/radius';
 
 // One progress value drives the surface, gap, corners and chevron. This short
 // spring suits the full reveal distance; each reader clamps its small internal
@@ -55,8 +56,7 @@ const LABEL_IN = { duration: 0.18, ease: EASE_OUT } as const;
 const LABEL_OUT = { duration: 0.12, ease: EASE_OUT } as const;
 // The trigger is a pill (half its h-10 height). The panel is rounded-2xl, the
 // radius every floating list in the library uses.
-// FrescoKit: our radius (6 px) instead of beUI's pill
-const TRIGGER_RADIUS = 6;
+// FrescoKit: the trigger has the corner of our other fields (radiusMd) instead of beUI's pill
 const PANEL_RADIUS = 16;
 // How far the open panel sits from the trigger once it has pulled away.
 const GAP = 8;
@@ -354,6 +354,7 @@ export function SelectTrigger({
   // The edge facing the panel flattens while the panel is attached to it and
   // rounds back as the panel pulls away - the two pinch apart - on the same
   // curve the panel moves on. The far edge stays rounded.
+  const TRIGGER_RADIUS = radiusMd();
   const nearRadius = useTransform(ctx.progress, [0, 0.2, 0.4, 1], [TRIGGER_RADIUS, 0, 0, TRIGGER_RADIUS]);
   const rotate = useTransform(ctx.progress, (p) =>
     ctx.reduce ? (ctx.open ? 180 : 0) : Math.min(1, Math.max(0, p)) * 180,

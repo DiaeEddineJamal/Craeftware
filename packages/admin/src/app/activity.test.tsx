@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { messages } from '@/i18n/messages';
+import { messages, type MessageKey } from '@/i18n/messages';
 import { renderAt, Route } from '@/test/render';
 import { Sentence, whereOf, type Log } from './activity';
+import { roleSaid } from './roles';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../..');
 const files = (dir: string): string[] =>
@@ -49,6 +50,12 @@ describe('the activity log in sentences', () => {
     const missing = codes.filter((a) => !(`did_${a.replace(/^cpage\./, 'page.').replaceAll('.', '_')}` in messages));
     // hooks' names, which are not actions
     expect(missing.filter((a) => !/^(page|entry|settings|submission)\.(before|after)/.test(a))).toEqual([]);
+  });
+
+  it('names our own roles in the reader’s language, and the client’s as they wrote them', () => {
+    const t = (k: MessageKey) => (messages[k] as Record<string, string>).ar!;
+    expect(roleSaid('Éditeur', t)).toBe('محرر');
+    expect(roleSaid('Chef de salle', t)).toBe('Chef de salle');
   });
 
   it('says who did what, and leads to it', () => {

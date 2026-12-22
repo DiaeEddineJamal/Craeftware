@@ -56,7 +56,7 @@ export function mailLayout(site: Site, logo?: MailLogo): MailLayout {
 <tr><td style="padding-top:24px;font-size:15px;line-height:1.6">${esc(hello)}<br>${esc(body)}</td></tr>
 ${main}
 <tr><td style="font-size:13px;line-height:1.6;color:#71717a">${esc(note)}</td></tr>
-${footer ? `<tr><td style="padding-top:20px"><div style="border-top:1px solid #e4e4e7;padding-top:16px;font-size:12px;line-height:1.6;color:#71717a">${lines(footer)}</div></td></tr>` : ''}
+${footer ? `<tr><td style="padding-top:20px"><div style="border-top:1px solid #e4e4e7;padding-top:16px;font-size:12px;line-height:1.6;color:#71717a"><bdi>${lines(footer)}</bdi></div></td></tr>` : ''}
 </table></td></tr></table></body></html>`;
     const text = [hello, body, code ?? button?.href, note, footer].filter(Boolean).join('\n\n');
     return {

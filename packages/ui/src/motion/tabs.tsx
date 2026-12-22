@@ -30,6 +30,7 @@ import { useMessages } from '@frescokit/ui/lib/i18n';
 import { useSound } from '@frescokit/ui/lib/sound';
 import { selectSound } from '@frescokit/ui/lib/sounds/select';
 import { cn } from '@frescokit/ui/lib/utils';
+import { radiusMd } from '@frescokit/ui/lib/radius';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const tabsMessages = {
@@ -709,7 +710,7 @@ export function TabsTrigger({
         <motion.span
           key="tracked"
           data-tabs-indicator=""
-          style={{ ...track, borderRadius: 6 }}
+          style={{ ...track, borderRadius: radiusMd() }}
           className={cn(
             'absolute top-0 start-0 rounded-md bg-muted shadow-[inset_0_0_0_1px_var(--border-strong)]',
             indicatorClassName,
@@ -721,7 +722,7 @@ export function TabsTrigger({
           data-tabs-indicator=""
           layoutId={layoutId}
           layout
-          style={{ borderRadius: 6 }}
+          style={{ borderRadius: radiusMd() }}
           className={cn(
             'absolute inset-0 rounded-md bg-muted shadow-[inset_0_0_0_1px_var(--border-strong)]',
             indicatorClassName,

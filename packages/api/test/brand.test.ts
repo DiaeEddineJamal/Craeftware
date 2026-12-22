@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defineSite } from '@frescokit/schema';
+import { brandHead, loadBrand } from '../src/brand.js';
 import { OWNER, startApi } from './helpers.js';
 import { site as testSite } from './site.js';
 
@@ -113,6 +114,16 @@ describe('the page of the back office', () => {
         : (testSite.collection('news')!.label as any).en,
     );
     expect((await env.req('GET', '/api/admin/media', { token })).status).toBe(200);
+  });
+
+  it('draws the tab’s icon from the initial for a client who gave none', () => {
+    const brand = { name: ' <été>', colors: { primary: '#0f4c4a' } };
+    const site = { ...testSite, brand } as unknown as Parameters<typeof loadBrand>[0];
+    const log = { info() {}, warn() {}, error() {} } as unknown as Parameters<typeof loadBrand>[1]['log'];
+    const page = brandHead(loadBrand(site, { log }))('<head><title>x</title></head>');
+    const svg = decodeURIComponent(/href="data:image\/svg\+xml,([^"]+)"/.exec(page)![1]!);
+    expect(svg).toContain('&lt;</text>');
+    expect(svg).toContain('fill="#0f4c4a"');
   });
 
   it('gives the public site the design only', async () => {

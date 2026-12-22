@@ -2,7 +2,9 @@
  * The frame of every page before sign-in (signing in, a forgotten password, an invitation): the client's
  * logo, the language, the form, and the panel in the client's colour or picture.
  */
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { contrast, parseColor } from '@frescokit/schema';
+import { cn } from '@frescokit/ui/lib/utils';
 import { Segmented } from '@frescokit/ui/segmented';
 import { BrandMark, useBranding } from '@/app/branding';
 import type { Look } from '@/app/look';
@@ -17,14 +19,12 @@ export function AuthPage({ children }: { children: ReactNode }) {
   const brand = useBranding();
   const name = brand?.name ?? t('app_name');
   return (
-    <main className="grid min-h-svh bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <main className="grid min-h-svh grid-cols-[minmax(0,1fr)] bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section className="flex min-h-svh flex-col px-6 py-5 sm:px-10">
         <header className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-2.5">
-            <BrandMark name={name} size="lg" />
-            {brand?.logo ? null : <span className="font-medium">{name}</span>}
-          </span>
+          <BrandMark name={name} size="lg" />
           <Segmented
+            className="shrink-0 flex-nowrap"
             label={t('language')}
             value={locale}
             onChange={(v) => setLocale(v)}
@@ -79,14 +79,27 @@ function BrandPanel({ name, look }: { name: string; look?: Look }) {
         </div>
       </aside>
     );
+  // the client's own colour: the buttons' is corrected to read on the page, a large surface needs no correction
+  const colour = look?.primary ?? 'var(--primary)';
+  const own = parseColor(look?.primary ?? '');
+  const bright = !!own && contrast(own, [255, 255, 255]) < 3;
   const nav = [t('nav_dashboard'), t('nav_pages'), t('nav_media'), t('nav_submissions')];
   return (
     <aside
       aria-hidden
-      className="relative m-3 hidden overflow-hidden rounded-2xl bg-primary text-primary-foreground lg:block"
+      className={cn(
+        'relative m-3 hidden overflow-hidden rounded-2xl bg-(--panel) lg:block',
+        bright ? 'text-black' : 'text-white',
+      )}
+      style={
+        {
+          '--panel': colour,
+          '--deep': bright ? colour : 'color-mix(in oklab, var(--panel) 62%, black)',
+        } as CSSProperties
+      }
     >
-      {/* depth: the same colour, lighter at the top and deeper at the bottom */}
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_oklab,var(--primary)_88%,white)_0%,var(--primary)_45%,color-mix(in_oklab,var(--primary)_62%,black)_100%)]" />
+      {/* depth: the same colour, lighter at the top and deeper at the bottom; a bright one stays bright */}
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_oklab,var(--panel)_86%,white)_0%,var(--panel)_45%,var(--deep)_100%)]" />
       <div className="absolute -end-1/4 -top-1/3 size-[80%] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,white_28%,transparent),transparent)]" />
       <div
         className="absolute inset-0 opacity-[0.09] [mask-image:linear-gradient(180deg,black,transparent_75%)]"
@@ -155,7 +168,7 @@ function BrandPanel({ name, look }: { name: string; look?: Look }) {
       </div>
 
       {/* the window sinks into the deep colour, so the words below always sit on calm space */}
-      <div className="absolute inset-x-0 bottom-0 h-[55%] bg-[linear-gradient(to_top,color-mix(in_oklab,var(--primary)_62%,black)_40%,transparent)]" />
+      <div className="absolute inset-x-0 bottom-0 h-[55%] bg-[linear-gradient(to_top,var(--deep)_40%,transparent)]" />
       {/* the words sit on the deep part of the colour */}
       <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-12">
         <span className="text-sm opacity-75">{t('app_name')}</span>

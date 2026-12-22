@@ -48,7 +48,7 @@ export function Activity() {
   });
   const items = logs.data?.pages.flatMap((p) => p.items) ?? [];
   const dates = { previous: t('date_previous'), next: t('date_next'), placeholder: t('date_placeholder') };
-  const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
+  const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const days: [string, Log[]][] = [];
   for (const l of items) {
@@ -89,9 +89,9 @@ export function Activity() {
           </Button>
         </PageActions>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
         <Select value={user || ALL} onValueChange={(v) => setUser(v === ALL ? '' : v)}>
-          <SelectTrigger className="w-52" aria-label={t('everyone')}>
+          <SelectTrigger className="w-full sm:w-44" aria-label={t('everyone')}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -104,7 +104,7 @@ export function Activity() {
           </SelectContent>
         </Select>
         <Select value={action || ALL} onValueChange={(v) => setAction(v === ALL ? '' : v)}>
-          <SelectTrigger className="w-52" aria-label={t('every_action')}>
+          <SelectTrigger className="w-full sm:w-44" aria-label={t('every_action')}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -118,19 +118,33 @@ export function Activity() {
         </Select>
         <Input
           icon={<MagnifyingGlass />}
-          className="w-full sm:w-52"
+          className="col-span-2 w-full sm:w-44"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('filter')}
           aria-label={t('filter')}
         />
-        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           <label htmlFor="log-from">{t('from_date')}</label>
-          <DatePicker id="log-from" className="w-44" value={from} onChange={setFrom} locale={locale} labels={dates} />
+          <DatePicker
+            id="log-from"
+            className="w-full min-w-0 sm:w-40"
+            value={from}
+            onChange={setFrom}
+            locale={locale}
+            labels={dates}
+          />
         </span>
-        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           <label htmlFor="log-to">{t('to_date')}</label>
-          <DatePicker id="log-to" className="w-44" value={to} onChange={setTo} locale={locale} labels={dates} />
+          <DatePicker
+            id="log-to"
+            className="w-full min-w-0 sm:w-40"
+            value={to}
+            onChange={setTo}
+            locale={locale}
+            labels={dates}
+          />
         </span>
         {filters ? (
           <Button variant="ghost" size="sm" onClick={clear}>

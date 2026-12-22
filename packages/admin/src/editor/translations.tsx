@@ -213,8 +213,11 @@ export function TranslationBar({
   };
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-2.5 text-sm">
-      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[gaps.length ? 'missing' : 'outdated'])} />
       <p className="me-auto min-w-0">
+        <span
+          aria-hidden
+          className={cn('me-2 inline-block size-2 rounded-full', DOT[gaps.length ? 'missing' : 'outdated'])}
+        />
         {gaps.length ? <span className="font-medium">{t('tr_missing', { n: gaps.length })}</span> : null}
         {gaps.length && own.outdated.length ? t('comma') : null}
         {own.outdated.length ? (
@@ -225,18 +228,20 @@ export function TranslationBar({
           </span>
         ) : null}
       </p>
-      {own.outdated.length ? (
-        <Button variant="ghost" size="sm" onClick={() => void fits()} disabled={busy}>
-          <Check data-icon="inline-start" />
-          {t('tr_still_fits')}
-        </Button>
-      ) : null}
-      {onReveal ? (
-        <Button variant="outline" size="sm" onClick={next}>
-          <ArrowDown data-icon="inline-start" />
-          {t('tr_next')}
-        </Button>
-      ) : null}
+      <span className="-ms-2.5 flex flex-wrap items-center gap-2 sm:ms-0">
+        {own.outdated.length ? (
+          <Button variant="ghost" size="sm" onClick={() => void fits()} disabled={busy}>
+            <Check data-icon="inline-start" />
+            {t('tr_still_fits')}
+          </Button>
+        ) : null}
+        {onReveal ? (
+          <Button variant="outline" size="sm" onClick={next}>
+            <ArrowDown data-icon="inline-start" />
+            {t('tr_next')}
+          </Button>
+        ) : null}
+      </span>
     </div>
   );
 }

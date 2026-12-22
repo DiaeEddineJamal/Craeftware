@@ -18,3 +18,11 @@ export function roleName(key: string, stored: string, t: (k: MessageKey) => stri
   const defaults = Object.values(messages[k] as Record<string, string>);
   return !stored || stored === key || defaults.includes(stored) ? t(k) : stored;
 }
+
+/** A role as the log wrote it (its name at the time): ours in the reader's language, the client's as is. */
+export function roleSaid(said: string, t: (k: MessageKey) => string): string {
+  const ours = Object.values(BUILT_IN).find(
+    (k) => k && Object.values(messages[k] as Record<string, string>).includes(said),
+  );
+  return ours ? t(ours) : said;
+}

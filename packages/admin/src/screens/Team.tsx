@@ -138,8 +138,8 @@ function Users() {
                   {u.name || u.email}
                   {u.id === me?.id ? <span className="ms-1 text-muted-foreground">({t('you')})</span> : null}
                 </span>
-                <span className="block truncate text-xs text-muted-foreground" dir="ltr">
-                  {u.email}
+                <span className="block truncate text-xs text-muted-foreground">
+                  <bdi>{u.email}</bdi>
                 </span>
               </span>
               {u.locked_until ? (
@@ -159,7 +159,7 @@ function Users() {
             {invites.data.items.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                 <span className="min-w-0 flex-1 basis-56">
-                  <span className="block truncate font-medium" dir="ltr">
+                  <span className="block truncate font-medium">
                     <bdi>{i.email}</bdi>
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">

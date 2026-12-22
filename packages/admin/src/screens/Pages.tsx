@@ -381,7 +381,7 @@ function PageItem({
         <span className="block truncate text-sm font-medium" dir="auto">
           {p.title}
         </span>
-        <span className="block truncate text-xs text-muted-foreground">
+        <span className="block text-xs text-pretty text-muted-foreground sm:truncate">
           <bdi dir="ltr">{p.route}</bdi>
           {p.status.updatedAt ? <span className="lg:hidden"> · {when(p.status)}</span> : null}
         </span>

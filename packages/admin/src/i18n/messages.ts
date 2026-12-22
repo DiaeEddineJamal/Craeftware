@@ -385,9 +385,9 @@ export const messages = {
     ar: 'نصوص للمراجعة: {n}',
   },
   tr_outdated_since: {
-    fr: '{n, plural, one {# texte à revoir, modifié depuis} other {# textes à revoir, modifiés depuis}} ({language})',
-    en: '{n, plural, one {# text to review, changed since} other {# texts to review, changed since}} ({language})',
-    ar: 'نصوص للمراجعة، تغيّرت منذ الترجمة ({language}): {n}',
+    fr: '{n, plural, one {# texte à revoir} other {# textes à revoir}} : l’original ({language}) a changé depuis',
+    en: '{n, plural, one {# text to review} other {# texts to review}}: the original ({language}) changed since',
+    ar: 'نصوص للمراجعة: {n}. تغيّر الأصل ({language}) منذ الترجمة',
   },
   tr_page_missing: { fr: 'Pas encore traduite', en: 'Not translated yet', ar: 'لم تُترجم بعد' },
   tr_page_old: {

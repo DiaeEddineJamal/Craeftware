@@ -186,7 +186,7 @@ describe('the page editor', () => {
     });
     open('/pages/home?lang=ar');
     expect(await screen.findByText('2 textes à traduire')).toBeTruthy();
-    expect(screen.getByText('1 texte à revoir, modifié depuis (Français)')).toBeTruthy();
+    expect(screen.getByText('1 texte à revoir : l’original (Français) a changé depuis')).toBeTruthy();
     const next = screen.getByRole('button', { name: 'Texte suivant' });
     fireEvent.click(next);
     expect(document.activeElement).toBe(screen.getByLabelText('Titre'));

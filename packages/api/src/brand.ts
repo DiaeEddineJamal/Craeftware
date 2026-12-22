@@ -152,6 +152,15 @@ export function loadBrand(site: Site, o: { file?: string; assets?: string; log: 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+/** The tab's icon of a client who gave none: the initial on their colour, as in the menu. */
+function initialIcon({ name, accents }: ClientLook): string {
+  const { accent, foreground } = accents.light;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${accent}"/>` +
+    `<text x="16" y="22" font-family="sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="${foreground}">${esc([...name.trim()][0] ?? '')}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 /**
  * Puts the identity in the back office's page before it leaves: title, icon, colours, font and corners as
  * CSS, and the rest as data its scripts read. The data is JSON in a script element of a data type, which
@@ -166,7 +175,7 @@ export function brandHead({ look, fontFace }: Identity): (html: string) => strin
     `:root:root.dark{${vars(look.accents.dark)}}`;
   const head =
     `<title>${esc(look.name)}</title>` +
-    (look.favicon ? `<link rel="icon" href="${esc(look.favicon)}">` : '') +
+    `<link rel="icon" href="${esc(look.favicon ?? initialIcon(look))}">` +
     `<style>${css}</style>` +
     `<script type="application/json" id="fk-brand">${JSON.stringify(look).replace(/</g, '\\u003c')}</script>`;
   // the built page says where; the function form keeps "$&" in a name as it is

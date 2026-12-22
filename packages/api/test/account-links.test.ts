@@ -325,11 +325,14 @@ it('a database from the previous version gets the new tables and keeps its accou
       MIGRATIONS.filter((m) => m.id < 6),
     );
     await db.q("INSERT INTO admins (email, password_hash, role) VALUES ('a@example.test', 'h', 'superadmin')");
-    expect(await migrate(db)).toEqual([6]);
+    expect(await migrate(db)).toEqual([6, 7]);
     expect(await db.q('SELECT email, password_hash FROM admins')).toEqual([
       { email: 'a@example.test', password_hash: 'h' },
     ]);
     expect(await db.q('SELECT * FROM invitations')).toEqual([]);
+    expect(await db.q('SELECT * FROM translation_checks')).toEqual([]);
+    // a second start changes nothing
+    expect(await migrate(db)).toEqual([]);
   } finally {
     await db.close();
     await t.drop();
