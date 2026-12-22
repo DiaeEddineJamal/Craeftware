@@ -94,6 +94,7 @@ import { createForgeVars, ForgeEnvError } from './forge-env.js';
 import { createStorage } from './storage.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
+import { createVersions } from './versions.js';
 import { BridgeError, createBridge, forPerson } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
@@ -220,6 +221,8 @@ export function createPlatform({
    * platform died is stopped, with what it did kept for review, as Stop would have left it (D129).
    */
   const recover = () => {
+    // first: a dev server left in a working copy holds it open (D151)
+    void versions.recover();
     const { all, whole } = conversations.everything();
     const roots = new Map(home.read().projects.map((p) => [projectId(p.path), p.path]));
     const used = new Map(all.flatMap(({ project, c }) => (c.run ? [[c.run, roots.get(project) ?? '']] : [])));
@@ -251,6 +254,8 @@ export function createPlatform({
     }
   }, 0).unref?.();
   const runner = track(createRunner(home.dir));
+  // the AI's version, run before Apply (D151)
+  const versions = createVersions(home.dir, runner, ai);
   // the project's checks at work in a conversation's working copy (D135): a way to stop each
   const checking = new Map<string, () => void>();
   app.disable('x-powered-by');
@@ -587,6 +592,7 @@ export function createPlatform({
   api.delete('/projects/:id', (req, res) => {
     entry(req.params.id!);
     home.update((d) => void (d.projects = d.projects.filter((x) => projectId(x.path) !== req.params.id)));
+    void versions.endOf(req.params.id!);
     // its variables for the AI go with it (D136)
     vars.forget(req.params.id!);
     res.json({ ok: true });
@@ -1256,7 +1262,7 @@ export function createPlatform({
     conversations.removeFolder(req.params.id!, req.params.fid!);
     res.json({ ok: true });
   });
-  api.delete('/projects/:id/conversations/:cid', (req, res) => {
+  api.delete('/projects/:id/conversations/:cid', async (req, res) => {
     projectRoot(req.params.id!);
     checking.get(`${req.params.id!}:${req.params.cid!}`)?.();
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
@@ -1265,6 +1271,7 @@ export function createPlatform({
     if (live) {
       live.steps.length = 0;
       if (live.runId) ai.cancel(live.runId);
+    await versions.end(`${req.params.id!}:${req.params.cid!}`);
     } else if (c.run) ai.discard(c.run);
     if (c.undo) ai.dropUndo(c.undo.id);
     res.json({ ok: true });
@@ -1392,6 +1399,7 @@ export function createPlatform({
       for (let n = 0; steps.length; n++) {
         const step = steps.shift()!;
         if (n > 0 && !step.mine && ++handed > 4) continue;
+    versions.pause(`${pid}:${cid}`);
         const turn = n === 0 ? firstTurn : begin(step);
         Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
         if (n > 0) {
@@ -1524,11 +1532,13 @@ export function createPlatform({
       gone(result?.run);
       return { ...result!, turn: firstTurn.id };
     });
+          versions.resume(`${pid}:${cid}`);
     live.job = job.id;
     res.json({ job: job.id, turn: firstTurn.id });
   });
   /**
    * A message while the AI works (steering, D116): Claude Code gets it at once and carries on; Codex,
+      versions.resume(`${pid}:${cid}`);
    * which takes its input once, gets it as the next turn of the same run.
    */
   api.post('/projects/:id/conversations/:cid/steer', (req, res) => {
@@ -1558,7 +1568,7 @@ export function createPlatform({
   const idle = (pid: string, cid: string) => {
     if (running.has(`${pid}:${cid}`)) throw new AiError(409, 'ai_busy');
   };
-  api.post('/projects/:id/conversations/:cid/apply', (req, res) => {
+  api.post('/projects/:id/conversations/:cid/apply', async (req, res) => {
     const pid = req.params.id!;
     const root = projectRoot(pid);
     const c = conversations.get(pid, req.params.cid!);
@@ -1570,6 +1580,8 @@ export function createPlatform({
     const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
     // a module the AI wrote reaches the back office through the modules index (D116)
     // only in a template project: a project from scratch may have its own custom/modules/ (D126)
+    idle(pid, req.params.cid!);
+    await versions.end(`${pid}:${req.params.cid!}`);
     if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f))) {
       const index = path.join(root, 'custom', 'modules', 'index.ts');
       const now = () => (fs.existsSync(index) ? fs.readFileSync(index) : null);
@@ -1632,7 +1644,7 @@ export function createPlatform({
       });
     res.json(commit);
   });
-  api.post('/projects/:id/conversations/:cid/discard', (req, res) => {
+  api.post('/projects/:id/conversations/:cid/discard', async (req, res) => {
     const pid = req.params.id!;
     projectRoot(pid);
     const c = conversations.get(pid, req.params.cid!);
@@ -1644,6 +1656,8 @@ export function createPlatform({
   });
   /**
    * The project's checks in the conversation's working copy (D135), from the review before Apply: its
+    idle(pid, req.params.cid!);
+    await versions.end(`${pid}:${req.params.cid!}`);
    * check command through the project's shell, within ten minutes, as a job whose lines are the output.
    * The job ends with whether they passed, the last lines, and whether a failure looks like a copy without
    * its dependencies (`missing`, said in the review when the project has no setup command).
@@ -1651,6 +1665,50 @@ export function createPlatform({
   api.post('/projects/:id/conversations/:cid/checks', (req, res) => {
     const pid = req.params.id!;
     const cid = req.params.cid!;
+  /**
+   * The AI's version, run before Apply (D151): its state, start, stop. Refused with the reason, in the
+   * page's words, on a hosted database, while the project itself runs (`stopRun` stops it first), and the
+   * first time a project from scratch's own command would run (`confirm`).
+   */
+  api.get('/projects/:id/conversations/:cid/version', (req, res) => {
+    const scratch = entry(req.params.id!).kind === 'scratch';
+    res.json(versions.status(`${req.params.id!}:${req.params.cid!}`, scratch));
+  });
+  api.post('/projects/:id/conversations/:cid/version', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const root = projectRoot(pid);
+    const e = entry(pid);
+    const scratch = e.kind === 'scratch';
+    const c = conversations.get(pid, cid);
+    idle(pid, cid);
+    const copy = c.run ? ai.copyOf(c.run) : null;
+    if (!c.run || !copy) throw new AiError(404, 'ai_run_unknown');
+    const dev = scratch ? devOf(effectiveFor(home.read(), e)) : null;
+    if (scratch && !dev) throw new PlatformError(409, 'version_no_dev');
+    if (scratch && !e.versionOk) {
+      if (req.body?.confirm !== true) throw new PlatformError(409, 'version_confirm');
+      home.update((d) => void (d.projects.find((p) => p.path === e.path)!.versionOk = true));
+    }
+    if (!scratch) {
+      if (e.database?.kind === 'hosted') throw new PlatformError(409, 'version_hosted');
+      const { state } = runner.status(pid, path.basename(root));
+      if (state === 'starting' || state === 'running') {
+        if (req.body?.stopRun !== true) throw new PlatformError(409, 'version_db_busy');
+        runner.stop(pid);
+      }
+    }
+    await versions.start({
+      ...{ key: `${pid}:${cid}`, pid, cid, root, name: path.basename(root), run: c.run, copy, dev },
+      framer: `http://${req.headers.host}`,
+      env: { ...(aiEnv ?? process.env), ...vars.values(pid) },
+    });
+    res.json(versions.status(`${pid}:${cid}`, scratch));
+  });
+  api.delete('/projects/:id/conversations/:cid/version', async (req, res) => {
+    await versions.end(`${req.params.id!}:${req.params.cid!}`);
+    res.json({ ok: true });
+  });
     projectRoot(pid);
     const settings = effectiveFor(home.read(), entry(pid));
     const command = settings.checkCommand;
@@ -1862,5 +1920,5 @@ export function createPlatform({
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });
-  return Object.assign(app, { jobs, terminals, previews, ai });
+  return Object.assign(app, { jobs, terminals, previews, ai, runner });
 }

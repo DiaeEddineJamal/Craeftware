@@ -365,6 +365,10 @@ export function AiPage() {
                       }}
                     />
                   </div>
+                      onBrowser={() => {
+                        localStorage.setItem('fk-atelier-browser', 'open');
+                        setBrowserOpen(true);
+                      }}
                 )}
                 {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
                 {browserOpen || terminalOpen ? (
@@ -397,6 +401,7 @@ export function AiPage() {
                           projectId={p.id}
                           scratch={p.kind === 'scratch'}
                           expanded={browserWide}
+                          cid={cid}
                           onExpand={() => setBrowserWide((w) => !w)}
                           onClose={() => {
                             setBrowserWide(false);
@@ -442,6 +447,7 @@ export function Session({
   onApplied,
   asks = [],
   onAsked,
+  onBrowser = () => {},
   scratch = false,
 }: {
   projectId: string;
@@ -452,6 +458,8 @@ export function Session({
   onApplied?(): void;
   asks?: Ask[];
   onAsked?(id: string): void;
+  /** Opens Sinopis's browser, where the AI's version shows (D151). */
+  onBrowser?(): void;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -784,6 +792,7 @@ export function Session({
           description: r.merged.length ? t('ai_applied_merged', { n: r.merged.length }) : undefined,
         });
         onApplied?.();
+  const version = useTryVersion(projectId, cid, onBrowser);
         for (const key of ['files', 'file', 'project', 'modules'])
           void qc.invalidateQueries({ queryKey: [key, projectId] });
         setReviewing(false);
@@ -861,6 +870,7 @@ export function Session({
           <Button onClick={() => apply()} disabled={!picked.size}>
             {t('ai_apply', { n: picked.size })}
           </Button>
+        {version.dialog}
         </div>
         {/* the project's checks in this copy, before Apply (D135), once a check command is set */}
         {forge.effective.checkCommand && cid ? (
@@ -869,6 +879,7 @@ export function Session({
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-80 md:overflow-y-auto md:border-e md:border-b-0">
             {review.changes.map((x) => (
+          <VersionButton version={version} onOpen={onBrowser} />
               <li key={x.path} className={cn('grid gap-1 rounded-lg px-2 py-2', file === x.path && 'bg-accent')}>
                 <div className="flex items-center gap-2">
                   <Checkbox
@@ -1032,9 +1043,12 @@ export function Session({
               <span className="block text-xs text-muted-foreground">{t('ai_followup_hint')}</span>
             </p>
             {review.changes.length ? (
-              <Button size="sm" onClick={() => setReviewing(true)}>
-                {t('ai_review_open')}
-              </Button>
+              <>
+                <VersionButton size="sm" version={version} onOpen={onBrowser} />
+                <Button size="sm" onClick={() => setReviewing(true)}>
+                  {t('ai_review_open')}
+                </Button>
+              </>
             ) : (
               <Button size="sm" variant="outline" onClick={discard}>
                 {t('ai_discard')}
@@ -1061,6 +1075,7 @@ export function Session({
           header={attachments?.items.length ? <AttachmentCards /> : undefined}
           value={prompt}
           onValueChange={setPrompt}
+        {version.dialog}
           decorate={decorate}
           onSubmit={(text) => {
             if (sending && !job.running) return;

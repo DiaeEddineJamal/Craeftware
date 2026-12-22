@@ -58,6 +58,35 @@ export function killCommand(child: ChildProcess) {
     }
 }
 
+/** Whether a process with this number lives. */
+export const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+/** A program left working by a platform that died: stopped, once its command line shows it is that one. */
+export function stopOrphan({ pid, mark }: { pid: number; mark: string }) {
+  if (!alive(pid)) return;
+  const r = win
+    ? spawnSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").CommandLine`,
+        ],
+        { encoding: 'utf8', windowsHide: true },
+      )
+    : spawnSync('ps', ['-o', 'args=', '-p', String(Number(pid))], { encoding: 'utf8' });
+  if (!r.stdout?.includes(mark)) return;
+  if (win) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
+  else process.kill(pid);
+}
+
 export type CommandResult = {
   /** The exit code; null when it was stopped or ran out of time. */
   exit: number | null;

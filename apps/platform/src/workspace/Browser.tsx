@@ -56,6 +56,7 @@ import type { MessageKey } from '@/i18n/messages';
 import { annotationAttachment, useAttachments, type Capture } from './Attachments';
 import { devOf, useForgeSettings } from './forge-settings';
 
+import { useVersion, VersionStrip } from './Version';
 export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
 
 type RunStatus = {
@@ -161,8 +162,11 @@ export function BrowserPanel({
   onHandled?(id: string): void;
 }) {
   const { t } = useI18n();
+  cid,
   const qc = useQueryClient();
   const attachments = useAttachments();
+  /** The conversation beside it, whose AI's version it can show (D151). */
+  cid?: string;
   const frame = useRef<HTMLIFrameElement>(null);
   // the AI at the controls (D116): its name while it acts, the overlay's answers, the next page load
   const [agent, setAgent] = useState<string | null>(null);
@@ -248,6 +252,27 @@ export function BrowserPanel({
         setMarks({ canUndo: !!m.canUndo, canRedo: !!m.canRedo, count: Number(m.count) || 0, selected: !!m.selected });
       if (m.type === 'capture') captures.current.get(m.id)?.(m);
       if (m.type === 'close') {
+  // the AI's version (D151): shown when it answers, left when it ends
+  const version = useVersion(projectId, cid);
+  const versionPort = version.status?.port ?? null;
+  const shownVersion = useRef<number | null>(null);
+  useEffect(() => {
+    if (versionPort === shownVersion.current) return;
+    const was = shownVersion.current;
+    shownVersion.current = versionPort;
+    void (async () => {
+      await Promise.resolve();
+      if (versionPort) return go(versionPort, version.status!.path);
+      if (was !== port) return;
+      setBase(null);
+      setPort(null);
+      setAddress('');
+      setPath(scratch ? '/' : '/admin/');
+    })();
+    // when it starts to answer, or stops
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionPort]);
+
         setAnnotating(false);
         setMarks(BLANK);
         (e.source as Window).postMessage({ source: 'frescokit-atelier', type: 'mode', mode: 'off' }, e.origin);
@@ -565,6 +590,13 @@ export function BrowserPanel({
                   </Button>
                 </div>
               )}
+      {version.status ? (
+        <VersionStrip
+          status={version.status}
+          onUpdate={() => void version.start().catch((e) => toast.error(t(errorKey(e))))}
+          onStop={() => void version.stop()}
+        />
+      ) : null}
             </div>
           )}
           {annotating && src ? (

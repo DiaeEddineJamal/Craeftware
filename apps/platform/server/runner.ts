@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import type { Client } from 'pg';
 import { killCommand, lineReader, startCommand } from './commands.js';
 import { run as shell } from './jobs.js';
 import { startMailSink, type CaughtMail } from './mailsink.js';
@@ -61,7 +62,7 @@ type Pg = { port: number; password: string; stop(): Promise<void> };
 const MAX_LOG = 400;
 const MAX_MAILS = 20;
 
-const freePort = () =>
+export const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const s = net.createServer();
     s.once('error', reject);
@@ -78,7 +79,7 @@ const killTree = (child: ChildProcess) => killCommand(child);
 const DEV_LIMIT = 3 * 60_000;
 
 /** Whether something answers at an address, whatever its status. */
-async function answers(url: string) {
+export async function answers(url: string) {
   try {
     await fetch(url, { signal: AbortSignal.timeout(2000), redirect: 'manual' });
     return true;
@@ -86,6 +87,46 @@ async function answers(url: string) {
     return false;
   }
 }
+
+/** Whether a FrescoKit server answers on a port. */
+export async function healthy(port: number) {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** The environment a project's server runs with here: everything it needs, so its .env is never read. */
+export const serverEnv = (o: {
+  name: string;
+  port: number;
+  databaseUrl: string;
+  jwtSecret: string;
+  admin: { email: string; password: string };
+  uploads: string;
+  mailPort: number;
+  framer?: string;
+}): NodeJS.ProcessEnv => ({
+  ...process.env,
+  NODE_ENV: 'development',
+  PORT: String(o.port),
+  DATABASE_URL: o.databaseUrl,
+  JWT_SECRET: o.jwtSecret,
+  UPLOAD_DIR: o.uploads,
+  ADMIN_EMAIL: o.admin.email,
+  ADMIN_PASSWORD: o.admin.password,
+  ADMIN_NAME: 'FrescoKit',
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT: String(o.mailPort),
+  SMTP_AUTH: 'false',
+  SMTP_STARTTLS: 'false',
+  MAIL_FROM: `backoffice@${o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.test`,
+  CORS_ORIGINS: '',
+  ADMIN_FRAME_ANCESTORS: o.framer ?? '',
+  TRUST_PROXY: '',
+});
 
 const runners = new Set<{ closeAll(): Promise<void> }>();
 /** Stops every project run and the local PostgreSQL (the platform is stopping). */
@@ -207,6 +248,22 @@ export function createRunner(homeDir: string) {
     }
   }
 
+  const addressOf = (at: Pg, db: string) =>
+    `postgresql://frescokit:${encodeURIComponent(at.password)}@127.0.0.1:${at.port}/${db}`;
+  /** Work on the platform's PostgreSQL itself, not one project's database. */
+  async function sql<T>(work: (client: Client) => Promise<T>): Promise<T> {
+    const at = await postgres();
+    const { default: pgClient } = await import('pg');
+    const client = new pgClient.Client({ connectionString: addressOf(at, 'postgres') });
+    await client.connect();
+    try {
+      return await work(client);
+    } finally {
+      await client.end();
+    }
+  }
+  const closing: (() => Promise<void>)[] = [];
+
   /** Whether the platform's PostgreSQL answers on that port. */
   async function reachable(port: number, password: string) {
     const { default: pgClient } = await import('pg');
@@ -241,15 +298,6 @@ export function createRunner(homeDir: string) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/admin/`, { signal: AbortSignal.timeout(3000) });
       return (r.headers.get('content-security-policy') ?? '').includes(`frame-ancestors ${framer}`);
-    } catch {
-      return false;
-    }
-  }
-
-  async function health(port: number) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
-      return r.ok;
     } catch {
       return false;
     }
@@ -341,15 +389,11 @@ export function createRunner(homeDir: string) {
         if (!databaseUrl) {
           log('Starting the local database…');
           const db = await postgres();
-          const { default: pgClient } = await import('pg');
-          const client = new pgClient.Client({
-            connectionString: `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/postgres`,
+          await sql(async (client) => {
+            const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [s.db]);
+            if (!exists.rowCount) await client.query(`CREATE DATABASE "${s.db}" ENCODING 'UTF8' TEMPLATE template0`);
           });
-          await client.connect();
-          const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [s.db]);
-          if (!exists.rowCount) await client.query(`CREATE DATABASE "${s.db}" ENCODING 'UTF8' TEMPLATE template0`);
-          await client.end();
-          databaseUrl = `postgresql://frescokit:${encodeURIComponent(db.password)}@127.0.0.1:${db.port}/${s.db}`;
+          databaseUrl = addressOf(db, s.db);
         } else log('Using the hosted database.');
         const sinkPort = (await mails()).port;
         const port = await freePort();
@@ -359,25 +403,7 @@ export function createRunner(homeDir: string) {
         const child = spawn(process.execPath, [path.join('dist', 'core', 'server.js')], {
           cwd: root,
           windowsHide: true,
-          env: {
-            ...process.env,
-            NODE_ENV: 'development',
-            PORT: String(port),
-            DATABASE_URL: databaseUrl,
-            JWT_SECRET: s.jwtSecret,
-            UPLOAD_DIR: uploads,
-            ADMIN_EMAIL: s.admin.email,
-            ADMIN_PASSWORD: s.admin.password,
-            ADMIN_NAME: 'FrescoKit',
-            SMTP_HOST: '127.0.0.1',
-            SMTP_PORT: String(sinkPort),
-            SMTP_AUTH: 'false',
-            SMTP_STARTTLS: 'false',
-            MAIL_FROM: `backoffice@${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.test`,
-            CORS_ORIGINS: '',
-            ADMIN_FRAME_ANCESTORS: framer ?? '',
-            TRUST_PROXY: '',
-          },
+          env: serverEnv({ name, port, databaseUrl, ...s, uploads, mailPort: sinkPort, framer }),
         });
         l.child = child;
         l.port = port;
@@ -401,7 +427,7 @@ export function createRunner(homeDir: string) {
         const deadline = Date.now() + 240_000;
         while (Date.now() < deadline) {
           if (l.child !== child) throw new Error(l.error ?? 'The server stopped.');
-          if (await health(port)) {
+          if (await healthy(port)) {
             l.embeddable = !!framer && (await framable(port, framer));
             l.state = 'running';
             log(`Ready: http://localhost:${port}/admin`);
@@ -419,6 +445,43 @@ export function createRunner(homeDir: string) {
       }
     },
 
+    /** What a project runs with here: its uploads, its secret, its first administrator (D151). */
+    identity(id: string, name: string) {
+      const { jwtSecret, admin } = saved(id, name);
+      return { jwtSecret, admin, uploads: path.join(runsDir, id, 'uploads') };
+    },
+    /**
+     * A copy of a project's local database under another name (D151): its address. An empty one when the
+     * project never ran here. PostgreSQL refuses while something is connected to it (code 55006).
+     */
+    async copyDatabase(id: string, name: string, to: string): Promise<string> {
+      const { db } = saved(id, name);
+      await sql(async (client) => {
+        const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [db]);
+        // a server just stopped takes a moment to let go
+        for (let n = 0; ; n++)
+          try {
+            await client.query(
+              `CREATE DATABASE "${to}" ${exists.rowCount ? `TEMPLATE "${db}"` : `ENCODING 'UTF8' TEMPLATE template0`}`,
+            );
+            return;
+          } catch (e) {
+            if ((e as { code?: string }).code !== '55006' || n >= 4) throw e;
+            await new Promise((r) => setTimeout(r, 500));
+          }
+      });
+      return addressOf(await postgres(), to);
+    },
+    /** Removes such a copy, whatever is still connected to it. */
+    async dropDatabase(copy: string) {
+      if (!copy.startsWith('fkv_')) throw new Error(`Not a throwaway database: ${copy}`);
+      await sql((client) => client.query(`DROP DATABASE IF EXISTS "${copy}" WITH (FORCE)`));
+    },
+    /** Work to finish before the local PostgreSQL stops. */
+    beforeClose(work: () => Promise<void>) {
+      closing.push(work);
+    },
+
     stop(id: string) {
       const l = liveOf(id);
       l.state = 'stopped';
@@ -428,6 +491,7 @@ export function createRunner(homeDir: string) {
     },
 
     async closeAll() {
+      await Promise.allSettled(closing.map((work) => work()));
       for (const [, l] of live) {
         l.state = 'stopped';
         if (l.child) killTree(l.child);

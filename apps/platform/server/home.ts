@@ -25,6 +25,8 @@ export type ProjectEntry = {
    * (Supabase, Neon) by its connection string, kept here and never in the client's repository.
    */
   database?: { kind: 'local' } | { kind: 'hosted'; provider: 'supabase' | 'neon' | 'other'; url: string };
+  /** The person accepted that its dev command uses whatever its own files point to (D151). */
+  versionOk?: boolean;
   /** Forge's settings for this project (D134): each one missing is the same as all projects'. */
   forge?: ForgeProject;
 };

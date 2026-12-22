@@ -19,7 +19,7 @@ import { WAIT_PERSON } from './bridge.js';
 import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
 import type { AppliedFile } from './commit.js';
-import { runCommand } from './commands.js';
+import { alive, runCommand, stopOrphan } from './commands.js';
 
 export const CLIS = ['claude', 'codex'] as const;
 export type CliName = (typeof CLIS)[number];
@@ -564,14 +564,6 @@ export function createAi(
       .map((n) => readRun(n.slice(0, -5)))
       .filter((r): r is SavedRun => !!r);
   };
-  const alive = (pid: number) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      return (e as NodeJS.ErrnoException).code === 'EPERM';
-    }
-  };
   /**
    * At work in another platform that shares this home folder (the desktop app beside `npm run platform`):
    * its process lives and it touched the record lately, so a process that only took its number is not it.
@@ -584,25 +576,6 @@ export function createAi(
       return false;
     }
   };
-  /** A CLI left working by a platform that died: stopped, once its command line shows it is that one. */
-  function stopOrphan({ pid, mark }: { pid: number; mark: string }) {
-    if (!alive(pid)) return;
-    const r = win
-      ? spawnSync(
-          'powershell',
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            `(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").CommandLine`,
-          ],
-          { encoding: 'utf8', windowsHide: true },
-        )
-      : spawnSync('ps', ['-o', 'args=', '-p', String(Number(pid))], { encoding: 'utf8' });
-    if (!r.stdout?.includes(mark)) return;
-    if (win) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
-    else process.kill(pid);
-  }
   /**
    * A run by its id: one of this launch, or one kept on disk from an earlier one (D138). One that was at
    * work when its platform died is settled first: its CLI stopped, its temporary files removed.
@@ -765,21 +738,42 @@ export function createAi(
       });
     }
     run.setupFailed = false;
-    const st = spawnSync('git', [...withIgnore(run), 'status', '--porcelain=v1', '-z', '--untracked-files=normal'], {
-      cwd: run.copy,
-      encoding: 'utf8',
-      windowsHide: true,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    const made: string[] = [];
     run.touched = new Map();
-    for (const entry of st.stdout.split('\0').filter(Boolean)) {
+    leaveOut(run, 'the setup command');
+  }
+
+  /** What git shows as changed in a run's copy: its status and its path. */
+  const marks = (run: Run) =>
+    spawnSync(
+      'git',
+      [...withIgnore(run), 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=normal'],
+      {
+        cwd: run.copy,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    )
+      .stdout.split('\0')
+      .filter(Boolean);
+
+  /**
+   * What a command of the person's made in the copy, `before` aside, is left out of the AI's changes: new
+   * files join the run's excludes (D135), and the tracked ones it changed are noted as they are now.
+   */
+  function leaveOut(run: Run, by: string, before: string[] = []) {
+    const known = new Set(before);
+    run.touched ??= new Map();
+    const made: string[] = [];
+    for (const entry of marks(run)) {
       const file = entry.slice(3);
-      if (entry.startsWith('??')) made.push(anchored(file));
+      if (known.has(file)) continue;
+      // listed for a review meanwhile (intent-to-add): new all the same
+      if (entry.startsWith(' A')) spawnSync('git', ['rm', '--cached', '--quiet', '--', file], { cwd: run.copy });
+      if (/^(\?\?| A)/.test(entry)) made.push(anchored(file));
       else run.touched.set(file, hashOf(path.join(run.copy, file)));
     }
-    if (made.length)
-      fs.appendFileSync(run.ignore, `# Sinopis: what the setup command made (D135)\n${made.join('\n')}\n`);
+    if (made.length) fs.appendFileSync(run.ignore, `# Sinopis: what ${by} made\n${made.join('\n')}\n`);
   }
 
   /**
@@ -1836,6 +1830,20 @@ export function createAi(
     /** Whether another platform on the same home folder is at work on it now (D138). */
     elsewhere(id: string) {
       const r = readRun(id);
+    /** What git shows as changed in the copy, before the AI's version runs in it (D151). */
+    marksOf(id: string): string[] | null {
+      const run = runOf(id);
+      return run && fs.existsSync(run.copy) ? marks(run).map((x) => x.slice(3)) : null;
+    },
+    /** What the AI's version wrote in the copy since stays out of its changes. */
+    leaveOut(id: string, before: string[]) {
+      const run = runOf(id);
+      if (!run || run.child || !fs.existsSync(run.copy)) return;
+      leaveOut(run, 'the dev command', before);
+      run.changes = null;
+      saveRun(run, { working: false });
+    },
+
       return !!r && elsewhere(r);
     },
 
