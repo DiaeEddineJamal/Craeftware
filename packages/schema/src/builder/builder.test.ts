@@ -163,3 +163,18 @@ describe('form block', () => {
     expect(checkForm(fields, {}, 'fr').errors.prenom).toBe('Ce champ est obligatoire.');
   });
 });
+
+it('names its own blocks, layouts, templates and fields in the three languages', () => {
+  const missing: string[] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (typeof o.en === 'string' && !(o.fr && o.ar)) missing.push(o.en);
+    Object.values(o).forEach(walk);
+  };
+  const b = createBuilder();
+  walk([b.blocks, b.categories, b.layouts, b.sectionBackgrounds, b.sectionSpacing, b.heroStyles, b.textStyle]);
+  walk([b.templates.map(({ label, description }) => ({ label, description })), b.heroFields, b.seoFields]);
+  expect(missing).toEqual([]);
+});

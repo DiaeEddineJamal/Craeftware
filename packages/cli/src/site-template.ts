@@ -235,7 +235,7 @@ ${o.locales.map((l) => `    { code: '${l}', label: ${str(LOCALES[l].label)}, dir
       fields: [
         f.list('nav', ${L({ fr: 'Menu', en: 'Menu', ar: 'القائمة' })}, [
           f.text('label', ${L({ fr: 'Libellé', en: 'Label', ar: 'التسمية' })}),
-          f.text('href', ${L({ fr: 'Lien', en: 'Link', ar: 'الرابط' })}, { localized: false }),
+          f.url('href', ${L({ fr: 'Lien', en: 'Link', ar: 'الرابط' })}),
         ]),
       ],
       defaults: { nav: [${nav.length ? `\n          ${nav.join(',\n          ')},\n        ` : ''}] },
@@ -247,7 +247,7 @@ ${o.locales.map((l) => `    { code: '${l}', label: ${str(LOCALES[l].label)}, dir
       fields: [
         f.list('links', ${L({ fr: 'Liens', en: 'Links', ar: 'الروابط' })}, [
           f.text('label', ${L({ fr: 'Libellé', en: 'Label', ar: 'التسمية' })}),
-          f.text('href', ${L({ fr: 'Lien', en: 'Link', ar: 'الرابط' })}, { localized: false }),
+          f.url('href', ${L({ fr: 'Lien', en: 'Link', ar: 'الرابط' })}),
         ]),
         f.text('copyright', ${L({ fr: 'Copyright', en: 'Copyright', ar: 'حقوق النشر' })}),
       ],

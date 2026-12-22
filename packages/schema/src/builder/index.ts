@@ -97,27 +97,43 @@ const t = createTranslate({
 
 /** The hero (page header) fields of a custom page. */
 export const HERO_FIELDS: Field[] = [
-  f.image('image', { en: 'Hero image', fr: 'Image de l’en-tête' }),
-  f.text('eyebrow', { en: 'Eyebrow', fr: 'Surtitre' }, { half: true }),
-  f.bool('crumbs', { en: 'Breadcrumb', fr: 'Fil d’Ariane' }, { half: true }),
-  f.textarea('title', { en: 'Page title', fr: 'Titre de la page' }),
-  f.textarea('lead', { en: 'Introduction', fr: 'Introduction' }),
+  f.image('image', { en: 'Hero image', fr: 'Image de l’en-tête', ar: 'صورة الرأس' }),
+  f.text('eyebrow', { en: 'Eyebrow', fr: 'Surtitre', ar: 'العنوان التمهيدي' }, { half: true }),
+  f.bool('crumbs', { en: 'Breadcrumb', fr: 'Fil d’Ariane', ar: 'مسار التنقل' }, { half: true }),
+  f.textarea('title', { en: 'Page title', fr: 'Titre de la page', ar: 'عنوان الصفحة' }),
+  f.textarea('lead', { en: 'Introduction', fr: 'Introduction', ar: 'مقدمة' }),
   f.list(
     'buttons',
-    { en: 'Buttons', fr: 'Boutons' },
+    { en: 'Buttons', fr: 'Boutons', ar: 'أزرار' },
     [
-      f.text('label', { en: 'Text', fr: 'Texte' }, { half: true }),
-      f.text('href', { en: 'Link', fr: 'Lien' }, { half: true, localized: false }),
+      f.text('label', { en: 'Text', fr: 'Texte', ar: 'نص' }, { half: true }),
+      f.text('href', { en: 'Link', fr: 'Lien', ar: 'الرابط' }, { half: true, localized: false }),
     ],
     { itemLabel: 'label' },
   ),
 ];
 
 export const SEO_FIELDS: Field[] = [
-  f.text('title', { en: 'Title in search results and the tab', fr: 'Titre dans Google et l’onglet' }),
-  f.textarea('description', { en: 'Description in search results', fr: 'Description dans Google' }),
-  f.image('image', { en: 'Sharing image (social networks)', fr: 'Image de partage (réseaux sociaux)' }),
-  f.bool('noindex', { en: 'Hide this page from search engines', fr: 'Ne pas afficher cette page dans Google' }),
+  f.text('title', {
+    en: 'Title in search results and the tab',
+    fr: 'Titre dans Google et l’onglet',
+    ar: 'العنوان في Google وعلامة التبويب',
+  }),
+  f.textarea('description', {
+    en: 'Description in search results',
+    fr: 'Description dans Google',
+    ar: 'الوصف في Google',
+  }),
+  f.image('image', {
+    en: 'Sharing image (social networks)',
+    fr: 'Image de partage (réseaux sociaux)',
+    ar: 'صورة المشاركة (الشبكات الاجتماعية)',
+  }),
+  f.bool('noindex', {
+    en: 'Hide this page from search engines',
+    fr: 'Ne pas afficher cette page dans Google',
+    ar: 'عدم إظهار هذه الصفحة في Google',
+  }),
 ];
 
 export const EMPTY_SEO: CPSeo = { title: '', description: '', image: { src: '', alt: '' }, noindex: false };
@@ -430,16 +446,17 @@ export const zonePlace = (zone: unknown): string | undefined =>
 export const DEFAULT_TEMPLATES: TemplateDef[] = [
   {
     key: 'blank',
-    label: { en: 'Blank page', fr: 'Page vierge' },
-    description: { en: 'A header and one empty section.', fr: 'Un en-tête et une section vide.' },
+    label: { en: 'Blank page', fr: 'Page vierge', ar: 'صفحة فارغة' },
+    description: { en: 'A header and one empty section.', fr: 'Un en-tête et une section vide.', ar: 'رأس وقسم فارغ.' },
     build: (title, b) => ({ ...b.emptyDoc(title), sections: [b.newSection(undefined, [[b.newBlock('text')]])] }),
   },
   {
     key: 'article',
-    label: { en: 'Content page', fr: 'Page de contenu' },
+    label: { en: 'Content page', fr: 'Page de contenu', ar: 'صفحة محتوى' },
     description: {
       en: 'One comfortable reading column, for long text.',
       fr: 'Une colonne de lecture, pour un texte long.',
+      ar: 'عمود واحد مريح للقراءة، لنص طويل.',
     },
     build: (title, b) => ({
       ...b.emptyDoc(title),

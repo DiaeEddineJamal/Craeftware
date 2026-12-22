@@ -121,7 +121,7 @@ export const site = defineSite({
       fields: [
         f.list('nav', { fr: 'Menu', en: 'Menu', ar: 'القائمة' }, [
           f.text('label', { fr: 'Libellé', en: 'Label', ar: 'التسمية' }),
-          f.text('href', { fr: 'Lien', en: 'Link', ar: 'الرابط' }, { localized: false }),
+          f.url('href', { fr: 'Lien', en: 'Link', ar: 'الرابط' }),
         ]),
       ],
       defaults: {
@@ -140,12 +140,12 @@ export const site = defineSite({
           f.text('title', { fr: 'Titre', en: 'Title', ar: 'العنوان' }),
           f.list('links', { fr: 'Liens', en: 'Links', ar: 'الروابط' }, [
             f.text('label', { fr: 'Libellé', en: 'Label', ar: 'التسمية' }),
-            f.text('href', { fr: 'Lien', en: 'Link', ar: 'الرابط' }, { localized: false }),
+            f.url('href', { fr: 'Lien', en: 'Link', ar: 'الرابط' }),
           ]),
         ]),
         f.list('legal', { fr: 'Mentions', en: 'Legal', ar: 'قانوني' }, [
           f.text('label', { fr: 'Libellé', en: 'Label', ar: 'التسمية' }),
-          f.text('href', { fr: 'Lien', en: 'Link', ar: 'الرابط' }, { localized: false }),
+          f.url('href', { fr: 'Lien', en: 'Link', ar: 'الرابط' }),
         ]),
         f.text('copyright', { fr: 'Copyright', en: 'Copyright', ar: 'حقوق النشر' }),
       ],

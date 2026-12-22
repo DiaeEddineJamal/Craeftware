@@ -2,6 +2,11 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## Next version
+
+- The page builder's own names (blocks, layouts, templates, fields) are in Arabic too.
+- Nothing to do.
+
 ## 0.3.0
 
 - **New: safe addresses** (`isSafeAddress`, `addressProblems`, `cleanAddresses`): which addresses a link, an image or a video may hold, and finding or emptying the others in a document.

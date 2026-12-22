@@ -23,16 +23,26 @@ export type FormField = {
 export type FormAnswer = string | boolean | string[];
 
 export const FORM_FIELD_TYPES: Option[] = [
-  { value: 'text', label: { en: 'Short text', fr: 'Texte court' } },
-  { value: 'textarea', label: { en: 'Long text', fr: 'Texte long' } },
-  { value: 'email', label: { en: 'E-mail', fr: 'E-mail' } },
-  { value: 'tel', label: { en: 'Phone', fr: 'Téléphone' } },
-  { value: 'number', label: { en: 'Number', fr: 'Nombre' } },
-  { value: 'date', label: { en: 'Date', fr: 'Date' } },
-  { value: 'select', label: { en: 'Drop-down list', fr: 'Liste déroulante' } },
-  { value: 'radio', label: { en: 'Single choice (buttons)', fr: 'Choix unique (boutons)' } },
-  { value: 'checkboxes', label: { en: 'Checkboxes (several choices)', fr: 'Cases à cocher (plusieurs choix)' } },
-  { value: 'checkbox', label: { en: 'Checkbox (yes / no)', fr: 'Case à cocher (oui / non)' } },
+  { value: 'text', label: { en: 'Short text', fr: 'Texte court', ar: 'نص قصير' } },
+  { value: 'textarea', label: { en: 'Long text', fr: 'Texte long', ar: 'نص طويل' } },
+  { value: 'email', label: { en: 'E-mail', fr: 'E-mail', ar: 'البريد الإلكتروني' } },
+  { value: 'tel', label: { en: 'Phone', fr: 'Téléphone', ar: 'الهاتف' } },
+  { value: 'number', label: { en: 'Number', fr: 'Nombre', ar: 'رقم' } },
+  { value: 'date', label: { en: 'Date', fr: 'Date', ar: 'التاريخ' } },
+  { value: 'select', label: { en: 'Drop-down list', fr: 'Liste déroulante', ar: 'قائمة منسدلة' } },
+  { value: 'radio', label: { en: 'Single choice (buttons)', fr: 'Choix unique (boutons)', ar: 'خيار واحد (أزرار)' } },
+  {
+    value: 'checkboxes',
+    label: {
+      en: 'Checkboxes (several choices)',
+      fr: 'Cases à cocher (plusieurs choix)',
+      ar: 'مربعات اختيار (عدة خيارات)',
+    },
+  },
+  {
+    value: 'checkbox',
+    label: { en: 'Checkbox (yes / no)', fr: 'Case à cocher (oui / non)', ar: 'مربع اختيار (نعم / لا)' },
+  },
 ];
 
 const TYPES = FORM_FIELD_TYPES.map((t) => t.value);

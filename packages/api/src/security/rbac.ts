@@ -35,6 +35,7 @@ export function sitePermissions(site: Site): Permission[] {
       description: {
         en: 'Edit the texts, images, videos and sections of every page, and create new pages.',
         fr: 'Modifier les textes, images, vidéos et sections de toutes les pages, et créer de nouvelles pages.',
+        ar: 'تعديل نصوص وصور وفيديوهات وأقسام كل الصفحات، وإنشاء صفحات جديدة.',
       },
     },
     ...site.collections.map((c) => ({
@@ -93,6 +94,7 @@ export function defaultRoles(keys: string[], locale: string, notForEditors: Read
       description: l({
         en: 'Full access. The only role that manages the team, roles and permissions.',
         fr: 'Accès complet. Seul rôle qui gère l’équipe, les rôles et les permissions.',
+        ar: 'صلاحيات كاملة. الدور الوحيد الذي يدير الفريق والأدوار والصلاحيات.',
       }),
     },
     {
@@ -103,6 +105,7 @@ export function defaultRoles(keys: string[], locale: string, notForEditors: Read
       description: l({
         en: 'Manages the content, the site appearance and the submissions.',
         fr: 'Gère le contenu, l’apparence du site et les demandes reçues.',
+        ar: 'يدير المحتوى ومظهر الموقع والطلبات الواردة.',
       }),
     },
     {
@@ -113,6 +116,7 @@ export function defaultRoles(keys: string[], locale: string, notForEditors: Read
       description: l({
         en: 'Edits the site content: pages, collections and media.',
         fr: 'Modifie le contenu du site : pages, collections et médias.',
+        ar: 'يعدّل محتوى الموقع: الصفحات والمجموعات والوسائط.',
       }),
     },
   ];
