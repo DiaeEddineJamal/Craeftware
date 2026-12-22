@@ -4,6 +4,9 @@ Newest first. Each version says what changed and what a client project must do.
 
 ## Next version
 
+- **The client's identity** (`Brand`): `logoDark`, `favicon`, `radius`, `theme`, `signIn` (title, text, image), `menu` (order, names, hidden entries) and `email` (sender, logo, last line), all optional; `font` is used at last, and takes one of `BRAND_FONTS` (eight open-licence families with Latin and Arabic) or a `.woff2` of `/assets`. `parseBrandFile`, `checkBrandFile`, `mergeBrand`, `brandLook` and `checkBrandAsset` read, check and apply `custom/brand.json`, which wins over the site definition's `brand` field by field.
+- A `logo` with an address of another site is no longer shown: the back office's policy always blocked it. Put the file in `custom/assets/`.
+- The colour maths (`accentFor`, `contrast`…) lives here; `@frescokit/ui` still exports it.
 - The page builder's own names (blocks, layouts, templates, fields) are in Arabic too.
 - **Nine new blocks** in four groups, on by default: `hero`, `banner`, `gallery`, `cards`, `faq`, `testimonials`, `figures`, `logos`, `map`. What each one holds, with an accessible HTML example, is in `BLOCKS.md`. A block of yours with one of these names takes the place of the default one, and a site with `categories` of its own keeps them (the new groups are added after).
 - **Six new templates** (home, about, services, landing, contact, questions), with sample text in the page's language: `build` gets it as a third argument. A template is offered only where all its blocks exist.

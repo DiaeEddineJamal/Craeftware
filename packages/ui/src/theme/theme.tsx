@@ -11,19 +11,22 @@ const systemDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').mat
 
 /**
  * `storageKey`: where the choice is kept, one per app (`fk-admin-theme`, `fk-platform-theme`).
+ * `defaultMode`: the theme of someone who has not chosen one (a client may prefer light or dark).
  * `accent`: the colour used until `setBrand` gives one (the platform's own; the back office waits for the client's).
  */
 export function ThemeProvider({
   storageKey,
   accent,
+  defaultMode = 'system',
   children,
 }: {
   storageKey: string;
+  defaultMode?: ThemeMode;
   accent?: string;
   children: ReactNode;
 }) {
   const [mode, setModeState] = useState<ThemeMode>(
-    () => (localStorage.getItem(storageKey) as ThemeMode | null) ?? 'system',
+    () => (localStorage.getItem(storageKey) as ThemeMode | null) ?? defaultMode,
   );
   const [system, setSystem] = useState(systemDark);
   const [brand, setBrand] = useState<string | undefined>(accent);

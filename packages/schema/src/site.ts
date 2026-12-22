@@ -7,6 +7,7 @@
  */
 import { FIELD_NAME, FIELD_TYPES, labelText, type Field, type Label } from './fields.js';
 import { LOCALE_CODE, isLocalizedField, type Locale, type LocaleContext } from './locales.js';
+import type { Brand } from './brand.js';
 import { createBuilder, type Builder, type BuilderConfig } from './builder/index.js';
 import {
   formPrivacyProblems,
@@ -101,15 +102,6 @@ export type FormDef = FormPrivacy & {
   senderFields?: string[];
 };
 
-/** The client's brand, from the designer: the back office and the e-mails take on this look. */
-export type Brand = {
-  name: string;
-  logo?: string;
-  /** CSS colours by token name: `primary`, `accent`, `ink`… */
-  colors?: Record<string, string>;
-  font?: string;
-};
-
 export type SiteInput = {
   name: string;
   locales: Locale[];
@@ -122,6 +114,7 @@ export type SiteInput = {
   settings?: SettingsDef[];
   forms?: FormDef[];
   builder?: BuilderConfig;
+  /** What the client's site.ts says of its identity; custom/brand.json goes over it, field by field (brand.ts). */
   brand?: Brand;
   /** The data controller and privacy settings. Required as soon as the site has a form. */
   privacy?: SitePrivacy;
@@ -327,6 +320,10 @@ export function defineSite(input: SiteInput): Site {
       })),
   });
 }
+
+/** The same site with another brand: the site definition's with custom/brand.json over it (brand.ts). */
+export const withBrand = (site: Site, brand: Brand): Site =>
+  Object.freeze({ ...site, brand, input: { ...site.input, brand } });
 
 function dupes(values: string[], what: string, problems: string[]) {
   const seen = new Set<string>();

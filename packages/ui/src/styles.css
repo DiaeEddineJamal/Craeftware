@@ -124,7 +124,8 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   /* Geist has no Arabic letters: the browser takes them from IBM Plex Sans Arabic (D31, D95) */
-  --font-sans: 'Geist Variable', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  /* a client's back office sets --font-brand to its own (custom/brand.json); each choice covers Arabic */
+  --font-sans: var(--font-brand, 'Geist Variable'), 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
   /* versions, paths, keyboard shortcuts and code only (D95) */
   --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Code', monospace;
   --radius-sm: calc(var(--radius) - 4px);
