@@ -6,7 +6,7 @@ Then read `docs/ROADMAP.md` to see which phase is in progress, and `docs/DECISIO
 ## How to work
 
 - Show a short plan (files, packages, order) and wait for an OK before coding a new phase.
-- Small, reviewable commits. Every commit passes `npm run check` (typecheck, lint, tests).
+- Small, reviewable commits. Before each commit, test what it changed (the related test files, and a typecheck if types changed). Run the full `npm run check` once per batch, before Luzi tests it or anything is pushed (D168).
 - **Never push, publish a package or delete anything without asking first.**
 - When the brief is unclear or contradicts itself, ask. Don't guess on architecture.
 - Nothing goes into FrescoKit until two real client projects need it. Build the simplest thing that works, and mark anything deliberately left for later with `// TODO(frescokit): …`.
