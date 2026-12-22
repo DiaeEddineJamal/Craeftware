@@ -40,6 +40,9 @@ Stack-neutral and free of I/O: it runs in the API, the back office and the site.
 | `builder/blocks.ts`    | The ready-made blocks in four groups. What each one holds, with an HTML example for the site, is in `BLOCKS.md`.         |
 | `builder/templates.ts` | The pages to start from, with sample text in the page's language.                                                        |
 | `video.ts`             | What a video address is: a file, YouTube or Vimeo.                                                                       |
+| `brand.ts`             | The client's identity: its fields, checks, fonts, menu, and `custom/brand.json` over `brand` (D159).                     |
+| `brand-assets.ts`      | Checks a logo, icon, picture or font by its content; SVG without code.                                                   |
+| `translations.ts`      | Which texts a document lacks in a language, by path.                                                                     |
 
 A **site definition** is everything client-specific: pages (with sections of fields), collections, settings documents, form types, brand and languages. Nothing client-specific lives in the packages.
 
@@ -68,8 +71,10 @@ src/
   messages.ts       every API message in fr / en / ar
   content.ts        read settings and pages with defaults, revisions, store/resolve helpers
   storage.ts        storage adapter; local disk implementation
+  brand.ts          the identity from custom/brand.json, and the page sent with its look
+  translations.ts   what is missing or older in each language (D161)
   mail.ts           mailer interface; SMTP implementation
-  security/         rbac, audit log, lockout, OTP, rate limits, sanitising, upload checks
+  security/         rbac, audit log, lockout, OTP, rate limits, sanitising, upload checks, links sent by e-mail (D160)
   privacy.ts        form notices, consent proof, retention at creation, builder-form warnings
   purge.ts          retention: settle, purge (delete, legal holds, activity log), erase one person
   routes/           auth, content (admin), public, media, submissions, custom-pages, team, privacy
@@ -80,14 +85,14 @@ src/
 
 ### Routes
 
-| Prefix        | Who                    | What                                                                                                                 |
-| ------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `/api/health` | anyone                 | `{ ok, db, version, modules? }`: 503 when the database or a Spring Boot project's Java side doesn't answer (D84)     |
-| `/api/auth`   | anyone / signed in     | login, e-mailed code verify and resend, me, profile, password                                                        |
-| `/api/public` | the site               | bootstrap, pages, collections, search, custom pages, submissions, builder forms, form notices, unsubscribe           |
-| `/api/admin`  | signed in, per section | schema, stats, settings, pages, revisions, collections, media, submissions, custom pages, page blocks, personal data |
-| `/api/admin`  | superadmin             | users, roles, activity log                                                                                           |
-| `/uploads`    | anyone                 | media on local disk, with a sandboxing CSP                                                                           |
+| Prefix        | Who                    | What                                                                                                                                          |
+| ------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/health` | anyone                 | `{ ok, db, version, modules? }`: 503 when the database or a Spring Boot project's Java side doesn't answer (D84)                              |
+| `/api/auth`   | anyone / signed in     | login, e-mailed code verify and resend, me, profile, password, forgotten password, accepting an invitation                                    |
+| `/api/public` | the site               | bootstrap, pages, collections, search, custom pages, submissions, builder forms, form notices, unsubscribe                                    |
+| `/api/admin`  | signed in, per section | schema, stats, settings, pages, revisions, collections, media, submissions, custom pages, page blocks, personal data, dashboard, translations |
+| `/api/admin`  | superadmin             | users, roles, activity log, invitations                                                                                                       |
+| `/uploads`    | anyone                 | media on local disk, with a sandboxing CSP                                                                                                    |
 
 Public reads return one language (`?locale=`, then Accept-Language, then the default) with `Content-Language` and `Vary: Accept-Language`, and say the text direction. Admin reads return the stored per-language maps; admin writes go through `normalizeFields` and the HTML sanitiser.
 
@@ -96,6 +101,8 @@ Public reads return one language (`?locale=`, then Accept-Language, then the def
 Tables (migration 001): `admins`, `roles`, `settings`, `pages`, `entries`, `media`, `submissions`, `revisions`, `audit_logs`, `login_challenges`, `custom_pages`, `custom_page_previews`, `page_blocks`, plus `frescokit_migrations`. Content documents are JSONB.
 
 Migration 002 (privacy) adds to `submissions` the language, the person (`subject`, the e-mail), the consent and prospection proofs, `retain_until`, `held_until`, `anonymised_at` and an unsubscribe token, and creates `suppressions` (hashed unsubscribed addresses) and `privacy_requests` (the rights-request register).
+
+Migration 006 adds the links sent by e-mail (hashes only) and the invitations; migration 007 the translations marked as checked.
 
 ### Privacy (law 09-08, D21)
 
@@ -115,7 +122,7 @@ Lifted from Legacy and kept: no fallback JWT secret, sessions reloaded on every 
 
 `npm test` runs Vitest with four projects: `schema`, `api`, `admin` and `cli`. `schema` is pure unit tests. `api` starts a real Postgres for the run (embedded locally, the CI service container when `TEST_DATABASE_URL` is set, D9); each test file creates its own UTF8 database and an engine on a random port, and talks to it over HTTP. The starter's smoke test runs the compiled `examples/starter/dist/server.js` as its own process. Two client projects are generated outside the repository and run on that Postgres: the starter, and a site from the wizard's choices (D41, D112). The `admin` project runs the back office's component tests (happy-dom, Testing Library).
 
-`npm run e2e` runs Playwright against the starter and the built back office (`e2e/serve.mjs`: a fresh database, sign-in codes written to a file): sign-in, editing in Arabic, the mirrored interface, collections, the builder, personal data, and an axe accessibility check. Locally it uses the installed Edge; CI installs Chromium (D32).
+`npm run e2e` runs Playwright against the starter and the built back office (`e2e/serve.mjs`: a fresh database, sign-in codes written to a file): sign-in, editing in Arabic, the mirrored interface, collections, the list of pages, the builder, the activity log, an invitation and a forgotten password, a client's identity on the sign-in page (a second server), personal data, and an axe accessibility check. Locally it uses the installed Edge; CI installs Chromium (D32).
 
 ## @frescokit/spec-tests
 
@@ -157,7 +164,7 @@ my-client/
     tsconfig.json  Dockerfile  HOOKS.md
     check.mjs            the core check (no dependencies)
     manifest.json        FrescoKit and package versions, a sha256 per core file
-  custom/                the client's: site/ (index.ts exports site), hooks.ts, routes.ts, assets/
+  custom/                the client's: site/ (index.ts exports site), hooks.ts, routes.ts, assets/, brand.json (D159)
   CLAUDE.md  .github/workflows/frescokit.yml  .githooks/pre-commit   FrescoKit's, fingerprinted
   package.json  .env.example  .gitignore                              the client's
 ```

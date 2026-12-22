@@ -1604,3 +1604,70 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Each turn's changes:** a run notes the copy as a git tree before and after, through an index of its own, so the review and Apply still compare with the same start. The counts are in the turn; the diff is in `home/turns/<project>/<conversation>/`, 2,000,000 characters at most, removed with the conversation. Nothing of it goes to the AI.
 - **Going back to an earlier turn is left out:** it is not safe with today's records. (1) The AIs' own sessions (D141) would still hold the later turns, and neither can be cut back from here, so the AI would believe in files that are gone; a new session would send the whole conversation again, against the token rule. (2) Files already applied, or committed (D148), would no longer match the copy. (3) The trees above are held by no git reference, so git may clear them. It needs a kept snapshot per turn and a rule for the sessions first.
 - **Decided by:** Claude, within step 6 of the approved plan, open to review.
+
+## D159. The client's identity in `custom/brand.json`
+
+- **What:** name, logo (and one for the dark theme), icon, main colour, font, corners, starting theme, sign-in page (title, text, picture), the menu's order, names and hidden entries, and the e-mails' sender, logo and last line. All optional.
+- **Where:** a data file the client's project owns. It wins over `brand` in the site definition, field by field, so older projects keep working, a tool can rewrite it without reading TypeScript, and an upgrade never touches it. The engine reads it once at start, on the three stacks alike: a change reaches people at the next deployment.
+- **Our team only:** no route of the back office writes it. A mistake in it is logged and that field falls back; the project still starts.
+- **Hiding a menu entry is presentation, never a permission:** the address keeps working for whoever has the right.
+- **Files:** `custom/assets/` only, checked by content and size (PNG, JPEG, WebP, SVG, ICO, WOFF2); an SVG that runs code or loads something is refused. A logo on another website is refused in new brands; in an older project the name is shown instead, since the content security policy always blocked it.
+- **Fonts:** Geist, Inter, IBM Plex Sans Arabic, Cairo, Readex Pro, Rubik, Tajawal, and Lora with Noto Naskh Arabic: all SIL OFL 1.1, served by the project, never by a third party. Each has Latin and Arabic. Or a `.woff2` of the client's, for which the client holds the licence.
+- **No flash:** the server writes the colour, the font, the theme and the title into the page before any script runs.
+- **Alternatives:** writing into `custom/site/index.ts` (the client may have edited it); a table in the database (the client could change it, and a deployment would not carry it); a brand screen in the back office (refused by Luzi).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D160. Forgotten passwords and invitations
+
+- **One mechanism:** a link with 32 random bytes, of which the database keeps the hash. It works once: 30 minutes for a password, 3 days for an invitation. The secret is after `#`, so it reaches no log and no other site, and leaves the address bar when the page opens.
+- **Forgotten password:** the answer is the same, and given before the account is looked up. Three e-mails an hour per account, and a limit per address, both held under parallel requests. A new password ends every session and lifts a lockout; it does not sign in: the code by e-mail is still asked.
+- **Invitations:** by a super administrator, who can't give more than their own rights; void once that person is gone or no longer one. Sent again or cancelled from Team.
+- **`ADMIN_URL`:** links are built from this setting, never from the request's Host header. Without it, or without a mailer, both stay off and people are told to ask an administrator. **It must be set in production.**
+- **Alternatives:** guessing the address from the request (an attacker could receive the link); signing in at once after a reset (would skip the code).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D161. What is left to translate
+
+- **What:** for each language, the texts missing and those older than the default language's, in the lists, on the language tabs and in the editor, with a way to the next one. The default language's text is compared with the version the translation was made from, not dates.
+- **"Still fits":** marks a translation as checked, because correcting a typo would otherwise age every translation. Not written to the activity log.
+- **Limits:** versions are kept 30 at a time, so an older change is forgotten. The blocks added to a site page show it in the list and the page's editor, not in the blocks' own editor.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D162. One list of pages, a log in sentences, a dashboard of what waits
+
+- **Pages:** the site's pages and the built ones in one list, one row per page with its languages. The old address leads there; permissions are unchanged. Deleting a built page from the list takes all its languages, each of which the bin gives back.
+- **Activity:** a sentence per action in the reader's language, by day, with a link to what changed. Details nobody reads (counts, codes, network addresses) stay in the CSV export, as before. An action of the client's own code shows its code.
+- **Dashboard:** work not published, new submissions, data requests and their date, texts to translate, the last changes, shortcuts. Each only when the person may open it. Visits are not measured, so none are shown.
+- **Alternative:** the file, item and page counts it had before: they asked nothing of anyone.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D163. Contact details and search settings in new projects
+
+- **What:** two more groups of settings: phone, WhatsApp, e-mail, address, map, hours and social networks; and title pattern (`{page} | Name`), description and share image. Drafted and published like the others.
+- **Not for existing projects:** `custom/site/` is theirs. The site's front end applies them; FrescoKit ships none.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D164. Room for the media
+
+- **What:** `UPLOAD_MAX_TOTAL_MB`, off by default. The room is counted under a lock as files are recorded, so uploads sent together can't pass it; nothing of a refused upload stays.
+- **Unused files are not shown.** A file's address can be copied and used in the client's own code, its front end or an e-mail, and versions and the bin still name files no page shows: "unused" would sometimes be wrong, and would lead someone to delete a file in use.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D165. New blocks are offered only by a site that says it draws them
+
+- **What:** `builder: { library: 'full' }` in the site definition offers the nine new blocks, the pages made of them and the header's video. Without it, editors have the simple blocks. New projects have the line; an existing project gets it when its front end draws the blocks.
+- **Why:** FrescoKit ships no front end. An upgrade that offered the blocks by itself would let an editor publish a section that visitors never see, with no error anywhere.
+- **A page that holds such a block anyway** keeps it, its addresses are checked, and the editor says visitors may see nothing there. It is not blocked.
+- **`DEFAULT_BLOCKS` stays the simple ones**, for definitions that spread it; `ALL_BLOCKS` is every one.
+- **Alternatives:** a mark written by `frescokit upgrade` (projects upgraded by hand would miss it); asking the site which blocks it draws (no such answer exists yet); blocking publication (some sites draw them already).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D166. Ready-made blocks, video heroes and page templates
+
+- **What:** nine more blocks for the page builder (hero, banner, gallery, cards, faq, testimonials, figures, logos, map), six more ready-made pages, and a page header that takes a video.
+- **No front-end code shipped:** `packages/schema/BLOCKS.md` gives each block's data and an accessible HTML example. Which sites are offered the blocks is D165.
+- **Embeds:** YouTube, Vimeo and maps load only after the visitor's click (law 09-08); that is the site's responsibility.
+- **Autoplay:** video files only, muted, with a pause button, and never when the visitor asks for less motion.
+- **A site's own block** replaces a ready-made one of the same name.
+- **Alternative:** a rendering package, not before two client projects need it.
+- **Decided by:** Luzi (all four groups of blocks, 2026-12-21); details by Claude, open to review.
