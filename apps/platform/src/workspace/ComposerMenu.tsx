@@ -16,7 +16,8 @@ import type { MessageKey } from '@/i18n/messages';
 import { openSettingsAt } from '@/settings-link';
 import { PERMISSION_ICONS, type Permission, type useAtelierPermission } from './Choices';
 import { catalogOf, catalogOfFound, ServiceMark } from './ConnectorCatalog';
-import type { Connector, useActiveConnectors } from './Connectors';
+import { ConnectorDialog, type Managed } from './ConnectorDialog';
+import { useFoundConnectors, type Connector, type useActiveConnectors } from './Connectors';
 
 /** A connector's name in the menu, without the claude.ai prefix of the account's ones. */
 const shown = (c: Connector) => c.name.replace(/^claude\.ai:/, '');
@@ -60,6 +61,9 @@ export function ComposerMenu({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<'connectors' | 'permission' | null>(null);
+  /** The connector opened from the menu (D174). */
+  const [managed, setManaged] = useState<Connector | null>(null);
+  const found = useFoundConnectors();
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
 
@@ -80,6 +84,18 @@ export function ComposerMenu({
     setSide(null);
   };
   const off = connectors.all.length - connectors.names.length;
+  const managedNow: Managed | null = !managed
+    ? null
+    : managed.name.startsWith('claude.ai:')
+      ? {
+          found: (found.data ?? []).find((f) => f.source === 'claude-account' && f.name === shown(managed)) ?? {
+            name: shown(managed),
+            source: 'claude-account',
+            target: managed.url ?? '',
+            state: 'unknown',
+          },
+        }
+      : { saved: managed };
   const PermIcon = PERMISSION_ICONS[permission.permission];
 
   return (
@@ -213,16 +229,28 @@ export function ComposerMenu({
                 <div className="max-h-64 overflow-y-auto">
                   {connectors.all.length ? (
                     connectors.all.map((c) => (
-                      <div key={c.name} className="flex h-9 items-center justify-between gap-2 rounded-md px-2.5">
-                        <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                          <ServiceMark item={markOf(c)} name={shown(c)} className="size-5 rounded-md" />
+                      <div
+                        key={c.name}
+                        className="flex h-9 items-center justify-between gap-2 rounded-md px-2.5 transition-colors hover:bg-accent"
+                      >
+                        {/* its name opens it: disconnect, another account (D174) */}
+                        <button
+                          type="button"
+                          title={t('conn_open', { name: shown(c) })}
+                          onClick={() => {
+                            close();
+                            setManaged(c);
+                          }}
+                          className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <ServiceMark item={markOf(c)} name={shown(c)} target={c.url} className="size-5 rounded-md" />
                           <span className="truncate">{shown(c)}</span>
                           {c.name.startsWith('claude.ai:') ? (
                             <span className="shrink-0 text-[11px] text-foreground-subtle">
                               {t('ai_conn_claude_only')}
                             </span>
                           ) : null}
-                        </span>
+                        </button>
                         <Switch
                           checked={connectors.names.includes(c.name)}
                           onCheckedChange={() => connectors.toggle(c.name)}
@@ -293,6 +321,7 @@ export function ComposerMenu({
           </div>
         </PopoverContent>
       </Popover>
+      <ConnectorDialog shown={managedNow} onClose={() => setManaged(null)} />
       {/* the permission, when it is not the usual one, stays in sight beside the + */}
       {permission.permission !== 'edit' ? (
         <span

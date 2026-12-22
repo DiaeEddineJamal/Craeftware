@@ -15,6 +15,8 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **When an AI reaches its usage limit:** Sinopis says which limit and when it resets, keeps your request, and offers to continue with the other AI or at the reset time. It continues by itself only if you click for it, and you can cancel.
 - **Search inside past conversations:** Search in Sinopis and Ctrl+K now look in the messages too, and open the conversation at the one you pick.
 - **Name a file with @:** type @ and a few letters to pick one of the project's files, beside @Claude and @Codex. Files with secrets are not offered.
+- **Open any connector:** click one, in Settings or in the + of the message box, to see where it stands, disconnect it or use another account. Those of your Claude account are changed on claude.ai, a click away. Each now has its service's own logo, or its initial.
+- **Fixed in Sinopis:** a message appears the moment you send it, and a picture you sent opens full screen with a close button.
 - **Fixed:** a request could fail as it started when another program (an antivirus, a second FrescoKit window) was reading the same small file at that instant.
 - **The computer stays awake while an AI works** (Windows), and can sleep again right after. The screen may still turn off. On battery, Windows may still put it to sleep after a while. A switch in Sinopis settings turns it off.
 - **A page of Sinopis shortcuts:** `Ctrl /` opens it from anywhere, and the search (`Ctrl K`) finds it.

@@ -1740,3 +1740,17 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Why the blur was missing:** Chrome leaves out a backdrop blur inside a 3D transform when an ancestor clips to rounded corners. The card had `overflow-hidden` with `rounded-xl`; it no longer clips, and its picture area rounds its own top corners.
 - **What stays ours:** the project's colour (the original has black, white and blue), hover and open given by the whole card, no movement under reduced motion, and one perspective at every size, so a small folder keeps the proportions of the original's full-size one. The folder is larger (0.65 instead of 0.5) in a taller area. Its papers are clipped to the picture (square corners, which keep the blur), so the wave into the project takes them away with their folder.
 - **Decided by:** Luzi.
+
+## D174. A connector opens on a click; a message shows as it is sent
+
+- **What:** every connector, connected or not, opens from Settings → Connectors and from the + of Sinopis's message box, with its state and what can be done about its account:
+  - **added in FrescoKit** (a key): its switch, another account's key in place of the current one, or Disconnect, which erases the key after a confirmation;
+  - **in Claude Code's or Codex's own settings** (remote ones): Sign in, Disconnect and Use another account, through the CLIs' own `mcp login` and `mcp logout`. It changes them in the CLI too, and the window says so;
+  - **of the Claude account:** a link to claude.ai, and the list is read again on coming back. Claude Code itself refuses to sign these out: their sign-in is kept on claude.ai;
+  - **local programs of a CLI:** nothing to disconnect, and it says where they are set up.
+- **Claude Code's sign-in needs a real terminal.** On Windows it runs in a console of its own, minimized, closed when it ends. Elsewhere the page says to run it in a terminal (a TODO).
+- **Marks:** Simple Icons where it has the service; for those it has not, or has in one colour only, the service's drawing in `src/workspace/connector-logos/` (svgl, MIT, for Slack, Canva, Adobe, Playwright and Google's; Iconify's logos, CC0, for monday.com; theSVG, through Iconify, for Context7 and Google Docs). They are their owners' trademarks, used only to name the service. A service without one gets its initial on a tile in a colour of its own (the projects' pigments).
+- **Pictures sent in a message** open in the image viewer, with its X, instead of a new tab.
+- **A sent message** is in the thread, and its attachments leave the box, before the platform answers. When it is refused, both go back in the box.
+- **Alternatives:** a terminal library for the sign-in (a native module, which D115 avoids); fetching each service's icon from the web (tells others which connectors a person has).
+- **Decided by:** Luzi asked for the four; the ways are Claude's, open to review.

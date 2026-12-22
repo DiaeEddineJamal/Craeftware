@@ -3,7 +3,7 @@
  * a catalogue grouped by type (ConnectorCatalog) and one's own; and in the Atelier's composer, the ones switched on for this project's
  * conversations (kept per project). Secrets are typed here and never shown again.
  */
-import { ArrowsClockwise, ArrowUpRight, Check, MagnifyingGlass, Plug, Plus, Trash } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowUpRight, CaretRight, Check, MagnifyingGlass, Plug, Plus } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
@@ -25,11 +25,13 @@ import {
   catalogOf,
   catalogOfFound,
   CLAUDE_CONNECTORS_PAGE,
+  nameOfFound,
   ServiceMark,
   type CatalogItem,
   type Category,
   type Found,
 } from './ConnectorCatalog';
+import { ConnectorDialog, type Managed } from './ConnectorDialog';
 import { Spinner } from '@frescokit/ui/loader';
 import { useForgeSettings, useSaveForgeSettings } from './forge-settings';
 
@@ -52,11 +54,30 @@ export const useFoundConnectors = () =>
     staleTime: 120_000,
   });
 
-const linkButton =
+export const linkButton =
   'inline-flex h-8 w-fit items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium transition-colors hover:bg-accent';
+
+/** A connector's row: its name is the button, stretched over the whole row; the switch stays above it. */
+const rowClass =
+  'relative flex items-center gap-3 px-3 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40';
+const rowButton =
+  'min-w-0 flex-1 text-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset';
+const caret = 'size-3.5 shrink-0 text-foreground-subtle rtl:-scale-x-100';
 
 export const useConnectors = () =>
   useQuery({ queryKey: ['connectors'], queryFn: () => api<Connector[]>('/api/connectors') });
+
+/** Switches a connector on or off for new conversations. */
+export function useConnectorSwitch() {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (c: Connector) =>
+      api(`/api/connectors/${c.name}`, { method: 'PUT', body: { ...c, enabled: !c.enabled } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['connectors'] }),
+    onError: (e) => toast.error(t(errorKey(e))),
+  });
+}
 
 /** A connector of one's own: its fields, and its secret if it has one. */
 function AddConnector({ onDone }: { onDone(): void }) {
@@ -295,7 +316,7 @@ function ConnectDialog({ item, onClose }: { item: CatalogItem | null; onClose():
 
 /**
  * Settings → Connectors (D116), laid out like Claude's desktop app: the connectors added, each with its
- * service's mark and a switch for new conversations; then a catalogue of useful ones grouped by type,
+ * service's mark and a switch for new conversations, a click on any opening it (D174); then a catalogue of useful ones grouped by type,
  * searchable; and a connector of one's own.
  */
 export function ConnectorsSettings() {
@@ -307,19 +328,18 @@ export function ConnectorsSettings() {
   const [connecting, setConnecting] = useState<CatalogItem | null>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category | 'all'>('all');
-  const toggle = useMutation({
-    mutationFn: (c: Connector) =>
-      api(`/api/connectors/${c.name}`, { method: 'PUT', body: { ...c, enabled: !c.enabled } }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['connectors'] }),
-    onError: (e) => toast.error(t(errorKey(e))),
-  });
-  const remove = useMutation({
-    mutationFn: (name: string) => api(`/api/connectors/${name}`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['connectors'] }),
-    onError: (e) => toast.error(t(errorKey(e))),
-  });
+  const [shownNow, setShown] = useState<Managed | null>(null);
+  const toggle = useConnectorSwitch();
   const saved = list.data ?? [];
-  const added = new Set(saved.map((c) => c.name));
+  // the one open follows the list: signed in or out, it says so
+  const opened: Managed | null =
+    shownNow && 'found' in shownNow
+      ? {
+          found:
+            (found.data ?? []).find((f) => f.source === shownNow.found.source && f.name === shownNow.found.name) ??
+            shownNow.found,
+        }
+      : shownNow;
   const q = query.trim().toLowerCase();
   const matches = (label: string, lead: string) =>
     !q || label.toLowerCase().includes(q) || lead.toLowerCase().includes(q);
@@ -357,28 +377,22 @@ export function ConnectorsSettings() {
               .map((c) => {
                 const item = catalogOf(c.name);
                 return (
-                  <div key={c.name} className="flex items-center gap-3 px-3 py-2.5">
-                    <ServiceMark item={item} name={c.name} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{item?.label ?? c.name}</p>
-                      <p className="truncate font-mono text-[11px] text-foreground-subtle" dir="ltr">
+                  <div key={c.name} className={rowClass}>
+                    <ServiceMark item={item} name={c.name} target={c.url} />
+                    <button type="button" onClick={() => setShown({ saved: c })} className={rowButton}>
+                      <span className="block truncate text-sm font-medium">{item?.label ?? c.name}</span>
+                      <span className="block truncate font-mono text-[11px] text-foreground-subtle" dir="ltr">
                         {c.kind === 'stdio' ? [c.command, ...(c.args ?? [])].join(' ') : c.url}
-                      </p>
-                    </div>
-                    <Switch
-                      checked={c.enabled}
-                      aria-label={t('conn_enabled', { name: c.name })}
-                      onCheckedChange={() => toggle.mutate(c)}
-                    />
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('conn_remove', { name: c.name })}
-                      title={t('conn_remove', { name: c.name })}
-                      onClick={() => remove.mutate(c.name)}
-                    >
-                      <Trash />
-                    </Button>
+                      </span>
+                    </button>
+                    <span className="relative z-10 flex">
+                      <Switch
+                        checked={c.enabled}
+                        aria-label={t('conn_enabled', { name: c.name })}
+                        onCheckedChange={() => toggle.mutate(c)}
+                      />
+                    </span>
+                    <CaretRight aria-hidden className={caret} />
                   </div>
                 );
               })}
@@ -413,33 +427,29 @@ export function ConnectorsSettings() {
         ) : (found.data ?? []).length ? (
           <div className="divide-y rounded-xl border">
             {(found.data ?? [])
-              .filter((f) => matches(f.name, catalogOfFound(f)?.label ?? ''))
+              .filter((f) => matches(nameOfFound(f), catalogOfFound(f)?.label ?? ''))
               .map((f) => {
                 const item = catalogOfFound(f);
                 return (
-                  <div key={`${f.source}:${f.name}`} className="flex items-center gap-3 px-3 py-2.5">
-                    <ServiceMark item={item} name={f.name} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{f.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">
+                  <div key={`${f.source}:${f.name}`} className={rowClass}>
+                    <ServiceMark item={item} name={nameOfFound(f)} target={f.target} />
+                    <button type="button" onClick={() => setShown({ found: f })} className={rowButton}>
+                      <span className="block truncate text-sm font-medium">{nameOfFound(f)}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
                         {t(`cat_source_${f.source.replace(/-/g, '_')}` as MessageKey)}
-                      </p>
-                    </div>
+                      </span>
+                    </button>
                     {f.state === 'connected' ? (
                       <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
                         <span aria-hidden className="size-1.5 rounded-full bg-success" />
                         {t('cat_state_connected')}
                       </span>
-                    ) : f.state === 'needs-sign-in' && f.source === 'claude-account' ? (
-                      <a href={CLAUDE_CONNECTORS_PAGE} target="_blank" rel="noreferrer noopener" className={linkButton}>
-                        {t('cat_sign_in_short')}
-                        <ArrowUpRight aria-hidden className="size-3.5 rtl:-scale-x-100" />
-                      </a>
                     ) : (
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {t(`cat_state_${f.state.replace(/-/g, '_')}` as MessageKey)}
                       </span>
                     )}
+                    <CaretRight aria-hidden className={caret} />
                   </div>
                 );
               })}
@@ -484,30 +494,36 @@ export function ConnectorsSettings() {
               ) : null}
               <div className="grid gap-2 sm:grid-cols-2">
                 {items.map((item) => {
-                  const on = added.has(item.value.name);
-                  const already = (found.data ?? []).find((f) => catalogOfFound(f)?.id === item.id);
+                  const on = saved.find((c) => c.name === item.value.name);
+                  const already = (found.data ?? []).find(
+                    (f) => f.state === 'connected' && catalogOfFound(f)?.id === item.id,
+                  );
                   return (
                     <div
                       key={item.id}
-                      className="flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-accent/40"
+                      className="relative flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-accent/40"
                     >
                       <ServiceMark item={item} name={item.value.name} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{item.label}</p>
-                        <p className="line-clamp-2 text-xs text-pretty text-muted-foreground">{t(item.lead)}</p>
-                      </div>
-                      {on || already?.state === 'connected' ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          on ? setShown({ saved: on }) : already ? setShown({ found: already }) : setConnecting(item)
+                        }
+                        className={rowButton}
+                      >
+                        <span className="block truncate text-sm font-medium">{item.label}</span>
+                        <span className="line-clamp-2 text-xs text-pretty text-muted-foreground">{t(item.lead)}</span>
+                      </button>
+                      {on || already ? (
                         <span className="flex h-7 shrink-0 items-center gap-1 text-xs text-muted-foreground">
                           <Check aria-hidden weight="bold" className="size-3.5 text-primary" />
-                          {on
-                            ? t('cat_added')
-                            : t('cat_connected_in', { where: already!.source === 'codex' ? 'Codex' : 'Claude' })}
+                          {on ? t('cat_added') : t('cat_state_connected')}
                         </span>
                       ) : (
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 shrink-0"
+                          className="relative z-10 h-7 shrink-0"
                           onClick={() => setConnecting(item)}
                         >
                           {t('cat_connect')}
@@ -524,6 +540,7 @@ export function ConnectorsSettings() {
       </section>
 
       <ConnectDialog item={connecting} onClose={() => setConnecting(null)} />
+      <ConnectorDialog shown={opened} onClose={() => setShown(null)} onKey={setConnecting} />
       <Dialog open={custom} onOpenChange={setCustom}>
         <DialogContent className="max-w-[40rem] p-0">
           <DialogHeader className="px-5 pt-5">

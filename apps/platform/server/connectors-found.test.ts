@@ -1,6 +1,58 @@
 /* The connectors found in Claude Code and Codex (D116): their lists read as the CLIs write them. */
-import { describe, expect, it } from 'vitest';
-import { parseClaudeList, parseCodexConfig } from './connectors-found.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createFoundConnectors, parseClaudeList, parseCodexConfig } from './connectors-found.js';
+
+/** Signing in opens a console window, so only on Windows, where it is done that way. */
+describe.runIf(process.platform === 'win32')('their sign-in (D174)', () => {
+  let dir: string;
+  const asked = () => fs.readFileSync(path.join(dir, 'asked.txt'), 'utf8').split(/\r?\n/).filter(Boolean);
+  beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-found-'));
+    // a Claude Code installed by npm, which knows one remote server of its own, one local and one of the account
+    fs.writeFileSync(
+      path.join(dir, 'claude.cmd'),
+      [
+        '@echo off',
+        'if "%2"=="list" goto list',
+        '>>"%~dp0asked.txt" echo %*',
+        'if "%~3"=="broken" exit /b 1',
+        'exit /b 0',
+        ':list',
+        'echo plugin:eng:slack: https://mcp.slack.com/mcp (HTTP) - Connected',
+        'echo broken: https://broken.test/mcp (HTTP) - Connected',
+        'echo blender: uvx blender-mcp - Connected',
+        'echo claude.ai Vercel: https://mcp.vercel.com - Connected',
+      ].join('\r\n'),
+    );
+  });
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const found = () =>
+    createFoundConnectors(
+      { ...process.env, PATH: `${dir};${process.env.PATH}`, Path: undefined, CODEX_HOME: dir },
+      async () => true,
+    );
+
+  it('ends and starts through the CLI’s own commands, another account being both', async () => {
+    await found().signOut('claude', 'plugin:eng:slack');
+    await found().signIn('claude', 'plugin:eng:slack', true);
+    expect(asked()).toEqual([
+      'mcp logout "plugin:eng:slack"',
+      'mcp logout "plugin:eng:slack"',
+      'mcp login "plugin:eng:slack"',
+    ]);
+  });
+
+  it('says when it failed, and is refused for what has no account here', async () => {
+    await expect(found().signIn('claude', 'broken')).rejects.toThrow('connector_sign_in_failed');
+    await expect(found().signOut('claude', 'broken')).rejects.toThrow('connector_sign_out_failed');
+    await expect(found().signOut('claude', 'blender')).rejects.toThrow('connector_no_account');
+    await expect(found().signOut('claude-account', 'Vercel')).rejects.toThrow('connector_no_account');
+    await expect(found().signOut('claude', 'x" & calc')).rejects.toThrow('connector_unknown');
+  });
+});
 
 describe('connectors already set up', () => {
   it('reads Claude Code’s list: account connectors, their state, and its own servers', () => {

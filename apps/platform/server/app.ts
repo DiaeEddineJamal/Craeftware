@@ -1161,6 +1161,16 @@ export function createPlatform({
   api.get('/connectors/found', async (req, res) => {
     res.json(await found.list(req.query.refresh === '1'));
   });
+  /** Sign in to one of them, as a job (the browser opens), or out of it (D174). */
+  api.post('/connectors/found/sign-in', (req, res) => {
+    const { source, name, other } = req.body ?? {};
+    const job = jobs.start('connector-sign-in', () => found.signIn(source, name, other === true));
+    res.json({ job: job.id });
+  });
+  api.post('/connectors/found/sign-out', async (req, res) => {
+    await found.signOut(req.body?.source, req.body?.name);
+    res.json({ ok: true });
+  });
   api.post('/connectors', (req, res) => {
     res.json(forPage(connectors.put(req.body)));
   });

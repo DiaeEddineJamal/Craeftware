@@ -859,7 +859,6 @@ export const messages = {
     ar: 'أو بمفتاح، لـ Claude Code وCodex',
   },
   cat_get_key: { fr: 'Créer une clé sur {name}', en: 'Create a key on {name}', ar: 'أنشئ مفتاحًا على {name}' },
-  cat_connected_in: { fr: 'Connecté dans {where}', en: 'Connected in {where}', ar: 'متصل في {where}' },
   cat_search: { fr: 'Rechercher un connecteur', en: 'Search connectors', ar: 'ابحث عن موصل' },
   cat_custom: { fr: 'Ajouter un connecteur personnalisé', en: 'Add custom connector', ar: 'إضافة موصل مخصص' },
   cat_custom_lead: {
@@ -1009,7 +1008,101 @@ export const messages = {
     en: '{name} on for new conversations',
     ar: '{name} مفعّل للمحادثات الجديدة',
   },
-  conn_remove: { fr: 'Retirer {name}', en: 'Remove {name}', ar: 'إزالة {name}' },
+  conn_open: {
+    fr: 'Ouvrir {name}',
+    en: 'Open {name}',
+    ar: 'فتح {name}',
+  },
+  conn_own: {
+    fr: 'Ajouté par vous, pour tous les projets.',
+    en: 'Added by you, for every project.',
+    ar: 'أضفته أنت، لكل المشاريع.',
+  },
+  conn_on_new: {
+    fr: 'Allumé pour les nouvelles conversations',
+    en: 'On for new conversations',
+    ar: 'مفعّل للمحادثات الجديدة',
+  },
+  conn_disconnect: {
+    fr: 'Déconnecter',
+    en: 'Disconnect',
+    ar: 'قطع الاتصال',
+  },
+  conn_disconnected: {
+    fr: '{name} est déconnecté',
+    en: '{name} disconnected',
+    ar: 'قُطع اتصال {name}',
+  },
+  conn_other_account: {
+    fr: 'Utiliser un autre compte',
+    en: 'Use another account',
+    ar: 'استخدام حساب آخر',
+  },
+  conn_other_key_lead: {
+    fr: 'Collez la clé ({name}) de l’autre compte : elle remplace celle d’aujourd’hui.',
+    en: 'Paste the other account’s key ({name}): it replaces the current one.',
+    ar: 'الصق مفتاح الحساب الآخر ({name}): يحل محل المفتاح الحالي.',
+  },
+  conn_replace_key: {
+    fr: 'Remplacer',
+    en: 'Replace',
+    ar: 'استبدال',
+  },
+  conn_key_replaced: {
+    fr: '{name} utilise la nouvelle clé',
+    en: '{name} now uses the new key',
+    ar: 'يستخدم {name} المفتاح الجديد الآن',
+  },
+  conn_sure: {
+    fr: 'Déconnecter {name} pour tous les projets ? Vous pourrez l’ajouter à nouveau.',
+    en: 'Disconnect {name} for every project? You can add it again later.',
+    ar: 'قطع اتصال {name} عن كل المشاريع؟ يمكنك إضافته لاحقًا.',
+  },
+  conn_sure_key: {
+    fr: 'Déconnecter {name} pour tous les projets ? Sa clé est effacée de cet ordinateur : il faudra la redonner pour le reconnecter.',
+    en: 'Disconnect {name} for every project? Its key is erased from this computer: you will need it again to reconnect.',
+    ar: 'قطع اتصال {name} عن كل المشاريع؟ يُحذف مفتاحه من هذا الحاسوب، وستحتاج إليه لإعادة الاتصال.',
+  },
+  conn_account_lead: {
+    fr: '{name} est connecté par votre compte Claude. Déconnectez-le ou changez de compte sur claude.ai, dans vos connecteurs : cette page se met à jour à votre retour.',
+    en: '{name} is connected through your Claude account. Disconnect it or switch accounts on claude.ai, in your connectors: this page updates when you come back.',
+    ar: '{name} متصل عبر حسابك في Claude. اقطع اتصاله أو غيّر الحساب من موصلاتك على claude.ai: تتحدث هذه الصفحة عند عودتك.',
+  },
+  conn_manage_claude: {
+    fr: 'Gérer sur claude.ai',
+    en: 'Manage on claude.ai',
+    ar: 'الإدارة على claude.ai',
+  },
+  conn_cli_lead: {
+    fr: 'Sa connexion est celle de {where} : la changer ici la change aussi dans {where}.',
+    en: 'Its sign-in belongs to {where}: changing it here changes it in {where} too.',
+    ar: 'تسجيل دخوله تابع لـ {where}: تغييره هنا يغيّره في {where} أيضًا.',
+  },
+  conn_local: {
+    fr: 'Il tourne sur cet ordinateur, sans compte à déconnecter. Il se règle dans {where}.',
+    en: 'It runs on this computer, with no account to disconnect. It is set up in {where}.',
+    ar: 'يعمل على هذا الحاسوب دون حساب لقطع اتصاله. يُضبط من {where}.',
+  },
+  conn_use_key: {
+    fr: 'Utiliser une clé',
+    en: 'Use a key instead',
+    ar: 'استخدام مفتاح',
+  },
+  conn_finish_in_browser: {
+    fr: 'Terminez la connexion dans votre navigateur…',
+    en: 'Finish signing in in your browser…',
+    ar: 'أكمل تسجيل الدخول في متصفحك…',
+  },
+  conn_checking: {
+    fr: 'Vérification…',
+    en: 'Checking…',
+    ar: 'جارٍ التحقق…',
+  },
+  conn_signed_in: {
+    fr: 'Connecté à {name}',
+    en: 'Signed in to {name}',
+    ar: 'سُجّل الدخول إلى {name}',
+  },
   conn_menu: { fr: 'Connecteurs allumés : {n}', en: 'Connectors on: {n}', ar: 'الموصلات المفعّلة: {n}' },
   conn_guide_playwright: {
     fr: 'Un navigateur que l’IA pilote pour vérifier ses changements. Rien à configurer : il s’installe au premier usage.',
@@ -2575,6 +2668,31 @@ export const messages = {
     fr: 'Connecteur invalide : un nom simple (lettres, chiffres, tirets), une commande et des arguments sans espaces ni guillemets, ou une adresse https.',
     en: 'Invalid connector: a simple name (letters, digits, dashes), a command and arguments without spaces or quotes, or an https address.',
     ar: 'موصل غير صالح: اسم بسيط (حروف وأرقام وشرطات)، وأمر ووسائط بلا مسافات أو علامات اقتباس، أو عنوان https.',
+  },
+  error_connector_unknown: {
+    fr: 'Ce connecteur n’est plus là. Vérifiez à nouveau la liste.',
+    en: 'This connector is no longer there. Check the list again.',
+    ar: 'هذا الموصل لم يعد موجودًا. تحقق من القائمة مجددًا.',
+  },
+  error_connector_no_account: {
+    fr: 'Ce connecteur n’a pas de compte à changer ici.',
+    en: 'This connector has no account to change here.',
+    ar: 'لا حساب لهذا الموصل يمكن تغييره هنا.',
+  },
+  error_connector_sign_in_terminal: {
+    fr: 'Claude Code demande un terminal pour cette connexion : lancez claude mcp login dans le vôtre.',
+    en: 'Claude Code needs a terminal for this sign-in: run claude mcp login in yours.',
+    ar: 'يحتاج Claude Code إلى طرفية لتسجيل الدخول هذا: شغّل claude mcp login في طرفيتك.',
+  },
+  error_connector_sign_in_failed: {
+    fr: 'La connexion n’a pas abouti. Réessayez, et terminez-la dans le navigateur.',
+    en: 'The sign-in did not finish. Try again, and complete it in the browser.',
+    ar: 'لم يكتمل تسجيل الدخول. حاول مجددًا وأكمله في المتصفح.',
+  },
+  error_connector_sign_out_failed: {
+    fr: 'La déconnexion n’a pas abouti. Réessayez.',
+    en: 'Could not disconnect. Try again.',
+    ar: 'تعذّر قطع الاتصال. حاول مجددًا.',
   },
   error_connector_exists: {
     fr: 'Un connecteur porte déjà ce nom.',

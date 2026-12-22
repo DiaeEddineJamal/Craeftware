@@ -1,20 +1,33 @@
 /*
  * The connectors FrescoKit offers ready-made (DECISIONS.md D116), grouped by what they are for, each
- * with its service's own mark (Simple Icons, CC0) and the command or address its makers publish. A
- * connector that needs a key says which and where it comes from; the key is typed once and kept in
+ * with its service's own mark (Simple Icons, CC0; connector-logos/ for those it has not, D174) and the
+ * command or address its makers publish. A connector that needs a key says which and where it comes from; the key is typed once and kept in
  * the platform's data.
  */
-import { MaskHappy } from '@phosphor-icons/react';
 import type { SVGProps } from 'react';
 import {
+  siAsana,
+  siAtlassian,
+  siBlender,
+  siBox,
+  siClaude,
   siCloudflare,
+  siDatadog,
+  siElevenlabs,
   siFigma,
   siGithub,
+  siGooglebigquery,
   siGooglechrome,
+  siHubspot,
+  siIntercom,
   siLinear,
   siNeon,
   siNotion,
+  siOdoo,
+  siPagerduty,
+  siRender,
   siSentry,
+  siShadcnui,
   siStripe,
   siSupabase,
   siVercel,
@@ -22,10 +35,26 @@ import {
 } from 'simple-icons';
 import { cn } from '@frescokit/ui/lib/utils';
 import type { MessageKey } from '@/i18n/messages';
+import { pigmentOf } from '@/Monogram';
 import type { Connector } from './Connectors';
+import adobe from './connector-logos/adobe.svg';
+import canva from './connector-logos/canva.svg';
+import context7 from './connector-logos/context7.svg';
+import gmail from './connector-logos/gmail.svg';
+import googleCalendar from './connector-logos/google-calendar.svg';
+import googleDocs from './connector-logos/google-docs.svg';
+import googleDrive from './connector-logos/drive.svg';
+import googleSheets from './connector-logos/google-sheets.svg';
+import googleSlides from './connector-logos/google-slides.svg';
+import monday from './connector-logos/monday.svg';
+import playwright from './connector-logos/playwright.svg';
+import slack from './connector-logos/slack.svg';
 
 export type Category = 'data' | 'deploy' | 'code' | 'browser' | 'design' | 'docs' | 'work';
 export const CATEGORIES: Category[] = ['data', 'deploy', 'code', 'browser', 'design', 'docs', 'work'];
+
+/** A mark from Simple Icons, or the address of a drawing. */
+type Logo = SimpleIcon | string;
 
 export type CatalogItem = {
   id: string;
@@ -41,7 +70,7 @@ export type CatalogItem = {
   account?: string;
   /** The connector to save; secret is the name of the environment variable that holds its key. */
   value: Omit<Connector, 'enabled' | 'env'> & { secret?: string };
-  icon: SimpleIcon | 'playwright' | 'context7';
+  icon: Logo;
 };
 
 export const CATALOG: CatalogItem[] = [
@@ -142,7 +171,7 @@ export const CATALOG: CatalogItem[] = [
     label: 'Playwright',
     category: 'browser',
     lead: 'cat_playwright',
-    icon: 'playwright',
+    icon: playwright,
     value: { name: 'playwright', kind: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'] },
   },
   {
@@ -168,7 +197,7 @@ export const CATALOG: CatalogItem[] = [
     label: 'Context7',
     category: 'docs',
     lead: 'cat_context7',
-    icon: 'context7',
+    icon: context7,
     value: { name: 'context7', kind: 'http', url: 'https://mcp.context7.com/mcp' },
   },
   {
@@ -235,15 +264,55 @@ export type Found = {
   state: 'connected' | 'needs-sign-in' | 'failed' | 'unknown';
 };
 
+/** Its name to read: a Claude Code plugin's server is "plugin:engineering:slack". */
+export const nameOfFound = (f: Pick<Found, 'name'>) => {
+  const own = f.name.startsWith('plugin:') ? f.name.split(':').at(-1)! : f.name;
+  return own === f.name ? own : own.charAt(0).toUpperCase() + own.slice(1);
+};
+
 /** The catalogue entry a found connector is, by its address or its name. */
-export const catalogOfFound = (f: Found) =>
-  CATALOG.find(
+export const catalogOfFound = (f: Found) => {
+  const name = nameOfFound(f).toLowerCase();
+  return CATALOG.find(
     (c) =>
       (c.account && f.target.includes(c.account)) ||
       (c.value.url && f.target.startsWith(c.value.url)) ||
-      c.label.toLowerCase() === f.name.toLowerCase() ||
-      c.value.name === f.name.toLowerCase(),
+      c.label.toLowerCase() === name ||
+      c.value.name === name,
   );
+};
+
+/** The marks of services outside the catalogue, by the connector's name or its makers' address. */
+const LOGOS: [RegExp, Logo][] = [
+  [/^slack$|mcp\.slack\.com/i, slack],
+  [/^eleven ?labs|\.elevenlabs\.io/i, siElevenlabs],
+  [/^gmail$|gmailmcp\.googleapis/i, gmail],
+  [/^google drive$|drivemcp\.googleapis/i, googleDrive],
+  [/^google calendar$|calendarmcp\.googleapis/i, googleCalendar],
+  [/^google sheets$|sheetsmcp\.googleapis/i, googleSheets],
+  [/^google slides$|slidesmcp\.googleapis/i, googleSlides],
+  [/^google docs$|docsmcp\.googleapis/i, googleDocs],
+  [/bigquery/i, siGooglebigquery],
+  [/^canva$|mcp\.canva\.com/i, canva],
+  [/^monday(\.com)?$|mcp\.monday\.com/i, monday],
+  [/^adobe\b|\.adobe\.io/i, adobe],
+  [/^(atlassian|jira|confluence)\b|mcp\.atlassian\.com/i, siAtlassian],
+  [/^asana$|mcp\.asana\.com/i, siAsana],
+  [/^box$|mcp\.box\.com/i, siBox],
+  [/^cloudflare\b|mcp\.cloudflare\.com/i, siCloudflare],
+  [/^datadog$|mcp\.datadoghq\.com/i, siDatadog],
+  [/^hubspot$|mcp\.hubspot\.com/i, siHubspot],
+  [/^intercom$|mcp\.intercom\.com/i, siIntercom],
+  [/^odoo\b/i, siOdoo],
+  [/^pagerduty$|mcp\.pagerduty\.com/i, siPagerduty],
+  [/^render$|mcp\.render\.com/i, siRender],
+  [/^shadcn/i, siShadcnui],
+  [/^blender\b/i, siBlender],
+  // Claude's own: Meetings, Claude Docs, Claude Data
+  [/\/\/api\.anthropic\.com\//i, siClaude],
+];
+const logoOf = (name: string, target = ''): Logo | undefined =>
+  LOGOS.find(([is]) => is.test(name) || is.test(target))?.[1];
 
 /** The catalogue entry a saved connector came from, by its name. */
 export const catalogOf = (name: string) => CATALOG.find((c) => c.value.name === name);
@@ -255,31 +324,52 @@ const tooDark = (hex: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 70;
 };
 
-/** A service's mark on its tile; a plug-shaped tile for a connector of one's own. */
-export function ServiceMark({ item, name, className }: { item?: CatalogItem; name: string; className?: string }) {
-  const tile = cn('grid shrink-0 place-items-center rounded-lg border bg-background', className ?? 'size-9');
-  if (!item)
+/**
+ * A service's own mark on its tile. One nobody drew a mark for gets its initial, on a tile tinted with a
+ * colour of its own (the projects' pigments, so it never changes).
+ */
+export function ServiceMark({
+  item,
+  name,
+  target,
+  className,
+}: {
+  item?: CatalogItem;
+  name: string;
+  /** The connector's address, which tells the service whatever it was named. */
+  target?: string;
+  className?: string;
+}) {
+  const tile = cn('grid shrink-0 place-items-center overflow-hidden rounded-lg border', className ?? 'size-9');
+  const icon = item?.icon ?? logoOf(name, target);
+  if (!icon) {
+    const pigment = pigmentOf(name);
     return (
-      <span aria-hidden className={cn(tile, 'font-mono text-xs font-semibold text-muted-foreground uppercase')}>
-        {name.slice(0, 2)}
+      <span
+        aria-hidden
+        className={cn(tile, '@container border-transparent')}
+        style={{
+          background: `linear-gradient(160deg, color-mix(in oklab, ${pigment} 78%, white), ${pigment})`,
+          boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.22)',
+        }}
+      >
+        <span className="text-[46cqw] leading-none font-semibold text-white">
+          {(name.replace(/[^\p{L}\p{N}]/gu, '')[0] ?? '?').toUpperCase()}
+        </span>
       </span>
     );
-  if (item.icon === 'playwright')
-    return (
-      <span aria-hidden className={tile}>
-        <MaskHappy weight="fill" className="size-[55%] text-[#2EAD33]" />
-      </span>
-    );
-  if (item.icon === 'context7')
-    return (
-      <span aria-hidden className={cn(tile, 'font-mono text-[11px] font-bold text-foreground')}>
-        C7
-      </span>
-    );
-  const icon = item.icon;
+  }
   return (
-    <span aria-hidden className={tile}>
-      <BrandSvg icon={icon} className="size-[55%]" style={tooDark(icon.hex) ? undefined : { color: `#${icon.hex}` }} />
+    <span aria-hidden className={cn(tile, 'bg-background')}>
+      {typeof icon === 'string' ? (
+        <img src={icon} alt="" draggable={false} className="size-[60%] object-contain" />
+      ) : (
+        <BrandSvg
+          icon={icon}
+          className="size-[55%]"
+          style={tooDark(icon.hex) ? undefined : { color: `#${icon.hex}` }}
+        />
+      )}
     </span>
   );
 }
