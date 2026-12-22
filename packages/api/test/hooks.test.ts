@@ -64,7 +64,7 @@ const news = (title: string, extra: Record<string, unknown> = {}, lang = 'fr') =
   env.req('POST', '/api/admin/collections/news', {
     token,
     headers: { 'accept-language': lang },
-    body: { title: { fr: title }, ...extra },
+    body: { title: { fr: title }, _published: true, ...extra },
   });
 
 describe('before hooks', () => {
@@ -137,6 +137,7 @@ describe('before hooks', () => {
   it('adjust a settings group', async () => {
     const r = await env.req('PUT', '/api/admin/settings/site', { token, body: { data: { name: { fr: '  Démo  ' } } } });
     expect(r.status).toBe(200);
+    expect((await env.req('POST', '/api/admin/settings/site/publish', { token })).status).toBe(200);
     const row = await env.api.db.one<any>("SELECT data FROM settings WHERE key = 'site'");
     expect(JSON.stringify(row.data.name)).not.toContain('  ');
   });

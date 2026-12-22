@@ -240,6 +240,44 @@ CREATE TABLE sessions (
 CREATE INDEX sessions_admin_idx ON sessions (admin_id);
 `,
   },
+  {
+    id: 5,
+    name: 'drafts',
+    // drafts and Publish everywhere (drafts.ts): the columns there were are what is online, so what
+    // is published stays published and what was a draft stays one. An item someone took off the site
+    // is told from one never published by the activity log.
+    sql: `
+ALTER TABLE pages
+  ADD COLUMN draft JSONB, ADD COLUMN draft_at TIMESTAMPTZ, ADD COLUMN draft_by TEXT,
+  ADD COLUMN published_at TIMESTAMPTZ, ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE settings
+  ADD COLUMN draft JSONB, ADD COLUMN draft_at TIMESTAMPTZ, ADD COLUMN draft_by TEXT,
+  ADD COLUMN published_at TIMESTAMPTZ, ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE entries
+  ADD COLUMN draft JSONB, ADD COLUMN draft_at TIMESTAMPTZ, ADD COLUMN draft_by TEXT,
+  ADD COLUMN published_at TIMESTAMPTZ, ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE custom_pages
+  ADD COLUMN draft JSONB, ADD COLUMN draft_at TIMESTAMPTZ, ADD COLUMN draft_by TEXT,
+  ADD COLUMN published_at TIMESTAMPTZ, ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE page_blocks
+  ADD COLUMN draft JSONB, ADD COLUMN draft_at TIMESTAMPTZ, ADD COLUMN draft_by TEXT,
+  ADD COLUMN published_at TIMESTAMPTZ, ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+
+UPDATE pages SET published_at = updated_at;
+UPDATE settings SET published_at = updated_at;
+UPDATE page_blocks SET published_at = updated_at;
+UPDATE entries e SET published_at = e.updated_at
+ WHERE e.published OR EXISTS (
+   SELECT 1 FROM audit_logs a
+    WHERE a.action = 'entry.unpublish' AND a.section = 'collection:' || e.collection AND a.target_id = e.id::text);
+UPDATE custom_pages p SET published_at = p.updated_at
+ WHERE p.published OR EXISTS (
+   SELECT 1 FROM audit_logs a WHERE a.action = 'cpage.unpublish' AND a.target_id = p.id::text);
+
+ALTER TABLE revisions ADD COLUMN meta JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE custom_page_previews ADD COLUMN seen_at TIMESTAMPTZ;
+`,
+  },
 ];
 
 /** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */

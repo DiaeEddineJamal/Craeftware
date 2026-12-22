@@ -16,18 +16,21 @@ import { Router, type Request, type Response } from 'express';
 import type { ContentStore } from '../content.js';
 import { contentLocale, fail, param, type Ctx } from '../http.js';
 import { t } from '../messages.js';
+import { cleanSectionAddresses } from '../security/addresses.js';
 import { plain } from '../security/audit.js';
 import type { BlockStore } from './custom-pages.js';
+import type { Preview, PreviewStore } from './preview.js';
 
-/** Resolve the request's language and say so in the response headers. */
-function useLocale(site: Site, req: Request, res: Response) {
-  const locale = contentLocale(site, req);
+/** Resolve the request's language and say so in the response headers. A preview's is the one being edited. */
+function useLocale(site: Site, req: Request, res: Response, preview?: Preview | null) {
+  const asked = typeof req.query.locale === 'string' ? site.locale(req.query.locale) : undefined;
+  const locale = !asked && preview ? preview.locale : contentLocale(site, req);
   res.setHeader('Content-Language', locale);
   res.vary('Accept-Language');
   return { locale, dir: site.locale(locale)?.dir ?? 'ltr' };
 }
 
-export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore): Router {
+export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore, previews: PreviewStore): Router {
   const r = Router();
   const { db, site } = ctx;
 
@@ -40,12 +43,25 @@ export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore):
 
   /** Public settings, the header and footer with the links of custom pages merged in, the "see also" bands. */
   r.get('/bootstrap', async (req, res) => {
-    const { locale, dir } = useLocale(site, req, res);
+    const preview = await previews.read(res, req.query.draft);
+    const { locale, dir } = useLocale(site, req, res, preview);
     const publicDefs = site.settings.filter((s) => s.public);
-    const [values, pages] = await Promise.all([
-      Promise.all(publicDefs.map(async (s) => store.resolve(s.fields, await store.readSettings(s.key), locale))),
+    const value = async (key: string) =>
+      preview?.kind === 'settings' && preview.key === key
+        ? store.settingsData(key, preview.data)
+        : store.readSettings(key);
+    const [values, published] = await Promise.all([
+      Promise.all(publicDefs.map(async (s) => store.resolve(s.fields, await value(s.key), locale))),
       blocks.publishedPages(locale),
     ]);
+    // a built page being previewed brings its links with it
+    const pages =
+      preview?.kind === 'custom-page' && preview.locale === locale
+        ? [
+            ...published.filter((p) => p.id !== preview.id),
+            blocks.publicOut({ id: preview.id, locale, ...preview.page }),
+          ]
+        : published;
     const settings: Record<string, any> = Object.fromEntries(publicDefs.map((s, i) => [s.key, values[i]]));
     const { header, footer, pageLinks } = blocks.applyPlacements(settings.header, settings.footer, pages);
     if (settings.header) settings.header = header;
@@ -61,24 +77,23 @@ export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore):
     });
   });
 
-  /** Unsaved content sent by the back-office editor for its live preview (?draft=<token>, valid two hours). */
-  async function pageDraft(slug: string, token: unknown): Promise<any | null> {
-    if (typeof token !== 'string' || !token) return null;
-    const row = await db.one<any>('SELECT data FROM custom_page_previews WHERE token = $1 AND expires_at > now()', [
-      token.slice(0, 80),
-    ]);
-    return row?.data?.kind === 'page' && row.data.slug === slug ? row.data.data : null;
-  }
-
   r.get('/pages/:slug', async (req, res) => {
     const def = site.page(param(req, 'slug')) ?? fail(404, 'page_unknown');
-    const { locale, dir } = useLocale(site, req, res);
-    const [page, added, draft] = await Promise.all([
+    const found = await previews.read(res, req.query.draft);
+    const { locale, dir } = useLocale(site, req, res, found);
+    // the preview of something else (the menu) leaves this page as it is online
+    const preview = found?.kind === 'page' && found.slug === def.slug ? found : null;
+    const [online, work, added] = await Promise.all([
       store.readPage(def.slug),
-      blocks.pageBlocks(def.slug, locale),
-      pageDraft(def.slug, req.query.draft),
+      preview ? store.workPage(def.slug) : null,
+      preview
+        ? previews.sectionsOf(preview, locale).then((s) => cleanSectionAddresses(site.builder, s))
+        : blocks.pageBlocks(def.slug, locale),
     ]);
-    const data = store.resolve(site.pageFields(def.slug), draft ?? page.data, locale);
+    const page = preview
+      ? { data: preview.data ?? work!.data, seo: preview.seo ?? work!.seo }
+      : { data: online.data, seo: online.seo };
+    const data = store.resolve(site.pageFields(def.slug), page.data, locale);
     res.json({
       slug: def.slug,
       locale,
@@ -86,28 +101,43 @@ export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore):
       // sections added in the back office travel with the content
       data: added.length ? { ...data, _blocks: added } : data,
       seo: store.resolve(site.builder.seoFields, page.seo, locale),
-      updatedAt: page.updatedAt,
+      updatedAt: online.updatedAt,
     });
   });
 
+  /** The item being previewed, as a row, when it belongs to this collection. */
+  const previewed = (preview: Preview | null, def: CollectionDef) =>
+    preview?.kind === 'entry' && preview.collection === def.name
+      ? { id: preview.id, slug: preview.slug, data: preview.data }
+      : null;
+
   r.get('/collections/:name', async (req, res) => {
     const def = site.collection(param(req, 'name')) ?? fail(404, 'collection_unknown');
-    const { locale } = useLocale(site, req, res);
+    const preview = await previews.read(res, req.query.draft);
+    const { locale } = useLocale(site, req, res, preview);
     const rows = await db.q(
       'SELECT * FROM entries WHERE collection = $1 AND published = true ORDER BY sort ASC, id ASC',
       [def.name],
     );
+    const draft = previewed(preview, def);
+    const at = draft ? rows.findIndex((row) => row.id === draft.id) : -1;
+    if (draft) rows.splice(at < 0 ? rows.length : at, at < 0 ? 0 : 1, draft);
     res.json(rows.map((row) => entry(def, row, locale)));
   });
 
   r.get('/collections/:name/:slug', async (req, res) => {
     const def = site.collection(param(req, 'name')) ?? fail(404, 'collection_unknown');
-    const { locale } = useLocale(site, req, res);
+    const preview = await previews.read(res, req.query.draft);
+    const { locale } = useLocale(site, req, res, preview);
+    const slug = param(req, 'slug');
+    const draft = previewed(preview, def);
     const row =
-      (await db.one('SELECT * FROM entries WHERE collection = $1 AND slug = $2 AND published = true', [
-        def.name,
-        param(req, 'slug'),
-      ])) ?? fail(404, 'not_found');
+      (draft?.slug === slug
+        ? draft
+        : await db.one('SELECT * FROM entries WHERE collection = $1 AND slug = $2 AND published = true', [
+            def.name,
+            slug,
+          ])) ?? fail(404, 'not_found');
     res.json(entry(def, row, locale));
   });
 

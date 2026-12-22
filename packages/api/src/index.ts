@@ -25,6 +25,9 @@ import { authenticate, checkSession, errorHandler, fail, need, type Ctx } from '
 import { migrate, MIGRATIONS } from './migrations.js';
 import { authRoutes } from './routes/auth.js';
 import { contentRoutes } from './routes/content.js';
+import { binRoutes } from './routes/bin.js';
+import { linkRoutes } from './routes/links.js';
+import { previewRoutes, previewStore } from './routes/preview.js';
 import { blockStore, customPageRoutes, publicCustomPageRoutes } from './routes/custom-pages.js';
 import { mediaRoutes } from './routes/media.js';
 import { publicRoutes } from './routes/public.js';
@@ -133,6 +136,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
   };
   const store = contentStore(site, db);
   const blocks = blockStore(ctx);
+  const previews = previewStore(ctx, store, blocks);
 
   const app = express();
   app.set('trust proxy', opts.trustProxy);
@@ -193,14 +197,17 @@ export function createApi(site: Site, options: ApiOptions): Api {
     });
   });
   app.use('/api/auth', authRoutes(ctx));
-  app.use('/api/public', publicRoutes(ctx, store, blocks));
-  app.use('/api/public', publicCustomPageRoutes(ctx, blocks));
+  app.use('/api/public', publicRoutes(ctx, store, blocks, previews));
+  app.use('/api/public', publicCustomPageRoutes(ctx, blocks, previews));
   app.use('/api/public', publicSubmissionRoutes(ctx, blocks));
   app.use('/api/public', publicPrivacyRoutes(ctx));
 
   const admin = express.Router();
   admin.use(authenticate(ctx));
-  admin.use(contentRoutes(ctx, store, options.externalCollections, options.upstream));
+  admin.use(previewRoutes(ctx, previews));
+  admin.use(binRoutes(ctx, store));
+  admin.use(linkRoutes(ctx, store));
+  admin.use(contentRoutes(ctx, store, blocks, options.externalCollections, options.upstream));
   admin.use(mediaRoutes(ctx));
   admin.use(adminSubmissionRoutes(ctx));
   admin.use(adminPrivacyRoutes(ctx));
@@ -275,7 +282,7 @@ export function createApi(site: Site, options: ApiOptions): Api {
           const slug = store.entrySlug(def, data);
           if (slug !== null) data.slug = slug;
           const row = await db.one<{ id: number }>(
-            'INSERT INTO entries (collection, slug, data, sort, published) VALUES ($1, $2, $3, $4, true) RETURNING id',
+            'INSERT INTO entries (collection, slug, data, sort, published, published_at) VALUES ($1, $2, $3, $4, true, now()) RETURNING id',
             [def.name, slug, JSON.stringify(data), i + 1],
           );
           if (slug === '')
@@ -319,6 +326,7 @@ export {
 export { checkSecret, parseTrustProxy, type ApiOptions, type Logger } from './config.js';
 export type { AdminOptions } from './admin.js';
 export type { CollectionActions } from './collections.js';
+export type { DocState, DocStatus } from './drafts.js';
 export { UPSTREAM_HEADERS, upstreamReady, type Upstream } from './forward.js';
 export { t as translate, type MessageKey } from './messages.js';
 export { Db } from './db.js';

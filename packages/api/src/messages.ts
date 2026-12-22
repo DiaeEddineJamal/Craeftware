@@ -311,6 +311,16 @@ const catalogue = {
   },
 
   // ---- custom pages and page blocks
+  edit_conflict: {
+    fr: '{by} a modifié ce contenu pendant que vous travailliez.',
+    en: '{by} changed this content while you were working.',
+    ar: 'قام {by} بتعديل هذا المحتوى أثناء عملك.',
+  },
+  edit_conflict_unknown: {
+    fr: 'Ce contenu a été modifié pendant que vous travailliez.',
+    en: 'This content was changed while you were working.',
+    ar: 'تم تعديل هذا المحتوى أثناء عملك.',
+  },
   cpage_title_required: {
     fr: 'Donnez un titre à la page.',
     en: 'Give the page a title.',

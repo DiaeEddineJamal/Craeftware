@@ -92,6 +92,12 @@ beforeAll(async () => {
       perm,
       send((req) => c.duplicate(req, s.name, id(req))),
     );
+    for (const a of ['publish', 'unpublish', 'discard'] as const)
+      r.post(
+        `/:id/${a}`,
+        perm,
+        send((req) => c[a](req, s.name, id(req))),
+      );
     r.delete(
       '/:id',
       perm,

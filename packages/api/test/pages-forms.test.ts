@@ -84,6 +84,7 @@ describe('custom pages, one route per language', () => {
     expect(
       (await env.req('PUT', `/api/admin/custom-pages/${fr.id}`, { token: owner, body: { placements } })).status,
     ).toBe(200);
+    expect((await env.req('POST', `/api/admin/custom-pages/${fr.id}/publish`, { token: owner })).status).toBe(200);
     const b = await env.req('GET', '/api/public/bootstrap?locale=fr');
     expect(b.body.settings.header.nav.map((x: any) => x.label)).toEqual(['Actualités', 'Équipe']);
     expect(b.body.settings.footer.columns[0].links).toEqual([{ label: 'Notre équipe', href: '/notre-equipe' }]);
@@ -125,9 +126,14 @@ describe('custom pages, one route per language', () => {
   });
 
   it('previews an unsaved page', async () => {
-    const p = await env.req('POST', '/api/admin/custom-pages/preview', {
+    const p = await env.req('POST', '/api/admin/preview', {
       token: owner,
-      body: { title: 'Essai', locale: 'ar', doc: { hero: { title: '<b>x</b><script>1</script>' } } },
+      body: {
+        kind: 'custom-page',
+        title: 'Essai',
+        locale: 'ar',
+        doc: { hero: { title: '<b>x</b><script>1</script>' } },
+      },
     });
     const r = await env.req('GET', `/api/public/custom-pages/preview/${p.body.token}`);
     expect(r.body).toMatchObject({ title: 'Essai', dir: 'rtl', doc: { hero: { title: '<b>x</b>' } } });
@@ -174,6 +180,7 @@ describe('forms', () => {
       body: { sections: [sectionWith(formBlock)] },
     });
     expect(put.body).toMatchObject({ slug: 'about', locale: 'ar' });
+    await env.req('POST', '/api/admin/pages/about/publish', { token: owner });
     // the French version of the page has no blocks
     expect((await env.req('GET', '/api/public/pages/about?locale=fr')).body.data._blocks).toBeUndefined();
     expect((await env.req('GET', '/api/public/pages/about?locale=ar')).body.data._blocks).toHaveLength(1);

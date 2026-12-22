@@ -203,6 +203,7 @@ describe('unsafe addresses are neither stored nor published (S2)', () => {
       data: { hero: { ...hero, cta: { label: 'Go', href: ' tel:+212522000000 ' } } },
     });
     expect(ok.status).toBe(200);
+    expect((await save('POST', '/api/admin/pages/home/publish', {})).status).toBe(200);
     expect((await env.req('GET', '/api/public/pages/home')).body.data.hero.cta.href.trim()).toBe('tel:+212522000000');
   });
 
@@ -243,7 +244,7 @@ describe('unsafe addresses are neither stored nor published (S2)', () => {
     expect(page.data.hero.cta.href).toBe(BAD);
     await refused('PUT', '/api/admin/pages/home', { data: page.data });
     // a draft is shown without it, not refused while the editor types
-    const draft = await save('POST', '/api/admin/pages/home/draft', { data: bad });
+    const draft = await save('POST', '/api/admin/preview', { kind: 'page', slug: 'home', data: bad });
     expect(draft.status).toBe(200);
     const shown = await env.req('GET', `/api/public/pages/home?draft=${draft.body.token}`);
     expect(JSON.stringify(shown.body)).not.toContain('javascript:');
@@ -759,7 +760,9 @@ describe('malformed input is the caller’s mistake (S8)', () => {
       token: owner,
       body: { title: 'Secret draft', body: '<p>embargo</p>', _published: false },
     });
-    await env.req('POST', p, { token: owner, body: { title: 'Online', body: '<p>long text</p>' } });
+    await env.req('POST', p, { token: owner, body: { title: 'Online', body: '<p>long text</p>', _published: true } });
+    const [on] = (await env.req('GET', p, { token: owner })).body.filter((e: any) => e.title.fr === 'Online');
+    await env.req('PUT', `${p}/${on.id}`, { token: owner, body: { title: 'Secret change', slug: on.slug } });
     expect(JSON.stringify((await env.req('GET', p, { token: u.token })).body)).toContain('embargo');
     await env.req('PUT', '/api/admin/roles/editor', { token: owner, body: { permissions: ['pages'] } });
     const r = await env.req('GET', p, { token: u.token });

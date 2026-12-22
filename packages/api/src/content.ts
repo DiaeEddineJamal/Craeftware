@@ -1,6 +1,7 @@
 /*
  * Reading and writing content documents (lifted from the helpers at the top of Legacy's server.ts).
  * Saved content is merged over the site definition's defaults, so new fields always have a value.
+ * `read…` gives what is online, `work…` what is being worked on (drafts.ts).
  */
 import {
   cleanAddresses,
@@ -16,6 +17,7 @@ import {
   type Site,
 } from '@frescokit/schema';
 import type { Db } from './db.js';
+import { fingerprint, statusOf } from './drafts.js';
 import { cleanContent, cleanSettings } from './security/sanitize.js';
 
 export type ContentStore = ReturnType<typeof contentStore>;
@@ -23,38 +25,35 @@ export type ContentStore = ReturnType<typeof contentStore>;
 export function contentStore(site: Site, db: Db) {
   const ctx = site.localeContext;
 
+  /** A settings group as it is online. */
   async function readSettings(key: string) {
-    const def = site.settingsDef(key);
     const row = await db.one<{ data: any }>('SELECT data FROM settings WHERE key = $1', [key]);
-    return def ? withDefaults(def.defaults, row?.data) : (row?.data ?? {});
+    return settingsData(key, row?.data);
+  }
+  const settingsData = (key: string, data: any) => {
+    const def = site.settingsDef(key);
+    return def ? withDefaults(def.defaults, data) : (data ?? {});
+  };
+  /** The group being worked on: its draft, or what is online when there is none. */
+  async function workSettings(key: string) {
+    const row = await db.one<any>('SELECT * FROM settings WHERE key = $1', [key]);
+    return { row, data: settingsData(key, row?.draft ?? row?.data) };
   }
 
-  async function readPage(slug: string) {
+  const pageData = (slug: string, data: any) => {
     const def = site.page(slug);
-    const row = await db.one<{ data: any; seo: any; updated_at: string }>(
-      'SELECT data, seo, updated_at FROM pages WHERE slug = $1',
-      [slug],
-    );
-    return {
-      data: def ? withDefaults(def.defaults, row?.data) : (row?.data ?? {}),
-      seo: row?.seo ?? {},
-      updatedAt: row?.updated_at ?? null,
-    };
+    return def ? withDefaults(def.defaults, data) : (data ?? {});
+  };
+  /** A page as it is online. */
+  async function readPage(slug: string) {
+    const row = await db.one<any>('SELECT data, seo, published_at FROM pages WHERE slug = $1', [slug]);
+    return { data: pageData(slug, row?.data), seo: row?.seo ?? {}, updatedAt: row?.published_at ?? null };
   }
-
-  async function saveRevision(kind: string, ref: string, data: unknown, by?: string) {
-    await db.q('INSERT INTO revisions (kind, ref, data, created_by) VALUES ($1, $2, $3, $4)', [
-      kind,
-      ref,
-      JSON.stringify(data),
-      by ?? null,
-    ]);
-    // keep the 30 most recent revisions per document
-    await db.q(
-      `DELETE FROM revisions WHERE kind = $1 AND ref = $2 AND id NOT IN (
-         SELECT id FROM revisions WHERE kind = $1 AND ref = $2 ORDER BY created_at DESC LIMIT 30)`,
-      [kind, ref],
-    );
+  /** The page being worked on: its draft, or what is online when there is none. */
+  async function workPage(slug: string) {
+    const row = await db.one<any>('SELECT * FROM pages WHERE slug = $1', [slug]);
+    const from = row?.draft ?? row;
+    return { row, data: pageData(slug, from?.data), seo: from?.seo ?? {} };
   }
 
   /** Content as stored: localized fields become per-language maps, rich text is sanitised. */
@@ -72,15 +71,29 @@ export function contentStore(site: Site, db: Db) {
   const merge = (fields: readonly Field[], incoming: any, stored: any, locale: string | undefined) =>
     locale ? mergeLocale(fields, incoming ?? {}, stored, locale, ctx) : incoming;
 
-  /** A collection entry as the API returns it; with `locale`, its fields in that language only. */
-  const entryOut = (r: any, def?: CollectionDef, locale?: string) => ({
-    ...(def ? forLocale(def.fields, r.data, locale) : r.data),
-    id: r.id,
-    slug: r.slug ?? r.data?.slug,
-    _published: r.published,
-    _sort: r.sort,
-    _updatedAt: r.updated_at,
-  });
+  /**
+   * A collection entry as the back office gets it: its draft, or what is online when there is none;
+   * with `locale`, its fields in that language only. `_slug` is the address online, `_base` what
+   * an editor sends back to be warned of someone else's change (drafts.ts).
+   */
+  const entryOut = (r: any, def?: CollectionDef, locale?: string) => {
+    const data = r.draft ?? r.data;
+    const status = statusOf(r);
+    return {
+      ...(def ? forLocale(def.fields, data, locale) : data),
+      id: r.id,
+      slug: r.draft ? (data.slug ?? r.slug) : (r.slug ?? data?.slug),
+      _published: r.published,
+      _sort: r.sort,
+      _updatedAt: status.updatedAt,
+      _status: status,
+      _slug: r.published ? (r.slug ?? r.data?.slug) : null,
+      _base: fingerprint(entryView(r, def, locale)),
+    };
+  };
+  /** What an editor sees of an entry: what its fingerprint is taken from. */
+  const entryView = (r: any, def?: CollectionDef, locale?: string) =>
+    def ? forLocale(def.fields, r.draft ?? r.data, locale) : (r.draft ?? r.data);
 
   /** The title of an entry in the default language, as plain text. */
   const entryTitle = (def: CollectionDef | undefined, data: any): string => {
@@ -101,14 +114,18 @@ export function contentStore(site: Site, db: Db) {
 
   return {
     readSettings,
+    settingsData,
+    workSettings,
     readPage,
-    saveRevision,
+    pageData,
+    workPage,
     prepare,
     prepareSettings,
     resolve,
     forLocale,
     merge,
     entryOut,
+    entryView,
     entryTitle,
     entrySlug,
   };

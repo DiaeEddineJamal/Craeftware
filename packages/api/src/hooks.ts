@@ -8,6 +8,9 @@
  *   logged reference): a broken check never lets data through.
  * - An `after…` hook runs once the data is stored, after the answer is sent. A failure or a
  *   time-out is logged with a reference and never undoes the save.
+ * - Drafts: `before…Save` runs when a draft is saved (`published: false`) and again when it is
+ *   published (`published: true`), so nothing goes online unchecked. `after…Save` tells of what the
+ *   site shows: it runs on Publish, not for a draft of something online.
  */
 import crypto from 'node:crypto';
 import { Router as newRouter, type NextFunction, type Request, type Response, type Router } from 'express';
@@ -22,19 +25,24 @@ type Base = { site: Site; log: Logger };
 type By = { user: SessionUser | null };
 
 export type HookArgs = {
+  /** `published`: whether this save goes online now. False for a draft, of an item online or not. */
   'entry.beforeSave': Base & By & { collection: string; id: number | null; data: Data; published: boolean };
   'entry.afterSave': Base & By & { collection: string; id: number; data: Data; published: boolean; created: boolean };
-  /** An entry about to go online: created published, or switched from draft to published. */
+  /** An entry about to go online when it was not: publishing a change to one online runs `entry.beforeSave` only. */
   'entry.beforePublish': Base & By & { collection: string; id: number | null; data: Data };
   'entry.afterDelete': Base & By & { collection: string; id: number; data: Data };
-  'page.beforeSave': Base & By & { page: string; data: Data; seo: Data };
+  /** `published`: false when a draft is saved, true when it is published. */
+  'page.beforeSave': Base & By & { page: string; data: Data; seo: Data; published: boolean };
+  /** The page was published, its added blocks with it. */
   'page.afterSave': Base & By & { page: string; data: Data; seo: Data };
-  'settings.beforeSave': Base & By & { key: string; data: Data };
+  /** `published`: false when a draft is saved, true when it is published. */
+  'settings.beforeSave': Base & By & { key: string; data: Data; published: boolean };
+  /** The settings group was published. */
   'settings.afterSave': Base & By & { key: string; data: Data };
   /** `type` is the form's type, or `form` for a form block placed with the page builder. */
   'submission.beforeSave': Base & By & { type: string; data: Data; locale: string };
   'submission.afterSave': Base & By & { type: string; id: number; ref: string; data: Data; locale: string };
-  /** A page built with the page builder about to go online. */
+  /** A page built with the page builder about to go online when it was not. */
   'customPage.beforePublish': Base & By & { id: number; title: string; route: string; locale: string; doc: Data };
   'customPage.afterDelete': Base & By & { id: number; title: string; route: string; locale: string };
 };

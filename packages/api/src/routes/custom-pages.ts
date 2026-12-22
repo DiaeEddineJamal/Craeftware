@@ -12,7 +12,9 @@
  *   links `settings:footer`.
  * - Page blocks: sections added to a site page, per page and language (DECISIONS.md D12). They
  *   travel with the page content as `_blocks`.
- * - Previews: the editor posts its unsaved document and gets a token valid two hours.
+ * - Drafts (drafts.ts): what is saved goes online on Publish. A built page's title, address, content
+ *   and links are one draft; page blocks are published with their page (content.ts).
+ * - Previews: preview.ts.
  */
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
@@ -24,8 +26,23 @@ import {
   type CPPlacement,
   type CPSection,
   type CustomPage,
+  type Field,
 } from '@frescokit/schema';
 import type { ContentStore } from '../content.js';
+import {
+  changedPaths,
+  checkBase,
+  fingerprint,
+  inTx,
+  markPublished,
+  refuseConflict,
+  same,
+  saveVersion,
+  statusOf,
+  toBin,
+  type Run,
+} from '../drafts.js';
+import type { PreviewStore } from './preview.js';
 import { body, fail, label, messageLocale, need, param, sendError, type Ctx, runBefore } from '../http.js';
 import { builderFormWarnings } from '../privacy.js';
 import { t } from '../messages.js';
@@ -48,6 +65,33 @@ export type BlockStore = ReturnType<typeof blockStore>;
 export function blockStore(ctx: Ctx) {
   const { db, site } = ctx;
   const b = site.builder;
+
+  /** A built page's document: its title, address, content and links, from its draft when it has one. */
+  const pageDoc = (r: any) => {
+    const d = r.draft ?? r;
+    return {
+      title: d.title as string,
+      route: d.route as string,
+      doc: b.cleanDoc(d.doc),
+      placements: cleanPlacements(d.placements),
+    };
+  };
+
+  /** What the back office gets: the draft, where it is, and what an editor sends back (`base`). */
+  const adminOut = (r: any) => {
+    const d = pageDoc(r);
+    const status = statusOf(r);
+    return {
+      ...out(r),
+      ...d,
+      updatedAt: status.updatedAt,
+      updatedBy: status.updatedBy,
+      status,
+      base: fingerprint(d),
+      /** The address online, while the draft may have another. */
+      liveRoute: r.published ? (r.route as string) : null,
+    };
+  };
 
   const out = (r: any): CustomPage => ({
     id: r.id,
@@ -107,18 +151,68 @@ export function blockStore(ctx: Ctx) {
     );
   };
 
+  /* ---------- blocks of the site's pages, as drafts */
+  /** Every language's row of a page's added blocks. */
+  const rows = (slug: string) => db.q<any>('SELECT * FROM page_blocks WHERE slug = $1', [slug]);
+  const count = (sections: unknown) => blockCount(b.cleanSections(sections));
+  const blocksDoc = (row: any) => ({ sections: b.cleanSections(row?.draft ?? row?.sections) });
+  const blocksRef = (slug: string, locale: string, row: any) => ({
+    kind: 'page-blocks',
+    ref: `${slug}:${locale}`,
+    status: statusOf(row),
+  });
+  /** The blocks an editor has on screen are still the ones stored, in the language edited. */
+  const checkBlocksBase = (given: unknown, all: any[], slug: string, locale: string) => {
+    const row = all.find((x) => x.locale === locale);
+    return checkBase(db, given, blocksDoc(row).sections, blocksRef(slug, locale, row));
+  };
+  /** Thrown to undo a publication when someone saved in the meantime. */
+  const MOVED = new Error('changed since it was read');
+  const publishBlocks = async (q: Run, slug: string, pending: any[], by?: string) => {
+    for (const x of pending) {
+      const sections = b.cleanSections(x.draft);
+      const [done] = await q(
+        `UPDATE page_blocks SET sections = $1, draft = NULL, draft_at = NULL, draft_by = NULL, published_at = now(),
+           updated_at = now(), updated_by = $2, version = version + 1
+          WHERE slug = $3 AND locale = $4 AND version = $5 RETURNING slug`,
+        [JSON.stringify(sections), by ?? null, slug, x.locale, x.version],
+      );
+      if (!done) throw MOVED;
+      await markPublished(q, 'page-blocks', `${slug}:${x.locale}`, { data: { sections } }, by);
+    }
+    return true;
+  };
+
   /**
-   * Merge the links of published pages into the header menu (`header.nav`) and the footer
-   * (`footer.columns`, `footer.legal`), and list the in-page link bands.
-   * TODO(frescokit): these setting shapes are Legacy's; make them configurable when a second client
-   * needs a different header or footer.
+   * Where a site's menu and footer hold links, read from its own settings: a project made by the
+   * wizard has a flat list of footer links, another has columns and legal links. A menu whose items
+   * have no list of their own takes links at its top level only.
+   */
+  const shape = (() => {
+    const lists = (key: string) =>
+      (site.settingsDef(key)?.fields ?? []).filter((x): x is Extract<Field, { type: 'list' }> => x.type === 'list');
+    const has = (l: { fields: Field[] }, name: string) => l.fields.some((x) => x.name === name);
+    const links = (l: { fields: Field[] }) => has(l, 'href') && has(l, 'label');
+    const nav = lists('header').find((l) => l.name === 'nav');
+    return {
+      nav: !!nav && links(nav),
+      groups: !!nav && has(nav, 'items'),
+      columns: lists('footer').some((l) => l.name === 'columns'),
+      /** The footer's flat lists of links: `links`, `legal`… */
+      flat: lists('footer').filter(links),
+    };
+  })();
+
+  /**
+   * Merge the links of published pages into the header menu (`header.nav`) and the footer (its
+   * columns or its lists of links, as the site declares them), and list the in-page link bands. A
+   * footer link's `column` is a column's title, or `__<list>` for a flat list.
    */
   function applyPlacements(header: any, footer: any, pages: CustomPage[]) {
     const h = structuredClone(header ?? {});
     const ft = structuredClone(footer ?? {});
     const nav: any[] = Array.isArray(h.nav) ? h.nav : (h.nav = []);
-    const cols: any[] = Array.isArray(ft.columns) ? ft.columns : (ft.columns = []);
-    const legal: any[] = Array.isArray(ft.legal) ? ft.legal : (ft.legal = []);
+    const list = (key: string): any[] => (Array.isArray(ft[key]) ? ft[key] : (ft[key] = []));
     const pageLinks: { route: string; href: string; label: string; text: string; image: unknown }[] = [];
     const put = (list: any[], item: any, pos: string) => (pos === 'start' ? list.unshift(item) : list.push(item));
 
@@ -152,8 +246,12 @@ export function blockStore(ctx: Ctx) {
             );
           }
         } else if (pl.kind === 'footer') {
-          if (pl.column === '__legal') put(legal, { label: text, href: p.route }, pl.position);
-          else {
+          const named = shape.flat.find((l) => `__${l.name}` === pl.column);
+          // a place this footer doesn't have: its columns, else its first list of links
+          const flat = named ?? (shape.columns ? undefined : shape.flat[0]);
+          if (flat) put(list(flat.name), { label: text, href: p.route }, pl.position);
+          else if (shape.columns) {
+            const cols = list('columns');
             let c = cols.find((x) => x.title === pl.column) ?? cols[cols.length - 1];
             if (!c) cols.push((c = { title: '', links: [] }));
             c.links = Array.isArray(c.links) ? c.links : [];
@@ -173,7 +271,25 @@ export function blockStore(ctx: Ctx) {
     return { header: h, footer: ft, pageLinks };
   }
 
-  return { out, publishedPages, publishedPage, pageBlocks, pageBlocksText, applyPlacements };
+  return {
+    out,
+    publicOut,
+    pageDoc,
+    adminOut,
+    publishedPages,
+    publishedPage,
+    pageBlocks,
+    pageBlocksText,
+    rows,
+    count,
+    blocksDoc,
+    blocksRef,
+    checkBlocksBase,
+    publishBlocks,
+    MOVED,
+    shape,
+    applyPlacements,
+  };
 }
 
 /* ------------------------------------------------------------------ admin routes */
@@ -181,7 +297,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
   const r = Router();
   const { db, site, audit } = ctx;
   const b = site.builder;
-  const { out } = blocks;
+  const { adminOut, pageDoc, shape } = blocks;
   r.use(['/custom-pages', '/page-blocks'], need(ctx, 'pages'));
   const by = (req: Request) => req.admin?.email;
   const pageId = (req: Request) => Number(param(req, 'id')) || 0;
@@ -192,10 +308,12 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     const l = messageLocale(site, req);
     const problem = b.routeProblem(route, l);
     if (problem) return problem;
-    const dup = await db.one<{ title: string }>('SELECT title FROM custom_pages WHERE route = $1 AND id <> $2', [
-      route,
-      id,
-    ]);
+    // the addresses online, and the ones drafts will take
+    const dup = await db.one<{ title: string }>(
+      `SELECT coalesce(draft->>'title', title) AS title FROM custom_pages
+        WHERE (route = $1 OR draft->>'route' = $1) AND id <> $2`,
+      [route, id],
+    );
     return dup ? t('cpage_route_used', l, { route, title: dup.title }) : null;
   }
   const routeFail = (msg: string) => fail(400, 'bad_request', {}, { error: msg, field: 'route' });
@@ -204,15 +322,16 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     const locale = typeof req.query.locale === 'string' ? req.query.locale : '';
     const rows = await db.q(
       locale
-        ? 'SELECT * FROM custom_pages WHERE locale = $1 ORDER BY updated_at DESC, id DESC'
-        : 'SELECT * FROM custom_pages ORDER BY updated_at DESC, id DESC',
+        ? 'SELECT * FROM custom_pages WHERE locale = $1 ORDER BY coalesce(draft_at, updated_at) DESC, id DESC'
+        : 'SELECT * FROM custom_pages ORDER BY coalesce(draft_at, updated_at) DESC, id DESC',
       locale ? [locale] : [],
     );
     res.json(
       rows.map((row) => {
-        const p = out(row);
+        const p = adminOut(row);
         return {
           ...p,
+          base: undefined,
           doc: undefined,
           sections: p.doc.sections.length,
           blocks: blockCount(p.doc.sections),
@@ -234,7 +353,8 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       db.q<any>('SELECT id, route, title, published FROM custom_pages WHERE locale = $1 ORDER BY title', [locale]),
     ]);
     res.json({
-      nav: (header.nav ?? []).map((g: any) => ({
+      // the menu's groups a link can go under; none when this site's menu has one level
+      nav: (shape.groups ? (header.nav ?? []) : []).map((g: any) => ({
         label: g.label,
         href: g.href,
         key: g.key,
@@ -246,7 +366,11 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
           title: c.title,
           links: (c.links ?? []).map((l: any) => l.label),
         })),
-        legal: (footer.legal ?? []).map((l: any) => l.label),
+        lists: shape.flat.map((l) => ({
+          column: `__${l.name}`,
+          label: labelText(l.label, messageLocale(site, req)),
+          links: (footer[l.name] ?? []).map((x: any) => x.label),
+        })),
       },
       pages: [
         // pages that are a shared layout (an article, an event) or a flow have no fixed address to link to
@@ -265,7 +389,10 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
           published: p.published,
         })),
       ],
-      can: { header: can(req.admin, 'settings:header'), footer: can(req.admin, 'settings:footer') },
+      can: {
+        header: shape.nav && can(req.admin, 'settings:header'),
+        footer: (shape.columns || shape.flat.length > 0) && can(req.admin, 'settings:footer'),
+      },
     });
   });
 
@@ -273,26 +400,6 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
   r.get('/custom-pages/check-route', async (req, res) => {
     const route = b.normalizeRoute(String(req.query.route ?? ''));
     res.json({ route, problem: await routeError(req, route, Number(req.query.id) || 0) });
-  });
-
-  r.post('/custom-pages/preview', async (req, res) => {
-    const x = body(req);
-    const token = crypto.randomBytes(18).toString('base64url');
-    await db.q('DELETE FROM custom_page_previews WHERE expires_at < now()');
-    await db.q(
-      "INSERT INTO custom_page_previews (token, data, expires_at) VALUES ($1, $2, now() + interval '2 hours')",
-      [
-        token,
-        JSON.stringify({
-          kind: 'cpage',
-          title: String(x.title ?? '').slice(0, 200),
-          route: b.normalizeRoute(x.route ?? ''),
-          locale: localeOf(x.locale),
-          doc: cleanContent(b.cleanDoc(x.doc)),
-        }),
-      ],
-    );
-    res.json({ token });
   });
 
   /**
@@ -323,7 +430,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       )
         fail(400, 'cpage_translation_exists', {}, { field: 'locale' });
       group = src.translation_group;
-      doc = withFreshIds(b.cleanDoc(src.doc));
+      doc = withFreshIds(pageDoc(src).doc);
       doc.hero.title = title;
     } else {
       const tpl = b.templates.find((tp) => tp.key === x.template) ?? b.templates[0]!;
@@ -333,11 +440,20 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     const route = b.normalizeRoute(x.route || title);
     const problem = await routeError(req, route, 0);
     if (problem) routeFail(problem);
-    const row = await db.one<any>(
-      `INSERT INTO custom_pages (locale, translation_group, route, title, published, doc, placements, created_by, updated_by)
-       VALUES ($1, $2, $3, $4, false, $5, '[]'::jsonb, $6, $6) RETURNING *`,
-      [locale, group, route, title, JSON.stringify(cleanContent(doc)), by(req)],
-    );
+    const row = await inTx(db, async (q) => {
+      const [saved] = await q(
+        `INSERT INTO custom_pages (locale, translation_group, route, title, published, doc, placements, created_by, updated_by)
+         VALUES ($1, $2, $3, $4, false, $5, '[]'::jsonb, $6, $6) RETURNING *`,
+        [locale, group, route, title, JSON.stringify(cleanContent(doc)), by(req)],
+      );
+      await saveVersion(q, 'custom-page', String(saved.id), {
+        before: null,
+        after: { data: pageDoc(saved) },
+        by: by(req),
+        meta: { changes: [], locale },
+      });
+      return saved;
+    });
     audit(req, req.admin, {
       action: x.translationOf !== undefined ? 'cpage.translate' : 'cpage.create',
       section: 'pages',
@@ -345,94 +461,144 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       targetLabel: title,
       details: { route, locale, ...(template ? { template } : {}) },
     });
-    res.json(out(row));
+    res.json(adminOut(row));
   });
 
   r.get('/custom-pages/:id', async (req, res) => {
     const row = (await db.one('SELECT * FROM custom_pages WHERE id = $1', [pageId(req)])) ?? fail(404, 'cpage_gone');
     const translations = await db.q(
-      'SELECT id, locale, route, title, published FROM custom_pages WHERE translation_group = $1 ORDER BY locale',
+      `SELECT id, locale, coalesce(draft->>'route', route) AS route, coalesce(draft->>'title', title) AS title, published
+         FROM custom_pages WHERE translation_group = $1 ORDER BY locale`,
       [row.translation_group],
     );
-    res.json({ ...out(row), translations });
+    res.json({ ...adminOut(row), translations });
   });
 
-  r.put('/custom-pages/:id', async (req, res) => {
-    const id = pageId(req);
-    const prev = out((await db.one<any>('SELECT * FROM custom_pages WHERE id = $1', [id])) ?? fail(404, 'cpage_gone'));
-    const x = body(req);
-    const title = String(x.title ?? prev.title)
-      .trim()
-      .slice(0, 200);
-    if (!title) fail(400, 'cpage_title_required', {}, { field: 'title' });
-    const route = b.normalizeRoute(x.route ?? prev.route);
-    const problem = await routeError(req, route, id);
-    if (problem) routeFail(problem);
-    const doc = cleanContent(b.cleanDoc(x.doc ?? prev.doc));
-    refuse(site, req, docProblems(b, doc));
-    const placements = cleanContent(cleanPlacements(x.placements ?? prev.placements));
-    const published = typeof x.published === 'boolean' ? x.published : prev.published;
-    if (published && !prev.published)
-      await runBefore(
-        ctx,
-        req,
-        'customPage.beforePublish',
-        { id, title, route, locale: prev.locale, doc, user: req.admin ?? null },
-        { section: 'pages', targetId: id, targetLabel: title },
-      );
+  const findPage = async (id: number) =>
+    (await db.one<any>('SELECT * FROM custom_pages WHERE id = $1', [id])) ?? fail(404, 'cpage_gone');
+  const pageRef = (row: any) => ({ kind: 'custom-page', ref: String(row.id), status: statusOf(row) });
 
-    // links in the menu or the footer change the site's appearance: they need those permissions too
-    for (const [kind, key] of [
-      ['header', 'header'],
-      ['footer', 'footer'],
-    ] as const) {
-      if (!samePlacements(prev.placements, placements, kind) && !can(req.admin, `settings:${key}`))
+  /** Links in the menu or the footer change the site's appearance: they need those permissions too. */
+  const checkPlacements = (req: Request, before: CPPlacement[], after: CPPlacement[]) => {
+    for (const key of ['header', 'footer'] as const)
+      if (!samePlacements(before, after, key) && !can(req.admin, `settings:${key}`))
         fail(
           403,
           'cpage_placement_perm',
           { label: label(site, site.settingsDef(key)?.label) || key },
           { field: 'placements' },
         );
-    }
+  };
 
-    await store.saveRevision(
-      'custom-page',
-      String(id),
-      { title: prev.title, route: prev.route, published: prev.published, doc: prev.doc, placements: prev.placements },
-      by(req),
-    );
+  /**
+   * Stores a built page. `go`: 'live' puts it online, 'offline' takes it off, nothing keeps it
+   * where it is: a change to a page online is then a draft.
+   */
+  async function writePage(req: Request, x: Record<string, any>, go?: 'live' | 'offline') {
+    const id = pageId(req);
+    const prev = await findPage(id);
+    const before = pageDoc(prev);
+    await checkBase(db, body(req).base, before, pageRef(prev));
+    const title = String(x.title ?? before.title)
+      .trim()
+      .slice(0, 200);
+    if (!title) fail(400, 'cpage_title_required', {}, { field: 'title' });
+    const route = b.normalizeRoute(x.route ?? before.route);
+    const problem = await routeError(req, route, id);
+    if (problem) routeFail(problem);
+    const doc = cleanContent(b.cleanDoc(x.doc ?? before.doc));
+    refuse(site, req, docProblems(b, doc));
+    const placements = cleanContent(cleanPlacements(x.placements ?? before.placements));
+    checkPlacements(req, before.placements, placements);
+    const live = go === 'live';
+    // publishing puts links someone else drafted in the menu: it needs the same permissions
+    if (live) checkPlacements(req, prev.published ? cleanPlacements(prev.placements) : [], placements);
+    const target = { section: 'pages', targetId: id, targetLabel: title };
+    if (live && !prev.published)
+      await runBefore(
+        ctx,
+        req,
+        'customPage.beforePublish',
+        { id, title, route, locale: prev.locale, doc, user: req.admin ?? null },
+        target,
+      );
+
+    const after = { title, route, doc, placements };
+    const online = { ...pageDoc({ ...prev, draft: null }) };
+    const asDraft = prev.published && !go;
     let row: any;
     try {
-      row = await db.one(
-        `UPDATE custom_pages SET title = $1, route = $2, published = $3, doc = $4, placements = $5, updated_at = now(), updated_by = $6
-         WHERE id = $7 RETURNING *`,
-        [title, route, published, JSON.stringify(doc), JSON.stringify(placements), by(req), id],
-      );
+      row = await inTx(db, async (q) => {
+        const [saved] = asDraft
+          ? await q(
+              `UPDATE custom_pages SET draft = $1, draft_at = now(), draft_by = $2, version = version + 1
+                WHERE id = $3 AND version = $4 RETURNING *`,
+              [same(after, online) ? null : JSON.stringify(after), by(req), id, prev.version],
+            )
+          : await q(
+              `UPDATE custom_pages SET title = $1, route = $2, doc = $3, placements = $4, published = $5, draft = NULL,
+                 draft_at = NULL, draft_by = NULL, published_at = CASE WHEN $5 THEN now() ELSE published_at END,
+                 updated_at = now(), updated_by = $6, version = version + 1
+                WHERE id = $7 AND version = $8 RETURNING *`,
+              [title, route, JSON.stringify(doc), JSON.stringify(placements), live, by(req), id, prev.version],
+            );
+        if (!saved) return null;
+        await saveVersion(q, 'custom-page', String(id), {
+          before: { data: before },
+          beforeBy: statusOf(prev).updatedBy,
+          after: { data: after },
+          by: by(req),
+          meta: { changes: pageChanges(before, after), locale: prev.locale },
+        });
+        if (live) await markPublished(q, 'custom-page', String(id), { data: after }, by(req));
+        return saved;
+      });
     } catch (e: any) {
       // another page took the address between the check and the update
       if (String(e?.code) === '23505') routeFail((await routeError(req, route, id)) ?? route);
       throw e;
     }
+    if (!row) {
+      const now = await findPage(id);
+      return refuseConflict(db, adminOut(now).base, pageRef(now));
+    }
 
-    const changes: string[] = [];
-    if (prev.title !== title) changes.push('title');
-    if (prev.route !== route) changes.push('route');
-    if (JSON.stringify(prev.doc.hero) !== JSON.stringify(doc.hero)) changes.push('hero');
-    if (JSON.stringify(prev.doc.sections) !== JSON.stringify(doc.sections)) changes.push('content');
-    if (JSON.stringify(prev.doc.seo) !== JSON.stringify(doc.seo)) changes.push('seo');
-    if (JSON.stringify(prev.placements) !== JSON.stringify(placements)) changes.push('placements');
-    const target = { section: 'pages', targetId: id, targetLabel: title };
-    if (published !== prev.published)
-      audit(req, req.admin, { action: published ? 'cpage.publish' : 'cpage.unpublish', ...target, details: { route } });
+    const changes = pageChanges(before, after).map((p) => p.split('.')[0]!);
     if (changes.length)
-      audit(req, req.admin, { action: 'cpage.update', ...target, details: { changes, route, from: prev.route } });
-    res.json({ ...out(row), warnings: builderFormWarnings(site, doc.sections, messageLocale(site, req)) });
+      audit(req, req.admin, {
+        action: 'cpage.update',
+        ...target,
+        details: { changes: [...new Set(changes)], route, from: before.route },
+      });
+    if (live) audit(req, req.admin, { action: 'cpage.publish', ...target, details: { route } });
+    if (go === 'offline' && prev.published)
+      audit(req, req.admin, { action: 'cpage.unpublish', ...target, details: { route } });
+    return { ...adminOut(row), warnings: builderFormWarnings(site, doc.sections, messageLocale(site, req)) };
+  }
+
+  /** Saves a draft; `published` true or false publishes the page, or takes it off, at once. */
+  r.put('/custom-pages/:id', async (req, res) => {
+    const x = body(req);
+    res.json(await writePage(req, x, x.published === true ? 'live' : x.published === false ? 'offline' : undefined));
+  });
+  r.post('/custom-pages/:id/publish', async (req, res) => void res.json(await writePage(req, {}, 'live')));
+  r.post('/custom-pages/:id/unpublish', async (req, res) => void res.json(await writePage(req, {}, 'offline')));
+  r.post('/custom-pages/:id/discard', async (req, res) => {
+    const prev = await findPage(pageId(req));
+    await checkBase(db, body(req).base, pageDoc(prev), pageRef(prev));
+    if (!prev.draft) return res.json(adminOut(prev));
+    const row =
+      (await db.one<any>(
+        `UPDATE custom_pages SET draft = NULL, draft_at = NULL, draft_by = NULL, version = version + 1
+          WHERE id = $1 AND version = $2 RETURNING *`,
+        [prev.id, prev.version],
+      )) ?? (await refuseConflict(db, undefined, pageRef(prev)));
+    audit(req, req.admin, { action: 'cpage.discard', section: 'pages', targetId: row.id, targetLabel: row.title });
+    res.json(adminOut(row));
   });
 
   r.post('/custom-pages/:id/duplicate', async (req, res) => {
-    const src = out(
-      (await db.one<any>('SELECT * FROM custom_pages WHERE id = $1', [pageId(req)])) ?? fail(404, 'cpage_gone'),
-    );
+    const src = adminOut(await findPage(pageId(req)));
     const suffix = t('copy_suffix', src.locale);
     const base = `${src.route}-${b.normalizeRoute(suffix).slice(1) || 'copy'}`;
     let route = base;
@@ -456,19 +622,25 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       targetLabel: row.title,
       details: { from: src.title, route },
     });
-    res.json(out(row));
+    res.json(adminOut(row));
   });
 
+  /** To the bin (bin.ts). */
   r.delete('/custom-pages/:id', async (req, res) => {
     const prev = await db.one<any>('SELECT * FROM custom_pages WHERE id = $1', [pageId(req)]);
     if (prev) {
-      await store.saveRevision('deleted-custom-page', String(prev.id), out(prev), by(req));
-      await db.q('DELETE FROM custom_pages WHERE id = $1', [prev.id]);
+      await inTx(db, async (q) => {
+        await toBin(q, 'deleted-custom-page', String(prev.id), { ...blocks.out(prev), ...pageDoc(prev) }, by(req), {
+          id: prev.id,
+          published_at: prev.published_at,
+        });
+        await q('DELETE FROM custom_pages WHERE id = $1', [prev.id]);
+      });
       audit(req, req.admin, {
         action: 'cpage.delete',
         section: 'pages',
         targetId: prev.id,
-        targetLabel: prev.title,
+        targetLabel: pageDoc(prev).title,
         details: { route: prev.route, locale: prev.locale },
       });
       ctx.hooks.after('customPage.afterDelete', {
@@ -488,36 +660,62 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     if (!def || def.blocks === false) fail(404, 'blocks_not_allowed');
     return { def: def!, locale: localeOf(req.query.locale) };
   };
-  const blocksOut = (def: NonNullable<ReturnType<typeof site.page>>, locale: string, row: any) => ({
-    slug: def.slug,
-    locale,
-    label: labelText(def.label, locale),
-    route: def.route.split('?')[0],
-    sections: b.cleanSections(row?.sections),
-    updatedAt: row?.updated_at ?? null,
-    updatedBy: row?.updated_by ?? null,
-  });
-  const readBlocks = (slug: string, locale: string) =>
-    db.one('SELECT * FROM page_blocks WHERE slug = $1 AND locale = $2', [slug, locale]);
+  /** `status` is the page's: its texts and its blocks, in every language, go online together. */
+  const blocksOut = async (def: NonNullable<ReturnType<typeof site.page>>, locale: string) => {
+    const [all, page] = await Promise.all([blocks.rows(def.slug), store.workPage(def.slug)]);
+    const row = all.find((x) => x.locale === locale);
+    const { sections } = blocks.blocksDoc(row);
+    const mine = statusOf(row);
+    return {
+      row,
+      sections,
+      base: fingerprint(sections),
+      out: {
+        slug: def.slug,
+        locale,
+        label: labelText(def.label, locale),
+        route: def.route.split('?')[0],
+        sections,
+        base: fingerprint(sections),
+        status: { ...mine, state: page.row?.draft || all.some((x) => x.draft) ? 'changed' : 'published' },
+      },
+    };
+  };
 
   r.get('/page-blocks/:slug', async (req, res) => {
     const { def, locale } = blockTarget(req);
-    res.json(blocksOut(def, locale, await readBlocks(def.slug, locale)));
+    res.json((await blocksOut(def, locale)).out);
   });
+  /** Saves a draft; it goes online with its page (`POST /pages/:slug/publish`). */
   r.put('/page-blocks/:slug', async (req, res) => {
     const { def, locale } = blockTarget(req);
     const sections = cleanContent(b.cleanSections(body(req).sections));
     refuse(site, req, sectionProblems(b, sections));
-    const prev = await readBlocks(def.slug, locale);
-    const before = b.cleanSections(prev?.sections);
-    if (JSON.stringify(before) === JSON.stringify(sections)) return res.json(blocksOut(def, locale, prev));
-    if (prev) await store.saveRevision('page-blocks', `${def.slug}:${locale}`, { sections: before }, by(req));
-    const row = await db.one(
-      `INSERT INTO page_blocks (slug, locale, sections, updated_at, updated_by) VALUES ($1, $2, $3, now(), $4)
-       ON CONFLICT (slug, locale) DO UPDATE SET sections = EXCLUDED.sections, updated_at = now(), updated_by = EXCLUDED.updated_by
-       RETURNING *`,
-      [def.slug, locale, JSON.stringify(sections), by(req)],
-    );
+    const prev = await blocksOut(def, locale);
+    await checkBase(db, body(req).base, prev.sections, blocks.blocksRef(def.slug, locale, prev.row));
+    const before = prev.sections;
+    if (same(before, sections)) return res.json(prev.out);
+    const live = b.cleanSections(prev.row?.sections);
+    const saved = await inTx(db, async (q) => {
+      const [row] = await q(
+        `INSERT INTO page_blocks (slug, locale, draft, draft_at, draft_by) VALUES ($1, $2, $3, now(), $4)
+         ON CONFLICT (slug, locale) DO UPDATE SET draft = EXCLUDED.draft, draft_at = EXCLUDED.draft_at,
+           draft_by = EXCLUDED.draft_by, version = page_blocks.version + 1
+          WHERE page_blocks.version = $5 RETURNING slug`,
+        [def.slug, locale, same(live, sections) ? null : JSON.stringify(sections), by(req), prev.row?.version ?? 0],
+      );
+      if (row)
+        await saveVersion(q, 'page-blocks', `${def.slug}:${locale}`, {
+          before: { data: { sections: before } },
+          beforeBy: statusOf(prev.row).updatedBy,
+          after: { data: { sections } },
+          by: by(req),
+          meta: { changes: ['sections'], locale },
+        });
+      return !!row;
+    });
+    const now = await blocksOut(def, locale);
+    if (!saved) return refuseConflict(db, now.base, blocks.blocksRef(def.slug, locale, now.row));
     audit(req, req.admin, {
       action: 'page.blocks',
       section: 'pages',
@@ -525,17 +723,14 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       targetLabel: label(site, def.label),
       details: { locale, sections: sections.length, blocks: blockCount(sections), before: before.length },
     });
-    res.json({
-      ...blocksOut(def, locale, row),
-      warnings: builderFormWarnings(site, sections, messageLocale(site, req)),
-    });
+    res.json({ ...now.out, warnings: builderFormWarnings(site, sections, messageLocale(site, req)) });
   });
 
   return r;
 }
 
 /* ------------------------------------------------------------------ public routes */
-export function publicCustomPageRoutes(ctx: Ctx, blocks: BlockStore): Router {
+export function publicCustomPageRoutes(ctx: Ctx, blocks: BlockStore, previews: PreviewStore): Router {
   const r = Router();
   const { db, site } = ctx;
   const b = site.builder;
@@ -554,16 +749,18 @@ export function publicCustomPageRoutes(ctx: Ctx, blocks: BlockStore): Router {
     res.json({ ...pub, dir: site.locale(page.locale)?.dir ?? 'ltr', translations });
   });
 
+  /** A built page before it is saved, for the site's preview address (`builder.previewRoute`). */
   r.get('/custom-pages/preview/:token', async (req, res) => {
-    const row = await db.one<any>('SELECT data FROM custom_page_previews WHERE token = $1 AND expires_at > now()', [
-      param(req, 'token').slice(0, 80),
-    ]);
-    if (row?.data?.kind !== 'cpage') return sendError(ctx, req, res, 404, 'preview_expired');
+    const p = await previews.read(res, param(req, 'token'));
+    if (p?.kind !== 'custom-page') return sendError(ctx, req, res, 404, 'preview_expired');
     res.json({
-      ...row.data,
-      doc: cleanDocAddresses(b, b.cleanDoc(row.data.doc)),
+      kind: 'cpage',
+      title: p.page.title,
+      route: p.page.route,
+      locale: p.locale,
+      doc: cleanDocAddresses(b, b.cleanDoc(p.page.doc)),
       placements: [],
-      dir: site.locale(row.data.locale)?.dir ?? 'ltr',
+      dir: site.locale(p.locale)?.dir ?? 'ltr',
     });
   });
 
@@ -581,6 +778,17 @@ function withFreshIds(doc: CPDoc): CPDoc {
     })),
   };
 }
+
+type PageDoc = { title: string; route: string; doc: CPDoc; placements: CPPlacement[] };
+/** What changed in a built page, as the history says it: `title`, `hero.title`, `sections`, `__seo.title`, `placements`. */
+const pageChanges = (a: PageDoc, z: PageDoc) => [
+  ...(a.title === z.title ? [] : ['title']),
+  ...(a.route === z.route ? [] : ['route']),
+  ...changedPaths({ hero: a.doc.hero }, { hero: z.doc.hero }, 2),
+  ...(same(a.doc.sections, z.doc.sections) ? [] : ['sections']),
+  ...changedPaths(a.doc.seo, z.doc.seo).map((p) => `__seo.${p}`),
+  ...(same(a.placements, z.placements) ? [] : ['placements']),
+];
 
 function samePlacements(a: CPPlacement[], b: CPPlacement[], kind: string) {
   const strip = (l: CPPlacement[]) =>

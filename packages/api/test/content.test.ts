@@ -8,6 +8,9 @@ beforeAll(async () => {
   owner = await env.login();
 });
 afterAll(() => env.close());
+/** Puts a page or a settings group online (drafts.test.ts says what a draft is). */
+const publish = async (p: string) =>
+  expect((await env.req('POST', `/api/admin/${p}/publish`, { token: owner })).status).toBe(200);
 
 describe('schema and dashboard', () => {
   it('serves the site definition to the back office', async () => {
@@ -53,6 +56,7 @@ describe('pages in three languages', () => {
     });
     expect(put.status).toBe(200);
     expect(put.body.data.hero.lead).toEqual({ fr: '<p>Texte</p>' });
+    await publish('pages/home');
 
     const ar = await env.req('GET', '/api/public/pages/home?locale=ar');
     expect(ar.headers.get('content-language')).toBe('ar');
@@ -83,13 +87,16 @@ describe('pages in three languages', () => {
     expect(revs.body.length).toBeGreaterThanOrEqual(1);
     const reset = await env.req('POST', '/api/admin/pages/home/reset', { token: owner });
     expect(reset.body.data.hero.title).toEqual({ fr: 'Bonjour', en: 'Hello' });
+    await publish('pages/home');
   });
 
   it('previews unsaved content with a draft token', async () => {
-    const d = await env.req('POST', '/api/admin/pages/home/draft', {
+    const d = await env.req('POST', '/api/admin/preview', {
       token: owner,
-      body: { data: { hero: { title: 'Brouillon' } } },
+      body: { kind: 'page', slug: 'home', data: { hero: { title: 'Brouillon' } } },
     });
+    // this server has no SITE_URL: nothing to open
+    expect(d.body.url).toBeNull();
     const r = await env.req('GET', `/api/public/pages/home?draft=${d.body.token}`);
     expect(r.body.data.hero.title).toBe('Brouillon');
     expect((await env.req('GET', '/api/public/pages/home')).body.data.hero.title).toBe('Bonjour');
@@ -151,6 +158,7 @@ describe('settings', () => {
       token: owner,
       body: { data: { name: { fr: 'Démo', ar: 'تجريبي' } } },
     });
+    await publish('settings/site');
     const r = await env.req('GET', '/api/public/bootstrap?locale=ar');
     expect(r.body.settings.site.name).toBe('تجريبي');
     expect(r.body.settings.header.nav[0]).toEqual({ label: 'Actualités', href: '/news' });
@@ -167,13 +175,17 @@ describe('collections', () => {
   it('makes Arabic slugs from the default-language title, keeping Arabic letters', async () => {
     const r = await env.req('POST', '/api/admin/collections/news', {
       token: owner,
-      body: { title: { fr: 'Le Café ', ar: 'أخبار الشركة' }, body: '<img src="x" onerror="alert(1)">' },
+      body: {
+        _published: true,
+        title: { fr: 'Le Café ', ar: 'أخبار الشركة' },
+        body: '<img src="x" onerror="alert(1)">',
+      },
     });
     expect(r.body.slug).toBe('le-cafe');
     expect(r.body.body.fr).toBe('<img src="x" />');
     const ar = await env.req('POST', '/api/admin/collections/news', {
       token: owner,
-      body: { title: { fr: 'أخبار الشركة' } },
+      body: { title: { fr: 'أخبار الشركة' }, _published: true },
     });
     expect(ar.body.slug).toBe('اخبار-الشركة');
     const pub = await env.req('GET', `/api/public/collections/news/${encodeURIComponent('اخبار-الشركة')}?locale=en`);
