@@ -67,6 +67,28 @@ export const alive = (pid: number) => {
     return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 };
+/**
+ * On Windows the shell of a command dies with the platform and what it had started goes on: the programs that
+ * name it as their parent. Only those started in its first minute, as a process number is used again later.
+ */
+function stopLeft(pid: number, startedAt: number) {
+  const each = '"$($_.ProcessId) $([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds())"';
+  const r = spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Number(pid)}' | ForEach-Object { ${each} }`,
+    ],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  for (const l of (r.stdout ?? '').split(/\r?\n/)) {
+    const [child, began] = l.trim().split(' ').map(Number);
+    if (child && began! > startedAt - 2000 && began! < startedAt + 60_000)
+      spawnSync('taskkill', ['/pid', String(child), '/T', '/F'], { windowsHide: true });
+  }
+}
 /** A program left working by a platform that died: stopped, once its command line shows it is that one. */
 export function stopOrphan({
   pid,
@@ -78,7 +100,10 @@ export function stopOrphan({
   /** When it was started, for a command line others may have too: a process number is used again after a while. */
   startedAt?: number;
 }) {
-  if (!alive(pid)) return;
+  if (!alive(pid)) {
+    if (win && startedAt !== undefined) stopLeft(pid, startedAt);
+    return;
+  }
   const r = win
     ? spawnSync(
         'powershell',

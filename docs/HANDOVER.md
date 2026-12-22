@@ -160,31 +160,22 @@ The request being carried out, Luzi's words and answers are in `docs/PLAN-sinopi
 
 ## 6. In progress
 
-**1. The Brand tab has not been reviewed.** It was built, tested and compared in a browser, then the two planned reviews (security and correctness; design, languages and accessibility) were cancelled for the move. Known flaw: the Arabic preview shows the person's name "Votre équipe" in French.
+Done on 2026-12-22 on the second machine, in local commits: the branch `wizard-install-and-list` (D169), the versions, and the final review by separate reviewers (Brand tab and installs; API and back office, D170; Sinopis, D171 and D172; design, Arabic and accessibility) with its fixes.
 
-**2. Branch `wizard-install-and-list`** (`acdc1b4`, one commit on `a92a205`), **unfinished, not for `main` yet:**
-
-- _Project list:_ the server used to run git for each project one after another and answered nothing meanwhile (over 60 s with about 20 projects on a busy computer). Now asynchronous, 4 projects at a time, 3 s at most each. Missing: a measurement before and after.
-- _Stuck install in the wizard:_ a "longer than usual" text, Stop, Try again after a stop, failure or restart, state found again on return, help when the name is taken.
-- Tested: `installs.test.ts` and `git-info.test.ts`, 13 of 13, before one last small edit. **Never run:** `Install.test.tsx`, `install-route.test.ts`, page typecheck, lint, build, a look in the browser.
-- Next: rebase on `main` (conflicts expected in `app.ts`, `runner.ts`, `NewClient.tsx`, `messages.ts` and the docs), replace `D-INSTALL` with D169 in the docs and code, run the above, merge.
-
-**3. A page crash without a known cause.** Once in the end-to-end run, Edge reported "Page crashed" between Apply and Commit in Sinopis; it also crashed twice during an earlier browser look. 18 full repeats in Edge: no crash, no memory growth. Not tried: Chrome, Chromium. To repeat it: `e2e/tools/crash-scenario.mjs` on the branch above (reformatted, only checked to parse). Because of it, "reads well in dark mode and in Arabic" has not run since `126b12f`.
-
-**Exact next step:** look at CI on `main`, fix what is red, then finish the branch of point 2.
+**The page crash was not reproduced:** 24 more rounds in Edge, light and dark, no crash dump, no memory growth. Untested idea: Edge may draw the previewed `localhost` page in the same process as Sinopis, so a crash of that page would take Sinopis down. Compare rounds with the browser panel closed and open if it comes back.
 
 ---
 
 ## 7. Left, in order
 
-1. Point 1 to 3 of §6.
-2. **Versions.** `packages/*/UPGRADE.md` already describe schema 0.3.0, api 0.9.0, admin 0.8.0 and cli 0.8.0, plus "Next version" sections to merge into them. The `package.json` files still say 0.2.0, 0.8.0, 0.7.1 and 0.7.0: bump them, the exact pins (packages, `examples/starter`, `apps/platform`) and `package-lock.json`. **Do not upgrade a live client project before that.**
-3. **Final review** of the whole batch by separate reviewers (security, back office, Sinopis, design, Arabic layout, the plan), others trying to disprove each finding, then fixes.
-4. **Full gate:** `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`, on a computer that is plugged in and quiet.
-5. **Open the demo in the built-in browser** (§3 point 5): a template project with its back office running, and a project from scratch for Sinopis. Then tell Luzi it is ready to test: Luzi is waiting for exactly that message.
-6. Release 0.9.0, only on Luzi's word.
+1. **Full gate:** `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`, on a computer that is plugged in and quiet.
+2. **Open the demo in the built-in browser** (§3 point 5): a template project with its back office running, and a project from scratch for Sinopis. Then tell Luzi it is ready to test: Luzi is waiting for exactly that message.
+3. Push, once Luzi says so.
+4. Release 0.9.0, only on Luzi's word.
 
-Small and known: in Arabic, the quotation mark sits at the wrong end of Sinopis's message box and the placeholder's last letter is clipped; the platform's PostgreSQL stays up after a project stops; an upgrade's `npm install` has no Stop; the Java generation test takes 21 s of its 30 s limit; an undrawn block shows its raw name in the outline; publishing from the site page editor does not show the "block not drawn" warning.
+Known and left: signing in again after a session ends while editing loses what was not saved in the back office; the built pages in the bin have no limit of number; two filters on Submissions have a name that does not match their text; the Privacy tabs run past a phone's width in French; platform pages nest one `main` in another; the limits of D172.
+
+Small and known: the platform's PostgreSQL stays up after a project stops; an upgrade's `npm install` has no Stop; the Java generation test takes 21 s of its 30 s limit.
 
 **Not verified:** a real SMTP server and mail apps, HTTPS behind a proxy, a real phone, a real client's front end, the upgrade of a real older project, the packaged desktop app and its notifications, YouTube, Vimeo and map embeds with real addresses, a real usage limit.
 

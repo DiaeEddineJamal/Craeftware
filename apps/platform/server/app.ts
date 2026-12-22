@@ -124,7 +124,6 @@ const MAX_IMPORT = 50;
 /** What the optional summary is given, per CLI, at most. */
 const MAX_CONTEXT_SUMMARY = 24_000;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
-const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /** Where the Brand tab's preview is built and served (vite.preview.config.ts, D167). */
 const BRAND_PREVIEW = '/brand-preview/';
@@ -151,6 +150,8 @@ export type PlatformOptions = {
   quit?: () => void;
   /** How long after a usage limit resets a waiting request goes (D154). */
   limitMargin?: number;
+  /** The port it will listen on: a request that goes on by itself after a restart needs it before any page opens. */
+  port?: number;
   /** What installs a project's packages (tests): `npm install` by default. */
   npmInstall?: string;
 };
@@ -201,6 +202,7 @@ export function createPlatform({
   home,
   token,
   uiDir,
+  port = 0,
   libraryDir = path.join(REPO, 'modules'),
   aiEnv,
   quit,
@@ -253,6 +255,8 @@ export function createPlatform({
     /** Its job and the first turn it made, for a page that comes back to it (D139). */
     job?: string;
     first: string;
+    /** Stop, also while it waits for its turn to run. */
+    halt: AbortController;
   };
   const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
@@ -304,11 +308,15 @@ export function createPlatform({
   const checking = new Map<string, () => void>();
   app.disable('x-powered-by');
   /** The port the pages use, for a request that goes on by itself (D154). */
-  let seenPort = 0;
+  let seenPort = port;
 
   app.use((req, res, next) => {
-    const origin = req.headers.origin;
-    if (!LOCAL_HOST.test(req.headers.host ?? '') || (origin && !LOCAL_ORIGIN.test(origin)))
+    const { host = '', origin } = req.headers;
+    // this address's own pages only: a browser sends the session to every port of this computer, so a page of
+    // any other local server (a project's site, the AI's version) must not be able to call the API (D171)
+    const from = req.headers['sec-fetch-site'];
+    const elsewhere = (from === 'same-site' || from === 'cross-site') && req.path.startsWith('/api');
+    if (!LOCAL_HOST.test(host) || (origin && origin !== `http://${host}`) || elsewhere)
       return res.status(403).json({ error: 'not_local' });
     // the Brand tab shows the back office's own screens in a frame of this address (D167): the only page that may
     // be framed, and the only thing it can do is draw. It cannot call the API, whose session is on this address too
@@ -1116,6 +1124,11 @@ export function createPlatform({
     projectRoot(req.params.id!);
     bridge.follow(req.params.id!, req, res);
   });
+  /** Which conversation a following page shows: the AI's commands go to that page. */
+  api.post('/projects/:id/browser/view', (req, res) => {
+    bridge.shows(req.params.id!, String(req.body?.view ?? ''), String(req.body?.conversation ?? ''));
+    res.json({ ok: true });
+  });
   api.post('/projects/:id/browser/results/:cmd', (req, res) => {
     bridge.answer(req.params.id!, req.params.cmd!, req.body ?? {});
     res.json({ ok: true });
@@ -1450,6 +1463,17 @@ export function createPlatform({
     conversations.removeFolder(req.params.id!, req.params.fid!);
     res.json({ ok: true });
   });
+  const stopTurn = (live: Running) => {
+    live.halt.abort();
+    if (live.runId) ai.cancel(live.runId);
+  };
+  /** Stop: the AI at work in a conversation, or its request while it waits for its turn. */
+  api.post('/projects/:id/conversations/:cid/stop', (req, res) => {
+    projectRoot(req.params.id!);
+    const live = running.get(`${req.params.id!}:${req.params.cid!}`);
+    if (live) stopTurn(live);
+    res.json({ ok: true });
+  });
   api.delete('/projects/:id/conversations/:cid', async (req, res) => {
     projectRoot(req.params.id!);
     await versions.end(`${req.params.id!}:${req.params.cid!}`);
@@ -1461,7 +1485,7 @@ export function createPlatform({
     // one at work is stopped first; its copy goes once it has ended (the turns route)
     if (live) {
       live.steps.length = 0;
-      if (live.runId) ai.cancel(live.runId);
+      stopTurn(live);
     } else if (c.run) ai.discard(c.run);
     if (c.undo) ai.dropUndo(c.undo.id);
     res.json({ ok: true });
@@ -1600,7 +1624,10 @@ export function createPlatform({
     unschedule(pid, cid);
     note((c) => void delete c.limited);
     // what is running in this conversation, for messages sent meanwhile (steering, D116)
-    const live: Running = { steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id };
+    const live: Running = {
+      ...{ steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id },
+      halt: new AbortController(),
+    };
     running.set(`${pid}:${cid}`, live);
     versions.pause(`${pid}:${cid}`);
     const job = jobs.start('ai', async (log) => {
@@ -1670,6 +1697,7 @@ export function createPlatform({
             live: log.live,
             files: step.files ?? [],
             lane: `${pid}:${cid}`,
+            halt: live.halt.signal,
             folder: cid,
             // the project's working copy, setup, checks and dev server, from Forge's settings (D135)
             exclude: allowed.exclude,
@@ -1872,24 +1900,30 @@ export function createPlatform({
     // checks still at work in the copy stop: it is about to go (D135)
     checking.get(`${pid}:${c.id}`)?.();
     const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
-    // a module the AI wrote reaches the back office through the modules index (D116)
-    // only in a template project: a project from scratch may have its own custom/modules/ (D126)
-    if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f))) {
-      const index = path.join(root, 'custom', 'modules', 'index.ts');
-      const now = () => (fs.existsSync(index) ? fs.readFileSync(index) : null);
-      const before = now();
-      writeIndex(root);
-      // the project does not build without it, so it is committed with them (D148)
-      if (!out.applied.includes('custom/modules/index.ts'))
-        ai.alsoWrote(out.undo, { path: 'custom/modules/index.ts', before, after: now() });
-    }
     // this Apply can be undone; an earlier one no longer can (D129)
     if (c.undo) ai.dropUndo(c.undo.id);
     const { settled } = settle(pid, c.id, 'applied', out.applied);
     conversations.update(pid, c.id, (x) => {
       x.undo = { id: out.undo, at: new Date().toISOString(), files: out.applied, turns: settled };
     });
-    res.json(out);
+    let unread = false;
+    // a module the AI wrote reaches the back office through the modules index (D116)
+    // only in a template project: a project from scratch may have its own custom/modules/ (D126)
+    if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f))) {
+      const index = path.join(root, 'custom', 'modules', 'index.ts');
+      const now = () => (fs.existsSync(index) ? fs.readFileSync(index) : null);
+      const before = now();
+      try {
+        writeIndex(root);
+        // the project does not build without it, so it is committed with them (D148)
+        if (!out.applied.includes('custom/modules/index.ts'))
+          ai.alsoWrote(out.undo, { path: 'custom/modules/index.ts', before, after: now() });
+      } catch {
+        // a module file that is not valid JSON: the files are in the project, and can be undone
+        unread = true;
+      }
+    }
+    res.json({ ...out, ...(unread ? { unread } : {}) });
   });
   /** Undo the conversation's last Apply (D129): its files back as they were, if nothing changed them since. */
   api.post('/projects/:id/conversations/:cid/undo', (req, res) => {
@@ -1905,7 +1939,11 @@ export function createPlatform({
       for (const t of x.turns) if (turns.includes(t.id)) t.undone = true;
     });
     if (entry(pid).kind !== 'scratch' && out.restored.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
-      writeIndex(root);
+      try {
+        writeIndex(root);
+      } catch {
+        // another module's file is not valid: the undo itself is done
+      }
     res.json(out);
   });
   /**

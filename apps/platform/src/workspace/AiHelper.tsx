@@ -60,7 +60,7 @@ import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
 import { useMentions } from './Mentions';
 import { QuoteButton } from './Quote';
-import { secretIn } from './secrets';
+import { secretIn, WentBack } from './secrets';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -222,9 +222,18 @@ export function AiPage() {
   // the AI's commands for the browser (D116): they open it, and it carries them out
   const [commands, setCommands] = useState<BrowserCommand[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
+  // the AI's commands go to one page only, the one that shows its conversation
+  const [view] = useState(() => Math.random().toString(36).slice(2));
+  const shows = useRef(() => {});
+  useEffect(() => {
+    shows.current = () =>
+      void api(`/api/projects/${id}/browser/view`, { body: { view, conversation: cid ?? '' } }).catch(() => {});
+    if (id) shows.current();
+  }, [id, cid, view]);
   useEffect(() => {
     if (!id) return;
-    const events = new EventSource(`/api/projects/${id}/browser/commands`);
+    const events = new EventSource(`/api/projects/${id}/browser/commands?view=${view}`);
+    events.onopen = () => shows.current();
     // the sidebar's mark on the conversation that waits (D139)
     const mark = () => void qc.invalidateQueries({ queryKey: ['conversations', id] });
     events.onmessage = (m) => {
@@ -261,7 +270,7 @@ export function AiPage() {
       events.close();
       setAsks([]);
     };
-  }, [id, qc]);
+  }, [id, qc, view]);
   const flip = (key: string, set: (f: (o: boolean) => boolean) => void) =>
     set((o) => {
       localStorage.setItem(key, o ? 'closed' : 'open');
@@ -318,7 +327,7 @@ export function AiPage() {
             }
             title={t('ai_page_title')}
             actions={
-              <span className="flex items-center gap-1.5">
+              <span className="flex flex-wrap items-center gap-1.5">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -505,12 +514,19 @@ export function Session({
       });
   };
   /** What waits for the person's word because it looks like it holds a secret (D158): its kind, and what to do. */
-  const [secret, setSecret] = useState<{ kind: MessageKey; go(): void } | null>(null);
+  const [secret, setSecret] = useState<{ kind: MessageKey; go(): void; back?(): void } | null>(null);
   const guard = (text: string, go: () => void) => {
     const kind = secretIn(text);
     if (kind) setSecret({ kind, go });
     else go();
   };
+  /** The same for a request whose sender waits: it throws when the person goes back. */
+  const guarded = (text: string) =>
+    new Promise<void>((go, no) => {
+      const kind = secretIn(text);
+      if (kind) setSecret({ kind, go, back: () => no(new WentBack()) });
+      else go();
+    });
   /** The person's last message here: one just sent, one added while the AI worked, or a turn's. */
   const lastSaid = () => {
     const words = (s?: Steered) => (typeof s === 'string' ? s : s?.text);
@@ -785,6 +801,7 @@ export function Session({
     setFailed(false);
     setReviewing(false);
     setSending(true);
+    const here = window.location.pathname;
     try {
       // the first request makes the conversation
       const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
@@ -818,7 +835,9 @@ export function Session({
         const rest = readDraft(draft);
         updateDraft(draftKey(projectId, id), () => rest);
         updateDraft(draft, () => ({ text: '', items: [] }));
-        navigate(`/atelier/${projectId}/${id}`, { state: { job: r.job, live: next } });
+        // unless the person went elsewhere meanwhile: it is in the list
+        if (window.location.pathname === here)
+          navigate(`/atelier/${projectId}/${id}`, { state: { job: r.job, live: next } });
       }
     } catch (e) {
       failed(e);
@@ -828,11 +847,13 @@ export function Session({
   };
   // a change asked from the image viewer: its marked copy and mask go up as attachments, then the request
   const requestImageChange = async (text: string, files: File[], note: string) => {
+    await guarded(text);
     const added = await uploadAttachments(projectId, files);
     await send(text, added, { note, viewer: true });
   };
   // the notes written on the proposal's lines, as one request (D150)
   const sendNotes = async (text: string, note: string) => {
+    await guarded([text, ...notes.notes.map((n) => n.text)].join('\n'));
     try {
       await send(text, [], { note, viewer: true });
       setReviewing(false);
@@ -843,8 +864,8 @@ export function Session({
     }
   };
   const stop = () => {
-    const run = runOf(job.lines);
-    if (run) void api(`/api/projects/${projectId}/ai/${run}/cancel`, { body: {} });
+    // by its conversation: a request that waits for its turn has no run yet
+    if (cid) void api(`/api/projects/${projectId}/conversations/${cid}/stop`, { body: {} });
   };
   const discard = () =>
     void api(`/api/projects/${projectId}/conversations/${cid}/discard`, { body: {} })
@@ -860,14 +881,18 @@ export function Session({
   const picked =
     chosen ?? new Set(review?.changes.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path));
   const apply = (force = false) =>
-    void api<{ applied: string[]; merged: string[] }>(`/api/projects/${projectId}/conversations/${cid}/apply`, {
-      body: { files: [...picked], force },
-    })
+    void api<{ applied: string[]; merged: string[]; unread?: boolean }>(
+      `/api/projects/${projectId}/conversations/${cid}/apply`,
+      {
+        body: { files: [...picked], force },
+      },
+    )
       .then((r) => {
         setConflicts(null);
         toast.success(t('ai_applied', { n: r.applied.length }), {
           description: r.merged.length ? t('ai_applied_merged', { n: r.merged.length }) : undefined,
         });
+        if (r.unread) toast.error(t('ai_applied_unread'));
         onApplied?.();
         for (const key of ['files', 'file', 'project', 'modules'])
           void qc.invalidateQueries({ queryKey: [key, projectId] });
@@ -877,6 +902,8 @@ export function Session({
       })
       .catch((e) => {
         if (e instanceof PlatformError && e.code === 'ai_apply_conflict') setConflicts(e.details.files ?? []);
+        else if (e instanceof PlatformError && e.code === 'ai_apply_write')
+          toast.error(t('error_ai_apply_write'), { description: (e.details.files ?? []).join(', ') });
         else toast.error(t(errorKey(e)));
       });
   // the last Apply put back as it was (D129), when nothing changed its files since
@@ -898,6 +925,35 @@ export function Session({
     void qc.invalidateQueries({ queryKey: ['project', projectId] });
     refresh();
   };
+  const secretDialog = (
+    <AlertDialog
+      open={!!secret}
+      onOpenChange={(o) => {
+        if (o) return;
+        // after Send this changes nothing: the answer was given
+        secret?.back?.();
+        setSecret(null);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('secret_title')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('secret_lead', { kind: secret ? t(secret.kind) : '' })}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('secret_back')}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              secret?.go();
+              setSecret(null);
+            }}
+          >
+            {t('secret_send')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
   const conflictDialog = (
     <AlertDialog open={!!conflicts} onOpenChange={(o) => !o && setConflicts(null)}>
       <AlertDialogContent>
@@ -932,6 +988,7 @@ export function Session({
     return (
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {conflictDialog}
+        {secretDialog}
         {version.dialog}
         <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
           <Button variant="ghost" size="sm" onClick={() => setReviewing(false)}>
@@ -1179,25 +1236,7 @@ export function Session({
         />
       ) : null}
       <QuoteButton onQuote={quote} />
-      <AlertDialog open={!!secret} onOpenChange={(o) => !o && setSecret(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('secret_title')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('secret_lead', { kind: secret ? t(secret.kind) : '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('secret_back')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                secret?.go();
-                setSecret(null);
-              }}
-            >
-              {t('secret_send')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {secretDialog}
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
         {/* typing @ offers the two AIs, above the box (D116) */}

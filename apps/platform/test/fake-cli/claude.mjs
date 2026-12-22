@@ -1,6 +1,6 @@
 // A fake Claude Code for tests (DECISIONS.md D69): answers the status calls and, in print mode,
 // edits files in its folder and reports them as stream-json, like the real one. Never calls an AI.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -217,6 +217,13 @@ if (args[0] === '--version') {
       // changes a file again, over several requests (D148): "append WORD to notes.txt"
       const more = /append (\w+) to (\S+)/.exec(request);
       if (more) fs.appendFileSync(path.join(process.cwd(), more[2]), `${more[1]}\n`);
+      // puts its work in its copy's git, as an AI may: "then commit"
+      if (request.includes('then commit'))
+        for (const a of [
+          ['add', '-A'],
+          ['-c', 'user.name=ai', '-c', 'user.email=ai@x', 'commit', '-qm', 'done'],
+        ])
+          spawnSync('git', a, { cwd: process.cwd() });
       // what it was told of the project's checks and dev server (D135)
       if (request.includes('show rules'))
         say({

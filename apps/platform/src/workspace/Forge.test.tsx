@@ -207,7 +207,7 @@ describe('the composer', () => {
 
     // an empty box stops it
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    await waitFor(() => expect(calls.some((c) => c.url === `/api/projects/${P}/ai/r1/cancel`)).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url === `/api/projects/${P}/conversations/${C}/stop`)).toBe(true));
   });
 
   it('keeps a message typed while a request is on its way, instead of sending a second request', async () => {

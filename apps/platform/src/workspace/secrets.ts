@@ -19,6 +19,9 @@ const NAMED =
   /(?:^|[\s"'{,;])[\w.-]*(?:password|passwd|mot_de_passe|secret|token|api[_-]?key)["']?\s*[=:]\s*["']?([^\s"',;]{8,})/gi;
 const PLACEHOLDER = /[(){}<>[\]$]|^(process\.|import\.|your|my-?|change|example|xxx|\*{3}|\.{3})|^[a-z]+$/i;
 
+/** The person went back instead of sending: nothing went, and nothing is wrong. */
+export class WentBack extends Error {}
+
 export function secretIn(text: string): MessageKey | null {
   for (const [rx, kind] of KINDS) if (rx.test(text)) return kind;
   for (const m of text.matchAll(NAMED)) if (!PLACEHOLDER.test(m[1]!)) return 'secret_named';

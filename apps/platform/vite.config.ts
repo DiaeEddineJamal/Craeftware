@@ -17,7 +17,14 @@ export default defineConfig({
     alias: { '@': path.join(here, 'src'), '@frescokit/ui': path.join(here, '../../packages/ui/src') },
     conditions: ['source', ...defaultClientConditions],
   },
-  server: { port: 4401, proxy: { '/api': 'http://localhost:4400', '/brand-preview': 'http://localhost:4400' } },
+  server: {
+    port: 4401,
+    proxy: {
+      // the page's own address goes along: the platform answers its own pages only (D171)
+      '/api': { target: 'http://localhost:4400', changeOrigin: false },
+      '/brand-preview': { target: 'http://localhost:4400', changeOrigin: false },
+    },
+  },
   build: {
     outDir: 'dist/ui',
     emptyOutDir: true,

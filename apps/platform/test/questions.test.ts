@@ -33,11 +33,14 @@ const api = async (p: string, body?: unknown) => {
   return { status: r.status, body: (await r.json()) as any };
 };
 /** A page of the project: what it is sent, as it comes; `close` leaves. */
-function page() {
+function page(view = '') {
   const events: any[] = [];
   const gone = new AbortController();
   void (async () => {
-    const r = await fetch(`${base}/api/projects/${pid}/browser/commands`, { headers, signal: gone.signal });
+    const r = await fetch(`${base}/api/projects/${pid}/browser/commands?view=${view}`, {
+      headers,
+      signal: gone.signal,
+    });
     let rest = '';
     for await (const chunk of r.body as any) {
       rest += Buffer.from(chunk).toString('utf8');
@@ -143,6 +146,42 @@ describe('an AI’s questions (D139)', () => {
     await until(marks, (m) => m[cid] === false, 'no longer waiting');
     expect((await api(`/projects/${pid}/browser/results/${q.id}`, { ok: true })).status).toBe(404);
     p.close();
+  });
+
+  it('leave a browser command to one page: the one on its conversation, else the latest', async () => {
+    const follows = async (view: string) => {
+      const p = page(view);
+      await until(
+        async () => p.events.length,
+        (n) => n > 0,
+        'the page follows',
+      );
+      return p;
+    };
+    const first = await follows('one');
+    const second = await follows('two');
+    const command = (conversation: string) =>
+      void api(`/projects/${pid}/browser/command`, { action: 'click', args: {}, conversation });
+    const clicks = (p: typeof first) => p.events.filter((e: any) => e.action === 'click').length;
+    await api(`/projects/${pid}/browser/view`, { view: 'one', conversation: 'c1' });
+    command('c1');
+    await until(
+      async () => clicks(first),
+      (n) => n === 1,
+      'the page on c1 has it',
+    );
+    command('c2');
+    await until(
+      async () => clicks(second),
+      (n) => n === 1,
+      'the latest has it',
+    );
+    expect([clicks(first), clicks(second)]).toEqual([1, 1]);
+    for (const p of [first, second])
+      for (const e of p.events.filter((x: any) => x.action === 'click'))
+        await api(`/projects/${pid}/browser/results/${e.id}`, { ok: true });
+    first.close();
+    second.close();
   });
 
   it('end when their time is up, and only in their own project', async () => {

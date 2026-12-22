@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createPreviews, withLog } from './previews.js';
 
 const site = http.createServer((req, res) => {
+  if (req.url === '/cookies') return res.end(req.headers.cookie ?? 'none');
   if (req.url === '/app.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
     return res.end('console.log(1)');
@@ -40,6 +41,14 @@ describe('a preview', () => {
     expect(await (await fetch(`http://localhost:${port}/__frescokit/overlay.js`)).text()).toContain(
       'frescokit-overlay',
     );
+  });
+
+  it('keeps the platform’s session from the page’s own server', async () => {
+    const port = await previews.open((site.address() as AddressInfo).port);
+    const sent = async (cookie: string) =>
+      (await fetch(`http://localhost:${port}/cookies`, { headers: { cookie } })).text();
+    expect(await sent('a=1; fk_platform=secret; b=2')).toBe('a=1; b=2');
+    expect(await sent('fk_platform=secret')).toBe('none');
   });
 
   it('hears the errors of a page that leaves its head out, as HTML allows', () => {

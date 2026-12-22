@@ -56,9 +56,16 @@ export class BridgeError extends Error {
 }
 
 export function createBridge(waits: { person: number; browser: number } = { person: WAIT_PERSON, browser: WAIT }) {
-  const listeners = new Map<string, Set<(e: BridgeEvent) => void>>();
+  /** A page that follows: its own name, and the conversation it shows. */
+  type Page = { view: string; conversation: string; send(e: BridgeEvent): void };
+  const listeners = new Map<string, Set<Page>>();
   const waiting = new Map<string, { projectId: string; command: BrowserCommand; settle: (r: Result) => void }>();
-  const tell = (projectId: string, e: BridgeEvent) => listeners.get(projectId)?.forEach((send) => send(e));
+  const tell = (projectId: string, e: BridgeEvent) => listeners.get(projectId)?.forEach((p) => p.send(e));
+  /** The one page that carries a command out, or two would click twice: the one on its conversation, else the latest. */
+  const pageFor = (projectId: string, conversation: string | null) => {
+    const pages = [...(listeners.get(projectId) ?? [])].reverse();
+    return pages.find((p) => conversation && p.conversation === conversation) ?? pages[0];
+  };
   const asks = (projectId: string) =>
     [...waiting.values()].filter((w) => w.projectId === projectId && forPerson(w.command.action));
 
@@ -72,14 +79,19 @@ export function createBridge(waits: { person: number; browser: number } = { pers
       const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
       const send = (e: BridgeEvent) => res.write(`data: ${JSON.stringify(e)}\n\n`);
       const set = listeners.get(projectId) ?? new Set();
-      set.add(send);
+      const page: Page = { view: String(req.query.view ?? ''), conversation: '', send };
+      set.add(page);
       listeners.set(projectId, set);
       // what still waits for the person, for a page just opened or reloaded (D139)
       send({ type: 'asks', asks: asks(projectId).map((w) => w.command) });
       req.on('close', () => {
         clearInterval(ping);
-        set.delete(send);
+        set.delete(page);
       });
+    },
+    /** A page says which conversation it shows. */
+    shows(projectId: string, view: string, conversation: string) {
+      for (const p of listeners.get(projectId) ?? []) if (view && p.view === view) p.conversation = conversation;
     },
 
     /** A command from the AI: sent to the panel, answered with what it did. `gone`: the AI stopped waiting. */
@@ -119,7 +131,8 @@ export function createBridge(waits: { person: number; browser: number } = { pers
         );
         waiting.set(command.id, { projectId, command, settle });
         gone?.addEventListener('abort', () => settle({ ok: false, error: 'The request ended.' }));
-        tell(projectId, command);
+        if (forPerson(action)) tell(projectId, command);
+        else pageFor(projectId, conversation)?.send(command);
       });
     },
 

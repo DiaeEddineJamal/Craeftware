@@ -381,6 +381,7 @@ export const messages = {
     en: 'Nothing was kept. The reason is in the log below.',
     ar: 'لم يُحفظ شيء. السبب في السجل أدناه.',
   },
+  install_restart: { fr: 'Recommencer', en: 'Start again', ar: 'البدء من جديد' },
   install_choices: { fr: 'Revenir aux choix', en: 'Back to the choices', ar: 'العودة إلى الاختيارات' },
   install_see: { fr: 'Voir son installation', en: 'See its install', ar: 'عرض تثبيته' },
   install_short_running: { fr: 'Installation en cours', en: 'Installing', ar: 'جارٍ التثبيت' },
@@ -2099,6 +2100,11 @@ export const messages = {
     en: '{n, plural, one {# file} other {# files}} merged with changes made in the meantime.',
     ar: 'ملفات دُمجت مع تغييرات أُجريت في الأثناء: {n}.',
   },
+  ai_applied_unread: {
+    fr: 'Un module du projet est illisible (JSON invalide) : le back-office ne montre pas les nouveaux modules. Corrigez-le ou annulez.',
+    en: 'A module of the project cannot be read (invalid JSON): the back office does not show the new modules. Fix it, or undo.',
+    ar: 'وحدة في المشروع لا يمكن قراءتها (JSON غير صالح): لا تعرض لوحة التحكم الوحدات الجديدة. صحّحها أو تراجع.',
+  },
   ai_conflict_title: {
     fr: '{n, plural, one {Un fichier a changé} other {# fichiers ont changé}} dans le projet entre-temps',
     en: '{n, plural, one {A file changed} other {# files changed}} in the project in the meantime',
@@ -2479,6 +2485,11 @@ export const messages = {
     fr: 'Des fichiers ont changé dans le projet entre-temps : rien n’a été écrit.',
     en: 'Some files changed in the project in the meantime: nothing was written.',
     ar: 'تغيّرت ملفات في المشروع في الأثناء: لم يُكتب شيء.',
+  },
+  error_ai_apply_write: {
+    fr: 'Un fichier n’a pas pu être écrit (protégé, ou ouvert dans un autre programme) : rien n’a été appliqué.',
+    en: 'A file could not be written (read-only, or open in another program): nothing was applied.',
+    ar: 'تعذّرت الكتابة في ملف (للقراءة فقط أو مفتوح في برنامج آخر): لم يُطبَّق شيء.',
   },
   error_ai_undo_changed: {
     fr: 'Ces fichiers ont changé depuis l’application : rien n’a été annulé.',
@@ -3458,6 +3469,21 @@ export const messages = {
     fr: 'L’aperçu ne s’est pas chargé. Les réglages fonctionnent quand même.',
     en: 'The preview did not load. The settings still work.',
     ar: 'لم يتم تحميل المعاينة. الإعدادات تعمل مع ذلك.',
+  },
+  brand_replace_unsaved: {
+    fr: 'Le fichier illisible sera remplacé à l’enregistrement.',
+    en: 'The unreadable file will be replaced when you save.',
+    ar: 'سيُستبدل الملف غير المقروء عند الحفظ.',
+  },
+  brand_discard_title: {
+    fr: 'Annuler les modifications ?',
+    en: 'Discard the changes?',
+    ar: 'هل تريد تجاهل التعديلات؟',
+  },
+  brand_discard_text: {
+    fr: 'Ce qui n’est pas enregistré sera perdu : {fields}.',
+    en: 'What is not saved will be lost: {fields}.',
+    ar: 'سيُفقد ما لم يُحفظ: {fields}.',
   },
   brand_all_saved: { fr: 'Tout est enregistré', en: 'All saved', ar: 'تم حفظ كل شيء' },
   brand_unsaved_n: {

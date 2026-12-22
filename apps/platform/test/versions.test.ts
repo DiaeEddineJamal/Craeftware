@@ -198,12 +198,18 @@ s.listen(process.env.PORT, '127.0.0.1', () => console.log('ready'));`;
       const v = await settled(c.at('/version'));
       expect(v, v.log.join('\n')).toMatchObject({ state: 'running', scratch: true, admin: null });
       expect(v.port).not.toBe(ownPort);
-      expect(await (await fetch(`http://localhost:${v.port}/`)).text()).toBe('old\nfresh\n');
+      // git may give the copy Windows line ends
+      const shown = async () => (await (await fetch(`http://localhost:${v.port}/`)).text()).replaceAll('\r', '');
+      expect(await shown()).toBe('old\nfresh\n');
 
       // the AI carries on in the same copy: its change shows, the dev server's file does not
       await c.ask('append more to idea.txt');
-      expect(await (await fetch(`http://localhost:${v.port}/`)).text()).toBe('old\nfresh\nmore\n');
+      expect(await shown()).toBe('old\nfresh\nmore\n');
       expect((await c.read()).review.changes.map((x: any) => x.path)).not.toContain('made-by-dev.txt');
+      // and what a crash would leave says the same: the AI's new file is not the dev server's
+      await c.ask('write into second.txt');
+      const left = JSON.parse(fs.readFileSync(path.join(p.home.dir, 'versions', `${c.cid}.json`), 'utf8'));
+      expect(left.before).toContain('second.txt');
       const applied = await p.api(c.at('/apply'), { files: ['idea.txt'] });
       expect(applied.body.applied).toEqual(['idea.txt']);
       await expect(fetch(`http://localhost:${v.port}/`)).rejects.toThrow();

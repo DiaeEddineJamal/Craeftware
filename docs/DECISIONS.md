@@ -1719,3 +1719,17 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Why:** a rule added after the content was written, or a hook that fails, could keep something on the site that a person wanted gone. What is stored was checked when it was saved.
 - **Alternatives:** let a hook forbid it (nobody asked for it; a new hook could, when two clients need it).
 - **Decided by:** Claude, after the review of 2026-12-22, open to review.
+
+## D171. The platform answers its own pages only
+
+- **What:** a request that carries an `Origin` must carry this platform's own address, and `/api` refuses what a browser marks as coming from another site or another port. The preview proxy no longer passes the platform's session cookie to the previewed server.
+- **Why:** a browser sends `localhost` cookies to every port. Any page of a local server (a project's site, the AI's version, a package's dev server) could call the platform with the person's session, and so read files or start commands.
+- **Alternatives:** a token in every request (more code in the page, and downloads and event streams cannot carry one).
+- **Decided by:** Claude, after the review of 2026-12-22, open to review.
+
+## D172. What the AI changed is measured from its copy's start
+
+- **What:** a run keeps the git tree its copy started from. The review and Apply compare with it, so what the AI adds or commits in its copy still shows. Apply keeps the project's own line endings, is all or nothing, and puts everything back when one file cannot be written.
+- **Why:** a `git add` by the AI hid its work from the review; Windows line endings made false conflicts; a locked file left half an Apply with no Undo.
+- **Known limits:** a file the AI adds inside an untracked folder made by the setup command or the dev server is not listed in the review. The version of a project from scratch is found by the address its command prints: a command that prints another local server's address shows that server.
+- **Decided by:** Claude, after the review of 2026-12-22, open to review.

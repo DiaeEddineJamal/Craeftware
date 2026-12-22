@@ -65,7 +65,7 @@ type Version = Wanted & {
 type Left = {
   platform: number;
   run: string;
-  child?: { pid: number; mark: string };
+  child?: { pid: number; mark: string; startedAt?: number };
   dir?: string;
   db?: string;
   before?: string[];
@@ -135,20 +135,26 @@ export function createVersions(homeDir: string, runner: Runner, copies: Copies) 
   const settle = (v: Version) => {
     if (v.before) copies.leaveOut(v.run, v.before);
     v.before = undefined;
+    v.left.before = undefined;
+    // on disk too, or after a crash the AI's later work would be taken for the dev server's
+    if (v.child) note(v);
   };
 
+  /** Whether nothing of it is left. */
   async function clear(left: Left, file: string) {
     if (left.dir) removeFolder(left.dir);
     if (left.db) await runner.dropDatabase(left.db);
-    if (!left.dir || !fs.existsSync(left.dir)) fs.rmSync(file, { force: true });
+    if (left.dir && fs.existsSync(left.dir)) return false;
+    fs.rmSync(file, { force: true });
+    return true;
   }
   /** What it used goes, whether it was ended or failed. */
   async function finish(v: Version) {
     v.sink?.close();
     settle(v);
-    const left = v.left;
-    v.left = { platform: process.pid, run: v.run };
-    await clear(left, record(v.cid)).catch((e) => console.error(e));
+    // what could not go stays noted: tried again when it is ended, or by the next platform
+    const cleared = await clear(v.left, record(v.cid)).catch((e) => console.error(e));
+    if (cleared) v.left = { platform: process.pid, run: v.run };
   }
   /** It could not start, or ended by itself: said until it is started again or ended. */
   function fail(v: Version, error: string) {
@@ -163,7 +169,7 @@ export function createVersions(homeDir: string, runner: Runner, copies: Copies) 
   function watch(v: Version, child: ChildProcess, mark: string) {
     v.child = child;
     if (child.pid) {
-      v.left.child = { pid: child.pid, mark };
+      v.left.child = { pid: child.pid, mark, startedAt: Date.now() };
       note(v);
     }
     const lines = say(v);
@@ -373,7 +379,10 @@ export function createVersions(homeDir: string, runner: Runner, copies: Copies) 
     },
     /** The AI has ended: what the dev server writes from here on is not its work. */
     resume(key: string) {
-      if (live?.key === key && live.dev) live.before = copies.marksOf(live.run) ?? undefined;
+      if (live?.key !== key || !live.dev || !live.child) return;
+      live.before = copies.marksOf(live.run) ?? undefined;
+      live.left.before = live.before;
+      note(live);
     },
     /** What a platform that died left: its processes stop now, its folders and databases go after. */
     recover() {

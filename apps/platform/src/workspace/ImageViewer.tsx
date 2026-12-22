@@ -13,6 +13,7 @@ import { toast } from '@frescokit/ui/toast';
 import { errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { markedCopies, markedNote, type Mark, type Point } from './image-marks';
+import { WentBack } from './secrets';
 
 type Tool = 'rect' | 'path';
 
@@ -131,7 +132,7 @@ function Viewer({
       await onRequest(asked, files, markedNote(image.name, marks.length > 0));
       onDone();
     } catch (e) {
-      toast.error(t(errorKey(e)));
+      if (!(e instanceof WentBack)) toast.error(t(errorKey(e)));
       setSending(false);
     }
   };

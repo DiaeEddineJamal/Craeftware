@@ -24,7 +24,7 @@ export class FakeSource {
     act(() => this.onmessage?.({ data: JSON.stringify(e) }));
   }
   /** The open stream of an address. */
-  static at = (url: string) => FakeSource.all.filter((s) => s.url === url && !s.closed).at(-1)!;
+  static at = (url: string) => FakeSource.all.filter((s) => s.url.split('?')[0] === url && !s.closed).at(-1)!;
 }
 
 export type Call = { method: string; url: string; body?: any };

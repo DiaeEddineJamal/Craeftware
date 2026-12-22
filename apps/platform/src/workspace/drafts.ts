@@ -62,7 +62,7 @@ export function updateDraft(key: string, change: (d: Draft) => Partial<Draft>) {
     const raw = JSON.stringify({ ...next, items: next.items.map(({ preview: _preview, ...a }) => a) });
     try {
       // what looks like a secret is kept for this visit only (D158)
-      if (secretIn(next.text)) throw new Error('secret');
+      if (secretIn([next.text, ...(next.notes ?? []).map((n) => n.text)].join('\n'))) throw new Error('secret');
       localStorage.setItem(PREFIX + key, raw);
     } catch {
       localStorage.removeItem(PREFIX + key);

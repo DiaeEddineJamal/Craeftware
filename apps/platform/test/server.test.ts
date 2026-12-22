@@ -83,6 +83,15 @@ describe('who may reach it', () => {
     expect(rebound).toBe(403);
     expect((await api('/api/session', { headers: { origin: base } })).status).toBe(200);
   });
+
+  it('refuses the pages of other servers of this computer: a browser sends them the session too (D171)', async () => {
+    const cookie = `fk_platform=${TOKEN}`;
+    const other = { origin: 'http://localhost:3000', cookie };
+    expect((await fetch(`${base}/api/projects/upload`, { method: 'POST', headers: other })).status).toBe(403);
+    const image = { 'sec-fetch-site': 'same-site', cookie };
+    expect((await fetch(`${base}/api/session`, { headers: image })).status).toBe(403);
+    expect((await fetch(`${base}/api/session`, { headers: { cookie } })).status).toBe(200);
+  });
 });
 
 describe('the project list', () => {

@@ -527,6 +527,16 @@ export const OVERLAY = String.raw`(() => {
 
 const loopback = (port: number) => Number.isInteger(port) && port > 0 && port < 65536;
 
+/** What the page's own server gets: its host, and every cookie but the platform's session, not its business. */
+const forSite = (headers: http.IncomingHttpHeaders, target: number): http.IncomingHttpHeaders => {
+  const { cookie, ...rest } = headers;
+  const others = (cookie ?? '')
+    .split(/;\s*/)
+    .filter((c) => c && !c.startsWith('fk_platform='))
+    .join('; ');
+  return { ...rest, host: `localhost:${target}`, ...(others ? { cookie: others } : {}) };
+};
+
 export function createPreviews() {
   const previews = new Map<number, Preview>();
 
@@ -547,7 +557,7 @@ export function createPreviews() {
           method: req.method,
           path: req.url,
           // pages come back uncompressed, so the overlay can be added
-          headers: { ...req.headers, host: `localhost:${target}`, 'accept-encoding': 'identity' },
+          headers: { ...forSite(req.headers, target), 'accept-encoding': 'identity' },
         },
         (up) => {
           const headers = { ...up.headers };
@@ -585,7 +595,7 @@ export function createPreviews() {
       const up = net.connect(target, '127.0.0.1', () => {
         up.write(
           `${req.method} ${req.url} HTTP/1.1\r\n` +
-            Object.entries({ ...req.headers, host: `localhost:${target}` })
+            Object.entries(forSite(req.headers, target))
               .map(([k, v]) => `${k}: ${v}`)
               .join('\r\n') +
             '\r\n\r\n',

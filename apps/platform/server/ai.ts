@@ -61,6 +61,21 @@ export class AiError extends Error {
   }
 }
 
+/** A text with \n line ends: git may have given the copy others (core.autocrlf). A binary file as it is. */
+const lf = (b: Buffer) => (b.includes(0) ? b : Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1'));
+const endings = (b: Buffer): 'crlf' | 'lf' | 'mixed' | null => {
+  const all = b.includes(0) ? null : b.toString('latin1').match(/\r?\n/g);
+  if (!all) return null;
+  const crlf = all.filter((x) => x.length === 2).length;
+  return crlf === all.length ? 'crlf' : crlf ? 'mixed' : 'lf';
+};
+/** A text with the line ends of another. */
+const likeEndings = (b: Buffer, other: Buffer): Buffer => {
+  const wanted = endings(other);
+  if (b.includes(0) || (wanted !== 'crlf' && wanted !== 'lf')) return b;
+  return wanted === 'lf' ? lf(b) : Buffer.from(lf(b).toString('latin1').replace(/\n/g, '\r\n'), 'latin1');
+};
+
 const SKIP = new Set(['node_modules', 'dist', '.git', 'uploads']);
 /** The most characters in a message (D152); the page's box stops there too (Paste.tsx). */
 export const MAX_PROMPT = 20_000;
@@ -536,15 +551,17 @@ export function createAi(
     touched?: Map<string, string | null>;
     /** Stops the setup command while it runs (Stop, D135). */
     stopSetup?: () => void;
+    /** The files as the copy was made, a git tree: what the AI adds or commits in its copy still shows as its work. */
+    base?: string;
   };
   const runs = new Map<string, Run>();
   /** A run as it is kept on disk (D138), so its copy is found again after a restart. */
-  type SavedRun = Pick<Run, 'id' | 'root' | 'copy' | 'worktree' | 'ignore' | 'setupFailed'> & {
+  type SavedRun = Pick<Run, 'id' | 'root' | 'copy' | 'worktree' | 'ignore' | 'setupFailed' | 'base'> & {
     touched?: [string, string | null][];
     /** At work when this was written, by this platform; `child`: its CLI, and what its command line holds. */
     working: boolean;
     pid: number;
-    child?: { pid: number; mark: string };
+    child?: { pid: number; mark: string; startedAt?: number };
     /** Files outside the copy that go with the run: the connectors' configuration, which holds secrets. */
     temp?: string[];
   };
@@ -558,11 +575,26 @@ export function createAi(
   const maxRuns = () => maxRunsFor(env, settings());
   let started = 0;
   const waiting: (() => void)[] = [];
-  const takeSlot = async (log: Log) => {
+  const takeSlot = async (log: Log, halt?: AbortSignal) => {
+    const stopped = () => new AiError(499, 'ai_stopped');
+    if (halt?.aborted) throw stopped();
     // behind the runs already waiting, so none jumps the queue
     if (started >= maxRuns() || waiting.length) {
       log('queued');
-      await new Promise<void>((r) => waiting.push(r));
+      await new Promise<void>((go, no) => {
+        waiting.push(go);
+        halt?.addEventListener('abort', () => {
+          const at = waiting.indexOf(go);
+          if (at < 0) return;
+          waiting.splice(at, 1);
+          no(stopped());
+        });
+      });
+      // its turn came at the instant it was stopped
+      if (halt?.aborted) {
+        giveSlot();
+        throw stopped();
+      }
     } else started += 1;
   };
   /** Lets the runs waiting go, as far as the cap allows. */
@@ -587,9 +619,9 @@ export function createAi(
   const recordFile = (id: string) => path.join(runsRoot!, `${id}.json`);
   const saveRun = (run: Run, extra: Pick<SavedRun, 'working' | 'child' | 'temp'>) => {
     if (!runsRoot) return;
-    const { id, root, copy, worktree, ignore, setupFailed } = run;
+    const { id, root, copy, worktree, ignore, setupFailed, base } = run;
     const saved: SavedRun = {
-      ...{ id, root, copy, worktree, ignore, setupFailed },
+      ...{ id, root, copy, worktree, ignore, setupFailed, base },
       ...(run.touched ? { touched: [...run.touched] } : {}),
       pid: process.pid,
       ...extra,
@@ -650,6 +682,7 @@ export function createAi(
     }
     const run: Run = {
       ...{ id, root: r.root, copy: r.copy, worktree: r.worktree, ignore: r.ignore, setupFailed: r.setupFailed },
+      base: r.base,
       ...(r.touched ? { touched: new Map(r.touched) } : {}),
       child: null,
       changes: null,
@@ -671,9 +704,13 @@ export function createAi(
   const undoRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'apply-undo' : 'frescokit-apply-undo');
 
   const sha1 = (b: Buffer) => crypto.createHash('sha1').update(b).digest('hex');
-  /** A file as it was when the copy was made: the copy's index holds every file's starting version. */
-  const startOf = (copy: string, file: string): Buffer | null => {
-    const r = spawnSync('git', ['show', `:${file}`], { cwd: copy, maxBuffer: 256 * 1024 * 1024 });
+  /** A file as it was when the copy was made, with the line endings git gives it in a folder. */
+  const startOf = ({ copy, base }: Pick<Run, 'copy' | 'base'>, file: string): Buffer | null => {
+    const r = spawnSync('git', ['cat-file', '--filters', `${base ?? ''}:${file}`], {
+      cwd: copy,
+      windowsHide: true,
+      maxBuffer: 256 * 1024 * 1024,
+    });
     return r.status === 0 ? (r.stdout as Buffer) : null;
   };
   /**
@@ -763,7 +800,11 @@ export function createAi(
     fs.writeFileSync(file, `${personalExcludes(root)}\n# Sinopis: the project's list (D135)\n${patterns.join('\n')}\n`);
     return file;
   }
-  const withIgnore = (run: Pick<Run, 'ignore'>) => ['-c', `core.excludesFile=${run.ignore}`];
+  // names as they are, not quoted and escaped when they hold an accent or Arabic
+  const withIgnore = (run: Pick<Run, 'ignore'>) => [
+    ...['-c', `core.excludesFile=${run.ignore}`],
+    ...['-c', 'core.quotePath=false'],
+  ];
 
   /**
    * The project's setup command in a new working copy, before the AI starts (D135): run by Sinopis, not the
@@ -875,7 +916,7 @@ export function createAi(
           fs.rmSync(list, { force: true });
         }
       }
-      const envs = git(['ls-files', '--cached', '--', '.env', '*/.env'], who).stdout.split(/\r?\n/).filter(Boolean);
+      const envs = git(['ls-files', '-z', '--cached', '--', '.env', '*/.env'], who).stdout.split('\0').filter(Boolean);
       if (envs.length) git(['rm', '--cached', '--quiet', '--', ...envs], who);
       const tree = git(['write-tree'], who);
       if (tree.status !== 0) return null;
@@ -910,11 +951,13 @@ export function createAi(
     id: string,
     patterns: string[] = [],
     name?: string,
-  ): { copy: string; worktree: boolean; ignore: string } {
+  ): { copy: string; worktree: boolean; ignore: string; base?: string } {
     const ignore = ignoreFile(root, id, patterns);
     const dir = copyFolder(id, name);
     const tree = worktreeOf(root, id, ignore, patterns, dir);
     const copy = tree ?? copyProject(root, ignore, dir);
+    const noted = spawnSync('git', ['write-tree'], { cwd: copy, encoding: 'utf8', windowsHide: true });
+    const base = noted.status === 0 ? noted.stdout.trim() : undefined;
     if (isTemplate(root)) {
       // the module format the rules point at lives in node_modules, never in the copy (D129): it goes into
       // .atelier/, which changes() leaves out like the attachments
@@ -924,7 +967,7 @@ export function createAi(
         fs.copyFileSync(types, path.join(copy, '.atelier', 'modules.d.ts'));
       }
     }
-    return { copy, worktree: !!tree, ignore };
+    return { copy, worktree: !!tree, ignore, base };
   }
 
   /**
@@ -1210,23 +1253,28 @@ export function createAi(
    * project's list names and what its setup command made stay out (D135): git reads the run's excludes
    * file, and a tracked file the setup changed counts only once the AI changed it again.
    */
-  function changes(run: Pick<Run, 'root' | 'copy' | 'ignore' | 'touched'>): Change[] {
+  function changes(run: Pick<Run, 'root' | 'copy' | 'ignore' | 'touched' | 'base'>): Change[] {
     const { root, copy } = run;
     const git = (...args: string[]) =>
-      spawnSync('git', [...withIgnore(run), ...args], { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    git('add', '-A', '--intent-to-add');
-    // .atelier/ holds the attachments and the module format, never part of the changes (D116, D129, D130)
-    const names = git('diff', '--name-status', '--no-renames')
-      .stdout.split(/\r?\n/)
-      .filter((l) => l && !l.split('\t')[1]?.startsWith('.atelier/'))
-      .filter((l) => {
-        const file = l.split('\t')[1]!;
-        return !run.touched?.has(file) || run.touched.get(file) !== hashOf(path.join(copy, file));
+      spawnSync('git', ['--literal-pathspecs', ...withIgnore(run), ...args], {
+        cwd: copy,
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
       });
-    return names.map((l) => {
-      const [status, file] = l.split('\t') as [string, string];
+    git('add', '-A', '--intent-to-add');
+    const from = run.base ? [run.base] : [];
+    // .atelier/ holds the attachments and the module format, never part of the changes (D116, D129, D130)
+    const said = git('diff', '--name-status', '-z', '--no-renames', ...from).stdout.split('\0');
+    const names: [string, string][] = [];
+    for (let i = 0; i + 1 < said.length; i += 2) names.push([said[i]!, said[i + 1]!]);
+    const own = names.filter(
+      ([, file]) =>
+        !file.startsWith('.atelier/') &&
+        (!run.touched?.has(file) || run.touched.get(file) !== hashOf(path.join(copy, file))),
+    );
+    return own.map(([status, file]) => {
       const kind = status === 'D' ? 'deleted' : fs.existsSync(path.join(root, file)) ? 'changed' : 'added';
-      const diff = git('diff', '--no-color', '--no-renames', '--', file).stdout;
+      const diff = git('diff', '--no-color', '--no-renames', ...from, '--', file).stdout;
       let reason: Change['reason'];
       if (kind === 'deleted') reason = 'file_delete';
       else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
@@ -1619,6 +1667,8 @@ export function createAi(
         live?: (text: string, at: number) => void;
         /** The conversation it runs in (D130): runs in different conversations go side by side. */
         lane?: string;
+        /** Stop, also while it waits for its turn to run. */
+        halt?: AbortSignal;
         /** The name of its working copy's folder: the conversation's id, so each new copy is in the same place (D138). */
         folder?: string;
         /** Files attached to the message (D116): put in the copy's .atelier/, never part of its changes. */
@@ -1648,7 +1698,7 @@ export function createAi(
       busy.add(lane);
       // beyond the platform's cap, a run waits for one to end (D130)
       try {
-        await takeSlot(log);
+        await takeSlot(log, opts.halt);
       } catch (e) {
         busy.delete(lane);
         throw e;
@@ -1671,22 +1721,24 @@ export function createAi(
       const run = carried ? earlier! : fresh();
       run.changes = null;
       runs.set(run.id, run);
-      saveRun(run, { working: true });
       // another platform on the same home folder sees that this one is at work (D138)
       const beat = setInterval(() => {
         const now = new Date();
         if (runsRoot) fs.utimes(recordFile(run.id), now, now, () => {});
       }, HEARTBEAT);
-      log(`run ${run.id}`);
       const startedAt = Date.now();
       // Windows does not go to sleep on it (D158)
       const rest = awake();
       /** The copy as this run found it (D158). */
       let before: string | null = null;
-      const attached = attachFiles(run.copy, opts.files ?? []);
-      const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
-      const mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
+      let mcp: { claude?: ReturnType<typeof claudeMcp>; codex?: ReturnType<typeof codexMcp> } = {};
+      // from here on, whatever fails frees the conversation and its turn to run
       try {
+        saveRun(run, { working: true });
+        log(`run ${run.id}`);
+        const attached = attachFiles(run.copy, opts.files ?? []);
+        const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
+        mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
         if (opts.setup && (!carried || run.setupFailed)) await setUp(run, opts.setup, log, opts.vars);
         const commands = opts.commands === true;
@@ -1760,7 +1812,11 @@ export function createAi(
             // what finds this CLI again if the platform dies: Claude Code's configuration file, Codex's folder
             const temp = mcp.claude?.file ? [mcp.claude.file] : [];
             const mark = temp[0] ? path.basename(temp[0]) : cli === 'codex' ? run.copy : '';
-            saveRun(run, { working: true, temp, ...(child.pid && mark ? { child: { pid: child.pid, mark } } : {}) });
+            saveRun(run, {
+              working: true,
+              temp,
+              ...(child.pid && mark ? { child: { pid: child.pid, mark, startedAt: Date.now() } } : {}),
+            });
             stderr = [];
             worked = false;
             const before = resumed?.totals;
@@ -2077,18 +2133,22 @@ export function createAi(
         const target = path.join(root, inside(root, c.path));
         const mine = fs.readFileSync(path.join(run.copy, c.path));
         const now = fs.existsSync(target) ? fs.readFileSync(target) : null;
-        const base = c.isNew ? null : startOf(run.copy, c.path);
+        const base = c.isNew ? null : startOf(run, c.path);
+        // the project's own line endings stay, whichever git gave the copy, unless the AI changed them on purpose
+        const kept = !base || endings(mine) === 'mixed' || endings(mine) === endings(base);
+        const fit = (b: Buffer) => (now && kept ? likeEndings(b, now) : b);
+        const same = (a: Buffer, b: Buffer) => a.equals(b) || lf(a).equals(lf(b));
         let write: Buffer | null = null;
         let merged = false;
-        if (now && now.equals(mine))
+        if (now && now.equals(fit(mine)))
           write = null; // already there
-        else if (c.isNew ? !now : now && base && now.equals(base)) write = mine;
+        else if (c.isNew ? !now : now && base && same(now, base)) write = fit(mine);
         else if (now && base) {
-          const m = mergeThree(now, base, mine);
-          if (m) [write, merged] = [m, true];
+          const m = mergeThree(lf(now), lf(base), lf(mine));
+          if (m) [write, merged] = [likeEndings(m, now), true];
           else conflicts.push(c.path);
         } else conflicts.push(c.path);
-        if (conflicts.at(-1) === c.path && force) write = mine;
+        if (conflicts.at(-1) === c.path && force) write = fit(mine);
         plans.push({ path: c.path, target, now, write, merged });
       }
       if (conflicts.length && !force) throw new AiError(409, 'ai_apply_conflict', { files: conflicts });
@@ -2116,11 +2176,26 @@ export function createAi(
         path.join(dir, 'undo.json'),
         JSON.stringify({ root, at: new Date().toISOString(), files: kept, slots: plans.map((p) => p.path) }),
       );
-      for (const p of plans)
-        if (p.write) {
-          fs.mkdirSync(path.dirname(p.target), { recursive: true });
-          fs.writeFileSync(p.target, p.write);
-        }
+      const written: typeof plans = [];
+      try {
+        for (const p of plans)
+          if (p.write) {
+            fs.mkdirSync(path.dirname(p.target), { recursive: true });
+            written.push(p);
+            fs.writeFileSync(p.target, p.write);
+          }
+      } catch {
+        // one file refused (read-only, open in another program): all or nothing, so the others go back
+        for (const p of written)
+          try {
+            if (p.now) fs.writeFileSync(p.target, p.now);
+            else fs.rmSync(p.target, { force: true });
+          } catch {
+            // the one that refused: it never changed
+          }
+        fs.rmSync(dir, { recursive: true, force: true });
+        throw new AiError(409, 'ai_apply_write', { files: written.slice(-1).map((p) => p.path) });
+      }
       discard(id);
       return { applied: plans.map((p) => p.path), merged: plans.filter((p) => p.merged).map((p) => p.path), undo: id };
     },

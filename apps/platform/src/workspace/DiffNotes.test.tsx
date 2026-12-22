@@ -80,6 +80,23 @@ describe('notes on the lines of a proposal', () => {
     await waitFor(() => expect(readDraft(`${P}:${A}`).notes ?? []).toEqual([]));
   });
 
+  it('asks before sending what looks like a secret, and stores it nowhere', async () => {
+    const server = await review(({ url }) => (url.endsWith('/turns') ? { job: 'j1' } : undefined));
+    fireEvent.click(row('three'));
+    write('Use postgres://admin:hunter22@db.example.com/x here');
+    expect(JSON.stringify({ ...localStorage })).not.toContain('hunter22');
+    const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send the notes' }));
+    const sent = () => server.calls.some((c) => c.url.endsWith('/turns'));
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to the text' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(sent()).toBe(false);
+    expect(screen.getByText('Notes: 1')).toBeTruthy();
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send anyway' }));
+    await waitFor(() => expect(sent()).toBe(true));
+  });
+
   it('works with the keyboard alone, and past a hunk’s header', async () => {
     await review();
     const one = row('one');

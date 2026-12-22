@@ -115,6 +115,6 @@ describe('a conversation at work, opened again', () => {
     expect(screen.getAllByRole('group', { name: 'Paint it' })).toHaveLength(1);
     expect(screen.getByText('red').tagName).toBe('STRONG');
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    await waitFor(() => expect(calls.some((c) => c.url === `/api/projects/${P}/ai/r9/cancel`)).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url === `/api/projects/${P}/conversations/${A}/stop`)).toBe(true));
   });
 });
