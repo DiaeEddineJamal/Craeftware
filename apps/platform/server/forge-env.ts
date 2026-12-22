@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceFile } from './replace.js';
 
 const win = process.platform === 'win32';
 
@@ -162,8 +163,7 @@ export function createForgeVars(homeDir: string) {
   };
   const save = (all: Saved) => {
     fs.mkdirSync(homeDir, { recursive: true });
-    fs.writeFileSync(file + '.tmp', JSON.stringify(all, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(file + '.tmp', file);
+    replaceFile(file, JSON.stringify(all, null, 2) + '\n', { mode: 0o600 });
     // a file that was there before keeps its mode through rename on some systems: set it again
     try {
       fs.chmodSync(file, 0o600);

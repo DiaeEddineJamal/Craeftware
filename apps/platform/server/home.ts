@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ForgeGlobal, ForgeProject } from './forge-settings.js';
+import { replaceFile } from './replace.js';
 
 export type ProjectEntry = {
   path: string;
@@ -59,8 +60,7 @@ export function createHome(dir: string) {
       const d = read();
       change(d);
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file + '.tmp', JSON.stringify(d, null, 2) + '\n');
-      fs.renameSync(file + '.tmp', file);
+      replaceFile(file, JSON.stringify(d, null, 2) + '\n');
       return d;
     },
   };

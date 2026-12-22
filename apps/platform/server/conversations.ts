@@ -9,6 +9,7 @@ import { type KnownMemory, memoryLines } from './memory.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName, SessionState } from './ai.js';
+import { replaceFile } from './replace.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
@@ -259,8 +260,7 @@ export function createConversations(homeDir: string) {
   const writeFolders = (projectId: string, all: ConversationFolder[]) => {
     fs.mkdirSync(dirOf(projectId), { recursive: true });
     const file = foldersFile(projectId);
-    fs.writeFileSync(file + '.tmp', JSON.stringify(all, null, 2) + '\n');
-    fs.renameSync(file + '.tmp', file);
+    replaceFile(file, JSON.stringify(all, null, 2) + '\n');
   };
   const folderName = (name: unknown) => {
     const n = typeof name === 'string' ? name.trim() : '';
@@ -282,8 +282,7 @@ export function createConversations(homeDir: string) {
     fs.mkdirSync(dirOf(projectId), { recursive: true });
     const file = fileOf(projectId, c.id);
     // written whole, then renamed: never half-written
-    fs.writeFileSync(file + '.tmp', JSON.stringify(c, null, 2) + '\n');
-    fs.renameSync(file + '.tmp', file);
+    replaceFile(file, JSON.stringify(c, null, 2) + '\n');
     return c;
   };
   const get = (projectId: string, id: string): Conversation => {

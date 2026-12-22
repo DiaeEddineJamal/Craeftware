@@ -1586,3 +1586,10 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **@claude.md is a file:** `@claude` or `@codex` followed by `.`, `/` or `-` and a letter no longer calls that AI.
 - **Limit:** the list opens for the @ at the end of the text, as it did for the AIs.
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D157. Records are put in place again when Windows refuses
+
+- **What:** the platform writes its files (conversations, run records, settings, memory) whole beside the old one, then renames. On Windows the rename is refused (`EPERM`) while any program has the old file open. All six places now go through `replaceFile` (`server/replace.ts`), which tries again for up to two seconds.
+- **Why:** `restart.test.ts`, "leaves nothing to review when it had changed nothing", once waited 60 seconds for a CLI that never showed as started. The test reads the run's record while the platform replaces it; a refusal there made the request fail just after its CLI had started. Measured on this computer: 856 of 5,000 renames were refused while another program read the file in a loop. This explains the timeout and is a fault for people too, though the one failure left no trace to prove it was the cause.
+- **The test** now also stops at once, with the turn's state, if the request ends before its CLI starts, instead of waiting 60 seconds.
+- **Decided by:** Claude (asked to find the cause), open to review.

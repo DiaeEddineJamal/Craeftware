@@ -20,7 +20,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   DropdownMenu,
   DropdownMenuContent,

@@ -8,6 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceFile } from './replace.js';
 
 export type MemoryNote = { id: string; text: string; at: string; by: 'ai' | 'you' };
 
@@ -35,8 +36,7 @@ export function createMemory(homeDir: string) {
   };
   const write = (file: string, text: string) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + '.tmp', text);
-    fs.renameSync(file + '.tmp', file);
+    replaceFile(file, text);
   };
   const notesFile = (id: string) => path.join(dirOf(id), 'memory.json');
   const readNotes = (id: string): MemoryNote[] => {

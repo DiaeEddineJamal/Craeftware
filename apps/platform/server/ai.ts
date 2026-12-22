@@ -21,6 +21,7 @@ import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
 import type { AppliedFile } from './commit.js';
 import { alive, runCommand, stopOrphan } from './commands.js';
+import { replaceFile } from './replace.js';
 
 export const CLIS = ['claude', 'codex'] as const;
 export type CliName = (typeof CLIS)[number];
@@ -583,8 +584,7 @@ export function createAi(
       ...extra,
     };
     fs.mkdirSync(runsRoot, { recursive: true });
-    fs.writeFileSync(recordFile(id) + '.tmp', JSON.stringify(saved));
-    fs.renameSync(recordFile(id) + '.tmp', recordFile(id));
+    replaceFile(recordFile(id), JSON.stringify(saved));
   };
   const readRun = (id: string): SavedRun | null => {
     // ids also come from the page's addresses

@@ -192,6 +192,8 @@ describe('a run at work when the platform died (D138)', () => {
     await until(
       async () => {
         const f = fs.existsSync(runs) && fs.readdirSync(runs).find((n) => n.endsWith('.json'));
+        // a request that failed says so here, not after a minute
+        expect((await read(first, pid, cid)).turns[0]).toMatchObject({ outcome: 'working' });
         return !!f && !!JSON.parse(fs.readFileSync(path.join(runs, f), 'utf8')).child;
       },
       (x) => x,

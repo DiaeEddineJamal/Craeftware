@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { replaceFile } from './replace.js';
 
 export type Connector = {
   name: string;
@@ -98,8 +99,7 @@ export function createConnectors(homeDir: string) {
   };
   const save = (list: Connector[]) => {
     fs.mkdirSync(homeDir, { recursive: true });
-    fs.writeFileSync(file + '.tmp', JSON.stringify(list, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(file + '.tmp', file);
+    replaceFile(file, JSON.stringify(list, null, 2) + '\n', { mode: 0o600 });
   };
   return {
     list: read,
