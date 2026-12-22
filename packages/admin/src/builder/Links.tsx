@@ -74,7 +74,7 @@ export function LinksEditor({
         <div
           key={p.id}
           role="group"
-          aria-label={`${kindName(p.kind)} : ${p.label || title}`}
+          aria-label={t('about', { name: kindName(p.kind), text: p.label || title })}
           className="flex flex-col gap-2.5 rounded-lg border bg-background p-3"
         >
           <div className="flex items-center gap-2">
@@ -82,7 +82,7 @@ export function LinksEditor({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`${t('remove')} : ${kindName(p.kind)}`}
+              aria-label={t('about', { name: t('remove'), text: kindName(p.kind) })}
               title={t('remove')}
               disabled={!allowed(p.kind)}
               onClick={() => onChange(value.filter((_, j) => j !== i))}

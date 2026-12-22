@@ -301,15 +301,15 @@ const long = (hex: string) => (hex.length === 4 ? `#${[...hex.slice(1)].map((c) 
 
 export function ColourField() {
   const { t } = useI18n();
-  const { set } = useBrand();
+  const { set, typing, setTyping } = useBrand();
   const path = 'colors.primary';
   const { value } = useField(path);
-  const colour = (value as string | undefined) ?? '';
-  // what is typed counts when it is a colour, or when the field is left: the preview doesn't jump meanwhile
+  // what is typed counts at once, so it can be saved or is refused; what is shown waits for a whole colour
   const [typed, setTyped] = useState<string | null>(null);
+  const colour = typing ?? (value as string | undefined) ?? '';
   const valid = HEX.test(colour);
   const a = accentsFor(valid ? colour : undefined);
-  const keep = (v: string) => set(path, HEX.test(v.trim()) ? `#${v.trim().replace('#', '').toLowerCase()}` : v.trim());
+  const clean = (v: string) => (HEX.test(v.trim()) ? `#${v.trim().replace('#', '').toLowerCase()}` : v.trim());
   return (
     <BrandField
       path={path}
@@ -334,6 +334,7 @@ export function ColourField() {
             value={valid ? long(colour) : a.light.accent}
             onChange={(e) => {
               setTyped(null);
+              setTyping(null);
               set(path, e.target.value);
             }}
             className="size-8 shrink-0 cursor-pointer rounded-md border bg-transparent"
@@ -347,12 +348,15 @@ export function ColourField() {
             maxLength={9}
             value={typed ?? colour}
             onChange={(e) => {
+              const next = clean(e.target.value);
               setTyped(e.target.value);
-              if (/^#?[0-9a-f]{6}$/i.test(e.target.value.trim())) keep(e.target.value);
+              // three digits may be the start of six
+              setTyping(next.length === 7 && HEX.test(next) ? next : colour);
+              set(path, next);
             }}
             onBlur={() => {
-              if (typed !== null) keep(typed);
               setTyped(null);
+              setTyping(null);
             }}
           />
         </div>

@@ -117,6 +117,15 @@ export function Sentence({ log: l, schema }: { log: Log; schema: AdminSchema | u
   });
   const files = list(d.files);
   const form = schema?.forms.find((f) => f.type === l.target_label);
+  // the site's own pages and settings are named in the reader's language, not as when it was written
+  const named =
+    d.kind || !l.target_id
+      ? undefined
+      : l.action.startsWith('page.')
+        ? schema?.pages.find((p) => p.slug === l.target_id)
+        : l.action.startsWith('settings.')
+          ? schema?.settings.find((s) => s.key === l.target_id)
+          : undefined;
   const names: Record<string, ReactNode> = {
     who: <bdi className="font-medium">{l.user_name || l.user_email || t('did_someone')}</bdi>,
     what: (
@@ -125,7 +134,7 @@ export function Sentence({ log: l, schema }: { log: Log; schema: AdminSchema | u
           ? t('did_files', { n: files.length })
           : l.action === 'submission.export' && form
             ? label(form.label)
-            : l.target_label || (known ? '—' : '')}
+            : (named && label(named.label)) || l.target_label || (known ? '—' : '')}
       </Target>
     ),
   };

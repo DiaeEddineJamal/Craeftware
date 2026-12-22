@@ -31,8 +31,8 @@ export function PageHeader({
 }) {
   return (
     <header className={cn('sticky top-0 z-20 shrink-0 border-b bg-background', className)}>
-      <div className="flex h-12 items-center gap-3 px-4 md:px-6">
-        <div className="flex min-w-0 max-w-[70%] shrink-0 items-center gap-2 text-sm">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-3 px-4 md:h-12 md:flex-nowrap md:px-6">
+        <div className="flex h-12 min-w-0 max-w-[70%] shrink-0 items-center gap-2 text-sm">
           {crumbs}
           <h1 className="flex min-w-0 items-center gap-2 truncate font-medium">{title}</h1>
           {after}
@@ -41,7 +41,11 @@ export function PageHeader({
         {meta ? (
           <div className="hidden min-w-0 flex-1 truncate text-xs text-foreground-subtle sm:block">{meta}</div>
         ) : null}
-        {actions ? <div className="ms-auto flex shrink-0 items-center gap-2">{actions}</div> : null}
+        {actions ? (
+          <div className="ms-auto flex flex-wrap items-center gap-2 max-md:py-2 md:shrink-0 md:flex-nowrap">
+            {actions}
+          </div>
+        ) : null}
       </div>
       {children ? <div className="flex items-end gap-1 px-4 md:px-6">{children}</div> : null}
     </header>

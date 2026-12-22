@@ -8,6 +8,8 @@ import { messages, UI_LOCALES, type MessageKey, type UiLocale } from './messages
 import { plural } from '@frescokit/ui/lib/plural';
 
 const translate = createTranslate(messages, 'fr');
+/** A text in a given language, for what is shown in another one than the interface's. */
+export const textIn = (key: MessageKey, locale: UiLocale) => translate(key, locale);
 const STORAGE_KEY = 'fk-platform-locale';
 const CODES = UI_LOCALES.map((l) => l.code) as string[];
 

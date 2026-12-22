@@ -122,7 +122,7 @@ export function LanguageMarks({
       {schema.locales.map((l) => {
         // the default language is the one the others are compared with
         const count = counts?.[l.code] ?? (l.code === schema.defaultLocale ? { missing: 0, outdated: 0 } : undefined);
-        const label = `${l.label} : ${count ? words(count) : '…'}`;
+        const label = t('about', { name: l.label, text: count ? words(count) : '…' });
         const href = to(l.code);
         const inside = (
           <>

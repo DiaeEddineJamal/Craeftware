@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { f } from '@frescokit/schema';
+import type { AdminSchema } from '@/api/schema';
+import { blockDef } from './defs';
 import { blockContent } from './Outline';
+
+it('a ready-made block the site no longer offers keeps its name and fields', () => {
+  const schema = { builder: { blocks: [] } } as unknown as AdminSchema;
+  expect(blockDef(schema, 'testimonials')?.fields.length).toBeGreaterThan(0);
+  expect(blockDef(schema, 'unknown')).toBeUndefined();
+});
 
 describe('a block’s row', () => {
   it('says what the block shows, never a setting', () => {

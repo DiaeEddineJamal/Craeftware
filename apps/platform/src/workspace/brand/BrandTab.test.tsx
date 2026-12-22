@@ -145,6 +145,21 @@ describe('editing and saving', () => {
     expect(puts()[1]).toMatchObject({ version: 'v1+' });
   });
 
+  it('saves a short colour while the field is still in use, and refuses half of one', async () => {
+    await show();
+    colour('#f00');
+    expect(screen.getByText('1 change not saved')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0]).toMatchObject({ file: { colors: { primary: '#f00' } } });
+    await screen.findByText(/Saved in the project/);
+    colour('#f00a');
+    expect(screen.queryByText('A colour like #2563eb.')).toBeNull();
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(await screen.findByText('A colour like #2563eb.')).toBeTruthy();
+    expect(puts()).toHaveLength(1);
+  });
+
   it('goes back to the project’s own value, and the field takes the focus', async () => {
     await show();
     type('Name', 'Acme SA');
@@ -191,7 +206,10 @@ describe('editing and saving', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stay' }));
     expect(router.state.location.pathname).toBe('/brand');
     expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Acme SA');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('form')));
     fireEvent.click(screen.getByRole('link', { name: 'Away' }));
     await screen.findByText('Elsewhere');
   });

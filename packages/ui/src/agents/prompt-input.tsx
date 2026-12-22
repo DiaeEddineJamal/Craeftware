@@ -260,13 +260,21 @@ export function PromptInput({
     });
   };
 
+  // the way of what is written, whatever the interface's language; an empty box keeps the interface's
+  const dir = currentValue ? 'auto' : undefined;
+
   const resizeTextarea = useCallback(() => {
     const textarea = textareaRef.current;
     const measurement = measurementRef.current;
     if (!textarea || !measurement || textarea.value !== currentValue) return;
 
     const lineHeight = 24;
-    const nextHeight = Math.min(Math.max(measurement.scrollHeight, minRows * lineHeight), maxRows * lineHeight);
+    // the measured text has the box's own space above it (pt-1.5), or the last line's foot is cut off
+    const above = 6;
+    const nextHeight = Math.min(
+      Math.max(measurement.scrollHeight, minRows * lineHeight + above),
+      maxRows * lineHeight + above,
+    );
     const height = `${nextHeight}px`;
     if (textarea.style.height !== height) textarea.style.height = height;
   }, [currentValue, maxRows, minRows]);
@@ -344,7 +352,8 @@ export function PromptInput({
       <div
         ref={measurementRef}
         aria-hidden="true"
-        className="pointer-events-none invisible absolute inset-x-2 top-0 whitespace-pre-wrap px-2 text-sm leading-6 [overflow-wrap:break-word]"
+        dir={dir}
+        className="pointer-events-none invisible absolute inset-x-2 top-0 whitespace-pre-wrap px-2 pt-1.5 text-sm leading-6 [overflow-wrap:break-word]"
       >
         {`${currentValue}\u200b`}
       </div>
@@ -434,6 +443,7 @@ export function PromptInput({
           <div
             ref={decorationRef}
             aria-hidden="true"
+            dir={dir}
             data-slot="prompt-input-decoration"
             className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap px-2 pt-1.5 text-sm leading-6 text-foreground [overflow-wrap:break-word]"
           >
@@ -444,6 +454,7 @@ export function PromptInput({
           ref={mergeRefs(textareaRef, outerTextareaRef)}
           value={currentValue}
           disabled={disabled}
+          dir={dir}
           placeholder={placeholder ?? t('placeholder')}
           aria-label={ariaLabel ?? t('label')}
           rows={minRows}
@@ -461,7 +472,7 @@ export function PromptInput({
           }}
           onKeyDown={handleKeyDown}
           className={cn(
-            'scrollbar-hide relative block w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground/55',
+            'scrollbar-hide relative block w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground',
             decorated && 'text-transparent caret-foreground selection:bg-primary/25',
           )}
         />

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AdminSchema } from '@/api/schema';
 import { messages, type MessageKey } from '@/i18n/messages';
 import { renderAt, Route } from '@/test/render';
 import { Sentence, whereOf, type Log } from './activity';
@@ -34,8 +35,8 @@ const log = (o: Partial<Log>): Log => ({
   details: {},
   ...o,
 });
-const said = (l: Log) => {
-  renderAt('/', <Route path="/" element={<p data-testid="s"><Sentence log={l} schema={undefined} /></p>} />); // prettier-ignore
+const said = (l: Log, schema?: AdminSchema) => {
+  renderAt('/', <Route path="/" element={<p data-testid="s"><Sentence log={l} schema={schema} /></p>} />); // prettier-ignore
   const text = screen.getByTestId('s').textContent;
   const href = screen.queryByRole('link')?.getAttribute('href') ?? null;
   cleanup();
@@ -56,6 +57,11 @@ describe('the activity log in sentences', () => {
     const t = (k: MessageKey) => (messages[k] as Record<string, string>).ar!;
     expect(roleSaid('Éditeur', t)).toBe('محرر');
     expect(roleSaid('Chef de salle', t)).toBe('Chef de salle');
+  });
+
+  it('names the site’s pages in the reader’s language, not as the log was written', () => {
+    const schema = { pages: [{ slug: 'home', label: { fr: 'La une' } }], settings: [], forms: [], collections: [] };
+    expect(said(log({}), schema as unknown as AdminSchema)[0]).toBe('Sara a publié la page La une');
   });
 
   it('says who did what, and leads to it', () => {

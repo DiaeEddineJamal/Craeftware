@@ -119,7 +119,7 @@ export function Dashboard() {
       .map((c) => ({ to: `/collections/${c.name}/new`, text: label(c.singular), icon: <Plus /> })),
     ...(can(me, 'pages') ? [{ to: '/pages?new', text: t('new_page'), icon: <FilePlus /> }] : []),
     ...(can(me, 'media') ? [{ to: '/media', text: t('nav_media'), icon: <Images /> }] : []),
-    ...(me.role === SUPERADMIN ? [{ to: '/team', text: t('dash_invite'), icon: <EnvelopeSimple /> }] : []),
+    ...(me.role === SUPERADMIN ? [{ to: '/team?invite', text: t('dash_invite'), icon: <EnvelopeSimple /> }] : []),
   ];
 
   return (

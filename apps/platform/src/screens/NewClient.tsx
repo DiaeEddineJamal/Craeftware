@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Check, FileArrowUp } from '@phosphor-icons/react
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BorderBeam } from 'border-beam';
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { BRAND_FONTS, BRAND_TEXT_MAX, brandFont, checkBrandAsset, type BrandProblem } from '@frescokit/schema';
 import { Button } from '@frescokit/ui/button';
@@ -218,6 +218,7 @@ export function NewClient() {
     <InstallPanel
       id={following!}
       status={status}
+      takeFocus
       onDone={() => {
         toast.success(t('generated', { name: name.trim() || status.name }));
         navigate(`/projects/${following}`, { replace: true });
@@ -225,7 +226,7 @@ export function NewClient() {
     >
       {status.state === 'not_created' ? (
         <Button variant="outline" size="sm" onClick={() => setParams({}, { replace: true })}>
-          {t('install_choices')}
+          {t(ready ? 'install_choices' : 'install_restart')}
         </Button>
       ) : working(status.state) ? null : (
         <Button variant="outline" size="sm" asChild>
@@ -235,19 +236,23 @@ export function NewClient() {
     </InstallPanel>
   );
 
+  const lost =
+    install.error && !install.data ? (
+      <div role="alert" className="grid justify-items-start gap-2 text-sm text-destructive">
+        {t(errorKey(install.error))}
+        <Button variant="outline" size="sm" disabled={install.isFetching} onClick={() => void install.refetch()}>
+          {t('retry')}
+        </Button>
+      </div>
+    ) : null;
+
   // come back to while it is created or installed: the choices were made, only where it is remains
   if (following && !ready)
     return (
       <>
         {header}
         <main className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-10">
-          {install.error ? (
-            <p className="text-sm text-destructive">{t(errorKey(install.error))}</p>
-          ) : install.data ? (
-            followed(install.data)
-          ) : (
-            <Loader className="py-24" />
-          )}
+          {lost ? lost : install.data ? followed(install.data) : <Loader className="py-24" />}
         </main>
       </>
     );
@@ -309,8 +314,15 @@ export function NewClient() {
                   placeholder="Acme Motors"
                 />
                 {name.trim() ? (
-                  <p className="text-xs break-all text-muted-foreground" dir="ltr">
-                    {t('client_folder', { folder })}
+                  <p className="text-xs break-all text-muted-foreground">
+                    {t('client_folder', { folder: '\uE000' })
+                      .split('\uE000')
+                      .map((part, i) => (
+                        <Fragment key={i}>
+                          {i ? <bdi dir="ltr">{folder}</bdi> : null}
+                          {part}
+                        </Fragment>
+                      ))}
                   </p>
                 ) : null}
               </div>
@@ -505,7 +517,7 @@ export function NewClient() {
               </div>
             ) : (
               <div className="grid gap-4">
-                {following && install.data ? followed(install.data) : null}
+                {following && install.data ? followed(install.data) : lost}
                 <BorderBeam size="md" colorVariant="mono" theme={dark ? 'dark' : 'light'} active={running && !reduce}>
                   <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 [&_dd]:break-words gap-y-1 rounded-lg border bg-card p-4 text-sm">
                     <dt className="text-muted-foreground">{t('client_name')}</dt>

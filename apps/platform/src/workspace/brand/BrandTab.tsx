@@ -38,7 +38,7 @@ import { Spinner } from '@frescokit/ui/loader';
 import { Segmented } from '@frescokit/ui/segmented';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, PlatformError, uploadBytes } from '@/api';
-import { useI18n } from '@/i18n/i18n';
+import { textIn, useI18n } from '@/i18n/i18n';
 import type { UiLocale } from '@/i18n/messages';
 import { useInstall, working, type InstallStatus } from '@/screens/Install';
 import type { RunStatus } from '@/workspace/BackOffice';
@@ -101,17 +101,19 @@ export default function BrandTab({ projectId }: { projectId: string }) {
       </div>
     );
   return (
-    <div className="grid flex-1 grid-cols-[minmax(0,24rem)_minmax(0,1fr)]" role="status" aria-label={t('loading')}>
-      <div className="grid content-start gap-6 border-e p-6">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="grid gap-2">
-            <span className="h-4 w-24 rounded bg-muted" />
-            <span className="h-8 rounded-md bg-muted" />
-          </div>
-        ))}
-      </div>
-      <div className="bg-background-subtle p-6">
-        <div className="h-full min-h-96 rounded-lg border bg-background" />
+    <div className="@container flex flex-1 flex-col" role="status" aria-label={t('loading')}>
+      <div className="grid flex-1 @min-[45rem]:grid-cols-[20rem_minmax(0,1fr)] @min-[60rem]:grid-cols-[26rem_minmax(0,1fr)]">
+        <div className="grid content-start gap-6 p-6 @min-[45rem]:border-e">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="grid gap-2">
+              <span className="h-4 w-24 rounded bg-muted" />
+              <span className="h-8 rounded-md bg-muted" />
+            </div>
+          ))}
+        </div>
+        <div className="bg-background-subtle p-6 @max-[45rem]:hidden">
+          <div className="h-full min-h-96 rounded-lg border bg-background" />
+        </div>
       </div>
     </div>
   );
@@ -163,6 +165,23 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
   );
   const broken = isBroken(identity);
   const [replacing, setReplacing] = useState(false);
+  const [typing, setTyping] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState(false);
+  // the keyboard goes to the form when the button it was on leaves
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (replacing) form.current?.focus();
+  }, [replacing]);
+  useEffect(() => {
+    if (!discarding) return;
+    const at = form.current;
+    return () => {
+      setTimeout(() => {
+        // the dialog gave the focus back to its button, unless that one is gone with the changes
+        if (document.activeElement === document.body) at?.focus();
+      });
+    };
+  }, [discarding]);
   const locked = broken && !replacing;
 
   const changed = useMemo(() => changedFields(draft, loaded.file), [draft, loaded.file]);
@@ -231,11 +250,15 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
       effective(draft, base, p.path as Field) === valueAt(from, p.path)
     );
   });
-  const problems = [...new Map([...live, ...refused, ...onDisk].map((p) => [`${p.path} ${p.code}`, p])).values()];
+  const problems = [
+    ...new Map([...live, ...refused, ...onDisk].map((p) => [`${p.path} ${p.code}`, p])).values(),
+  ].filter((p) => typing === null || p.path !== 'colors.primary');
 
   const state: BrandState = {
     identity,
     draft,
+    typing,
+    setTyping,
     saved: loaded.file,
     problems,
     lang,
@@ -272,6 +295,7 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
   const reveal = (p: BrandProblem) => {
     const field = fieldOf(p);
     if (!field) return;
+    setTyping(null);
     const section = (Object.keys(SECTIONS) as SectionKey[]).find((k) =>
       (SECTIONS[k] as readonly Field[]).includes(field),
     );
@@ -372,24 +396,28 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
     staleTime: Infinity,
   });
 
+  const shown = useMemo(
+    () => (typing === null ? draft : put(draft, 'colors.primary', typing || undefined)),
+    [draft, typing],
+  );
   const brand = mergeBrand(base, parseBrandFile(draft, { menuKeys }).brand).brand;
   const preview = useMemo<PreviewState>(
     () => ({
-      ...previewLook({ file: draft, identity, url, variable: !!variable.data }),
+      ...previewLook({ file: shown, identity, url, variable: !!variable.data }),
       view,
       locale: lang,
       theme,
       menuOpen,
       site: identity.site,
       words: {
-        from: t('brand_from'),
-        subject: t('brand_subject'),
-        someone: t('brand_someone'),
-        sender: brand.email?.senderName ?? t('brand_sender_server'),
-        home: t('brand_home'),
+        from: textIn('brand_from', lang),
+        subject: textIn('brand_subject', lang),
+        someone: textIn('brand_someone', lang),
+        sender: brand.email?.senderName ?? textIn('brand_sender_server', lang),
+        home: textIn('brand_home', lang),
       },
     }),
-    [draft, identity, url, variable.data, view, lang, theme, menuOpen, t, brand.email?.senderName],
+    [shown, identity, url, variable.data, view, lang, theme, menuOpen, brand.email?.senderName],
   );
 
   const section = (key: SectionKey, title: string, children: ReactNode) => (
@@ -496,6 +524,9 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
               </Banner>
             )}
             <form
+              ref={form}
+              tabIndex={-1}
+              className="outline-none"
               aria-label={t('brand_form')}
               noValidate
               onSubmit={(e) => {
@@ -594,19 +625,37 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
                 ? t(errorKey(failure))
                 : changed.length
                   ? t('brand_unsaved_n', { n: changed.length })
-                  : note === 'saved'
-                    ? t('brand_saved')
-                    : note === 'reloaded'
-                      ? t('brand_reloaded')
-                      : t('brand_all_saved')
+                  : dirty
+                    ? t('brand_replace_unsaved')
+                    : note === 'saved'
+                      ? t('brand_saved')
+                      : note === 'reloaded'
+                        ? t('brand_reloaded')
+                        : t('brand_all_saved')
           }
           failed={!saving && !!failure}
           dirty={dirty}
           saving={saving}
-          onDiscard={takeTheirs}
+          onDiscard={() => setDiscarding(true)}
           onSave={() => void save()}
         />
       </div>
+      <AlertDialog open={discarding} onOpenChange={setDiscarding}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('brand_discard_title')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {changed.length ? t('brand_discard_text', { fields: list(changed) }) : t('brand_replace_unsaved')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={takeTheirs}>
+              {t('brand_discard')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={asking && !!theirs} onOpenChange={setAsking}>
         <AlertDialogContent>
           <AlertDialogHeader>

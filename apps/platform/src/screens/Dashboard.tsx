@@ -229,7 +229,7 @@ export function Dashboard() {
                   ))}
                 </ul>
               ) : (
-                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {projects.data.map((p) => (
                     <li key={p.id}>
                       <ProjectCard project={p} />

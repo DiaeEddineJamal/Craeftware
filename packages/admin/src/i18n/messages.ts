@@ -1223,6 +1223,8 @@ export const messages = {
     ar: 'الاحتفاظ بنسختك يستبدل نسخته التي تبقى في السجل. اعتماد نسخته يحذف ما لم تحفظه.',
   },
   comma: { fr: ', ', en: ', ', ar: '، ' },
+  /** A name and what is said of it: "Remove: Menu". */
+  about: { fr: '{name} : {text}', en: '{name}: {text}', ar: '{name}: {text}' },
   // versions
   version_current: { fr: 'Version affichée', en: 'Shown now', ar: 'النسخة المعروضة' },
   version_original: { fr: 'Contenu d’origine', en: 'Original content', ar: 'المحتوى الأصلي' },

@@ -18,6 +18,9 @@ export type BrandState = {
   lang: UiLocale;
   setLang(l: UiLocale): void;
   set(path: Field, value: unknown): void;
+  /** While a colour is being typed, the last whole one: shown meanwhile, and its problem is not said yet. */
+  typing: string | null;
+  setTyping(colour: string | null): void;
   setText(path: Field, value: string): void;
   /** Back to the project's own value. */
   reset(path: Field): void;

@@ -21,6 +21,7 @@ import {
   statusOf,
   type DocStatus,
 } from '../drafts.js';
+import { builderWarnings } from '../privacy.js';
 import { body, fail, label, messageLocale, need, param, runBefore, type Ctx } from '../http.js';
 import { refuse, sectionProblems } from '../security/addresses.js';
 import { changedKeys } from '../security/audit.js';
@@ -284,6 +285,12 @@ export function contentRoutes(
       out: { ...view, status, base: fingerprint(view), blocks: blocks.count(inLocale?.draft ?? inLocale?.sections) },
     };
   };
+  /** A page as the editor reads it, with what to check in its added blocks. */
+  const pageOut = (req: Request, p: Awaited<ReturnType<typeof pageState>>, locale?: string) => {
+    const row = p.blockRows.find((x) => x.locale === (locale ?? site.defaultLocale));
+    const sections = site.builder.cleanSections(row?.draft ?? row?.sections ?? []);
+    return { ...p.out, warnings: builderWarnings(site, sections, messageLocale(site, req)) };
+  };
   const pageTarget = (def: { slug: string; label: any }) => ({
     section: 'pages',
     targetId: def.slug,
@@ -318,7 +325,8 @@ export function contentRoutes(
     );
   });
   r.get('/pages/:slug', async (req, res) => {
-    res.json((await pageState(param(req, 'slug'), editLocale(req))).out);
+    const locale = editLocale(req);
+    res.json(pageOut(req, await pageState(param(req, 'slug'), locale), locale));
   });
 
   const pageProblems = (fields: readonly Field[], data: any, seo: any) => [
@@ -393,7 +401,7 @@ export function contentRoutes(
     );
     if (!same(w.seo, now.seo)) changes.push('SEO');
     if (changes.length) audit(req, req.admin, { action: 'page.update', ...pageTarget(def), details: { changes } });
-    res.json({ ok: true, ...now.out });
+    res.json({ ok: true, ...pageOut(req, now, locale) });
   });
 
   r.post('/pages/:slug/publish', async (req, res) => {
@@ -403,7 +411,7 @@ export function contentRoutes(
     await checkBase(db, body(req).base, w.view, w.doc);
     const pending = w.blockRows.filter((x) => x.draft);
     await blocks.checkBlocksBase(body(req).blocksBase, w.blockRows, def.slug, locale ?? site.defaultLocale);
-    if (!prev?.draft && !pending.length) return res.json({ ok: true, ...w.out });
+    if (!prev?.draft && !pending.length) return res.json({ ok: true, ...pageOut(req, w, locale) });
     for (const x of pending) refuse(site, req, sectionProblems(site.builder, site.builder.cleanSections(x.draft)));
     const seo = w.seo;
     // a hook may change the data it is given instead of returning another
@@ -437,7 +445,7 @@ export function contentRoutes(
       ...pageTarget(def),
       details: pending.length ? { blocks: pending.map((x) => x.locale) } : {},
     });
-    res.json({ ok: true, ...now.out });
+    res.json({ ok: true, ...pageOut(req, now, locale) });
   });
 
   r.post('/pages/:slug/discard', async (req, res) => {
@@ -456,7 +464,7 @@ export function contentRoutes(
       });
       audit(req, req.admin, { action: 'page.discard', ...pageTarget(w.def) });
     }
-    res.json({ ok: true, ...(await pageState(w.def.slug, locale)).out });
+    res.json({ ok: true, ...pageOut(req, await pageState(w.def.slug, locale), locale) });
   });
 
   /** The design content as the page's draft: it goes online on Publish, like any other change. */

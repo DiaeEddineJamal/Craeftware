@@ -90,7 +90,10 @@ function Users() {
     queryFn: () => api<{ available: boolean; items: Invite[] }>('/api/admin/invitations'),
   });
   const [editing, setEditing] = useState<User | 'new' | null>(null);
-  const [inviting, setInviting] = useState(false);
+  // the dashboard's shortcut opens the form
+  const [params, setParams] = useSearchParams();
+  const inviting = params.has('invite') && !!invites.data?.available;
+  const setInviting = (open: boolean) => setParams(open ? { invite: '' } : {}, { replace: true });
   const act = async (path: string, method: string, done: string) => {
     try {
       await api(path, { method });

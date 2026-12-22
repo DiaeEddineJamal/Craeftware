@@ -32,6 +32,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { Fragment } from 'react';
+import { blockDef } from './defs';
 import { sectionZone, type CPBlock, type CPSection, type Field } from '@frescokit/schema';
 import { useSchema } from '@/api/schema';
 import { holdsAddress } from '@/fields/LinkPicker';
@@ -140,7 +141,7 @@ export function Outline(p: Props) {
   const spoken = useDragMessages((id) => {
     const at = locate(p.sections, String(id));
     if (!at) return t('empty_column');
-    const def = schema?.builder.blocks.find((b) => b.type === at.block.type);
+    const def = blockDef(schema, at.block.type);
     return blockContent(at.block.data, def?.fields).text || (def ? label(def.label) : at.block.type);
   });
   const onDragEnd = (e: DragEndEvent) => {
@@ -273,7 +274,7 @@ function Tools({
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label={`${x.label} : ${name}`}
+          aria-label={t('about', { name: x.label, text: name })}
           title={x.label}
           disabled={x.off}
           onClick={(e) => {
@@ -365,14 +366,14 @@ function Column({ section: s, ci, blocks, ...p }: Props & { section: CPSection; 
 function BlockCard({ block: b, ...p }: Props & { block: CPBlock; first: boolean; last: boolean }) {
   const { t, label } = useI18n();
   const { data: schema } = useSchema();
-  const def = schema?.builder.blocks.find((x) => x.type === b.type);
+  const def = blockDef(schema, b.type);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: b.id,
   });
   const selected = p.sel?.kind === 'block' && p.sel.id === b.id;
   const type = def ? label(def.label) : b.type;
   const content = blockContent(b.data, def?.fields);
-  const name = content.text ? `${type} : ${content.text.slice(0, 40)}` : type;
+  const name = content.text ? t('about', { name: type, text: content.text.slice(0, 40) }) : type;
   return (
     <div
       ref={setNodeRef}

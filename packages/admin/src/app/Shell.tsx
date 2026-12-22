@@ -299,7 +299,7 @@ function TopBar() {
       ) : null}
       {mobile && parent ? (
         <Button variant="ghost" size="icon-lg" className="-ms-2 shrink-0" asChild>
-          <Link to={parent.to!} aria-label={`${t('back')} : ${parent.label}`}>
+          <Link to={parent.to!} aria-label={t('about', { name: t('back'), text: parent.label })}>
             <CaretLeft className="rtl:-scale-x-100" />
           </Link>
         </Button>

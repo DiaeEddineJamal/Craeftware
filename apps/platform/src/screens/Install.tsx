@@ -33,12 +33,15 @@ export function InstallPanel({
   id,
   status: s,
   onDone,
+  takeFocus,
   children,
 }: {
   id: string;
   status: InstallStatus;
   /** It ended well while this was open. */
   onDone?: () => void;
+  /** It takes the place of what was pressed: the keyboard goes to it. */
+  takeFocus?: boolean;
   /** More ways on, beside Try again. */
   children?: React.ReactNode;
 }) {
@@ -62,6 +65,18 @@ export function InstallPanel({
     void qc.invalidateQueries({ queryKey: ['project', id] });
     if (s.state === 'done') done.current?.();
   }, [qc, id, s.state]);
+
+  // the button pressed (Generate, Stop, Try again) goes with its state: the keyboard stays here, not at the page's top
+  const panel = useRef<HTMLDivElement>(null);
+  const first = useRef(!takeFocus);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const at = document.activeElement;
+    if (!at || at === document.body || at.matches(':disabled')) panel.current?.focus();
+  }, [s.state]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['install', id] });
   const stop = useMutation({
@@ -102,20 +117,22 @@ export function InstallPanel({
     not_created: 'install_not_created_lead',
   } as const;
   return (
-    <div className="grid gap-4">
+    <div ref={panel} tabIndex={-1} className="grid gap-4 outline-none">
       <div className="flex items-start gap-3 rounded-lg border bg-background-subtle p-4">
         {busy ? <Spinner size={20} className="mt-0.5 text-primary" /> : null}
         <div className="grid min-w-0 flex-1 gap-1">
-          <div className="flex items-baseline justify-between gap-3 font-medium">
-            <span className="min-w-0 truncate">{t(title[s.state], { name: s.name })}</span>
-            {busy ? (
-              <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{time}</span>
-            ) : null}
+          {/* read out when it changes, not every second: the time is left out */}
+          <div role="status" aria-atomic className="grid gap-1">
+            <div className="flex items-baseline justify-between gap-3 font-medium">
+              <span className="min-w-0 truncate">{t(title[s.state], { name: s.name })}</span>
+              {busy ? (
+                <span aria-hidden className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
+                  {time}
+                </span>
+              ) : null}
+            </div>
+            <p className={long ? 'text-sm text-warning' : 'text-sm text-muted-foreground'}>{t(lead[s.state])}</p>
           </div>
-          {/* read out when it changes, not every second */}
-          <p role="status" className={long ? 'text-sm text-warning' : 'text-sm text-muted-foreground'}>
-            {t(lead[s.state])}
-          </p>
           {s.state === 'creating' ? null : (
             <div className="mt-2 flex flex-wrap gap-2">
               {s.state === 'running' ? (

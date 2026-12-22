@@ -265,7 +265,7 @@ export function EditorFrame({
         </p>
       ) : null}
       {draft.warnings.length ? (
-        <div className="flex gap-2 border-b bg-warning/10 px-4 py-2 text-sm md:px-6">
+        <div role="status" className="flex gap-2 border-b bg-warning/10 px-4 py-2 text-sm md:px-6">
           <WarningCircle className="mt-0.5 shrink-0 text-warning" />
           <div>
             <p className="font-medium">{t('warnings')}</p>
@@ -317,7 +317,7 @@ export function EditorFrame({
           </AlertDialogHeader>
           {conflict?.changes.length ? (
             <p className="rounded-lg border bg-muted/50 px-3 py-2 text-sm">
-              <span className="text-muted-foreground">{t('conflict_changed')} : </span>
+              <span className="text-muted-foreground">{t('about', { name: t('conflict_changed'), text: '' })}</span>
               <span className="font-medium">{words(conflict.changes, 5)}</span>
             </p>
           ) : null}

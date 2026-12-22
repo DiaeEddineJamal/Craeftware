@@ -31,7 +31,7 @@ import { cn } from '@frescokit/ui/lib/utils';
 export type DocSection = { key: string; label: Label; description?: Label; fields: Field[] };
 export type Doc = { data: Record<string, any>; seo?: Record<string, any> };
 /** A document as the API answers it. */
-export type DocOut = Doc & { base: string; status: DocStatus; blocks?: number };
+export type DocOut = Doc & { base: string; status: DocStatus; blocks?: number; warnings?: string[] };
 
 export type DocEditorProps = {
   title: string;
@@ -54,7 +54,12 @@ export type DocEditorProps = {
 
 const HIDDEN = '_hidden';
 const docOf = (d: Doc): Doc => ({ data: d.data ?? {}, ...(d.seo ? { seo: d.seo } : {}) });
-const savedOf = (d: DocOut): Saved<Doc> => ({ value: docOf(d), base: d.base, status: d.status });
+const savedOf = (d: DocOut): Saved<Doc> => ({
+  value: docOf(d),
+  base: d.base,
+  status: d.status,
+  warnings: d.warnings,
+});
 
 export function DocEditor(props: DocEditorProps) {
   const { data: schema } = useSchema();

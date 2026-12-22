@@ -205,11 +205,14 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
     { value: 'all', label: t('all'), n: all.length },
     { value: 'published', label: t('state_published'), n: count('published'), dot: 'bg-success' },
     // only when there are some: most days there are none
-    ...(count('changed')
+    // and the one chosen stays, to leave it
+    ...(count('changed') || status === 'changed'
       ? [{ value: 'changed' as const, label: t('state_changed'), n: count('changed'), dot: 'bg-warning' }]
       : []),
     { value: 'draft', label: t('draft'), n: count('draft'), dot: 'border border-foreground-subtle' },
-    ...(count('translate') ? [{ value: 'translate' as const, label: t('tr_todo'), n: count('translate') }] : []),
+    ...(count('translate') || status === 'translate'
+      ? [{ value: 'translate' as const, label: t('tr_todo'), n: count('translate') }]
+      : []),
   ];
   const many = schema.locales.length > 1;
 

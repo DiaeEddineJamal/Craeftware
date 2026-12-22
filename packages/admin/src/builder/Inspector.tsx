@@ -3,6 +3,7 @@
  * its settings, edited with the generic field editors.
  */
 import type { CPBlock, CPSection } from '@frescokit/schema';
+import { blockDef } from './defs';
 import { useSchema } from '@/api/schema';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { useI18n } from '@/i18n/i18n';
@@ -54,7 +55,7 @@ function Choice({
 export function BlockInspector({ block, onChange }: { block: CPBlock; onChange(b: CPBlock): void }) {
   const { t, label } = useI18n();
   const { data: schema } = useSchema();
-  const def = schema?.builder.blocks.find((b) => b.type === block.type);
+  const def = blockDef(schema, block.type);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">

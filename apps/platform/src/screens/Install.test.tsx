@@ -82,6 +82,10 @@ describe('an install under way', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
     expect(await screen.findByText('Installing atlas was stopped')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    // the keyboard stays in the panel, whose status says what it is about
+    expect(document.activeElement?.contains(screen.getByRole('button', { name: 'Try again' }))).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole('status').textContent).toContain('Installing atlas was stopped');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Installing atlas')).toBeTruthy();
     expect(calls.filter((c) => !c.startsWith('GET'))).toEqual([
@@ -123,7 +127,7 @@ describe('the wizard, left and come back to', () => {
       [`GET /api/installs/${ID}`]: () => [200, status('not_created', { lines: ['disk full'] })],
     });
     expect(await screen.findByText(/disk full/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the choices' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/new/template'));
     expect(screen.getByLabelText('Client name')).toBeTruthy();
   });
@@ -154,6 +158,20 @@ describe('a name already taken', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change the name' }));
     expect(screen.getByLabelText<HTMLInputElement>('Client name').value).toBe('Atlas');
   });
+
+  it('says it when the install can’t be read, and tries again', async () => {
+    let answers = false;
+    mount(wizard('/new/template'), {
+      'GET /api/session': session,
+      'POST /api/projects/new': () => [200, { job: 'j', id: ID, folder: '/home/me/clients/atlas' }],
+      [`GET /api/installs/${ID}`]: () => (answers ? [200, status('running')] : [500, { error: 'internal' }]),
+    });
+    await fill();
+    const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 15_000 });
+    answers = true;
+    fireEvent.click(again);
+    expect(await screen.findByText('Installing atlas')).toBeTruthy();
+  }, 20_000);
 
   it('puts the project in the address once it is accepted', async () => {
     mount(wizard('/new/template'), {

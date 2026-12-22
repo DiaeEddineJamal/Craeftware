@@ -40,6 +40,11 @@ describe('the block library of an upgraded project', () => {
     expect((await call('GET', `/custom-pages/${page.id}`)).body.warnings).toEqual(saved.body.warnings);
     expect((await call('PUT', '/page-blocks/home?locale=fr', { sections })).body.warnings).toHaveLength(1);
     expect((await call('GET', '/page-blocks/home?locale=fr')).body.warnings).toHaveLength(1);
+    // the page's own editor publishes them too, so it says the same
+    const home = (await call('GET', '/pages/home?locale=fr')).body;
+    expect(home.warnings).toHaveLength(1);
+    const online = await call('POST', '/pages/home/publish?locale=fr', { base: home.base });
+    expect([online.status, online.body.warnings]).toEqual([200, home.warnings]);
   });
 
   it('checks the addresses in it all the same', async () => {
