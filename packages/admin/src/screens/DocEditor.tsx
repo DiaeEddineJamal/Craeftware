@@ -6,7 +6,8 @@
 import { CaretDown, Eye, EyeSlash } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Field, Label } from '@frescokit/schema';
+import { useNavigate } from 'react-router';
+import { untranslated, type Field, type Label } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
@@ -16,9 +17,11 @@ import { HistorySheet } from '@/editor/History';
 import { PreviewPane, useWide } from '@/editor/Preview';
 import { EditorSkeleton, LoadError } from '@/editor/skeletons';
 import type { DocStatus } from '@/editor/status';
+import { countsOf, TranslationBar, useTranslation, type DocRef } from '@/editor/translations';
 import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider, type EditContext } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
+import { FieldPath, RevealProvider, useRevealInside, type Reveal } from '@/fields/reveal';
 import { useI18n } from '@/i18n/i18n';
 import { Switch } from '@frescokit/ui/switch';
 import { HookRail } from '@frescokit/ui/rare/hook-rail';
@@ -38,7 +41,7 @@ export type DocEditorProps = {
   seoFields?: Field[];
   /** The API path of the document; `?locale=` is added. */
   path: string;
-  history: { kind: string; ref: string };
+  history: { kind: 'page' | 'settings'; ref: string };
   canReset?: boolean;
   /** The page's address on the site; settings show on every page. */
   route?: string;
@@ -108,6 +111,10 @@ function Editor({
   const [showHistory, setShowHistory] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const wide = useWide();
+  const navigate = useNavigate();
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const translation: DocRef = { kind: history.kind, ref: history.ref };
+  const states = countsOf(useTranslation(translation));
 
   const post = async (action: string, base: string) =>
     savedOf(await api<DocOut>(withLocale(`${path}/${action}`, locale.code), { body: { base } }));
@@ -123,7 +130,7 @@ function Editor({
       load: async () => savedOf(await api<DocOut>(withLocale(path, locale.code))),
     },
     onSaved: () => {
-      for (const key of ['doc-hint', 'pages', 'stats', 'revisions', 'links', 'targets'])
+      for (const key of ['doc-hint', 'pages', 'translations', 'stats', 'revisions', 'links', 'targets'])
         void qc.invalidateQueries({ queryKey: [key] });
     },
   });
@@ -142,6 +149,20 @@ function Editor({
     ],
     [sections, seoFields, t],
   );
+  /** What the form leaves empty and the default language fills, as it stands now. */
+  const missing = useMemo(() => {
+    if (!hint) return undefined;
+    const parts = allSections.map((s) =>
+      s.seo
+        ? untranslated(s.fields, hint.seo, value.seo, ctx).map((p) => `__seo.${p}`)
+        : sectioned
+          ? untranslated(s.fields, hint.data?.[s.key], { ...data[s.key], [HIDDEN]: false }, ctx).map(
+              (p) => `${s.key}.${p}`,
+            )
+          : untranslated(s.fields, hint.data, data, ctx),
+    );
+    return parts.flat();
+  }, [hint, allSections, sectioned, data, value.seo, ctx]);
   const named = sectioned ? { sections } : { fields: sections.flatMap((s) => s.fields) };
   const split = previewing && wide;
   const online = schema.siteUrl ? siteHref(schema.siteUrl, route ?? '/') : null;
@@ -153,7 +174,7 @@ function Editor({
         name={title}
         named={named}
         always
-        languages={{ locales: schema.locales, value: locale.code, onChange: setLocale }}
+        languages={{ locales: schema.locales, value: locale.code, onChange: setLocale, states }}
         preview={{ open: previewing, toggle: () => setPreviewing((p) => !p) }}
         viewUrl={online}
         onHistory={() => setShowHistory(true)}
@@ -180,47 +201,61 @@ function Editor({
             ) : null}
             <div className="flex min-w-0 flex-1 flex-col gap-4">
               {header ? <div className="text-sm text-muted-foreground">{header}</div> : null}
-              {allSections.map((s) =>
-                s.seo ? (
-                  <SectionCard key={s.key} id={s.key} title={label(s.label)}>
-                    <FieldsForm
-                      fields={s.fields}
-                      value={value.seo ?? {}}
-                      hint={hint?.seo}
-                      onChange={(seo) => setValue((d) => ({ ...d, seo }))}
-                    />
-                  </SectionCard>
-                ) : sectioned ? (
-                  <SectionCard
-                    key={s.key}
-                    id={s.key}
-                    title={label(s.label)}
-                    description={s.description ? label(s.description) : undefined}
-                    hidden={!!data[s.key]?.[HIDDEN]}
-                    onHiddenChange={
-                      sections.length > 1
-                        ? (h) => setSection(s.key, { ...(data[s.key] ?? {}), [HIDDEN]: h })
-                        : undefined
-                    }
-                  >
-                    <FieldsForm
-                      fields={s.fields}
-                      value={data[s.key] ?? {}}
-                      hint={hint?.data?.[s.key]}
-                      onChange={(v) => setSection(s.key, v)}
-                    />
-                  </SectionCard>
-                ) : (
-                  <SectionCard key={s.key} id={s.key} title={label(s.label)}>
-                    <FieldsForm
-                      fields={s.fields}
-                      value={data}
-                      hint={hint?.data}
-                      onChange={(v) => setValue((d) => ({ ...d, data: v }))}
-                    />
-                  </SectionCard>
-                ),
+              {isDefault ? null : (
+                <TranslationBar
+                  doc={translation}
+                  locale={locale}
+                  missing={missing}
+                  onReveal={(path) =>
+                    path === '_blocks'
+                      ? navigate(`/pages/${history.ref}/blocks?lang=${locale.code}`)
+                      : setReveal({ path })
+                  }
+                />
               )}
+              <RevealProvider value={reveal}>
+                {allSections.map((s) =>
+                  s.seo ? (
+                    <SectionCard key={s.key} id={s.key} title={label(s.label)}>
+                      <FieldsForm
+                        fields={s.fields}
+                        value={value.seo ?? {}}
+                        hint={hint?.seo}
+                        onChange={(seo) => setValue((d) => ({ ...d, seo }))}
+                      />
+                    </SectionCard>
+                  ) : sectioned ? (
+                    <SectionCard
+                      key={s.key}
+                      id={s.key}
+                      title={label(s.label)}
+                      description={s.description ? label(s.description) : undefined}
+                      hidden={!!data[s.key]?.[HIDDEN]}
+                      onHiddenChange={
+                        sections.length > 1
+                          ? (h) => setSection(s.key, { ...(data[s.key] ?? {}), [HIDDEN]: h })
+                          : undefined
+                      }
+                    >
+                      <FieldsForm
+                        fields={s.fields}
+                        value={data[s.key] ?? {}}
+                        hint={hint?.data?.[s.key]}
+                        onChange={(v) => setSection(s.key, v)}
+                      />
+                    </SectionCard>
+                  ) : (
+                    <SectionCard key={s.key} id={s.key} path="" title={label(s.label)}>
+                      <FieldsForm
+                        fields={s.fields}
+                        value={data}
+                        hint={hint?.data}
+                        onChange={(v) => setValue((d) => ({ ...d, data: v }))}
+                      />
+                    </SectionCard>
+                  ),
+                )}
+              </RevealProvider>
               {after?.(doc)}
             </div>
           </div>
@@ -303,6 +338,7 @@ function SectionNav({
 
 function SectionCard({
   id,
+  path = `${id}.`,
   title,
   description,
   hidden,
@@ -310,6 +346,8 @@ function SectionCard({
   children,
 }: {
   id: string;
+  /** Where its fields are in the document. */
+  path?: string;
   title: string;
   description?: string;
   hidden?: boolean;
@@ -318,6 +356,7 @@ function SectionCard({
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(true);
+  useRevealInside(path, () => setOpen(true));
   return (
     <section id={`sec-${id}`} className={cn('scroll-mt-28 rounded-xl border bg-card', hidden && 'opacity-70')}>
       <div className="flex items-center gap-3 px-4 py-3">
@@ -345,7 +384,11 @@ function SectionCard({
           </label>
         ) : null}
       </div>
-      {open ? <div className="border-t p-4">{children}</div> : null}
+      {open ? (
+        <div className="border-t p-4">
+          <FieldPath value={path}>{children}</FieldPath>
+        </div>
+      ) : null}
     </section>
   );
 }

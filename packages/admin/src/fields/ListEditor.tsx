@@ -41,6 +41,7 @@ import { cn } from '@frescokit/ui/lib/utils';
 import { useDragMessages } from './dragMessages';
 import type { EditorProps } from './FieldEditor';
 import { FieldsForm } from './FieldsForm';
+import { FieldPath, useFieldPath, useRevealInside } from './reveal';
 
 type Item = Record<string, any>;
 let seq = 0;
@@ -89,6 +90,11 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
     setKeys(keys);
   }
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const path = useFieldPath();
+  useRevealInside(path, (rest) => {
+    const k = keys[Number(rest.split('.')[0])];
+    if (k) setOpen((o) => new Set(o).add(k));
+  });
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -162,17 +168,19 @@ export function ListEditor({ field, value, hint, onChange }: EditorProps<Item[] 
                   onDuplicate={() => duplicate(i)}
                   onRemove={() => remove(i)}
                 >
-                  <FieldsForm
-                    fields={field.fields}
-                    value={item}
-                    hint={Array.isArray(hint) ? hint[i] : undefined}
-                    onChange={(next) =>
-                      commit(
-                        items.map((x, j) => (j === i ? next : x)),
-                        keys,
-                      )
-                    }
-                  />
+                  <FieldPath value={`${path}${i}.`}>
+                    <FieldsForm
+                      fields={field.fields}
+                      value={item}
+                      hint={Array.isArray(hint) ? hint[i] : undefined}
+                      onChange={(next) =>
+                        commit(
+                          items.map((x, j) => (j === i ? next : x)),
+                          keys,
+                        )
+                      }
+                    />
+                  </FieldPath>
                 </SortableItem>
               );
             })}

@@ -44,6 +44,7 @@ import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
 import { useChanges, type Named } from './changes';
 import { LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { StatusMark, useStateLabel, useWhen } from './status';
+import type { LanguageCount } from './translations';
 import type { Draft } from './useDraft';
 
 export type MenuAction = { key: string; label: string; icon: ReactNode; onSelect(): void; destructive?: boolean };
@@ -77,7 +78,12 @@ export function EditorFrame({
   named: Named;
   /** A page or a settings group: always online, so it can't be taken off. */
   always?: boolean;
-  languages?: { locales: Locale[]; value: string; onChange(code: string): void };
+  languages?: {
+    locales: Locale[];
+    value: string;
+    onChange(code: string): void;
+    states?: Record<string, LanguageCount>;
+  };
   /** The thin bar's own content, before and after the language. */
   start?: ReactNode;
   end?: ReactNode;

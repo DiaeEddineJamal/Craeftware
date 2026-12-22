@@ -2,6 +2,7 @@
  * A small set of mutually exclusive choices (content language, status filter, view): buttons with
  * aria-pressed in a labelled group. Not tabs: nothing here owns a panel.
  */
+import type { ReactNode } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';
 
 export function Segmented<T extends string>({
@@ -13,7 +14,7 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string; lang?: string }[];
+  options: { value: T; label: string; lang?: string; mark?: ReactNode }[];
   onChange(v: T): void;
   className?: string;
 }) {
@@ -31,11 +32,12 @@ export function Segmented<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'rounded-md px-2.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+            'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
             o.value === value && 'bg-background text-foreground shadow-sm',
           )}
         >
           {o.label}
+          {o.mark}
         </button>
       ))}
     </div>

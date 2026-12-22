@@ -3,6 +3,7 @@ export * from './address.js';
 export * from './video.js';
 export * from './util.js';
 export * from './locales.js';
+export * from './translations.js';
 export * from './messages.js';
 export * from './text.js';
 export * from './privacy.js';

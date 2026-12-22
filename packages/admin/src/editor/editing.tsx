@@ -16,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@frescokit/ui/dialog';
+import { LanguageMark, type LanguageCount } from './translations';
 import { Segmented } from '@frescokit/ui/segmented';
 
 /** Ctrl+S / Cmd+S calls the latest `save`. */
@@ -72,9 +73,12 @@ export function LanguageTabs({
   locales,
   value,
   onChange,
+  states,
 }: {
   locales: Locale[];
   value: string;
+  /** What is left to translate, by language. */
+  states?: Record<string, LanguageCount>;
   onChange(code: string): void;
 }) {
   const { t } = useI18n();
@@ -85,7 +89,12 @@ export function LanguageTabs({
       value={value}
       onChange={onChange}
       className="shrink-0 flex-nowrap"
-      options={locales.map((l) => ({ value: l.code, label: l.label, lang: l.code }))}
+      options={locales.map((l) => ({
+        value: l.code,
+        label: l.label,
+        lang: l.code,
+        mark: states?.[l.code] ? <LanguageMark count={states[l.code]!} /> : undefined,
+      }))}
     />
   );
 }

@@ -159,6 +159,50 @@ describe('the page editor', () => {
     expect(second.body).toMatchObject({ base: 'b8', data: { hero: { title: 'Le mien' } } });
   });
 
+  it('says what is left to translate, and goes from one text to the next', async () => {
+    const LIST = structuredClone(SCHEMA) as any;
+    LIST.pages[0].sections.push({
+      key: 'faq',
+      label: 'Questions',
+      fields: [f.list('items', 'Questions', [f.text('q', 'Question')])],
+    });
+    const doc = (title: string, text: string, q: string) => ({
+      ...page(''),
+      data: { hero: { title }, about: { text }, faq: { items: [{ q }] } },
+    });
+    const { calls } = mockApi({
+      'GET /api/admin/schema': () => LIST,
+      'GET /api/admin/pages/home': (_b, url) =>
+        url.searchParams.get('locale') === 'ar' ? doc('', 'نص', '') : doc('Bienvenue', 'Texte', 'Pourquoi ?'),
+      'GET /api/admin/translations': () => [
+        {
+          ref: 'home',
+          title: 'Accueil',
+          version: 12,
+          languages: { ar: { missing: ['hero.title', 'faq.items.0.q'], outdated: ['about.text'] } },
+        },
+      ],
+      'POST /api/admin/translations/checked': () => ({ ok: true }),
+    });
+    open('/pages/home?lang=ar');
+    expect(await screen.findByText('2 textes à traduire')).toBeTruthy();
+    expect(screen.getByText('1 texte à revoir, modifié depuis (Français)')).toBeTruthy();
+    const next = screen.getByRole('button', { name: 'Texte suivant' });
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(screen.getByLabelText('Titre'));
+    // the item of a list opens on the way
+    expect(screen.queryByLabelText('Question')).toBeNull();
+    fireEvent.click(next);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Question')));
+    // counted as it is typed, before any save
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'لماذا؟' } });
+    expect(await screen.findByText('1 texte à traduire')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'La traduction convient' }));
+    await waitFor(() =>
+      expect(sent(calls, 'POST', '/checked')!.body).toEqual({ kind: 'page', ref: 'home', locale: 'ar', version: 12 }),
+    );
+  });
+
   it('leads to the page’s added blocks in words', async () => {
     mockApi({ 'GET /api/admin/schema': () => SCHEMA, 'GET /api/admin/pages/home': () => page('Un') });
     open();

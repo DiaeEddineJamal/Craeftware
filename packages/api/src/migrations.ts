@@ -308,6 +308,22 @@ CREATE TABLE invitations (
 CREATE UNIQUE INDEX invitations_email_idx ON invitations (lower(email));
 `,
   },
+  {
+    id: 7,
+    name: 'translation checks',
+    // an editor said a translation still fits what the default language now says (translations.ts)
+    sql: `
+CREATE TABLE translation_checks (
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  version BIGINT NOT NULL,
+  checked_by TEXT,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, ref, locale)
+);
+`,
+  },
 ];
 
 /** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */

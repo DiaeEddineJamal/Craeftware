@@ -37,20 +37,31 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from '@frescokit/ui/toast';
-import type { CollectionDef } from '@frescokit/schema';
+import { untranslated, type CollectionDef } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
 import { PageActions, useCrumbs } from '@/app/crumbs';
 import { siteHref, timeAgo } from '@/app/format';
+import { FilterChips, type Chip } from '@/editor/FilterChips';
 import { EditorFrame } from '@/editor/EditorFrame';
 import { HistorySheet } from '@/editor/History';
 import { PreviewPane, useWide } from '@/editor/Preview';
 import { EditorSkeleton, ListSkeleton, LoadError } from '@/editor/skeletons';
 import { StatusBadge, type DocStatus } from '@/editor/status';
+import {
+  countsOf,
+  LanguageMarks,
+  stateOf,
+  TranslationBar,
+  useTranslation,
+  useTranslations,
+  type LanguageCount,
+} from '@/editor/translations';
 import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider, type EditContext } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
+import { RevealProvider, type Reveal } from '@/fields/reveal';
 import { emptyItem } from '@/fields/ListEditor';
 import { useI18n } from '@/i18n/i18n';
 import {
@@ -127,8 +138,9 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
     queryKey: key,
     queryFn: () => api<Entry[]>(withLocale(`/api/admin/collections/${def.name}`, schema.defaultLocale)),
   });
+  const languages = useTranslations('entry', def.name);
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<'all' | 'published' | 'changed' | 'draft'>('all');
+  const [status, setStatus] = useState<'all' | 'published' | 'changed' | 'draft' | 'translate'>('all');
   const [toDelete, setToDelete] = useState<Entry | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -140,8 +152,13 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
   const all = rows.data ?? [];
   const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const title = (e: Entry) => plain(e[def.titleField]) || t('untitled');
-  const inStatus = (e: Entry, s: typeof status) =>
-    s === 'all' || (s === 'published' ? e._published : s === 'changed' ? e._status.state === 'changed' : !e._published);
+  const toTranslate = (e: Entry) =>
+    Object.values(languages?.get(String(e.id)) ?? {}).some((c) => stateOf(c) !== 'complete');
+  const inStatus = (e: Entry, s: typeof status) => {
+    if (s === 'all') return true;
+    if (s === 'translate') return toTranslate(e);
+    return s === 'published' ? e._published : s === 'changed' ? e._status.state === 'changed' : !e._published;
+  };
   const list = all.filter(
     (e) =>
       inStatus(e, status) &&
@@ -184,7 +201,7 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
   };
 
   const count = (s: typeof status) => all.filter((e) => inStatus(e, s)).length;
-  const chips: { value: typeof status; label: string; n: number; dot?: string }[] = [
+  const chips: Chip<typeof status>[] = [
     { value: 'all', label: t('all'), n: all.length },
     { value: 'published', label: t('state_published'), n: count('published'), dot: 'bg-success' },
     // only when there are some: most days there are none
@@ -192,7 +209,9 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
       ? [{ value: 'changed' as const, label: t('state_changed'), n: count('changed'), dot: 'bg-warning' }]
       : []),
     { value: 'draft', label: t('draft'), n: count('draft'), dot: 'border border-foreground-subtle' },
+    ...(count('translate') ? [{ value: 'translate' as const, label: t('tr_todo'), n: count('translate') }] : []),
   ];
+  const many = schema.locales.length > 1;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
@@ -217,33 +236,12 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
           }
         />
       ) : (
-        // Beautiful UI's Filter Table (MIT, D99): status chips with their counts over one table
-        <section className="overflow-hidden rounded-xl border bg-card">
+        <section
+          className="overflow-hidden rounded-xl border bg-card"
+          style={{ '--langs': `${schema.locales.length * 2.9}rem` } as React.CSSProperties}
+        >
           <div className="flex flex-wrap items-center gap-1 border-b px-2 py-2">
-            <div role="group" aria-label={t('status')} className="flex flex-wrap items-center gap-1">
-              {chips.map((c) => {
-                const on = status === c.value;
-                return (
-                  <button
-                    key={c.value}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setStatus(c.value)}
-                    className={cn(
-                      'flex h-8 items-center gap-1.5 rounded-md md:h-7 px-2.5 text-xs font-medium outline-none transition-colors duration-100',
-                      'focus-visible:ring-2 focus-visible:ring-ring',
-                      on
-                        ? 'bg-muted text-foreground shadow-[inset_0_0_0_1px_var(--border)]'
-                        : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-                    )}
-                  >
-                    {c.dot ? <span aria-hidden className={cn('size-1.5 rounded-full', c.dot)} /> : null}
-                    {c.label}
-                    <span className="font-mono text-[11px] tabular-nums text-foreground-subtle">{c.n}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <FilterChips label={t('status')} chips={chips} value={status} onChange={setStatus} />
             <Input
               icon={<MagnifyingGlass />}
               className="ms-auto h-7 w-full sm:w-56"
@@ -255,11 +253,15 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
           </div>
           <div
             aria-hidden
-            className="hidden grid-cols-[1.75rem_minmax(0,1fr)_12rem_7rem_2rem] items-center gap-3 border-b px-3 py-1.5 text-[11px] text-foreground-subtle sm:grid"
+            className={cn(
+              'hidden items-center gap-3 border-b px-3 py-1.5 text-[11px] text-foreground-subtle sm:grid',
+              many ? COLUMNS_LANGS : COLUMNS,
+            )}
           >
             <span />
             <span>{t('col_title')}</span>
             <span>{t('status')}</span>
+            {many ? <span className="hidden ps-1.5 lg:block">{t('col_languages')}</span> : null}
             <span>{t('col_updated')}</span>
             <span />
           </div>
@@ -278,6 +280,8 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
                       key={e.id}
                       entry={e}
                       def={def}
+                      schema={schema}
+                      languages={languages?.get(String(e.id))}
                       title={title(e)}
                       viewUrl={onSite(schema.siteUrl, def, e._slug)}
                       canReorder={canReorder}
@@ -314,9 +318,15 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
   );
 }
 
+/** The table's columns; a site in several languages has one more, under the title on a narrow screen. */
+const COLUMNS = 'sm:grid-cols-[1.75rem_minmax(0,1fr)_12rem_7rem_2rem]';
+const COLUMNS_LANGS = `${COLUMNS} lg:grid-cols-[1.75rem_minmax(0,1fr)_12rem_var(--langs)_7rem_2rem]`;
+
 function Row({
   entry: e,
   def,
+  schema,
+  languages,
   title,
   viewUrl,
   canReorder,
@@ -328,6 +338,8 @@ function Row({
 }: {
   entry: Entry;
   def: CollectionDef;
+  schema: AdminSchema;
+  languages: Record<string, LanguageCount> | undefined;
   title: string;
   viewUrl: string | null;
   canReorder: boolean;
@@ -348,7 +360,8 @@ function Row({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'grid grid-cols-[1.75rem_minmax(0,1fr)_2rem] items-center gap-3 bg-card px-3 py-2 transition-colors duration-100 hover:bg-accent/40 sm:grid-cols-[1.75rem_minmax(0,1fr)_12rem_7rem_2rem]',
+        'grid grid-cols-[1.75rem_minmax(0,1fr)_2rem] items-center gap-x-3 gap-y-1 bg-card px-3 py-2 transition-colors duration-100 hover:bg-accent/40',
+        schema.locales.length > 1 ? COLUMNS_LANGS : COLUMNS,
         isDragging && 'relative z-10 shadow-lg',
       )}
     >
@@ -389,6 +402,13 @@ function Row({
         </span>
       </Link>
       <StatusBadge status={e._status} className="hidden sm:inline-flex" />
+      <LanguageMarks
+        schema={schema}
+        name={title}
+        counts={languages}
+        to={(code) => `/collections/${def.name}/${e.id}${code === schema.defaultLocale ? '' : `?lang=${code}`}`}
+        className="order-last col-span-2 col-start-2 -ms-1.5 lg:order-none lg:col-span-1 lg:col-start-auto lg:ms-0"
+      />
       <time className="hidden truncate text-xs text-foreground-subtle sm:block">{updated}</time>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -544,6 +564,9 @@ function ItemEditor({
   const [showHistory, setShowHistory] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const wide = useWide();
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const translation = item ? { kind: 'entry' as const, collection: def.name, ref: String(item.id) } : null;
+  const states = countsOf(useTranslation(translation));
   const savedOf = (e: Entry): Saved<Values> => ({ value: valuesOf(e, def), base: e._base, status: e._status });
   const take = (e: Entry) => {
     id.current = e.id;
@@ -567,7 +590,7 @@ function ItemEditor({
       load: async () => take(await api<Entry>(path())),
     },
     onSaved: () => {
-      for (const key of ['collection', 'entry-hint', 'stats', 'revisions', 'links'])
+      for (const key of ['collection', 'entry-hint', 'translations', 'stats', 'revisions', 'links'])
         void qc.invalidateQueries({ queryKey: [key] });
     },
   });
@@ -587,6 +610,7 @@ function ItemEditor({
     () => ({ locale, defaultLocale: schema.defaultLocale, localizeByDefault: schema.localizeByDefault }),
     [locale, schema],
   );
+  const hint = locale.code !== schema.defaultLocale && hints.data ? valuesOf(hints.data, def) : undefined;
   const online = onSite(schema.siteUrl, def, live);
 
   return (
@@ -597,7 +621,7 @@ function ItemEditor({
         named={{ fields: def.fields }}
         isNew={isNew}
         // a new item is written in the default language first
-        languages={isNew ? undefined : { locales: schema.locales, value: locale.code, onChange: setLocale }}
+        languages={isNew ? undefined : { locales: schema.locales, value: locale.code, onChange: setLocale, states }}
         preview={{ open: previewing, toggle: () => setPreviewing((p) => !p) }}
         viewUrl={online}
         onHistory={isNew ? undefined : () => setShowHistory(true)}
@@ -637,14 +661,19 @@ function ItemEditor({
       />
       <div className="flex flex-1 items-start">
         <div className={cn('min-w-0 flex-1 pb-28 md:pb-6', previewing && wide && 'w-1/2')}>
-          <div className="mx-auto w-full max-w-3xl px-4 py-5 md:px-6 md:py-6">
-            <div className="rounded-xl border bg-card p-4 md:p-5">
-              <FieldsForm
-                fields={def.fields}
-                value={value}
-                hint={locale.code !== schema.defaultLocale && hints.data ? valuesOf(hints.data, def) : undefined}
-                onChange={setValue}
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5 md:px-6 md:py-6">
+            {translation && locale.code !== schema.defaultLocale ? (
+              <TranslationBar
+                doc={translation}
+                locale={locale}
+                missing={hint && untranslated(def.fields, hint, value, ctx)}
+                onReveal={(path) => setReveal({ path })}
               />
+            ) : null}
+            <div className="rounded-xl border bg-card p-4 md:p-5">
+              <RevealProvider value={reveal}>
+                <FieldsForm fields={def.fields} value={value} hint={hint} onChange={setValue} />
+              </RevealProvider>
             </div>
           </div>
         </div>

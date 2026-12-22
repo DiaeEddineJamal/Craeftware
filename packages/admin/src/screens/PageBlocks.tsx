@@ -127,7 +127,7 @@ function Editor({
       load,
     },
     onSaved: () => {
-      for (const key of ['pages', 'stats', 'revisions']) void qc.invalidateQueries({ queryKey: [key] });
+      for (const key of ['pages', 'translations', 'stats', 'revisions']) void qc.invalidateQueries({ queryKey: [key] });
     },
   });
   const live = canLive && mode === 'live';

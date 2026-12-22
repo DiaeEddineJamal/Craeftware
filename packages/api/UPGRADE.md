@@ -13,6 +13,8 @@ Newest first. Each version says what changed and what a client project must do.
 - `POST /api/auth/password/forgot`, `/password/check`, `/password/reset`, `/invitation/check`, `/invitation/accept`, `GET /api/auth/options`; `GET` and `POST /api/admin/invitations`, `POST …/:id/resend`, `DELETE …/:id` (super administrators). A link works once: 30 minutes for a password, 3 days for an invitation. Neither signs in: the person does it after, with their code.
 - An invitation stops working when the person who sent it is gone or is no longer a super administrator.
 
+**What is left to translate.** Migration 7 (`translation checks`): one new table. `GET /api/admin/translations` (`kind`, and `collection` or `ref`) and `/translations/summary` say, by language, which texts are missing or older than the default language's, from the content and its versions; `POST /translations/checked` says a translation still fits. Each person hears only about what they may open. Same on the three stacks.
+
 **Drafts and Publish everywhere.** Saving a page, a settings group, a collection item or a built page keeps a draft; the public site changes only on Publish.
 
 - **Migration 5** (`drafts`): adds the drafts beside what is online. What was published stays published, what was a draft stays one; nothing to publish again after the upgrade. An item taken off the site is told from one never published by the activity log.
