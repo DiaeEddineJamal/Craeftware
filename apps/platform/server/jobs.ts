@@ -7,7 +7,14 @@ import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 
 export type JobEvent =
-  { type: 'line'; text: string } | { type: 'done'; result: unknown } | { type: 'failed'; error: string };
+  /** `said`: the words shown as they were written are in this line now. */
+  | { type: 'line'; text: string; said?: boolean }
+  /** Words being written (D149), to put at `at` in those shown so far. Never kept: the finished line is. */
+  | { type: 'live'; text: string; at: number }
+  | { type: 'done'; result: unknown }
+  | { type: 'failed'; error: string };
+/** Whether an event ends its job. */
+const ends = (e: JobEvent) => e.type === 'done' || e.type === 'failed';
 
 export type Job = {
   id: string;
@@ -15,29 +22,41 @@ export type Job = {
   events: JobEvent[];
   state: 'running' | 'done' | 'failed';
   listeners: Set<(e: JobEvent) => void>;
+  /** The words being written now, for a page that comes to it midway. */
+  live: string;
 };
 
 export type Log = (text: string) => void;
+/** A job's log, which also takes words as they are written (D149). */
+export type JobLog = Log & { live(text: string, at: number): void };
 
 export function createJobs() {
   const jobs = new Map<string, Job>();
   const emit = (job: Job, e: JobEvent) => {
-    job.events.push(e);
+    if (e.type === 'live') job.live = job.live.slice(0, e.at) + e.text;
+    else job.events.push(e);
     for (const l of job.listeners) l(e);
   };
 
   return {
     /** Start work; its log lines and its end go to whoever follows the job. */
-    start(kind: string, work: (log: Log) => Promise<unknown>): Job {
+    start(kind: string, work: (log: JobLog) => Promise<unknown>): Job {
       const job: Job = {
         id: crypto.randomBytes(8).toString('hex'),
         kind,
         events: [],
         state: 'running',
         listeners: new Set(),
+        live: '',
       };
       jobs.set(job.id, job);
-      void work((text) => emit(job, { type: 'line', text }))
+      const log = (text: string) => {
+        // what it uses is told before the words themselves
+        const said = !!job.live && !/^(context \d+$|usage \{)/.test(text);
+        if (said) job.live = '';
+        emit(job, { type: 'line', text, ...(said ? { said } : {}) });
+      };
+      void work(Object.assign(log, { live: (text: string, at: number) => emit(job, { type: 'live', text, at }) }))
         .then((result) => {
           job.state = 'done';
           emit(job, { type: 'done', result });
@@ -53,9 +72,9 @@ export function createJobs() {
     wait: (id: string) =>
       new Promise<JobEvent>((resolve) => {
         const job = jobs.get(id)!;
-        const end = job.events.find((e) => e.type !== 'line');
+        const end = job.events.find(ends);
         if (end) return resolve(end);
-        job.listeners.add((e) => e.type !== 'line' && resolve(e));
+        job.listeners.add((e) => ends(e) && resolve(e));
       }),
     /** Follow a job as server-sent events: everything so far, then what comes. */
     stream(job: Job, req: Request, res: Response) {
@@ -64,10 +83,11 @@ export function createJobs() {
       res.flushHeaders();
       const send = (e: JobEvent) => {
         res.write(`data: ${JSON.stringify(e)}\n\n`);
-        if (e.type !== 'line') res.end();
+        if (ends(e)) res.end();
       };
       job.events.forEach(send);
       if (job.state !== 'running') return;
+      if (job.live) send({ type: 'live', text: job.live, at: 0 });
       job.listeners.add(send);
       req.on('close', () => job.listeners.delete(send));
     },

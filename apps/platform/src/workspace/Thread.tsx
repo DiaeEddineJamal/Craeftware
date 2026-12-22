@@ -871,6 +871,17 @@ function WorkStatus({
   );
 }
 
+/** The words being written (D149), without a note for the memory, even one that has only begun. */
+export const shownLive = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .filter((l, i, all) => {
+      const line = l.trimStart();
+      return !line.startsWith('MEMORY:') && !(line && i === all.length - 1 && 'MEMORY:'.startsWith(line));
+    })
+    .join('\n')
+    .trim();
+
 /** The turn at work (D116, D133): its steps as they come, its to-dos and commands, and its words. */
 export function LiveTurn({
   prompt,
@@ -879,6 +890,7 @@ export function LiveTurn({
   cli,
   model,
   lines,
+  live = '',
   running,
   failed,
   ended,
@@ -891,6 +903,8 @@ export function LiveTurn({
   model?: string;
   /** The job's activity lines so far. */
   lines: string[];
+  /** The words being written after them (D149). */
+  live?: string;
   running: boolean;
   failed: boolean;
   /** The job has ended; the saved turn is on its way. */
@@ -899,6 +913,7 @@ export function LiveTurn({
 }) {
   const { t } = useI18n();
   const activity = readActivity(lines);
+  const text = [activity.text, shownLive(live)].filter(Boolean).join('\n\n');
   const steps = stepsOf(lines);
   const items = useStepItems(steps);
   const summary = useStepSummary(steps);
@@ -934,12 +949,8 @@ export function LiveTurn({
             <ImageSteps />
           </div>
         ) : null}
-        {activity.text ? (
-          <Reply
-            text={activity.text}
-            status={running ? 'streaming' : failed ? 'error' : 'complete'}
-            pages={activity.pages}
-          />
+        {text ? (
+          <Reply text={text} status={running ? 'streaming' : failed ? 'error' : 'complete'} pages={activity.pages} />
         ) : null}
       </Answer>
     </MessageGroup>

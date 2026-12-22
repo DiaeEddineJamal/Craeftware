@@ -1448,6 +1448,7 @@ export function createPlatform({
             commands,
             browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid, conversation: cid },
             asking: () => bridge.asking(pid, cid),
+            live: log.live,
             files: step.files ?? [],
             lane: `${pid}:${cid}`,
             folder: cid,

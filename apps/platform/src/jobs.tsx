@@ -7,26 +7,29 @@ import { useI18n } from '@/i18n/i18n';
 export type JobEnd = { type: 'done'; result: any } | { type: 'failed'; error: string };
 
 export function useJob(onEnd: (e: JobEnd) => void) {
-  const [lines, setLines] = useState<string[]>([]);
+  // the lines, and the words being written after them (D149): one state, so a finished text takes the place of
+  // the words shown so far in the same frame
+  const [{ lines, live }, setOutput] = useState({ lines: [] as string[], live: '' });
   const [running, setRunning] = useState(false);
   const end = useRef(onEnd);
   useEffect(() => {
     end.current = onEnd;
   });
   const follow = (job: string) => {
-    setLines([]);
+    setOutput({ lines: [], live: '' });
     setRunning(true);
     const events = new EventSource(`/api/jobs/${job}/events`);
     events.onmessage = (m) => {
       const e = JSON.parse(m.data);
-      if (e.type === 'line') return setLines((l) => [...l, e.text]);
+      if (e.type === 'line') return setOutput((o) => ({ lines: [...o.lines, e.text], live: e.said ? '' : o.live }));
+      if (e.type === 'live') return setOutput((o) => ({ ...o, live: o.live.slice(0, e.at) + e.text }));
       events.close();
       setRunning(false);
-      if (e.type === 'failed') setLines((l) => [...l, e.error]);
+      if (e.type === 'failed') setOutput((o) => ({ ...o, lines: [...o.lines, e.error] }));
       end.current(e);
     };
   };
-  return { lines, running, follow };
+  return { lines, live, running, follow };
 }
 
 /** A job's output, newest line kept in view: Rare UI's code block as a terminal (D100). */

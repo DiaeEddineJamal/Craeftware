@@ -59,6 +59,10 @@ export class AiError extends Error {
 
 const SKIP = new Set(['node_modules', 'dist', '.git', 'uploads']);
 const MAX_PROMPT = 4000;
+/** What an AI says in one go, at most. */
+const MAX_SAID = 40_000;
+/** Between two pieces of the words being written, in ms (D149). */
+const LIVE_EVERY = 60;
 /**
  * A run is stopped after this long with no word from the CLI (D129), not after a fixed time: an ultracode
  * run can work well past ten minutes. Its work so far is kept. The hard limit only catches a runaway.
@@ -952,7 +956,7 @@ export function createAi(
     const rel = (p: unknown) =>
       typeof p === 'string' ? path.relative(copy, path.resolve(copy, p)).split(path.sep).join('/') : '';
     // what the AI says is kept whole (D116); only a runaway answer is capped, far beyond any reply
-    const whole = (s: string) => (s.length > 40000 ? `${s.slice(0, 40000)}…` : s);
+    const whole = (s: string) => (s.length > MAX_SAID ? `${s.slice(0, MAX_SAID)}…` : s);
     const out: string[] = [];
     // Claude Code (stream-json)
     // (a helper agent's calls are not the conversation's context)
@@ -1193,6 +1197,8 @@ export function createAi(
           '--output-format',
           'stream-json',
           '--verbose',
+          // its words as it writes them (D149): only how it answers, nothing more is sent to it
+          '--include-partial-messages',
           // what it may do by itself (D116): read only is Claude Code's plan mode, auto its own judgement
           '--permission-mode',
           ({ read: 'plan', edit: 'acceptEdits', auto: 'auto', full: 'bypassPermissions' } as const)[
@@ -1490,6 +1496,8 @@ export function createAi(
         browser?: { url: string; token: string; projectId: string; conversation?: string };
         /** Whether the AI waits for the person now (D139): its silence is theirs, and does not stop it. */
         asking?: () => boolean;
+        /** The words being written, to put at `at` in those given so far (D149). Codex only gives whole messages. */
+        live?: (text: string, at: number) => void;
         /** The conversation it runs in (D130): runs in different conversations go side by side. */
         lane?: string;
         /** The name of its working copy's folder: the conversation's id, so each new copy is in the same place (D138). */
@@ -1648,7 +1656,37 @@ export function createAi(
                 ...(main ? { model: main.m, window: main.window } : {}),
               };
             };
+            // the words being written (D149), sent on a few times a second
+            let words = '';
+            let sent = 0;
+            let soon: NodeJS.Timeout | undefined;
+            const push = () => {
+              soon = undefined;
+              if (words.length > sent) opts.live?.(words.slice(sent), sent);
+              sent = words.length;
+            };
+            const writing = (l: string) => {
+              if (!l.startsWith('{') || !l.includes('"type":"stream_event"')) return false;
+              const { event: e, parent_tool_use_id: helper } = JSON.parse(l);
+              if (helper) return true;
+              if (e.type === 'content_block_start' && e.content_block?.type === 'text') [words, sent] = ['', 0];
+              if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' && words.length < MAX_SAID) {
+                words += e.delta.text;
+                worked = true;
+                soon ??= setTimeout(push, LIVE_EVERY);
+              }
+              return true;
+            };
+            /** What was being written is whole now, or never will be. */
+            const written = () => {
+              clearTimeout(soon);
+              soon = undefined;
+              const text = words;
+              words = '';
+              return text.trim();
+            };
             const tell = (l: string) => {
+              if (words && !/^context \d+$/.test(l)) written();
               if (l.startsWith('usage {')) return log(`usage ${JSON.stringify(ofThisTurn(l))}`);
               worked = true;
               log(l);
@@ -1689,7 +1727,7 @@ export function createAi(
                 // the CLI summed the conversation up to fit: the rules go again with the next message
                 if (l.includes('"compact_boundary"')) keep({ rules: '' });
                 try {
-                  activity(l, run.copy).forEach(tell);
+                  if (!writing(l)) activity(l, run.copy).forEach(tell);
                 } catch (e) {
                   failure = e;
                 }
@@ -1722,6 +1760,9 @@ export function createAi(
                 } catch (e) {
                   failure = e;
                 }
+              // stopped in the middle of a sentence: what was read stays
+              const cut = written();
+              if (cut) tell(cut);
               if (run.child === null) return reject(new AiError(499, run.stalled ? 'ai_stalled' : 'ai_stopped'));
               if (!signal && !failure && code === 0) return resolve();
               reject(failure ?? new AiError(502, 'ai_failed'));

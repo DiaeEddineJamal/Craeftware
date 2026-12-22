@@ -1514,3 +1514,12 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Undo after a commit** says first that the files go back and the commit stays in the history: going back is a new change, theirs to commit. History is never rewritten.
 - **Alternatives:** `git commit --only -- <files>` (commits the person's own changes in those files, and unstages theirs); committing on a detached HEAD with a warning (easily lost).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D149. The reply shows as it is written
+
+- **What:** Claude Code's words appear in the reply as it writes them. The reply component of D133 is unchanged.
+- **How:** `--include-partial-messages` makes the CLI print its text piece by piece; it changes what it prints, not what it is sent, so it costs no token. The pieces are gathered for 60 ms and sent to the page as a `live` event of the job, with the place they go. They are never kept: when the text is whole, the ordinary line arrives marked `said`, and the page swaps one for the other in the same update, so nothing blinks or shows twice. A page that opens midway gets the words so far. A helper agent's words are left out.
+- **After Stop**, the sentence that was being written is kept in the turn.
+- **Codex:** checked with the real codex-cli 0.179.0: `codex exec --json` prints a message once, whole. Its app server streams, but is out of this step's scope.
+- **Alternatives:** the pieces as ordinary lines (saved with the conversation, and thousands of events to replay).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

@@ -39,6 +39,22 @@ const callTool = (name, input) =>
     );
   });
 const say = (e) => process.stdout.write(JSON.stringify(e) + '\n');
+/** A text as the real one writes it with --include-partial-messages (D149): piece by piece, then whole. */
+const write = async (text, { every = 20, whole = true } = {}) => {
+  const event = (e) => say({ type: 'stream_event', event: e, session_id: session.id, parent_tool_use_id: null });
+  if (args.includes('--include-partial-messages')) {
+    event({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    for (const piece of text.match(/.{1,12}/gs)) {
+      event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } });
+      await new Promise((r) => setTimeout(r, every));
+    }
+  }
+  if (whole)
+    say({
+      type: 'assistant',
+      message: { content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 5 } },
+    });
+};
 if (args[0] === '--version') {
   console.log('9.9.9 (Claude Code)');
 } else if (args[0] === 'auth' && args[1] === 'status') {
@@ -325,7 +341,22 @@ if (args[0] === '--version') {
       say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Started on the hooks.' }] } });
       await new Promise((r) => setTimeout(r, 60_000));
     }
-    if (request.includes('slow')) await new Promise((r) => setTimeout(r, 60_000));
+    // its words as it writes them (D149): two texts, or one cut short by Stop
+    if (request.includes('write slowly')) {
+      await write('First, the **plaster** goes on the wall while it is still wet.\nMEMORY: The walls are lime.', {
+        every: 80,
+      });
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: 'README.md' } }] },
+      });
+      await write('Then the colours, before it dries.', { every: 80 });
+    }
+    if (request.includes('write and wait')) {
+      await write('Half of a sentence', { whole: false });
+      await new Promise((r) => setTimeout(r, 60_000));
+    }
+    if (/\bslow\b/.test(request)) await new Promise((r) => setTimeout(r, 60_000));
     if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
     if (request.includes('fail')) {
       say({ type: 'result', subtype: 'error', is_error: true });

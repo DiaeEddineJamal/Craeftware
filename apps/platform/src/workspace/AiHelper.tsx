@@ -994,6 +994,7 @@ export function Session({
             cli={live.cli}
             model={live.model}
             lines={lines}
+            live={job.live}
             running={job.running}
             failed={failed}
             ended={!!live.until}
