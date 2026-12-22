@@ -65,10 +65,12 @@ export function MessageHits({ query }: { query: string }) {
                   <span className="min-w-0 flex-1 truncate">{h.title || t('ai_conv_untitled')}</span>
                   <span className="shrink-0 text-[11px] text-foreground-subtle">{day.format(new Date(h.at))}</span>
                 </span>
-                <span dir="auto" className="line-clamp-2 break-words text-xs text-muted-foreground">
-                  {h.before}
-                  <mark className="rounded-sm bg-primary/15 text-foreground">{h.match}</mark>
-                  {h.after}
+                <span className="line-clamp-2 break-words text-xs text-muted-foreground">
+                  <bdi>
+                    {h.before}
+                    <mark className="rounded-sm bg-primary/15 text-foreground">{h.match}</mark>
+                    {h.after}
+                  </bdi>
                 </span>
               </Link>
             </li>

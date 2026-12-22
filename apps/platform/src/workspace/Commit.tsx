@@ -63,7 +63,9 @@ export function AppliedCard({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
-  const { commit } = undo;
+  // said by the card at once, before the conversation is read again
+  const [made, setMade] = useState<{ of: string; commit: NonNullable<Undo['commit']> } | null>(null);
+  const commit = undo.commit ?? (made?.of === undo.id ? made.commit : undefined);
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
       <p className="min-w-0 flex-1 text-sm">
@@ -93,6 +95,7 @@ export function AppliedCard({
             cid={cid}
             onClose={() => setOpen(false)}
             onCommitted={(c) => {
+              setMade({ of: undo.id, commit: c });
               setOpen(false);
               toast.success(t('ai_committed', { hash: short(c.hash), branch: c.branch }));
               onCommitted();
@@ -195,9 +198,9 @@ function CommitForm({
             {files.map((f) => (
               <li key={f.path} className="grid">
                 <span className="flex items-baseline gap-2">
-                  <bdi dir="ltr" className="min-w-0 flex-1 truncate text-start font-mono text-xs" title={f.path}>
-                    {f.path}
-                  </bdi>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs" title={f.path}>
+                    <bdi dir="ltr">{f.path}</bdi>
+                  </span>
                   <span className="text-xs text-muted-foreground">{t(`ai_kind_${f.kind}`)}</span>
                 </span>
                 {f.edited ? <span className="text-xs text-muted-foreground">{t('ai_commit_edited')}</span> : null}
@@ -212,9 +215,9 @@ function CommitForm({
           <ul className="grid max-h-32 gap-1.5 overflow-y-auto">
             {plan.data.left.map((f) => (
               <li key={f.path} className="grid text-xs text-muted-foreground">
-                <bdi dir="ltr" className="truncate text-start font-mono text-foreground" title={f.path}>
-                  {f.path}
-                </bdi>
+                <span className="truncate font-mono text-foreground" title={f.path}>
+                  <bdi dir="ltr">{f.path}</bdi>
+                </span>
                 {t(`ai_commit_left_${f.reason}`)}
               </li>
             ))}

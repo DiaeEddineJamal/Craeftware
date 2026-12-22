@@ -64,6 +64,9 @@ describe('Commit after Apply', () => {
     submit();
     await waitFor(() => expect(on.committed).toHaveBeenCalled());
     expect(sent).toEqual([{ message: 'My words', files: ['src/a.ts'] }]);
+    // the card says so at once: nothing left to commit twice
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Undo apply' })).toBeTruthy();
   });
 
   it('keeps what was typed and shows what a hook said', async () => {

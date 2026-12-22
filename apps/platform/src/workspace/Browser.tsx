@@ -618,6 +618,9 @@ export function BrowserPanel({
               // the page reads its light or dark mode from its frame's (prefers-color-scheme)
               style={{ width: WIDTHS[width], maxWidth: '100%', colorScheme: dark ? 'dark' : 'light' }}
             />
+          ) : version.status?.state === 'starting' ? (
+            // the strip above says what is being prepared; starting the project itself is not what comes next
+            <Spinner size={20} className="m-auto text-muted-foreground" />
           ) : (
             <div className="m-auto grid max-w-sm gap-3 p-6 text-center">
               <DesktopTower aria-hidden className="mx-auto size-8 text-muted-foreground" />
