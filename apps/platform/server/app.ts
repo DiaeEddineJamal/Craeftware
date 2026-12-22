@@ -62,6 +62,7 @@ import {
   removeModule,
   saveModule,
 } from './modules.js';
+import { createInstalls } from './installs.js';
 import { createJobs, run } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan } from './commit.js';
 import { spawn, spawnSync } from 'node:child_process';
@@ -113,7 +114,7 @@ import { BridgeError, createBridge, forPerson } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home, HomeData } from './home.js';
-import { isProject, projectId, summarize } from './projects.js';
+import { isProject, projectId, summarize, summarizeAll } from './projects.js';
 
 export const COOKIE = 'fk_platform';
 /** The project's instructions stay within this many characters (memory.ts). */
@@ -150,6 +151,8 @@ export type PlatformOptions = {
   quit?: () => void;
   /** How long after a usage limit resets a waiting request goes (D154). */
   limitMargin?: number;
+  /** What installs a project's packages (tests): `npm install` by default. */
+  npmInstall?: string;
 };
 
 /** An error the UI shows: a code it translates, and a status. */
@@ -202,6 +205,7 @@ export function createPlatform({
   aiEnv,
   quit,
   limitMargin = 30_000,
+  npmInstall,
 }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
@@ -224,6 +228,8 @@ export function createPlatform({
   const storage = createStorage(home.dir, ai, () =>
     home.read().projects.map((p) => ({ id: projectId(p.path), root: p.path })),
   );
+  // npm install in a project, which can be stopped and tried again
+  const installs = createInstalls(home.dir, npmInstall);
   // the Atelier's terminals (D115)
   const terminals = createTerminals();
   // the Atelier's browser: local addresses through a proxy it can frame and point into (D115)
@@ -258,6 +264,7 @@ export function createPlatform({
   const recover = () => {
     // first: a dev server left in a working copy holds it open (D151)
     void versions.recover();
+    installs.recover();
     const { all, whole } = conversations.everything();
     const roots = new Map(home.read().projects.map((p) => [projectId(p.path), p.path]));
     const used = new Map(all.flatMap(({ project, c }) => (c.run ? [[c.run, roots.get(project) ?? '']] : [])));
@@ -290,7 +297,7 @@ export function createPlatform({
       console.error(e);
     }
   }, 0).unref?.();
-  const runner = track(createRunner(home.dir));
+  const runner = track(createRunner(home.dir, installs));
   // the AI's version, run before Apply (D151)
   const versions = createVersions(home.dir, runner, ai);
   // the project's checks at work in a conversation's working copy (D135): a way to stop each
@@ -498,7 +505,8 @@ export function createPlatform({
   });
 
   api.get('/projects', async (_req, res) => {
-    res.json(await Promise.all(home.read().projects.map(summarize)));
+    const list = await summarizeAll(home.read().projects);
+    res.json(list.map((p) => ({ ...p, install: installs.unfinished(p.id) })));
   });
   /** Add a project FrescoKit made, by its folder (a colleague's clone…). */
   api.post('/projects', async (req, res) => {
@@ -549,7 +557,7 @@ export function createPlatform({
       home.update((d) => {
         if (!d.projects.some((x) => projectId(x.path) === projectId(folder))) d.projects.push({ path: folder });
       });
-      if (install) await run('npm install --no-audit --no-fund', folder, log);
+      if (install) await installs.start(projectId(folder), folder, log);
       return { id: projectId(folder), path: folder };
     });
     res.json({ job: job.id, folder });
@@ -637,6 +645,8 @@ export function createPlatform({
     entry(req.params.id!);
     home.update((d) => void (d.projects = d.projects.filter((x) => projectId(x.path) !== req.params.id)));
     void versions.endOf(req.params.id!);
+    // its record stays: the same folder added again finds its unfinished install
+    installs.stop(req.params.id!);
     // its variables for the AI go with it (D136)
     vars.forget(req.params.id!);
     res.json({ ok: true });
@@ -648,6 +658,7 @@ export function createPlatform({
     const template = summary.found && summary.kind === 'template';
     res.json({
       ...summary,
+      install: installs.unfinished(summary.id),
       site: template ? await describeSite(summary.path) : null,
       hooks: template ? hookNames(summary.path) : [],
       canvas: e.canvas ?? {},
@@ -785,21 +796,6 @@ export function createPlatform({
     // the wizard's logo keeps its name when it is replaced by hand: asked again each time (ETag)
     res.setHeader('Cache-Control', 'private, no-cache');
     res.type(found.contentType).send(Buffer.from(found.bytes));
-  });
-  /** Installs a project's packages, as a job: what reading its site definition needs first. */
-  const installing = new Map<string, string>();
-  api.post('/projects/:id/install', (req, res) => {
-    const id = req.params.id!;
-    templateOnly(id);
-    const root = projectRoot(id);
-    if (!req.is('application/json')) throw new PlatformError(415, 'bad_request');
-    if (!installing.has(id)) {
-      const job = jobs.start('install', (log) =>
-        run('npm install --no-audit --no-fund', root, log).finally(() => installing.delete(id)),
-      );
-      installing.set(id, job.id);
-    }
-    res.json({ job: installing.get(id) });
   });
   /** The project's commits over the last year, from its git history (D108). */
   api.get('/projects/:id/activity', (req, res) => {
@@ -2117,10 +2113,17 @@ export function createPlatform({
     if (!(BACKENDS as readonly string[]).includes(backend)) problems.push('backend');
     if (problems.length) throw new PlatformError(400, 'site_invalid', { problems, fields });
     const folder = path.join(home.read().projectsDir, projectName(site.name));
-    if (fs.existsSync(folder) && fs.readdirSync(folder).length)
-      throw new PlatformError(400, 'folder_exists', { folder });
+    const id = projectId(folder);
+    const state = installs.unfinished(id);
+    if (state === 'creating' || (fs.existsSync(folder) && fs.readdirSync(folder).length)) {
+      // what the folder is, so that the page can say what to do instead
+      const listed = state === 'creating' || home.read().projects.some((p) => projectId(p.path) === id);
+      if (listed) throw new PlatformError(400, state ? 'project_unfinished' : 'project_same_name', { folder, id });
+      throw new PlatformError(400, isProject(folder) ? 'project_not_listed' : 'folder_exists', { folder });
+    }
     const install = req.body?.install !== false;
     const database = checkedDatabase(req.body?.database);
+    installs.creating(id, path.basename(folder));
     const job = jobs.start('create', async (log) => {
       log(`Creating ${folder}`);
       const { root } = await create(folder, {
@@ -2130,13 +2133,36 @@ export function createPlatform({
           backend: backend as (typeof BACKENDS)[number],
           frontend: frontend as (typeof FRONTENDS)[number],
         },
+      }).catch((e) => {
+        installs.created(id, String(e?.message ?? e));
+        throw e;
       });
       home.update((d) => void d.projects.push({ path: root, ...(database ? { database } : {}) }));
       log('Project created, core fingerprinted, git initialised.');
-      if (install) await run('npm install --no-audit --no-fund', root, log);
-      return { id: projectId(root), path: root };
+      if (install) await installs.start(id, root, log);
+      else installs.created(id);
+      return { id, path: root };
     });
-    res.json({ job: job.id, folder });
+    res.json({ job: job.id, folder, id });
+  });
+  /** A project being created or installed, or whose install did not end well; null when there is nothing to say. */
+  api.get('/installs/:id', (req, res) => {
+    res.json(installs.status(req.params.id!));
+  });
+  /** Install its packages: from the Brand tab, or again after a stop, a failure or a restart. Joins the one under way. */
+  api.post('/projects/:id/install', (req, res) => {
+    const id = req.params.id!;
+    templateOnly(id);
+    // a page of another local address can't send this type without being asked first (D167)
+    if (!req.is('application/json')) throw new PlatformError(415, 'bad_request');
+    // how it ends is in its status
+    installs.start(id, projectRoot(id)).catch(() => {});
+    res.json(installs.status(id));
+  });
+  /** Stop its install, with everything the install started. */
+  api.delete('/projects/:id/install', (req, res) => {
+    entry(req.params.id!);
+    res.json({ stopped: installs.stop(req.params.id!) });
   });
   /** Try a hosted database's connection string (D117): connects, asks for the version, disconnects. */
   api.post('/database/test', async (req, res) => {

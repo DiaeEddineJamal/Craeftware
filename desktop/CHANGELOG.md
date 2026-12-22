@@ -16,12 +16,14 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Search inside past conversations:** Search in Sinopis and Ctrl+K now look in the messages too, and open the conversation at the one you pick.
 - **Name a file with @:** type @ and a few letters to pick one of the project's files, beside @Claude and @Codex. Files with secrets are not offered.
 - **Fixed:** a request could fail as it started when another program (an antivirus, a second FrescoKit window) was reading the same small file at that instant.
-- **The computer stays awake while an AI works** (Windows), and can sleep again right after. The screen may still turn off. A switch in Sinopis settings turns it off.
+- **The computer stays awake while an AI works** (Windows), and can sleep again right after. The screen may still turn off. On battery, Windows may still put it to sleep after a while. A switch in Sinopis settings turns it off.
 - **A page of Sinopis shortcuts:** `Ctrl /` opens it from anywhere, and the search (`Ctrl K`) finds it.
 - **A warning before sending a secret:** a text that looks like it holds a password or an access key asks before it goes to the AI.
 - **Quote a reply:** select words in an answer and click Quote (or `Ctrl Shift 9`) to put them in your message.
 - **Your last message again:** `↑` in an empty box brings it back to edit.
 - **What each reply changed:** its files and lines are counted under it, and a click shows that step alone.
+- **An install that takes too long can be stopped and tried again:** when a new client's install is slower than usual, the page says so and offers Stop, then Try again. You can leave the page and come back, even after closing FrescoKit. A name already taken now says what to do: open that project, finish its install, or change the name.
+- **Fixed:** with many projects in the list, or one whose git was slow, FrescoKit stopped answering while it read them. The list now shows what it has and fills in the rest.
 - **Drafts, preview and Publish in your clients' back office:** saving now keeps a draft: preview it on the site, then press Publish. It also works on a phone, warns when two people edit the same thing, and has a bin to restore what was deleted.
 - **A safer back office:** only its own address can use your session, you can sign out everywhere, unsafe links are refused, sign-in limits hold against automated attacks, and new passwords need 12 characters. Everyone signs in once more after upgrading a project.
 - **Video heroes and nine new blocks:** pages can open on a video, and the page builder has a hero, banner, gallery, cards, questions, testimonials, figures, logos and map, with six more ready-made pages in French, English and Arabic. They are offered only where the client's site says it draws them; BLOCKS.md gives each one's data and an HTML example.

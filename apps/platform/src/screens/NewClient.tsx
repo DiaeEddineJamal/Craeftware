@@ -1,18 +1,18 @@
 /*
  * The new client wizard (BRIEF §4.1, PLAN-phase-5 §3): name, stacks, modules, brand, languages,
- * personal data, generate. Only what exists can be chosen (DECISIONS.md D46, D47). Generating
- * follows the server's job: its output, the border beam while it runs.
+ * personal data, generate. Only what exists can be chosen (DECISIONS.md D46, D47). While it generates,
+ * the project's id is in the address: leaving and coming back finds the same state (Install.tsx).
  */
 import { ArrowLeft, ArrowRight, Check, FileArrowUp } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BorderBeam } from 'border-beam';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { BRAND_FONTS, BRAND_TEXT_MAX, brandFont, checkBrandAsset, type BrandProblem } from '@frescokit/schema';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
-import { Spinner } from '@frescokit/ui/loader';
+import { Loader, Spinner } from '@frescokit/ui/loader';
 import { Label } from '@frescokit/ui/label';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { HookRail } from '@frescokit/ui/rare/hook-rail';
@@ -26,8 +26,8 @@ import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, PlatformError, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { DatabaseChoice, databaseBody, databaseValid, type DatabaseValue } from './DatabaseChoice';
-import { JobLog, useJob } from '@/jobs';
 import { UI_LOCALES, type MessageKey } from '@/i18n/messages';
+import { InstallPanel, useInstall, working, type InstallStatus } from './Install';
 
 type Locale = 'fr' | 'en' | 'ar';
 type Module = 'news' | 'contact' | 'newsletter';
@@ -102,7 +102,7 @@ export function NewClient() {
   const [defaultLocale, setDefaultLocale] = useState<Locale>(locale);
   const [address, setAddress] = useState('');
   const [email, setEmail] = useState('');
-  const [install, setInstall] = useState(true);
+  const [withInstall, setWithInstall] = useState(true);
   // where its data lives when it runs here (D117)
   const [database, setDatabase] = useState<DatabaseValue>({ kind: 'local', url: '' });
 
@@ -117,16 +117,19 @@ export function NewClient() {
   };
   const ready = Object.values(valid).every(Boolean);
 
-  const { lines, running, follow } = useJob((e) => {
-    void qc.invalidateQueries({ queryKey: ['projects'] });
-    if (e.type === 'done') {
-      toast.success(t('generated', { name: name.trim() }));
-      navigate(`/projects/${e.result.id}`);
-    } else toast.error(t('generate_failed'));
-  });
+  // the project being created, in the address
+  const [params, setParams] = useSearchParams();
+  const following = params.get('project');
+  const install = useInstall(following);
+  const running = !!following && (install.isPending || working(install.data?.state));
+  // a project the platform has nothing more to say about: its own page does
+  const over = !!following && install.data === null;
+  useEffect(() => {
+    if (over) navigate(`/projects/${following}`, { replace: true });
+  }, [over, following, navigate]);
   const generate = useMutation({
     mutationFn: () =>
-      api<{ job: string }>('/api/projects/new', {
+      api<{ id: string }>('/api/projects/new', {
         body: {
           site: {
             name: name.trim(),
@@ -138,12 +141,15 @@ export function NewClient() {
           },
           frontend,
           backend,
-          install,
+          install: withInstall,
           database: databaseBody(database),
           logoFile: logoFile ?? undefined,
         },
       }),
-    onSuccess: ({ job }) => follow(job),
+    onSuccess: ({ id }) => {
+      qc.removeQueries({ queryKey: ['install', id] });
+      setParams({ project: id }, { replace: true });
+    },
   });
 
   /** Checked as the project will check it, before the last step (D167). */
@@ -165,8 +171,6 @@ export function NewClient() {
       setLogoReading(false);
     }
   };
-  const refused = (generate.error instanceof PlatformError ? generate.error.details.fields : undefined) as
-    BrandProblem[] | undefined;
 
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
   const onTokens = async (file: File | undefined) => {
@@ -198,18 +202,59 @@ export function NewClient() {
     5: locales.map((l) => UI_LOCALES.find((x) => x.code === l)!.label).join(', '),
     6: email.trim() || null,
   };
-  const reachable = (n: number) => !running && STEPS.slice(0, n - 1).every((_, j) => valid[j + 1] !== false);
+  const reachable = (n: number) => !following && STEPS.slice(0, n - 1).every((_, j) => valid[j + 1] !== false);
+
+  const header = (
+    <PageHeader
+      crumbs={
+        <Crumb>
+          <Link to="/">{t('clients_title')}</Link>
+        </Crumb>
+      }
+      title={t('wizard_title')}
+    />
+  );
+  const followed = (status: InstallStatus) => (
+    <InstallPanel
+      id={following!}
+      status={status}
+      onDone={() => {
+        toast.success(t('generated', { name: name.trim() || status.name }));
+        navigate(`/projects/${following}`, { replace: true });
+      }}
+    >
+      {status.state === 'not_created' ? (
+        <Button variant="outline" size="sm" onClick={() => setParams({}, { replace: true })}>
+          {t('install_choices')}
+        </Button>
+      ) : working(status.state) ? null : (
+        <Button variant="outline" size="sm" asChild>
+          <Link to={`/projects/${following}`}>{t('open_project')}</Link>
+        </Button>
+      )}
+    </InstallPanel>
+  );
+
+  // come back to while it is created or installed: the choices were made, only where it is remains
+  if (following && !ready)
+    return (
+      <>
+        {header}
+        <main className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-10">
+          {install.error ? (
+            <p className="text-sm text-destructive">{t(errorKey(install.error))}</p>
+          ) : install.data ? (
+            followed(install.data)
+          ) : (
+            <Loader className="py-24" />
+          )}
+        </main>
+      </>
+    );
 
   return (
     <>
-      <PageHeader
-        crumbs={
-          <Crumb>
-            <Link to="/">{t('clients_title')}</Link>
-          </Crumb>
-        }
-        title={t('wizard_title')}
-      />
+      {header}
       <main className="mx-auto grid w-full max-w-5xl items-start gap-6 px-4 py-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 md:px-6 md:py-10">
         {/* Rare UI's hook sidebar (D101): the rail hooks into the current step; each done step shows its answer */}
         <div className="md:sticky md:top-20">
@@ -460,7 +505,7 @@ export function NewClient() {
               </div>
             ) : (
               <div className="grid gap-4">
-                {running ? <Generating name={name.trim()} lines={lines} /> : null}
+                {following && install.data ? followed(install.data) : null}
                 <BorderBeam size="md" colorVariant="mono" theme={dark ? 'dark' : 'light'} active={running && !reduce}>
                   <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 [&_dd]:break-words gap-y-1 rounded-lg border bg-card p-4 text-sm">
                     <dt className="text-muted-foreground">{t('client_name')}</dt>
@@ -476,25 +521,19 @@ export function NewClient() {
                     </dd>
                   </dl>
                 </BorderBeam>
-                <Checkbox checked={install} onCheckedChange={setInstall} label={t('install_too')} disabled={running} />
-                {generate.error ? (
-                  <div role="alert" className="grid gap-1 text-sm text-destructive">
-                    <p>{t(errorKey(generate.error))}</p>
-                    {refused?.map((p) => (
-                      <p key={`${p.path}${p.code}`}>
-                        {t(p.path === 'name' ? 'client_name' : p.path === 'logo' ? 'logo' : 'primary_colour')} ·{' '}
-                        {p.message[locale]}
-                      </p>
-                    ))}
-                  </div>
-                ) : null}
-                <JobLog lines={lines} />
+                <Checkbox
+                  checked={withInstall}
+                  onCheckedChange={setWithInstall}
+                  label={t('install_too')}
+                  disabled={!!following}
+                />
+                {generate.error ? <Refused error={generate.error} rename={() => setStep(1)} /> : null}
               </div>
             )}
           </div>
           <footer className="flex items-center justify-between gap-2 rounded-b-xl border-t bg-background-subtle/40 px-5 py-3">
             {step > 1 ? (
-              <Button variant="ghost" size="sm" disabled={running} onClick={() => setStep(step - 1)}>
+              <Button variant="ghost" size="sm" disabled={!!following} onClick={() => setStep(step - 1)}>
                 <ArrowLeft className="rtl:-scale-x-100" />
                 {t('back')}
               </Button>
@@ -507,7 +546,11 @@ export function NewClient() {
                 <ArrowRight className="rtl:-scale-x-100" />
               </Button>
             ) : (
-              <Button size="sm" disabled={!ready || running || generate.isPending} onClick={() => generate.mutate()}>
+              <Button
+                size="sm"
+                disabled={!ready || !!following || generate.isPending}
+                onClick={() => generate.mutate()}
+              >
                 {running ? (
                   <>
                     <Spinner size={14} className="text-current" />
@@ -525,34 +568,41 @@ export function NewClient() {
   );
 }
 
-/** While the project generates (D108): what is happening, said plainly, with the time it has taken. */
-function Generating({ name, lines }: { name: string; lines: string[] }) {
+/** Why it was not generated; for a name already taken, what to do instead. */
+function Refused({ error, rename }: { error: unknown; rename: () => void }) {
   const { t, locale } = useI18n();
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-  const now = [...lines].reverse().find((l) => l.trim()) ?? t('generating_start');
-  const unit = (n: number, u: 'second' | 'minute') =>
-    new Intl.NumberFormat(locale, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n);
-  const time =
-    seconds < 60
-      ? unit(seconds, 'second')
-      : `${unit(Math.floor(seconds / 60), 'minute')} ${unit(seconds % 60, 'second')}`;
+  const { code, details } = error instanceof PlatformError ? error : { code: '', details: {} as Record<string, any> };
+  const taken = ['project_unfinished', 'project_same_name', 'project_not_listed', 'folder_exists'].includes(code);
   return (
-    <div role="status" aria-live="polite" className="flex items-start gap-3 rounded-lg border bg-background-subtle p-4">
-      <Spinner size={20} className="mt-0.5 text-primary" />
-      <div className="grid min-w-0 flex-1 gap-1">
-        <p className="flex items-baseline justify-between gap-3 font-medium">
-          <span className="truncate">{t('generating_title', { name })}</span>
-          <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{time}</span>
+    <div className="grid gap-2 text-sm" role="alert">
+      <p className="text-destructive">{t(errorKey(error))}</p>
+      {/* what the identity's own check refused (D167) */}
+      {(details.fields as BrandProblem[] | undefined)?.map((p) => (
+        <p key={`${p.path}${p.code}`} className="text-destructive">
+          {t(p.path === 'name' ? 'client_name' : p.path === 'logo' ? 'logo' : 'primary_colour')} · {p.message[locale]}
         </p>
-        <p className="text-sm text-muted-foreground">{t('generating_lead')}</p>
-        <p className="truncate font-mono text-xs text-foreground-subtle" dir="ltr">
-          {now}
-        </p>
-      </div>
+      ))}
+      {taken ? (
+        <>
+          <p className="font-mono text-xs break-all text-muted-foreground" dir="ltr">
+            {String(details.folder ?? '')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {code === 'project_unfinished' || code === 'project_same_name' ? (
+              <Button size="sm" asChild>
+                <Link
+                  to={code === 'project_unfinished' ? `/new/template?project=${details.id}` : `/projects/${details.id}`}
+                >
+                  {t(code === 'project_unfinished' ? 'install_see' : 'open_project')}
+                </Link>
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" onClick={rename}>
+              {t('client_rename')}
+            </Button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

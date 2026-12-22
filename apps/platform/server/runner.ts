@@ -16,6 +16,7 @@ import net from 'node:net';
 import path from 'node:path';
 import type { Client } from 'pg';
 import { killCommand, lineReader, startCommand } from './commands.js';
+import { createInstalls } from './installs.js';
 import { run as shell } from './jobs.js';
 import { startMailSink, type CaughtMail } from './mailsink.js';
 
@@ -139,7 +140,7 @@ export async function closeAllRuns() {
   await Promise.all([...runners].map((r) => r.closeAll()));
 }
 
-export function createRunner(homeDir: string) {
+export function createRunner(homeDir: string, installs = createInstalls(homeDir)) {
   const runsDir = path.join(homeDir, 'runs');
   const live = new Map<string, Live>();
   let pg: Pg | null = null;
@@ -402,7 +403,7 @@ export function createRunner(homeDir: string) {
       try {
         const s = saved(id, name);
         mailTo.set(id, s.admin.email);
-        if (!fs.existsSync(path.join(root, 'node_modules'))) await shell('npm install --no-audit --no-fund', root, log);
+        await installs.ensure(id, root, log);
         if (given()) return;
         await shell('npm run build', root, log);
         if (given()) return;

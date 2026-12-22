@@ -1697,3 +1697,18 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Replaces** "each commit passes `npm run check`" in the older `docs/PLAN-*.md` files, which are left as written.
 - **Alternative:** the full check on every commit, as before.
 - **Decided by:** Luzi (2026-12-22).
+
+## D169. An install can be stopped and tried again; the project list never holds the server
+
+- **What, install:** `server/installs.ts` runs `npm install` for the wizard, an uploaded project and a first run, one per project at a time. The wizard and the project's page show the same state: under way, longer than usual (after 3 minutes), stopped, failed, interrupted. Stop ends the install's whole process tree and nothing else. Try again works after each of them.
+- **Why:** an install that hung showed only a clock: no Stop, no end, and the same name refused afterwards.
+- **No time limit.** A slow connection is not a failure; only the person ends an install.
+- **What is kept:** a record per unfinished install in the home folder (`installs/<project>.json`), removed when it ends well. An install whose platform died is ended at the next start, once its command line and start time show it is that one, and says interrupted. One that another open platform is doing is left alone.
+- **Removing a half-made `node_modules`:** npm can take its half-written packages for whole ones, so another try starts clean. It is removed only when the record says the platform's own install began it, it is a real folder, and no package manager has finished it since. One that was there before is installed over. No other file of a project is ever removed.
+- **A name already taken** says what to do: finish that project's install, open it, add it to the list, or change the name.
+- **What, list:** git runs beside the server, for four projects at a time, with two commands per project instead of four. The list waits 3 seconds at most for one project's git, then shows what was last known, says that git is slow, and asks again. A project that cannot be read no longer takes the whole list down.
+- **Measured (2026-12-22, 20 new projects):** the server answered nobody for about 4 s before; 0.1 s at most after, and the whole list takes under 1 s.
+- **One install for every page:** the Brand tab (D167) had its own route and job; it now starts the same install, shown, stopped and tried again at the top of the project's page. The route takes JSON only, as D167 asked.
+- **Left for later:** `npm install` in an upgrade still runs without Stop.
+- **Alternatives:** a time limit that kills the install (ends slow ones that work); `npm ci` (a new project has no lock file yet); removing the project and starting over (loses what the person changed since).
+- **Decided by:** the coordinating session asked for both; details by Claude, open to review.

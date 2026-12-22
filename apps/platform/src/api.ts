@@ -66,6 +66,9 @@ export const errorKey = (e: unknown): MessageKey => {
   return (key in messages ? key : 'error_server') as MessageKey;
 };
 
+/** A project being created or installed (server/installs.ts). */
+export type InstallState = 'creating' | 'not_created' | 'running' | 'stopped' | 'failed' | 'interrupted' | 'done';
+
 export type Stacks = { backend: string; frontend: string };
 export type ProjectSummary = {
   id: string;
@@ -79,6 +82,10 @@ export type ProjectSummary = {
   stacks: Stacks;
   installed: boolean;
   git: { branch: string | null; changes: number; lastCommit: { date: string; subject: string } | null } | null;
+  /** Git had not answered yet: `git` is what was last known, or null. */
+  gitSlow?: true;
+  /** Its install is under way or has not ended well. */
+  install?: InstallState | null;
   core: { intact: boolean; problems: { file: string; problem: string }[] };
   upgrade: { available: boolean; packages: Record<string, { from: string; to: string }> };
   health: {
@@ -105,4 +112,10 @@ export type Session = {
 export const useSession = () =>
   useQuery({ queryKey: ['session'], queryFn: () => api<Session>('/api/session'), retry: false });
 export const useProjects = () =>
-  useQuery({ queryKey: ['projects'], queryFn: () => api<ProjectSummary[]>('/api/projects') });
+  useQuery({
+    queryKey: ['projects'],
+    queryFn: () => api<ProjectSummary[]>('/api/projects'),
+    // asked again while something of it is still to come
+    refetchInterval: (q) =>
+      q.state.data?.some((p) => p.gitSlow || p.install === 'creating' || p.install === 'running') ? 4000 : false,
+  });

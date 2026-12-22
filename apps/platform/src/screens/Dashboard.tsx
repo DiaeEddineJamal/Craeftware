@@ -276,7 +276,9 @@ function ProjectRow({ project: p }: { project: ProjectSummary }) {
       </div>
       {p.found && scratch ? (
         <span className="hidden w-36 truncate text-xs text-muted-foreground lg:block">
-          {p.git?.lastCommit ? relativeTime(p.git.lastCommit.date, locale) : p.git ? t('no_commit') : t('no_git')}
+          {p.git?.lastCommit
+            ? relativeTime(p.git.lastCommit.date, locale)
+            : t(p.git ? 'no_commit' : p.gitSlow ? 'git_slow' : 'no_git')}
         </span>
       ) : p.found ? (
         <>
@@ -287,10 +289,14 @@ function ProjectRow({ project: p }: { project: ProjectSummary }) {
             </span>
           </span>
           <span className="hidden w-36 truncate text-xs text-muted-foreground lg:block">
-            {p.git?.lastCommit ? relativeTime(p.git.lastCommit.date, locale) : t('no_commit')}
+            {p.git?.lastCommit
+              ? relativeTime(p.git.lastCommit.date, locale)
+              : t(!p.git && p.gitSlow ? 'git_slow' : 'no_commit')}
           </span>
           <span className="w-32 text-end text-xs">
-            {p.upgrade.available ? (
+            {p.install ? (
+              <InstallLink project={p} />
+            ) : p.upgrade.available ? (
               <Link to={`/projects/${p.id}?tab=upgrades`} className="font-medium text-primary-ink hover:underline">
                 {t('upgrade_available')}
               </Link>
@@ -400,7 +406,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 px-4 pt-4 pb-4 text-xs">
           <dt className="text-foreground-subtle">Git</dt>
           <dd className="truncate text-muted-foreground">
-            <GitLine git={p.git} />
+            <GitLine project={p} />
           </dd>
         </dl>
       ) : (
@@ -433,7 +439,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             </dd>
             <dt className="text-foreground-subtle">Git</dt>
             <dd className="truncate text-muted-foreground">
-              <GitLine git={p.git} />
+              <GitLine project={p} />
             </dd>
           </dl>
           <footer className="mt-auto flex items-center gap-3 border-t px-4 py-3 text-xs">
@@ -448,7 +454,11 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
             ) : (
               <span className="text-foreground-subtle">{t('up_to_date')}</span>
             )}
-            {!p.installed ? <span className="text-warning">{t('not_installed')}</span> : null}
+            {p.install ? (
+              <InstallLink project={p} />
+            ) : !p.installed ? (
+              <span className="text-warning">{t('not_installed')}</span>
+            ) : null}
             <span className="ms-auto truncate text-foreground-subtle">{t('last_deploy')}</span>
           </footer>
         </>
@@ -469,9 +479,22 @@ function ScratchLabel() {
   );
 }
 
-function GitLine({ git }: { git: ProjectSummary['git'] }) {
+/** To the project's page, where its install is shown, stopped or tried again. */
+function InstallLink({ project: p }: { project: ProjectSummary }) {
+  const { t } = useI18n();
+  return (
+    <Link
+      to={`/projects/${p.id}`}
+      className="relative z-10 rounded-sm font-medium text-warning outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {t(p.install === 'creating' || p.install === 'running' ? 'install_short_running' : 'install_short_again')}
+    </Link>
+  );
+}
+
+function GitLine({ project: { git, gitSlow } }: { project: ProjectSummary }) {
   const { t, locale } = useI18n();
-  if (!git) return <>{t('no_git')}</>;
+  if (!git) return <>{t(gitSlow ? 'git_slow' : 'no_git')}</>;
   return (
     <>
       {`${git.lastCommit ? t('last_commit', { when: relativeTime(git.lastCommit.date, locale) }) : t('no_commit')} · ${

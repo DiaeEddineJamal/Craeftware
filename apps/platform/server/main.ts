@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPlatform } from './app.js';
+import { closeAllInstalls } from './installs.js';
 import { closeAllRuns } from './runner.js';
 import { createHome, defaultHome } from './home.js';
 
@@ -19,6 +20,7 @@ const stopAll = () => {
   app.terminals.closeAll();
   app.previews.closeAll();
   app.ai.closeAll();
+  closeAllInstalls();
   return closeAllRuns();
 };
 const app = createPlatform({

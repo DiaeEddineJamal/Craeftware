@@ -40,6 +40,8 @@ const identity = (over: Partial<Identity> = {}): Identity => ({
 
 let server: Identity;
 let run: Record<string, unknown>;
+/** The project's install, as the server tells it. */
+let install: Record<string, unknown> | null;
 /** What the next PUT answers instead of saving. */
 let refuse: ((body: { file: BrandFile; version: string }) => [number, unknown] | null) | null;
 let calls: { method: string; url: string; body: any; type: string | null }[];
@@ -48,6 +50,7 @@ const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => c.body);
 beforeEach(() => {
   server = identity();
   refuse = null;
+  install = null;
   calls = [];
   run = { state: 'stopped', url: null, startedAt: null, log: [], mails: [], admin: null, error: null };
   vi.stubGlobal(
@@ -70,7 +73,11 @@ beforeEach(() => {
         if (method === 'POST') run = { ...run, state: 'starting' };
         return json(200, run);
       }
-      if (url.endsWith('/install')) return json(200, { job: 'j1' });
+      if (url.endsWith('/install')) {
+        install = { state: 'running', name: 'acme', startedAt: Date.now(), lines: [] };
+        return json(200, install);
+      }
+      if (url.startsWith('/api/installs/')) return json(200, install);
       return json(200, {});
     }),
   );
@@ -314,6 +321,21 @@ describe('a project that can’t be read', () => {
     expect(screen.queryByRole('button', { name: /go back to the original/ })).toBeNull();
     save();
     await screen.findByText(/Saved in the project/);
+  });
+
+  it('installs it with the one install of the project, then reads it again', async () => {
+    server = identity({ known: false, reading: 'not-installed', menu: [], site: null });
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Install the project' }));
+    const busy = await screen.findByRole('button', { name: 'Installing…' });
+    expect(busy.matches(':disabled')).toBe(true);
+    // the type the server asks for: another local page can't send it
+    expect(calls.find((c) => c.url.endsWith('/install'))).toMatchObject({ method: 'POST', type: 'application/json' });
+    expect(calls.some((c) => c.url.includes('fresh=1'))).toBe(false);
+    server = identity();
+    install = { ...install, state: 'done' };
+    await waitFor(() => expect(calls.some((c) => c.url.includes('fresh=1'))).toBe(true), { timeout: 4000 });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Install the project' })).toBeNull());
   });
 
   it('replaces a broken file only when asked', async () => {

@@ -40,7 +40,7 @@ import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, PlatformError, uploadBytes } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { UiLocale } from '@/i18n/messages';
-import { JobLog, useJob } from '@/jobs';
+import { useInstall, working, type InstallStatus } from '@/screens/Install';
 import type { RunStatus } from '@/workspace/BackOffice';
 import type { PreviewState, PreviewView } from '../../../preview/protocol';
 import { AssetField } from './AssetField';
@@ -654,31 +654,35 @@ function NotRead({ projectId, identity }: { projectId: string; identity: Identit
       setReading(false);
     }
   };
-  const job = useJob((e) => {
-    if (e.type === 'done') void again();
+  // its progress, Stop and Try again are at the top of the project's page (D169)
+  const state = useInstall(projectId).data?.state;
+  const installing = working(state);
+  const was = useRef(false);
+  useEffect(() => {
+    if (was.current && state === 'done') void again();
+    was.current = installing;
   });
   const install = () =>
-    void api<{ job: string }>(`/api/projects/${projectId}/install`, { body: {} })
-      .then((r) => job.follow(r.job))
+    void api<InstallStatus | null>(`/api/projects/${projectId}/install`, { body: {} })
+      .then((s) => {
+        setError(null);
+        qc.setQueryData(['install', projectId], s);
+        void qc.invalidateQueries({ queryKey: ['project', projectId] });
+      })
       .catch(setError);
   const missing = identity.reading === 'not-installed';
-  const busy = job.running || reading;
+  const busy = installing || reading;
   return (
     <Banner
       action={
         <Button size="sm" variant="outline" disabled={busy} onClick={missing ? install : () => void again()}>
           {busy ? <Spinner size={14} className="text-current" /> : null}
-          {busy ? t(job.running ? 'brand_installing' : 'loading') : t(missing ? 'brand_install' : 'retry')}
+          {busy ? t(installing ? 'brand_installing' : 'loading') : t(missing ? 'brand_install' : 'retry')}
         </Button>
       }
     >
       {t(missing ? 'brand_not_installed' : 'brand_not_readable')}
       {error ? <p className="mt-1 text-destructive">{t(errorKey(error))}</p> : null}
-      {job.lines.length ? (
-        <div className="mt-2">
-          <JobLog lines={job.lines} />
-        </div>
-      ) : null}
     </Banner>
   );
 }

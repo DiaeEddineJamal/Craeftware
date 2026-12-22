@@ -44,6 +44,7 @@ import { shortName } from '@/format';
 import { AiButton } from '@/workspace/AiHelper';
 import { BackOfficeButton, BackOfficeTab } from '@/workspace/BackOffice';
 import { useI18n } from '@/i18n/i18n';
+import { ProjectInstall } from './Install';
 import type { MessageKey } from '@/i18n/messages';
 import {
   buildGraph,
@@ -211,9 +212,10 @@ export function Workspace() {
           </>
         }
       ></PageHeader>
+      {p.install ? <ProjectInstall id={p.id} /> : null}
       <main className="flex min-h-0 flex-1 flex-col">
         <TabsContent value="canvas" className="flex min-h-0 flex-1 flex-col">
-          {!p.site?.ok ? (
+          {p.install ? null : !p.site?.ok ? (
             <p className="m-6 rounded-xl border px-4 py-10 text-center text-muted-foreground">
               {t(
                 p.site?.reason === 'build-failed'

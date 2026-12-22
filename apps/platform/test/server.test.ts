@@ -273,7 +273,7 @@ describe('a new client from the wizard', () => {
     expect(
       (await json(await api('/api/projects/new', { method: 'POST', body: JSON.stringify({ site, install: false }) })))
         .body,
-    ).toMatchObject({ error: 'folder_exists' });
+    ).toMatchObject({ error: 'project_same_name' });
     const bad = await json(
       await api('/api/projects/new', {
         method: 'POST',

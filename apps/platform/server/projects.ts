@@ -4,11 +4,11 @@
  * and its production health. Only what is real (DECISIONS.md D47): "last deploy" waits for the
  * DevOps hand-off.
  */
-import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkModule, compareVersions, frescokitVersion, readManifest, REPO, type Manifest } from '@frescokit/cli';
+import { gitInfo, queue, type GitInfo } from './git-info.js';
 import type { ProjectEntry } from './home.js';
 
 export const projectId = (p: string) => crypto.createHash('sha1').update(path.resolve(p)).digest('hex').slice(0, 12);
@@ -27,7 +27,9 @@ export type ProjectSummary = {
   packages: Record<string, string>;
   stacks: Stacks;
   installed: boolean;
-  git: { branch: string | null; changes: number; lastCommit: { date: string; subject: string } | null } | null;
+  git: GitInfo | null;
+  /** Git had not answered yet: `git` is what was last known, or null. */
+  gitSlow?: true;
   core: { intact: boolean; problems: { file: string; problem: string }[] };
   /** Packages this FrescoKit has in a newer version. */
   upgrade: { available: boolean; packages: Record<string, { from: string; to: string }> };
@@ -50,20 +52,6 @@ export function currentVersions(): Record<string, string> {
   return out;
 }
 
-function git(root: string) {
-  const run = (...args: string[]) => {
-    const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
-    return r.status === 0 ? r.stdout.trim() : null;
-  };
-  if (run('rev-parse', '--is-inside-work-tree') !== 'true') return null;
-  const last = run('log', '-1', '--format=%cI%x09%s');
-  return {
-    branch: run('rev-parse', '--abbrev-ref', 'HEAD'),
-    changes: (run('status', '--porcelain') ?? '').split('\n').filter(Boolean).length,
-    lastCommit: last ? { date: last.split('\t')[0]!, subject: last.split('\t').slice(1).join('\t') } : null,
-  };
-}
-
 async function health(url: string): Promise<ProjectSummary['health']> {
   try {
     const r = await fetch(new URL('/api/health', url), { signal: AbortSignal.timeout(3000) });
@@ -82,6 +70,33 @@ async function health(url: string): Promise<ProjectSummary['health']> {
   }
 }
 
+/** How long a summary waits for a project's git before it goes without. */
+const GIT_WAIT = 3000;
+const gitOf = async (root: string) => {
+  const { git, slow } = await gitInfo(root, GIT_WAIT);
+  return { git, ...(slow ? { gitSlow: true as const } : {}) };
+};
+
+/** A project whose folder is gone or cannot be read. */
+const unreadable = (entry: ProjectEntry): ProjectSummary => {
+  const root = path.resolve(entry.path);
+  return {
+    id: projectId(root),
+    path: root,
+    kind: entry.kind === 'scratch' ? 'scratch' : 'template',
+    found: false,
+    name: entry.name ?? path.basename(root),
+    frescokit: null,
+    packages: {},
+    stacks: { backend: 'express', frontend: 'by-hand' },
+    installed: false,
+    git: null,
+    core: { intact: false, problems: [] },
+    upgrade: { available: false, packages: {} },
+    health: null,
+  };
+};
+
 export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
   const root = path.resolve(entry.path);
   if (entry.kind === 'scratch') {
@@ -97,27 +112,14 @@ export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
       packages: {},
       stacks: { backend: 'express', frontend: 'by-hand' },
       installed: false,
-      git: found ? git(root) : null,
+      ...(found ? await gitOf(root) : { git: null }),
       core: { intact: true, problems: [] },
       upgrade: { available: false, packages: {} },
       health: null,
     };
   }
   const base = { id: projectId(root), path: root, kind: 'template' as const };
-  if (!isProject(root))
-    return {
-      ...base,
-      found: false,
-      name: path.basename(root),
-      frescokit: null,
-      packages: {},
-      stacks: { backend: 'express', frontend: 'by-hand' },
-      installed: false,
-      git: null,
-      core: { intact: false, problems: [] },
-      upgrade: { available: false, packages: {} },
-      health: null,
-    };
+  if (!isProject(root)) return unreadable(entry);
   const manifest = readManifest(root) as Manifest & { stacks?: Stacks };
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const { checkCore } = await checkModule();
@@ -136,7 +138,7 @@ export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
     packages: Object.fromEntries(Object.entries(manifest.packages).map(([n, p]) => [n, p.version])),
     stacks: manifest.stacks ?? { backend: 'express', frontend: 'by-hand' },
     installed: fs.existsSync(path.join(root, 'node_modules', '@frescokit', 'api')),
-    git: git(root),
+    ...(await gitOf(root)),
     core: { intact: !problems.length, problems },
     upgrade: {
       available: Object.keys(upgrades).length > 0 || compareVersions(frescokitVersion(), manifest.frescokit) > 0,
@@ -144,4 +146,23 @@ export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
     },
     health: entry.url ? await health(entry.url) : null,
   };
+}
+
+/**
+ * Every project of the list, a few at a time: the server answers others between two of them. One that cannot
+ * be read (a damaged package.json, a folder without rights) is shown as not found; the others stay.
+ */
+export async function summarizeAll(entries: ProjectEntry[]): Promise<ProjectSummary[]> {
+  const turn = queue(4);
+  return Promise.all(
+    entries.map((entry) =>
+      turn(async () => {
+        await new Promise((r) => setImmediate(r));
+        return summarize(entry).catch((e): ProjectSummary => {
+          console.error(`${entry.path}:`, e);
+          return unreadable(entry);
+        });
+      }),
+    ),
+  );
 }
