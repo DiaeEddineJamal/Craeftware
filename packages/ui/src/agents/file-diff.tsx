@@ -4,11 +4,12 @@
 // destructive instead of emerald and rose), texts from the app's catalogue. FrescoKit (D122): a
 // "hunk" line type for the @@ headers of a unified diff, `showStatus` to hide the applying/applied
 // mark where the change is only proposed, the line viewport reachable with the keyboard, and the
-// lines of a finished diff drawn as plain rows (a review can hold thousands).
+// lines of a finished diff drawn as plain rows (a review can hold thousands), which `lineProps` and
+// `afterLine` let a review point at and write under (D150).
 
 import { Check, CaretDown, Copy, FileCode, CircleNotch } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { Fragment, type HTMLAttributes, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { type AgentCodeLanguage, AgentCodeLine, useAgentCodeTokens } from '@frescokit/ui/agents/agent-code';
 import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
 import { IconSwap } from '@frescokit/ui/agents/icon-swap';
@@ -80,6 +81,10 @@ export interface FileDiffProps {
   copyText?: string;
   /** Runs instead of the clipboard write when the copy button is pressed. */
   onCopy?: () => void | Promise<void>;
+  /** FrescoKit: attributes for a finished diff's line (a handler, focus, a selected look); not for hunk headers. */
+  lineProps?: (line: FileDiffLine, index: number) => HTMLAttributes<HTMLDivElement>;
+  /** FrescoKit: what stands under a finished diff's line, a note for instance. */
+  afterLine?: (line: FileDiffLine, index: number) => ReactNode;
   /** Override any built-in string. */
   labels?: Partial<FileDiffMessages>;
   /** Classes merged onto the root element. */
@@ -133,6 +138,8 @@ export function FileDiff({
   language = 'typescript',
   copyText,
   onCopy,
+  lineProps,
+  afterLine,
   labels,
   className,
 }: FileDiffProps) {
@@ -223,10 +230,14 @@ export function FileDiff({
       </>
     );
     if (!streaming) {
+      const extra = lineProps?.(line, index);
       return (
-        <div key={line.id} data-kind={type} className={className}>
-          {cells}
-        </div>
+        <Fragment key={line.id}>
+          <div {...extra} data-kind={type} className={cn(className, extra?.className)}>
+            {cells}
+          </div>
+          {afterLine?.(line, index)}
+        </Fragment>
       );
     }
     // A streamed line waits for its syntax colours before it
