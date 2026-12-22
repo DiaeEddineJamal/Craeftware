@@ -42,6 +42,7 @@ import { createAudit } from './security/audit.js';
 import { createLockout } from './security/lockout.js';
 import { purge, type PurgeResult } from './purge.js';
 import { reportDefaults, reportStored } from './security/addresses.js';
+import { adminAddress, createAccountLinks } from './security/account-links.js';
 import { createOtp } from './security/otp.js';
 import { passwordProblem } from './security/passwords.js';
 import { RateLimiter } from './security/rate-limit.js';
@@ -113,6 +114,14 @@ export function createApi(definition: Site, options: ApiOptions): Api {
   const permissions = sitePermissions(site);
   const audit = createAudit(db, log);
   reportDefaults(site, log);
+  const adminUrl = adminAddress(options.adminUrl);
+  if (mailer && !adminUrl)
+    log.warn(
+      options.adminUrl
+        ? `ADMIN_URL is not a web address (${options.adminUrl}): forgotten passwords and invitations are off.`
+        : 'ADMIN_URL is not set (the back office’s address, e.g. https://admin.client.com/admin): forgotten passwords and invitations are off.',
+    );
+  const background = new Set<Promise<unknown>>();
 
   const ctx: Ctx = {
     site,
@@ -133,6 +142,21 @@ export function createApi(definition: Site, options: ApiOptions): Api {
       log: log.error,
     }),
     sessions: createSessions(db, opts),
+    links: createAccountLinks({
+      db,
+      site,
+      layout,
+      mailer,
+      adminUrl,
+      permissionKeys: permissions.map((p) => p.key),
+    }),
+    later(work) {
+      const p: Promise<unknown> = work
+        .catch((e) => log.error('background work failed:', e?.message ?? e))
+        .finally(() => background.delete(p));
+      background.add(p);
+    },
+    resetLimiter: new RateLimiter({ perKey: 10, global: Infinity, windowMs: 900_000 }),
     signInLimiter: new RateLimiter({ perKey: opts.signIn.perIp, global: Infinity, windowMs: opts.signIn.windowMs }),
     submissionLimiter: new RateLimiter({
       perKey: opts.submissions.perIp,
@@ -310,10 +334,12 @@ export function createApi(definition: Site, options: ApiOptions): Api {
     },
     purge: (now) => purge(db, site, now),
     async flush() {
+      await Promise.all([...background]);
       await ctx.hooks.flush();
       await audit.flush();
     },
     async close() {
+      await Promise.all([...background]);
       await ctx.hooks.flush();
       await audit.flush();
       await db.close();

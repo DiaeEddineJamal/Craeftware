@@ -57,7 +57,10 @@ export async function api<T = unknown>(path: string, o: Options = {}): Promise<T
   }
   if (!res.ok) {
     // signing in, and asking who is signed in, are not a lost session
-    if (res.status === 401 && !/^\/api\/auth\/(login|otp|me)\b/.test(path))
+    if (
+      res.status === 401 &&
+      !/^\/api\/auth\/(login|otp|me|options|password\/(forgot|check|reset)|invitation)\b/.test(path)
+    )
       window.dispatchEvent(new Event(SESSION_LOST));
     throw new ApiError(String(json.error ?? ''), res.status, json.code, json.fields, json);
   }

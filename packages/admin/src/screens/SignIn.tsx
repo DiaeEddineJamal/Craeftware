@@ -4,7 +4,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '@/api/client';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
@@ -166,6 +166,9 @@ export function SignIn() {
           {alert}
           <Button type="submit" size="lg" className="h-10" disabled={busy || !email || !password}>
             {t('continue')}
+          </Button>
+          <Button asChild variant="link" className="h-auto self-center px-0 text-muted-foreground">
+            <Link to="/forgot">{t('forgot_link')}</Link>
           </Button>
         </form>
       ) : (

@@ -56,6 +56,12 @@ export type ApiOptions = {
    * once at start: a change reaches people at the next deployment, and no route writes it.
    */
   brandFile?: string;
+  /**
+   * The back office's own address, e.g. `https://admin.client.com/admin`: what the links in e-mails (a
+   * forgotten password, an invitation) are built from, never the request's Host header. Without it those
+   * links are not sent, and people are told to ask an administrator.
+   */
+  adminUrl?: string;
   /** The client's public site, for previews and "view on the site" links in the back office. */
   siteUrl?: string;
   /** The client's hooks around saves (`custom/hooks.ts`, DECISIONS.md D40, docs/hooks.md). */

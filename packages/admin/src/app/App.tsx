@@ -11,6 +11,7 @@ import { TooltipProvider } from '@frescokit/ui/tooltip';
 import { Account } from '@/screens/Account';
 import { CollectionItem, CollectionList } from '@/screens/Collections';
 import { Bin } from '@/screens/Bin';
+import { ChoosePassword, ForgotPassword } from '@/screens/ChoosePassword';
 import { Dashboard } from '@/screens/Dashboard';
 import { MediaLibrary } from '@/screens/Media';
 import { Activity } from '@/screens/Activity';
@@ -62,6 +63,10 @@ export function Providers({ client, children }: { client: QueryClient; children:
 /** Every screen. A data router, so editors can hold the user back from leaving unsaved work. */
 export const routes: RouteObject[] = [
   { path: 'sign-in', element: <SignIn /> },
+  { path: 'forgot', element: <ForgotPassword /> },
+  // the key: following an invitation's link after a reset's starts afresh
+  { path: 'reset', element: <ChoosePassword key="reset" kind="reset" /> },
+  { path: 'invitation', element: <ChoosePassword key="invitation" kind="invitation" /> },
   {
     element: (
       <RequireSession>

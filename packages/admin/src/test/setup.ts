@@ -8,4 +8,10 @@ import { MotionGlobalConfig } from 'motion/react';
 import { afterEach } from 'vitest';
 
 MotionGlobalConfig.skipAnimations = true;
+// one that repeats for ever (the caret of the password field) starts all the same: its end is not an error
+const { cancel } = Animation.prototype;
+Animation.prototype.cancel = function () {
+  this.finished.catch(() => {});
+  cancel.call(this);
+};
 afterEach(cleanup);

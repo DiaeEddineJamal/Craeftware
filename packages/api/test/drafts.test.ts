@@ -503,7 +503,7 @@ describe('the upgrade', () => {
       );
       await db.q(`INSERT INTO page_blocks (slug, locale, sections) VALUES ('home', 'fr', '[1]')`);
       await db.q(`INSERT INTO settings (key, data) VALUES ('header', '{"nav":[]}')`);
-      expect(await migrate(db)).toEqual([5]);
+      expect((await migrate(db))[0]).toBe(5);
       const rows = await db.q(
         'SELECT slug, published, draft, published_at IS NOT NULL AS was FROM entries ORDER BY id',
       );

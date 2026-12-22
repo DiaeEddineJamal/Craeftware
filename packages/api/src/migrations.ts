@@ -278,6 +278,36 @@ ALTER TABLE revisions ADD COLUMN meta JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE custom_page_previews ADD COLUMN seen_at TIMESTAMPTZ;
 `,
   },
+  {
+    id: 6,
+    name: 'account links',
+    // links to choose a password: a forgotten one, an invitation (security/account-links.ts). Only the
+    // hash of what the link holds is stored
+    sql: `
+CREATE TABLE password_resets (
+  id TEXT PRIMARY KEY,
+  admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ
+);
+CREATE INDEX password_resets_admin_idx ON password_resets (admin_id, created_at DESC);
+
+CREATE TABLE invitations (
+  id SERIAL PRIMARY KEY,
+  token_hash TEXT UNIQUE NOT NULL,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL,
+  invited_by_id INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+  invited_by_email TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE UNIQUE INDEX invitations_email_idx ON invitations (lower(email));
+`,
+  },
 ];
 
 /** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */

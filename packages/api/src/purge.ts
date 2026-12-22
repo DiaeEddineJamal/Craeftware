@@ -99,6 +99,8 @@ export async function purge(db: Db, site: Site, now = new Date()): Promise<Purge
       [now, log.deleteAfterDays ?? 730],
     )
   ).length;
+  // an invitation nobody answered: a month after it expired, the address has no reason to be here
+  await db.q("DELETE FROM invitations WHERE expires_at < $1::timestamptz - interval '30 days'", [now]);
   return out;
 }
 

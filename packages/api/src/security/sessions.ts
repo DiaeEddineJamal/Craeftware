@@ -73,6 +73,8 @@ export function createSessions(db: Db, opts: { jwtSecret: string; sessionTtl: st
         );
         if (!r.rowCount) return false;
         await c.query('DELETE FROM login_challenges WHERE admin_id = $1', [adminId]);
+        // a link to choose a password sent before this change must not undo it
+        await c.query('UPDATE password_resets SET used_at = now() WHERE admin_id = $1 AND used_at IS NULL', [adminId]);
         await c.query('DELETE FROM sessions WHERE admin_id = $1 AND ($2::text IS NULL OR id <> $2)', [
           adminId,
           o.keep ?? null,

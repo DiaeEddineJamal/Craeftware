@@ -7,6 +7,7 @@ import { Router, type Request } from 'express';
 import { labelText } from '@frescokit/schema';
 import { body, csv, fail, label, messageLocale, param, superOnly, type Ctx } from '../http.js';
 import { t } from '../messages.js';
+import { INVITATION_COOLDOWN_S, mayGive } from '../security/account-links.js';
 import { passwordProblem } from '../security/passwords.js';
 import { permissionsOf, SUPERADMIN } from '../security/rbac.js';
 
@@ -48,7 +49,7 @@ export function teamRoutes(ctx: Ctx): Router {
     const problem = passwordProblem(String(password ?? ''), who);
     if (problem) fail(400, problem, {}, { field: 'password' });
   };
-  r.use(['/users', '/roles', '/logs', '/logs.csv', '/logs-facets'], superOnly(ctx));
+  r.use(['/users', '/invitations', '/roles', '/logs', '/logs.csv', '/logs-facets'], superOnly(ctx));
   // the log shows what was just done: lines still being written are waited for first
   r.use(['/logs', '/logs.csv', '/logs-facets'], async (_req, _res, next) => {
     await audit.flush();
@@ -147,6 +148,73 @@ export function teamRoutes(ctx: Ctx): Router {
         details: { role: await roleName(prev.role) },
       });
     }
+    res.json({ ok: true });
+  });
+
+  /* ---------- invitations: the person chooses their own password */
+  const invitationsOn = () => ctx.links.available || fail(503, 'invite_unavailable');
+  /** The role, refused when it gives more than the person inviting has. */
+  const roleToGive = async (req: Request, key: unknown) => {
+    const role =
+      (await db.one<{ key: string; permissions: unknown }>('SELECT key, permissions FROM roles WHERE key = $1', [
+        String(key ?? ''),
+      ])) ?? fail(400, 'role_unknown');
+    if (!mayGive(req.admin!, role, ctx.permissionKeys)) fail(403, 'role_above');
+    return role.key;
+  };
+  const mailed = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      return await work;
+    } catch (e) {
+      ctx.log.error('invitation mail failed:', (e as Error)?.message ?? e);
+      return fail(502, 'invite_mail_failed');
+    }
+  };
+  r.get('/invitations', async (_req, res) => {
+    res.json({ available: ctx.links.available, items: await ctx.links.invitations.list() });
+  });
+  r.post('/invitations', async (req, res) => {
+    invitationsOn();
+    const email = String(body(req).email ?? '')
+      .trim()
+      .toLowerCase();
+    if (!EMAIL.test(email) || email.length > 200) fail(400, 'email_invalid');
+    const role = await roleToGive(req, body(req).role);
+    if (await db.one('SELECT id FROM admins WHERE lower(email) = $1', [email])) fail(400, 'email_exists');
+    const name = String(body(req).name ?? '')
+      .trim()
+      .slice(0, 120);
+    const i =
+      (await mailed(ctx.links.invitations.create({ email, name, role }, req.admin!, messageLocale(ctx.site, req)))) ??
+      fail(400, 'invite_exists');
+    audit(req, req.admin, {
+      action: 'user.invite',
+      section: 'team',
+      targetId: i.id,
+      targetLabel: email,
+      details: { role: await roleName(role) },
+    });
+    res.json(i);
+  });
+  r.post('/invitations/:id/resend', async (req, res) => {
+    invitationsOn();
+    const i = (await ctx.links.invitations.get(userId(req))) ?? fail(404, 'not_found');
+    await roleToGive(req, i.role);
+    if (!(await mailed(ctx.links.invitations.resend(i.id, req.admin!, messageLocale(ctx.site, req)))))
+      fail(429, 'invite_cooldown', { seconds: INVITATION_COOLDOWN_S });
+    audit(req, req.admin, { action: 'user.invite_resent', section: 'team', targetId: i.id, targetLabel: i.email });
+    res.json(await ctx.links.invitations.get(i.id));
+  });
+  r.delete('/invitations/:id', async (req, res) => {
+    const i = await ctx.links.invitations.cancel(userId(req));
+    if (i)
+      audit(req, req.admin, {
+        action: 'user.invite_cancelled',
+        section: 'team',
+        targetId: userId(req),
+        targetLabel: i.email,
+        details: { role: await roleName(i.role) },
+      });
     res.json({ ok: true });
   });
 

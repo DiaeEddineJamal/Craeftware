@@ -14,6 +14,7 @@ import { t, type MessageKey } from './messages.js';
 import type { StorageAdapter } from './storage.js';
 import type { Audit } from './security/audit.js';
 import type { Lockout } from './security/lockout.js';
+import type { AccountLinks } from './security/account-links.js';
 import type { Otp } from './security/otp.js';
 import type { RateLimiter } from './security/rate-limit.js';
 import { can, sessionUser, SUPERADMIN, type Permission, type SessionUser } from './security/rbac.js';
@@ -44,6 +45,11 @@ export type Ctx = {
   sessions: Sessions;
   submissionLimiter: RateLimiter;
   signInLimiter: RateLimiter;
+  /** Requests for a forgotten password, per address: apart from sign-ins, so neither blocks the other. */
+  resetLimiter: RateLimiter;
+  links: AccountLinks;
+  /** Work that goes on after the answer (an e-mail nobody may time); waited for at shutdown. */
+  later(work: Promise<unknown>): void;
   permissions: Permission[];
   permissionKeys: string[];
   /** The client's public site (previews, "view on the site"). */

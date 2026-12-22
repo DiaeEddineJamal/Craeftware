@@ -1,5 +1,5 @@
 /* The team (superadmin only): users, and what each role may do. */
-import { LockSimpleOpen, Plus, Trash } from '@phosphor-icons/react';
+import { EnvelopeSimple, LockSimpleOpen, Plus, Trash, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -38,6 +38,7 @@ import { Loader } from '@frescokit/ui/loader';
 import { roleName } from '@/app/roles';
 
 type User = { id: number; email: string; name: string; role: string; created_at: string; locked_until: string | null };
+type Invite = { id: number; email: string; name: string; role: string; expires_at: string; expired: boolean };
 type Role = { key: string; label: string; description?: string; users: number; locked: boolean; permissions: string[] };
 type Perm = { key: string; label: string; group: string; groupKey: string; description?: string };
 type Roles = { roles: Role[]; permissions: Perm[] };
@@ -84,15 +85,40 @@ function Users() {
   const qc = useQueryClient();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/api/admin/users') });
   const roles = useRoles();
+  const invites = useQuery({
+    queryKey: ['invitations'],
+    queryFn: () => api<{ available: boolean; items: Invite[] }>('/api/admin/invitations'),
+  });
   const [editing, setEditing] = useState<User | 'new' | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const act = async (path: string, method: string, done: string) => {
+    try {
+      await api(path, { method });
+      toast.success(done);
+    } catch (e) {
+      toast.error(errorText(e, t('error_network')));
+    }
+    void invites.refetch();
+  };
   if (users.isPending || roles.isPending) return <Loader />;
   const roleLabel = (k: string) => roleName(k, roles.data?.roles.find((r) => r.key === k)?.label ?? k, t);
   return (
     <div className="flex flex-col gap-4">
-      <Button className="self-start" onClick={() => setEditing('new')}>
-        <Plus data-icon="inline-start" />
-        {t('add_user')}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {invites.data?.available ? (
+          <Button onClick={() => setInviting(true)}>
+            <EnvelopeSimple data-icon="inline-start" />
+            {t('invite_user')}
+          </Button>
+        ) : null}
+        <Button variant={invites.data?.available ? 'outline' : 'default'} onClick={() => setEditing('new')}>
+          <Plus data-icon="inline-start" />
+          {t('add_user')}
+        </Button>
+      </div>
+      {invites.data?.available === false ? (
+        <p className="max-w-prose text-xs text-pretty text-muted-foreground">{t('invite_off')}</p>
+      ) : null}
       <ul className="divide-y rounded-xl border">
         {(users.data ?? []).map((u) => (
           <li key={u.id}>
@@ -124,6 +150,53 @@ function Users() {
           </li>
         ))}
       </ul>
+      {invites.data?.items.length ? (
+        <section className="flex flex-col gap-2 pt-2" aria-labelledby="pending">
+          <h2 id="pending" className="font-medium">
+            {t('invites_pending')}
+          </h2>
+          <ul className="divide-y rounded-xl border">
+            {invites.data.items.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+                <span className="min-w-0 flex-1 basis-56">
+                  <span className="block truncate font-medium" dir="ltr">
+                    <bdi>{i.email}</bdi>
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {i.expired ? t('invite_expired') : t('invite_until', { time: formatDate(i.expires_at, locale) })}
+                  </span>
+                </span>
+                {i.expired ? <Badge variant="warning">{t('invite_expired')}</Badge> : null}
+                <Badge variant="secondary">{roleLabel(i.role)}</Badge>
+                <span className="flex items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!invites.data.available}
+                    onClick={() => act(`/api/admin/invitations/${i.id}/resend`, 'POST', t('invite_sent'))}
+                  >
+                    {t('invite_resend')}
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`${t('invite_cancel')}: ${i.email}`}
+                    onClick={() => act(`/api/admin/invitations/${i.id}`, 'DELETE', t('invite_cancelled'))}
+                  >
+                    <X />
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <InviteDialog
+        open={inviting}
+        roles={roles.data?.roles ?? []}
+        onClose={() => setInviting(false)}
+        onSent={() => void invites.refetch()}
+      />
       <UserDialog
         user={editing}
         roles={roles.data?.roles ?? []}
@@ -135,6 +208,100 @@ function Users() {
         }}
       />
     </div>
+  );
+}
+
+/** An invitation: an address and a role; the person does the rest. */
+function InviteDialog({
+  open,
+  roles,
+  onClose,
+  onSent,
+}: {
+  open: boolean;
+  roles: Role[];
+  onClose(): void;
+  onSent(): void;
+}) {
+  const { t } = useI18n();
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // the least powerful role unless another is chosen
+  const chosen = role || (roles.findLast((r) => !r.locked)?.key ?? '');
+  const send = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/admin/invitations', { body: { email, role: chosen } });
+      toast.success(t('invite_sent'));
+      setEmail('');
+      setRole('');
+      onSent();
+      onClose();
+    } catch (e) {
+      setError(errorText(e, t('error_network')));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('invite_user')}</DialogTitle>
+            <DialogDescription>{t('invite_text')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="i-email">{t('email')}</Label>
+            <Input
+              id="i-email"
+              type="email"
+              dir="ltr"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="i-role">{t('role')}</Label>
+            <Select id="i-role" value={chosen} onValueChange={setRole}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {roles.map((r) => (
+                  <SelectItem key={r.key} value={r.key}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-pretty text-muted-foreground">
+              {roles.find((r) => r.key === chosen)?.description}
+            </p>
+          </div>
+          {error ? (
+            <p role="alert" className="text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button type="submit" disabled={busy || !email}>
+              {t('invite_send')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

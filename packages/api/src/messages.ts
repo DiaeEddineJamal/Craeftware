@@ -130,6 +130,85 @@ const catalogue = {
     ar: 'إذا لم تكن صاحب هذا الطلب، فتجاهل هذه الرسالة وأبلغ المسؤول.',
   },
 
+  // ---- a forgotten password, an invitation
+  reset_unavailable: {
+    fr: 'Ce site n’envoie pas d’e-mails pour l’instant. Demandez à un administrateur de vous donner un nouveau mot de passe.',
+    en: 'This site does not send e-mails for now. Ask an administrator to give you a new password.',
+    ar: 'هذا الموقع لا يرسل رسائل بريد إلكتروني حاليا. اطلب من المسؤول أن يمنحك كلمة مرور جديدة.',
+  },
+  reset_limited: {
+    fr: 'Trop de demandes depuis cette adresse. Réessayez dans quelques minutes.',
+    en: 'Too many requests from this address. Try again in a few minutes.',
+    ar: 'طلبات كثيرة من هذا العنوان. أعد المحاولة بعد بضع دقائق.',
+  },
+  reset_sent: {
+    fr: 'Si un compte existe avec cette adresse, un lien vient de lui être envoyé. Pensez à regarder dans les indésirables.',
+    en: 'If an account exists with this address, a link has just been sent to it. Remember to check the spam folder.',
+    ar: 'إذا كان هناك حساب بهذا العنوان، فقد أُرسل إليه رابط الآن. لا تنس مراجعة مجلد الرسائل غير المرغوب فيها.',
+  },
+  link_invalid: {
+    fr: 'Ce lien a déjà servi ou a expiré.',
+    en: 'This link has already been used or has expired.',
+    ar: 'هذا الرابط مستخدم من قبل أو انتهت صلاحيته.',
+  },
+  reset_email_subject: {
+    fr: 'Choisir un nouveau mot de passe pour {site}',
+    en: 'Choose a new password for {site}',
+    ar: 'اختيار كلمة مرور جديدة لـ {site}',
+  },
+  reset_email_body: {
+    fr: 'Vous avez demandé un nouveau mot de passe pour {site}. Ce lien fonctionne une seule fois, pendant {minutes} minutes.',
+    en: 'You asked for a new password for {site}. This link works once, for {minutes} minutes.',
+    ar: 'لقد طلبت كلمة مرور جديدة لـ {site}. يعمل هذا الرابط مرة واحدة فقط، ولمدة {minutes} دقيقة.',
+  },
+  reset_email_button: { fr: 'Choisir un mot de passe', en: 'Choose a password', ar: 'اختيار كلمة مرور' },
+  reset_email_note: {
+    fr: 'Si vous n’avez rien demandé, ignorez cet e-mail : votre mot de passe ne change pas.',
+    en: 'If you did not ask for this, ignore this e-mail: your password does not change.',
+    ar: 'إذا لم تطلب ذلك، فتجاهل هذه الرسالة: لن تتغير كلمة مرورك.',
+  },
+  invite_email_subject: {
+    fr: '{by} vous invite à gérer {site}',
+    en: '{by} invites you to manage {site}',
+    ar: '{by} يدعوك لإدارة {site}',
+  },
+  invite_email_body: {
+    fr: '{by} vous invite dans l’équipe qui gère {site}. Choisissez votre mot de passe pour commencer. Ce lien fonctionne une seule fois, pendant {days} jours.',
+    en: '{by} invites you to the team that manages {site}. Choose your password to start. This link works once, for {days} days.',
+    ar: '{by} يدعوك للانضمام إلى الفريق الذي يدير {site}. اختر كلمة مرورك للبدء. يعمل هذا الرابط مرة واحدة فقط، ولمدة {days} أيام.',
+  },
+  invite_email_button: { fr: 'Rejoindre l’équipe', en: 'Join the team', ar: 'الانضمام إلى الفريق' },
+  invite_email_note: {
+    fr: 'Si vous n’attendiez pas cette invitation, ignorez cet e-mail.',
+    en: 'If you were not expecting this invitation, ignore this e-mail.',
+    ar: 'إذا لم تكن تنتظر هذه الدعوة، فتجاهل هذه الرسالة.',
+  },
+  invite_unavailable: {
+    fr: 'Ce site n’envoie pas d’e-mails pour l’instant : créez le compte avec un mot de passe et donnez-le à la personne.',
+    en: 'This site does not send e-mails for now: create the account with a password and give it to the person.',
+    ar: 'هذا الموقع لا يرسل رسائل بريد إلكتروني حاليا: أنشئ الحساب بكلمة مرور وسلمها إلى الشخص.',
+  },
+  invite_mail_failed: {
+    fr: 'L’invitation n’a pas pu être envoyée. Vérifiez l’adresse et réessayez.',
+    en: 'The invitation could not be sent. Check the address and try again.',
+    ar: 'تعذر إرسال الدعوة. تحقق من العنوان وأعد المحاولة.',
+  },
+  invite_exists: {
+    fr: 'Cette adresse est déjà invitée. Renvoyez l’invitation ou annulez-la.',
+    en: 'This address is already invited. Send the invitation again or cancel it.',
+    ar: 'تمت دعوة هذا العنوان من قبل. أعد إرسال الدعوة أو ألغها.',
+  },
+  invite_cooldown: {
+    fr: 'Cette invitation vient de partir. Attendez {seconds} secondes avant de la renvoyer.',
+    en: 'This invitation has just been sent. Wait {seconds} seconds before sending it again.',
+    ar: 'أُرسلت هذه الدعوة للتو. انتظر {seconds} ثانية قبل إعادة إرسالها.',
+  },
+  role_above: {
+    fr: 'Vous ne pouvez pas donner un rôle qui a plus de droits que le vôtre.',
+    en: 'You cannot give a role that has more rights than your own.',
+    ar: 'لا يمكنك منح دور له صلاحيات أكثر من صلاحياتك.',
+  },
+
   // ---- content
   address_refused: {
     fr: 'L’adresse « {value} » ({label}) n’est pas acceptée. Utilisez https://…, http://…, mailto:…, tel:…, une page du site (/contact) ou une ancre (#…).',

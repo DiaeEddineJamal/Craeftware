@@ -6,6 +6,13 @@ Newest first. Each version says what changed and what a client project must do.
 
 **The client's identity.** New option `brandFile` (`custom/brand.json`), read once at start: logo, font, colour, corners, theme, sign-in page, menu, e-mails. A mistake in it is logged and the rest applies. `GET /api/auth/brand` gives the sign-in page's look. No route changes any of it. The sender name and logo it holds win over `MAIL_FROM_NAME` and `MAIL_LOGO`.
 
+**Forgotten passwords and invitations.**
+
+- **Migration 6** (`account links`): two new tables, nothing else changes.
+- New option `adminUrl` (env `ADMIN_URL`), the back office's own address: links in e-mails are built from it, never from the request. **Set it in production**, or both stay off and people are told to ask an administrator; the log says so at start.
+- `POST /api/auth/password/forgot`, `/password/check`, `/password/reset`, `/invitation/check`, `/invitation/accept`, `GET /api/auth/options`; `GET` and `POST /api/admin/invitations`, `POST …/:id/resend`, `DELETE …/:id` (super administrators). A link works once: 30 minutes for a password, 3 days for an invitation. Neither signs in: the person does it after, with their code.
+- An invitation stops working when the person who sent it is gone or is no longer a super administrator.
+
 **Drafts and Publish everywhere.** Saving a page, a settings group, a collection item or a built page keeps a draft; the public site changes only on Publish.
 
 - **Migration 5** (`drafts`): adds the drafts beside what is online. What was published stays published, what was a draft stays one; nothing to publish again after the upgrade. An item taken off the site is told from one never published by the activity log.

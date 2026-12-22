@@ -20,6 +20,7 @@ import {
   setSessionCookie,
   type Ctx,
 } from '../http.js';
+import { t } from '../messages.js';
 import { clientIp } from '../security/audit.js';
 import { maskEmail, OtpError } from '../security/otp.js';
 import { passwordProblem } from '../security/passwords.js';
@@ -186,6 +187,79 @@ export function authRoutes(ctx: Ctx): Router {
       if (!(e instanceof OtpError)) throw e;
       otpFail(req, res, e);
     }
+  });
+
+  /* ---------- a forgotten password, an invitation (security/account-links.ts) */
+  const { links } = ctx;
+
+  /** What the pages before sign-in may offer. */
+  r.get('/options', (_req, res) => {
+    res.json({ reset: links.available });
+  });
+
+  /*
+   * The same answer whether the account exists or not, sent before anything is looked up: neither its words
+   * nor its time says who has an account.
+   */
+  r.post('/password/forgot', (req, res) => {
+    if (!links.available) return sendError(ctx, req, res, 503, 'reset_unavailable', {}, { code: 'reset_unavailable' });
+    if (!ctx.resetLimiter.allow(keyOf(req)))
+      return sendError(ctx, req, res, 429, 'reset_limited', {}, { code: 'reset_limited' });
+    const email = String(body(req).email ?? '')
+      .trim()
+      .slice(0, 200);
+    const locale = messageLocale(ctx.site, req);
+    res.json({ ok: true, message: t('reset_sent', locale) });
+    ctx.later(
+      links.reset.start(email, locale).then((u) => {
+        if (u) audit(req, u, { action: 'auth.reset_sent', section: 'auth', details: { to: maskEmail(u.email) } });
+      }),
+    );
+  });
+
+  const linkFail = (req: Request, res: Response) =>
+    sendError(ctx, req, res, 400, 'link_invalid', {}, { code: 'link_invalid' });
+
+  /** Whether a link still holds, so the page says so before anyone types a password. */
+  r.post('/password/check', async (req, res) => {
+    const who = await links.reset.owner(body(req).token);
+    if (!who) return linkFail(req, res);
+    res.json({ email: maskEmail(who.email) });
+  });
+
+  r.post('/password/reset', async (req, res) => {
+    const { token, password } = body(req);
+    const who = await links.reset.owner(token);
+    if (!who) return linkFail(req, res);
+    const problem = passwordProblem(String(password ?? ''), who);
+    if (problem) return sendError(ctx, req, res, 400, problem, {}, { field: 'password' });
+    if (!(await links.reset.use(token, who.id, await bcrypt.hash(String(password), 10)))) return linkFail(req, res);
+    // whoever reads the account's e-mail is its owner: a lock from someone's guesses ends too
+    await lockout.reset(who.id);
+    audit(req, who, { action: 'auth.password_reset', section: 'auth' });
+    res.json({ ok: true });
+  });
+
+  r.post('/invitation/check', async (req, res) => {
+    const i = await links.invitations.open(body(req).token);
+    if (!i) return linkFail(req, res);
+    res.json({ email: i.email, name: i.name });
+  });
+
+  r.post('/invitation/accept', async (req, res) => {
+    const { token, password } = body(req);
+    const i = await links.invitations.open(token);
+    if (!i) return linkFail(req, res);
+    const name =
+      String(body(req).name ?? '')
+        .trim()
+        .slice(0, 120) || i.name;
+    const problem = passwordProblem(String(password ?? ''), { email: i.email, name });
+    if (problem) return sendError(ctx, req, res, 400, problem, {}, { field: 'password' });
+    const u = await links.invitations.accept(token, name, await bcrypt.hash(String(password), 10));
+    if (!u) return linkFail(req, res);
+    audit(req, u, { action: 'user.join', section: 'team', targetId: u.id, targetLabel: u.email });
+    res.json({ email: u.email });
   });
 
   const auth = authenticate(ctx);

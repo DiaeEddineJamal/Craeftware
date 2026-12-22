@@ -26,6 +26,10 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     sessionTtl: env.SESSION_TTL || undefined,
     corsOrigins: list(env.CORS_ORIGINS),
     siteUrl: env.SITE_URL || undefined,
+    // on this machine the address is known; in production a wrong guess would go out in e-mails
+    adminUrl:
+      env.ADMIN_URL?.trim() ||
+      (env.NODE_ENV === 'production' ? undefined : `http://localhost:${num(env.PORT) ?? 4100}/admin`),
     // set by the FrescoKit platform when it runs the project on this machine (D110); local origins only
     adminFrameAncestors: list(env.ADMIN_FRAME_ANCESTORS),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
