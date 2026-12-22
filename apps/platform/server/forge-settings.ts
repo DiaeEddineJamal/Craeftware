@@ -51,6 +51,8 @@ export type ForgeGlobal = ConversationDefaults & {
   wholeEnv?: boolean;
   /** A system notification when a run ends or the AI asks something while Forge is in the background (D136; off). */
   notifications?: boolean;
+  /** Windows does not go to sleep while an AI works (D158; on). */
+  keepAwake?: boolean;
   /** When the picks kept in a browser (localStorage) were brought here, once (D134). */
   migratedAt?: string;
 };
@@ -105,6 +107,7 @@ export const GLOBAL_KEYS = [
   'sounds',
   'wholeEnv',
   'notifications',
+  'keepAwake',
 ] as const;
 /** The project-only settings of D135: no global value, "none" until a project sets one. */
 export const COMMAND_KEYS = [
@@ -159,6 +162,7 @@ export const FORGE_DEFAULTS: Required<Omit<ForgeGlobal, 'migratedAt'>> = {
   sounds: true,
   wholeEnv: false,
   notifications: false,
+  keepAwake: true,
 };
 export type ForgeEffective = typeof FORGE_DEFAULTS &
   Required<ProjectCommands> & {
@@ -258,6 +262,7 @@ async function checked(key: string, v: unknown, c: Check): Promise<unknown> {
     case 'web':
     case 'commands':
     case 'codexUserConfig':
+    case 'keepAwake':
     case 'sounds':
     case 'wholeEnv':
     case 'notifications':

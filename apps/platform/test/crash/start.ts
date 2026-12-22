@@ -19,7 +19,11 @@ export async function startPlatform(home: string, aiPath: string) {
       path.join(here, 'platform.mjs'),
       home,
     ],
-    { env: { ...process.env, AI_PATH: aiPath, TOKEN }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
+    {
+      env: { ...process.env, AI_PATH: aiPath, TOKEN, FRESCOKIT_KEEP_AWAKE: 'off' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    },
   );
   let out = '';
   child.stderr.on('data', (d) => (out += d));

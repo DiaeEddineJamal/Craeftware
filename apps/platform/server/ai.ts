@@ -13,6 +13,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createAwake } from './awake.js';
 import { isSecretFile, plainPaths } from './mentions.js';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
@@ -296,6 +297,9 @@ function codexSession(env: NodeJS.ProcessEnv, id: string, since: number): { cont
 type Limits = { at: number; windows: { name: string; used: number; resetsAt: number | null }[] };
 const limits: { claude?: Limits } = {};
 
+/** What one run changed (D158): counted, and the diff itself. */
+export type TurnDiff = { files: number; added: number; removed: number; diff: string };
+
 /** The limit a run stopped on (D154), and when it lets work go on, when the CLI said so. */
 export type LimitHit = { name: string; resetsAt: number | null };
 
@@ -569,6 +573,10 @@ export function createAi(
     started -= 1;
     pump();
   };
+  /** Keeps Windows awake while runs work (D158); FRESCOKIT_KEEP_AWAKE=off for the tests. */
+  const awake = createAwake(
+    () => process.platform === 'win32' && env.FRESCOKIT_KEEP_AWAKE !== 'off' && settings().keepAwake !== false,
+  );
   /** Working copies in the platform's home (D130, D138): outside the project, never in its folder. */
   const worktreeRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'worktrees' : 'frescokit-worktrees');
   /** What each run needs to be found again (D138), one file per run; none without a home folder (tests). */
@@ -1139,6 +1147,50 @@ export function createAi(
     return out;
   }
 
+  /**
+   * The copy's files as they are now, as a git tree (D158): made through an index of its own, so the one the
+   * review and Apply compare with is not touched. Null when git cannot.
+   */
+  function treeOf(run: Run): string | null {
+    const index = path.join(os.tmpdir(), `frescokit-turn-${run.id}`);
+    const git = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
+      spawnSync('git', [...withIgnore(run), ...args], {
+        cwd: run.copy,
+        encoding: 'utf8',
+        windowsHide: true,
+        env: { ...process.env, ...extra },
+      });
+    try {
+      // from the copy's own index, so files that did not change are not read again
+      fs.copyFileSync(path.resolve(run.copy, git(['rev-parse', '--git-path', 'index']).stdout.trim()), index);
+      if (git(['add', '-A'], { GIT_INDEX_FILE: index }).status !== 0) return null;
+      const tree = git(['write-tree'], { GIT_INDEX_FILE: index });
+      return tree.status === 0 ? tree.stdout.trim() : null;
+    } catch {
+      return null;
+    } finally {
+      fs.rmSync(index, { force: true });
+    }
+  }
+  function betweenTrees(run: Run, from: string, to: string | null): TurnDiff | null {
+    if (!to || from === to) return null;
+    const git = (...how: string[]) =>
+      spawnSync('git', ['diff', '--no-color', '--no-renames', ...how, from, to, '--', '.', ':(exclude).atelier'], {
+        cwd: run.copy,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+      }).stdout;
+    const counted = git('--numstat')
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((l) => l.split('\t'));
+    if (!counted.length) return null;
+    // a binary file has no lines to count ("-")
+    const sum = (i: 0 | 1) => counted.reduce((n, l) => n + (Number(l[i]) || 0), 0);
+    return { files: counted.length, added: sum(0), removed: sum(1), diff: git() };
+  }
+
   /** The content of a file in a copy, to tell whether it is as the setup command left it (D135). */
   const hashOf = (file: string): string | null => {
     try {
@@ -1566,6 +1618,8 @@ export function createAi(
         checks?: string;
         /** The project's variables (D136): in the AI program's environment and its setup command's, nowhere else. */
         vars?: Record<string, string>;
+        /** What this run alone changed in the copy (D158), when it ends, however it ends. */
+        changed?: (diff: TurnDiff) => void;
         /** The commands Claude Code may run by itself (D136); Codex's are on or off. */
         allowedCommands?: string[];
         /** A project from scratch's dev server (D135): the AI is told where it runs. */
@@ -1612,6 +1666,10 @@ export function createAi(
       }, HEARTBEAT);
       log(`run ${run.id}`);
       const startedAt = Date.now();
+      // Windows does not go to sleep on it (D158)
+      const rest = awake();
+      /** The copy as this run found it (D158). */
+      let before: string | null = null;
       const attached = attachFiles(run.copy, opts.files ?? []);
       const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
       const mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
@@ -1648,6 +1706,7 @@ export function createAi(
           state = { ...state, ...change };
           opts.session?.keep(state);
         };
+        before = opts.changed ? treeOf(run) : null;
         const attempt = (resumed?: SessionState) =>
           new Promise<void>((resolve, reject) => {
             const child = start(
@@ -1878,6 +1937,13 @@ export function createAi(
         throw e;
       } finally {
         clearInterval(beat);
+        rest();
+        try {
+          const diff = before && fs.existsSync(run.copy) ? betweenTrees(run, before, treeOf(run)) : null;
+          if (diff) opts.changed?.(diff);
+        } catch {
+          // only a view of the turn: the review has the changes
+        }
         mcp.claude?.cleanup();
         if (runs.has(run.id)) saveRun(run, { working: false });
         busy.delete(lane);

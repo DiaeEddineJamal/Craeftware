@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Attachment } from './Attachments';
 import type { DiffNote } from './DiffNotes';
+import { secretIn } from './secrets';
 
 /** `notes`: written on the lines of the AI's proposal, not sent yet (D150). */
 export type Draft = { text: string; items: Attachment[]; notes?: DiffNote[] };
@@ -60,8 +61,11 @@ export function updateDraft(key: string, change: (d: Draft) => Partial<Draft>) {
   else {
     const raw = JSON.stringify({ ...next, items: next.items.map(({ preview: _preview, ...a }) => a) });
     try {
+      // what looks like a secret is kept for this visit only (D158)
+      if (secretIn(next.text)) throw new Error('secret');
       localStorage.setItem(PREFIX + key, raw);
     } catch {
+      localStorage.removeItem(PREFIX + key);
       unstored.set(key, raw);
     }
   }

@@ -196,6 +196,15 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
               />
             </SettingsRow>
           </SettingsGroup>
+          <SettingsGroup title={t('forge_awake_group')}>
+            <SettingsRow label={t('forge_awake')} description={t('forge_awake_lead')}>
+              <Switch
+                checked={e.keepAwake}
+                onCheckedChange={(v) => void set({ keepAwake: v })}
+                aria-label={t('forge_awake')}
+              />
+            </SettingsRow>
+          </SettingsGroup>
           <NotificationsGroup />
           <StorageGroup />
           <HistoryGroup projectId={null} />

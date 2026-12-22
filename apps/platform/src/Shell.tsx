@@ -201,6 +201,20 @@ export function Shell() {
     window.addEventListener(OPEN_SETTINGS, open);
     return () => window.removeEventListener(OPEN_SETTINGS, open);
   }, []);
+  const openShortcuts = useCallback(() => {
+    setSection('shortcuts');
+    setSettings(true);
+  }, []);
+  // Ctrl+/ anywhere, typing included (D158); by the character, which moves with the keyboard's layout
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.key !== '/') return;
+      e.preventDefault();
+      openShortcuts();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [openShortcuts]);
   const found = (projects.data ?? []).filter((p) => p.found);
   const current = found.find((p) => pathname.startsWith(`/projects/${p.id}`));
 
@@ -218,6 +232,7 @@ export function Shell() {
     })),
     { id: 'new-client', label: t('nav_new_client'), group: actions, icon: Plus, onSelect: () => navigate('/new') },
     { id: 'settings', label: t('settings'), group: actions, icon: GearSix, onSelect: openSettings },
+    { id: 'shortcuts', label: t('settings_shortcuts'), group: actions, icon: Keyboard, onSelect: openShortcuts },
     { id: 'usage', label: t('usage_title'), group: actions, icon: ChartLine, onSelect: () => setUsage(true) },
     // inside a project: its folder in VS Code (the header exports it instead, D101)
     ...(current
@@ -274,6 +289,20 @@ export function Shell() {
     })),
   ];
 
+  /** Sinopis's own (D158), under the platform's. */
+  const sinopis: [string, string][] = [
+    ['Enter', t('sk_send')],
+    ['Shift Enter', t('sk_line')],
+    ['/', t('sk_skills')],
+    ['@', t('sk_mention')],
+    ['↑', t('sk_last')],
+    ['Ctrl U', t('sk_files')],
+    ['Ctrl Shift 9', t('sk_quote')],
+    ['Ctrl 1–9', t('sk_model')],
+    ['↑ ↓  Shift  Enter', t('sk_note')],
+    ['Ctrl Enter', t('sk_commit')],
+    ['Ctrl /', t('sk_page')],
+  ];
   const shortcuts: [string, string][] = [
     ['Ctrl K', t('shortcut_palette')],
     ['[', t('toggle_sidebar')],
@@ -466,13 +495,20 @@ export function Shell() {
             label: t('settings_shortcuts'),
             icon: <Keyboard />,
             content: (
-              <SettingsGroup>
-                {shortcuts.map(([keys, what]) => (
-                  <SettingsRow key={keys} label={what}>
-                    <Kbd>{keys}</Kbd>
-                  </SettingsRow>
+              <>
+                {[
+                  { title: t('app_name'), rows: shortcuts },
+                  { title: t('ai_page_title'), rows: sinopis },
+                ].map((group) => (
+                  <SettingsGroup key={group.title} title={group.title}>
+                    {group.rows.map(([keys, what]) => (
+                      <SettingsRow key={keys} label={what}>
+                        <Kbd>{keys}</Kbd>
+                      </SettingsRow>
+                    ))}
+                  </SettingsGroup>
                 ))}
-              </SettingsGroup>
+              </>
             ),
           },
           // the desktop app's updates and this computer's tools (D111); the same in a browser, where they apply

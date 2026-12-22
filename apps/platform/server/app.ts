@@ -166,6 +166,8 @@ const fail404 = (): never => {
 
 /** A wait on a usage limit that ends this late (the computer slept) asks again instead (D154). */
 const LATE = 15 * 60_000;
+/** The most of a turn's own diff that is kept (D158), in characters. */
+const MAX_DIFF = 2_000_000;
 
 export function createPlatform({
   home,
@@ -1354,6 +1356,7 @@ export function createPlatform({
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     const c = conversations.remove(req.params.id!, req.params.cid!);
     unschedule(req.params.id!, req.params.cid!);
+    fs.rmSync(turnsDir(req.params.id!, c.id), { recursive: true, force: true });
     // one at work is stopped first; its copy goes once it has ended (the turns route)
     if (live) {
       live.steps.length = 0;
@@ -1385,6 +1388,18 @@ export function createPlatform({
       })) as NonNullable<Turn['attached']>;
     return { files, attached };
   };
+  /** A turn's own diff (D158), beside the conversations; it goes with its conversation. */
+  const turnsDir = (pid: string, cid: string) => path.join(home.dir, 'turns', pid, cid);
+  const turnFile = (pid: string, cid: string, turn: string) => {
+    if (![pid, cid, turn].every((x) => /^[0-9a-f]+$/.test(x))) fail404();
+    return path.join(turnsDir(pid, cid), `${turn}.diff`);
+  };
+  api.get('/projects/:id/conversations/:cid/turns/:turn/changes', (req, res) => {
+    projectRoot(req.params.id!);
+    const file = turnFile(req.params.id!, req.params.cid!, req.params.turn!);
+    if (!fs.existsSync(file)) fail404();
+    res.json({ diff: fs.readFileSync(file, 'utf8') });
+  });
   /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
   const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false) => {
     const root = projectRoot(pid);
@@ -1563,6 +1578,14 @@ export function createPlatform({
             // its variables and the commands Claude Code may run (D136)
             vars: vars.values(pid),
             allowedCommands: allowed.allowedCommands,
+            // what this turn alone changed, for the thread (D158)
+            changed: ({ diff, ...count }) => {
+              if (!conversations.has(pid, cid)) return;
+              const file = turnFile(pid, cid, turn.id);
+              fs.mkdirSync(path.dirname(file), { recursive: true });
+              fs.writeFileSync(file, diff.length > MAX_DIFF ? diff.slice(0, diff.lastIndexOf('\n', MAX_DIFF)) : diff);
+              note((c) => void Object.assign(c.turns.find((x) => x.id === turn.id) ?? {}, { changed: count }));
+            },
           });
           runFrom = r.run;
           result = r;

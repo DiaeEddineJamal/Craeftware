@@ -59,6 +59,8 @@ import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Steered, typ
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
 import { useMentions } from './Mentions';
+import { QuoteButton } from './Quote';
+import { secretIn } from './secrets';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -501,6 +503,29 @@ export function Session({
         updateDraft(draft, (d) => ({ text: (d.text + pasted).slice(0, MAX_MESSAGE) }));
         toast.error(t(errorKey(e)));
       });
+  };
+  /** What waits for the person's word because it looks like it holds a secret (D158): its kind, and what to do. */
+  const [secret, setSecret] = useState<{ kind: MessageKey; go(): void } | null>(null);
+  const guard = (text: string, go: () => void) => {
+    const kind = secretIn(text);
+    if (kind) setSecret({ kind, go });
+    else go();
+  };
+  /** The person's last message here: one just sent, one added while the AI worked, or a turn's. */
+  const lastSaid = () => {
+    const words = (s?: Steered) => (typeof s === 'string' ? s : s?.text);
+    const turn = c?.turns.at(-1);
+    return words(steered.at(-1)) ?? live?.prompt ?? words(turn?.steered?.at(-1)) ?? turn?.prompt ?? '';
+  };
+  const quote = (words: string) => {
+    updateDraft(draft, (d) => ({
+      text: (d.text.trim() ? `${d.text.trimEnd()}\n\n${words}` : words).slice(0, MAX_MESSAGE),
+    }));
+    requestAnimationFrame(() => {
+      const input = box.current;
+      input?.focus();
+      input?.setSelectionRange(input.value.length, input.value.length);
+    });
   };
   /** The pasted text open to be read (D152). */
   const [opened, setOpened] = useState<Attachment | null>(null);
@@ -1069,6 +1094,7 @@ export function Session({
             onImageRequest={requestImageChange}
             busy={job.running}
             found={found === x.id}
+            cid={cid}
           />
         ))}
         {live ? (
@@ -1152,6 +1178,26 @@ export function Session({
           }}
         />
       ) : null}
+      <QuoteButton onQuote={quote} />
+      <AlertDialog open={!!secret} onOpenChange={(o) => !o && setSecret(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('secret_title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('secret_lead', { kind: secret ? t(secret.kind) : '' })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('secret_back')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                secret?.go();
+                setSecret(null);
+              }}
+            >
+              {t('secret_send')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
         {/* typing @ offers the two AIs, above the box (D116) */}
@@ -1167,9 +1213,11 @@ export function Session({
           decorate={decorate}
           onSubmit={(text) => {
             if (sending && !job.running) return;
-            // send() puts the text back if the request fails
-            setPrompt('');
-            void send(text);
+            guard(text, () => {
+              // send() puts the text back if the request fails
+              setPrompt('');
+              void send(text);
+            });
           }}
           // while the AI works, a message steers it (D116); Stop when the box is empty
           loading={job.running || sending}
@@ -1182,7 +1230,17 @@ export function Session({
           aria-label={t('ai_prompt')}
           autoFocus
           maxLength={MAX_MESSAGE}
-          onKeyDown={(e) => mentionMenu.onKeyDown(e)}
+          onKeyDown={(e) => {
+            mentionMenu.onKeyDown(e);
+            // Up in an empty box: the last message again (D158)
+            if (e.defaultPrevented || e.key !== 'ArrowUp' || prompt || e.shiftKey || e.ctrlKey || e.altKey) return;
+            const before = lastSaid();
+            if (!before) return;
+            e.preventDefault();
+            setPrompt(before);
+            const input = e.currentTarget;
+            requestAnimationFrame(() => input.setSelectionRange(before.length, before.length));
+          }}
           // an image pasted into the box is attached, as in Claude
           onPaste={(e) => {
             const files = Array.from(e.clipboardData.files);
@@ -1194,7 +1252,7 @@ export function Session({
             const pasted = e.clipboardData.getData('text/plain').replace(/\r\n/g, '\n');
             if (isLargePaste(pasted)) {
               e.preventDefault();
-              attachPaste(pasted);
+              guard(pasted, () => attachPaste(pasted));
             }
           }}
           labels={{

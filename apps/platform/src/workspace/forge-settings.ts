@@ -34,6 +34,7 @@ export type ForgeValues = {
   sounds: boolean;
   wholeEnv: boolean;
   notifications: boolean;
+  keepAwake: boolean;
 };
 /** What only a project has (D135): its working copy, how it is set up, run and checked; '' or [] is none. */
 export type ProjectCommands = {
@@ -88,6 +89,7 @@ export const FORGE_DEFAULTS: ForgeEffective = {
   sounds: true,
   wholeEnv: false,
   notifications: false,
+  keepAwake: true,
   exclude: [],
   setupCommand: '',
   devCommand: '',

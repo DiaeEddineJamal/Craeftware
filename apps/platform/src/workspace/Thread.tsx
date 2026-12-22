@@ -39,6 +39,7 @@ import { SentFiles, type SentFile } from './Attachments';
 import type { CliName } from './Choices';
 import { ImageViewer, type ViewedImage } from './ImageViewer';
 import { AI_MENTION } from './Mentions';
+import { TurnChanges, type Changed } from './TurnChanges';
 import { ProviderIcon } from './ProviderIcons';
 
 type ChangeKind = 'added' | 'changed' | 'deleted';
@@ -60,6 +61,8 @@ export type Turn = {
   kept?: boolean;
   /** Its Apply was undone (D129). */
   undone?: boolean;
+  /** What this turn alone changed (D158). */
+  changed?: Changed;
   /** Its AI's usage limit stopped it (D154). */
   limit?: boolean;
   model?: string;
@@ -740,9 +743,11 @@ export function SavedTurn({
   onImageRequest,
   busy,
   found,
+  cid,
 }: {
   turn: Turn;
   projectId: string;
+  cid?: string;
   run: string | null;
   onImageRequest?: ImageRequest;
   busy?: boolean;
@@ -811,6 +816,12 @@ export function SavedTurn({
           ) : (
             <ThinkingShimmer>{t('ai_st_thinking')}</ThinkingShimmer>
           )}
+          {turn.changed && cid ? (
+            <>
+              <span aria-hidden>·</span>
+              <TurnChanges projectId={projectId} cid={cid} turn={turn.id} changed={turn.changed} />
+            </>
+          ) : null}
           {turn.usage ? (
             <>
               <span aria-hidden>·</span>

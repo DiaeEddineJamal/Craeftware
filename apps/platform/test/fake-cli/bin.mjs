@@ -26,7 +26,7 @@ export function fakeAiEnv(only = ['claude', 'codex']) {
       ? [path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')]
       : ['/usr/bin', '/bin'];
   const PATH = [bin, path.dirname(process.execPath), ...system].join(path.delimiter);
-  const env = { ...process.env, PATH };
+  const env = { ...process.env, PATH, FRESCOKIT_KEEP_AWAKE: 'off' };
   if (process.platform === 'win32') env.Path = PATH;
   return { bin, env };
 }

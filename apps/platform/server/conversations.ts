@@ -51,6 +51,8 @@ export type Turn = {
   kept?: boolean;
   /** Its Apply was undone (D129). */
   undone?: boolean;
+  /** What this turn alone changed (D158), counted; the diff is a file beside the conversations. */
+  changed?: { files: number; added: number; removed: number };
   /** It failed on its AI's usage limit (D154). */
   limit?: boolean;
 };
