@@ -168,10 +168,11 @@ Done on 2026-12-22 on the second machine, in local commits: the branch `wizard-i
 
 ## 7. Left, in order
 
-1. **Full gate:** `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`, on a computer that is plugged in and quiet.
-2. **Open the demo in the built-in browser** (§3 point 5): a template project with its back office running, and a project from scratch for Sinopis. Then tell Luzi it is ready to test: Luzi is waiting for exactly that message.
-3. Push, once Luzi says so.
-4. Release 0.9.0, only on Luzi's word.
+Done on 2026-12-22: build, format, `npm run check` (1,266 tests passed, 4 skipped, Spring Boot included) and the 30 end-to-end tests in Edge (one only after its accessibility check was made to wait for a fade-in). The demo was opened with a template project and one from scratch.
+
+1. Luzi tests the demo, then what they find is fixed.
+2. Push, once Luzi says so.
+3. Release 0.9.0, only on Luzi's word.
 
 Known and left: signing in again after a session ends while editing loses what was not saved in the back office; the built pages in the bin have no limit of number; two filters on Submissions have a name that does not match their text; the Privacy tabs run past a phone's width in French; platform pages nest one `main` in another; the limits of D172.
 
