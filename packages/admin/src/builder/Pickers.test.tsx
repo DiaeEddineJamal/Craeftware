@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBuilder } from '@frescokit/schema';
-import { newQueryClient, Providers } from '@/app/App';
+import { newQueryClient, Providers } from '@/app/Providers';
 import { mockApi } from '@/test/render';
 import { BlockPicker } from './Pickers';
 

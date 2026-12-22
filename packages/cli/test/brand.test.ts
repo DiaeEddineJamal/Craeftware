@@ -2,6 +2,7 @@
  * The functions the platform's Brand screen is built on: what is in effect and why, checks, writing
  * custom/brand.json and custom/assets, and nothing outside them.
  */
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -84,7 +85,26 @@ describe('a project’s identity', () => {
     writeBrand(root, { radius: 1 }, SITE, { version });
     expect(problemsOf(() => writeBrand(root, { radius: 2 }, SITE, { version }))).toEqual([': changed_since']);
     expect(readBrand(root, SITE).brand.radius).toBe(1);
+    // said before anything else that is wrong: what this one lacks may be in the other version
+    expect(problemsOf(() => writeBrand(root, { logo: '/assets/none.png' }, SITE, { version }))).toEqual([
+      ': changed_since',
+    ]);
   });
+
+  it.runIf(process.platform === 'win32')(
+    'waits while another program holds the file, then saves',
+    async () => {
+      writeBrand(root, { radius: 1 }, SITE);
+      const script = `$f=[IO.File]::Open('${at('custom', 'brand.json')}','Open','Read','Read');[Console]::Out.WriteLine('held');Start-Sleep -Milliseconds 500;$f.Close()`;
+      const held = spawn('powershell', ['-NoProfile', '-Command', script], { windowsHide: true });
+      const closed = new Promise((r) => held.once('close', r));
+      await new Promise((r) => held.stdout.once('data', r));
+      expect(writeBrand(root, { radius: 2 }, SITE).brand.radius).toBe(2);
+      await closed;
+      expect(fs.readdirSync(at('custom')).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    },
+    30_000,
+  );
 
   it('reads a broken file without failing, and can replace it', () => {
     fs.writeFileSync(at('custom', 'brand.json'), '{ nope');
@@ -133,6 +153,12 @@ describe('attacks', () => {
       problemsOf(() => saveBrandAsset(root, 'favicon', { name: 'f.png', bytes: new Uint8Array(300_000) })),
     ).toEqual(['favicon: file_too_big']);
     expect(fs.existsSync(at('custom', 'assets'))).toBe(false);
+    // a file put there by hand is judged by its size before it is read
+    fs.mkdirSync(at('custom', 'assets'));
+    fs.writeFileSync(at('custom', 'assets', 'film.png'), '');
+    fs.truncateSync(at('custom', 'assets', 'film.png'), 50 * 1024 * 1024);
+    expect(checkBrand(root, { logo: '/assets/film.png' })[0]!.code).toBe('file_too_big');
+    expect(readBrandAsset(root, '/assets/film.png')).toBeNull();
   });
 
   it('does not follow a folder or a file that leads outside the project', () => {

@@ -15,8 +15,15 @@ const SVG_ADDRESS = /(?:^|[\s"'])(?:[\w-]+:)?(?:href|src)\s*=\s*(?:"([^"]*)"|'([
 const SVG_CSS_URL = /url\(\s*["']?\s*([^"')\s]*)/gi;
 const INSIDE = /^(#|data:image\/(png|jpeg|gif|webp)[;,]|$)/i;
 
+/**
+ * The line older drawing programs put first, `<!DOCTYPE svg PUBLIC "…" "…">`: it names a format and declares
+ * nothing (no `[ … ]`), and browsers don't fetch it. One of those is not looked at; any other is refused.
+ */
+const SVG_DOCTYPE = /<!doctype\s+svg(?:\s+(?:public|system)(?:\s+(?:"[^"<>[\]]*"|'[^'<>[\]]*')){1,2})?\s*>/i;
+
 /** Whether an SVG's text is a picture and nothing else: no code, nothing from elsewhere. */
-export function isPlainSvg(text: string): boolean {
+export function isPlainSvg(source: string): boolean {
+  const text = source.replace(SVG_DOCTYPE, ' ');
   if (SVG_UNSAFE.test(text)) return false;
   for (const m of text.matchAll(SVG_ADDRESS)) if (!INSIDE.test((m[1] ?? m[2] ?? m[3] ?? '').trim())) return false;
   for (const m of text.matchAll(SVG_CSS_URL)) if (!INSIDE.test(m[1]!)) return false;
@@ -103,7 +110,10 @@ export function checkBrandAsset(
     } catch {
       return { problem: brandProblem(path, 'file_content', { types: 'SVG' }) };
     }
-    const root = text.replace(/^\s*<\?xml[^>]*\?>/i, '').replace(/<!--[\s\S]*?-->/g, '');
+    const root = text
+      .replace(/^\s*<\?xml[^>]*\?>/i, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(SVG_DOCTYPE, ' ');
     if (text.includes('\0') || /encoding\s*=\s*["'](?!utf-?8)/i.test(text.slice(0, 200)))
       return { problem: brandProblem(path, 'file_content', { types: 'SVG' }) };
     if (!isPlainSvg(text)) return { problem: brandProblem(path, 'svg_unsafe') };

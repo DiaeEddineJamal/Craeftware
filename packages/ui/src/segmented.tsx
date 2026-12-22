@@ -14,7 +14,8 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string; lang?: string; mark?: ReactNode }[];
+  /** `icon`: shown instead of the label, which stays its name. */
+  options: { value: T; label: string; lang?: string; mark?: ReactNode; icon?: ReactNode }[];
   onChange(v: T): void;
   className?: string;
 }) {
@@ -30,13 +31,15 @@ export function Segmented<T extends string>({
           type="button"
           lang={o.lang}
           aria-pressed={o.value === value}
+          aria-label={o.icon ? o.label : undefined}
+          title={o.icon ? o.label : undefined}
           onClick={() => onChange(o.value)}
           className={cn(
             'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
             o.value === value && 'bg-background text-foreground shadow-sm',
           )}
         >
-          {o.label}
+          {o.icon ?? o.label}
           {o.mark}
         </button>
       ))}

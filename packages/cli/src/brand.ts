@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  BRAND_ASSETS,
   backOfficeMenu,
   BRAND_ASSET_PATHS,
   brandAssetName,
@@ -123,14 +124,25 @@ const menuOf = (site: BrandSite) =>
     ? backOfficeMenu({ collections: site.collections, settings: site.settings })
     : undefined;
 
-/** A picture or font of the project, for a preview: null when it is not a file in custom/assets. */
-export function readBrandAsset(root: string, address: string): { bytes: Uint8Array; contentType: string } | null {
+/** Where the file of an address is, its type and size, without reading it. */
+function assetFile(root: string, address: string): { file: string; contentType: string; size: number } | null {
   const name = brandAssetName(address);
   const dir = folder(root, 'custom/assets');
   if (!name || !dir) return null;
   const file = path.join(dir, name);
-  const type = TYPES[path.extname(name).slice(1).toLowerCase()];
-  return type && lstat(file)?.isFile() ? { bytes: fs.readFileSync(file), contentType: type } : null;
+  const contentType = TYPES[path.extname(name).slice(1).toLowerCase()];
+  const s = lstat(file);
+  return contentType && s?.isFile() ? { file, contentType, size: s.size } : null;
+}
+
+/** No use of a file accepts one larger: a film dropped in custom/assets is never read into memory. */
+const LARGEST = Math.max(...Object.values(BRAND_ASSETS).map((a) => a.maxBytes));
+
+/** A picture or font of the project, for a preview: null when it is not a file in custom/assets, or a huge one. */
+export function readBrandAsset(root: string, address: string): { bytes: Uint8Array; contentType: string } | null {
+  const found = assetFile(root, address);
+  if (!found || found.size > LARGEST) return null;
+  return { bytes: fs.readFileSync(found.file), contentType: found.contentType };
 }
 
 const at = (brand: BrandFile, dotted: string): unknown =>
@@ -141,9 +153,11 @@ function fileProblems(root: string, brand: BrandFile): BrandProblem[] {
   return (Object.entries(BRAND_ASSET_PATHS) as [BrandAssetKind, string][]).flatMap(([kind, where]) => {
     const address = at(brand, where);
     if (typeof address !== 'string' || !address.startsWith('/')) return [];
-    const found = readBrandAsset(root, address);
+    const found = assetFile(root, address);
     if (!found) return [brandProblem(where, 'file_missing')];
-    const checked = checkBrandAsset(kind, address, found.bytes, where);
+    const { maxBytes } = BRAND_ASSETS[kind];
+    if (found.size > maxBytes) return [brandProblem(where, 'file_too_big', { max: Math.round(maxBytes / 1024) })];
+    const checked = checkBrandAsset(kind, address, fs.readFileSync(found.file), where);
     return 'problem' in checked ? [checked.problem] : [];
   });
 }
@@ -181,12 +195,26 @@ export function checkBrand(root: string, file: unknown, site?: BrandSite): Brand
   return [...problems, ...fileProblems(root, brand)];
 }
 
-/** Replaces a file in one step: a reader sees the old one or the new one, never half of it. */
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+/**
+ * Replaces a file in one step: a reader sees the old one or the new one, never half of it. On Windows the
+ * step is refused while another program has the file open (an editor, an antivirus), for an instant: it is
+ * tried again for up to two seconds (DECISIONS.md D157).
+ */
 function replace(file: string, data: string | Uint8Array) {
   const temp = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   try {
     fs.writeFileSync(temp, data, { flag: 'wx' });
-    fs.renameSync(temp, file);
+    for (const end = Date.now() + 2000; ;)
+      try {
+        fs.renameSync(temp, file);
+        break;
+      } catch (e) {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? '') || Date.now() > end)
+          throw e;
+        Atomics.wait(pause, 0, 0, 20);
+      }
   } catch (e) {
     fs.rmSync(temp, { force: true });
     throw e;
@@ -199,11 +227,12 @@ function replace(file: string, data: string | Uint8Array) {
  * Throws a BrandError when anything is wrong, or when the file is no longer the one of `version`.
  */
 export function writeBrand(root: string, file: BrandFile, site: BrandSite, o: { version?: string } = {}): BrandState {
-  const problems = checkBrand(root, file, site);
-  if (problems.length) throw new BrandError(problems);
   const target = path.join(folder(root, 'custom')!, FILE);
+  // first: what else is wrong may only be so in the version that is no longer there
   if (o.version !== undefined && versionOf(readText(root)) !== o.version)
     throw new BrandError([brandProblem('', 'changed_since')]);
+  const problems = checkBrand(root, file, site);
+  if (problems.length) throw new BrandError(problems);
   plainFile(target);
   replace(target, JSON.stringify(parseBrandFile(file).brand, null, 2) + '\n');
   return readBrand(root, site);

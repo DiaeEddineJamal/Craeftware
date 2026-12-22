@@ -90,8 +90,8 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
       fs.writeFileSync(path.join(root, 'custom', 'assets', file), bytes);
     }
 
-    // the wizard's logo must be a picture and nothing else, like one saved later
-    if (o.site?.brand.logo) {
+    // the wizard's identity passes the same checks as one saved later: its logo is a picture and nothing else
+    if (o.site) {
       const problems = checkBrand(root, JSON.parse(brandSource(o.site)));
       if (problems.length) throw new BrandError(problems);
     }

@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
-import { newQueryClient, Providers } from '@/app/App';
+import { newQueryClient, Providers } from '@/app/Providers';
 
 type Handler = (body: any, url: URL, init: RequestInit) => [number, unknown] | unknown;
 

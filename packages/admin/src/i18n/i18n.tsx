@@ -3,8 +3,7 @@
  * Sets <html lang dir>, so the whole interface mirrors in Arabic (logical CSS does the rest).
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createTranslate, labelText, negotiateLocale, type Label } from '@frescokit/schema';
-import { pageLook } from '@/app/look';
+import { createTranslate, labelText, negotiateLocale, type BrandMenuEntry, type Label } from '@frescokit/schema';
 import { setApiLocale } from '@/api/client';
 import { messages, UI_LOCALES, type MessageKey, type UiLocale } from './messages';
 import { plural } from '@frescokit/ui/lib/plural';
@@ -30,12 +29,10 @@ export type I18n = {
   label(l: Label | undefined): string;
 };
 
-/** The client's own names for the menu's entries (custom/brand.json), used wherever the screen is named. */
-const NAMES = new Map((pageLook()?.menu ?? []).map((m) => [`nav_${m.key}`, m.label]));
-
 const Ctx = createContext<I18n | null>(null);
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+/** `menu`: the client's own names for the menu's entries (custom/brand.json), used wherever the screen is named. */
+export function I18nProvider({ menu, children }: { menu?: readonly BrandMenuEntry[]; children: ReactNode }) {
   const [locale, setState] = useState<UiLocale>(initialLocale);
   const dir = UI_LOCALES.find((l) => l.code === locale)!.dir;
   setApiLocale(locale);
@@ -47,15 +44,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, l);
     setState(l);
   }, []);
+  const names = useMemo(() => new Map((menu ?? []).map((m) => [`nav_${m.key}`, m.label])), [menu]);
   const value = useMemo<I18n>(
     () => ({
       locale,
       dir,
       setLocale,
-      t: (key, params) => NAMES.get(key)?.[locale] ?? plural(translate(key, locale, params), locale, params),
+      t: (key, params) => names.get(key)?.[locale] ?? plural(translate(key, locale, params), locale, params),
       label: (l) => labelText(l, locale, 'fr'),
     }),
-    [locale, dir, setLocale],
+    [locale, dir, setLocale, names],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

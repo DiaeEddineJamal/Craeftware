@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newQueryClient, Providers } from '@/app/App';
+import { newQueryClient, Providers } from '@/app/Providers';
 import { mockApi } from '@/test/render';
 import { hexColors, RichText } from './RichText';
 

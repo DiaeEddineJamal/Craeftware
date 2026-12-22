@@ -9,7 +9,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { Site } from '@frescokit/schema';
 import { readManifest } from '../src/core.js';
 import { create } from '../src/create.js';
-import { brandSource, checkSiteOptions, siteSource, type SiteOptions } from '../src/site-template.js';
+import {
+  brandSource,
+  checkSiteOptions,
+  siteBrandProblems,
+  siteSource,
+  type SiteOptions,
+} from '../src/site-template.js';
 
 // inside the repository, so the generated file resolves @frescokit/schema
 const tmp = fs.mkdtempSync(path.join(import.meta.dirname, '.generated-'));
@@ -79,6 +85,14 @@ describe('the wizard’s site definitions', () => {
   it('refuses a logo on another website: the back office could not show it', () => {
     const problems = checkSiteOptions({ ...base, brand: { primary: '#000000', logo: 'https://cdn.acme.ma/l.svg' } });
     expect(problems.join()).toContain('add the picture as a file');
+  });
+
+  it('refuses a name the Brand screen could not save again, even without a logo', () => {
+    const brand = { primary: '#000000' };
+    expect(checkSiteOptions({ ...base, brand, name: 'x'.repeat(81) }).join()).toContain('brand.name: A text of 80');
+    expect(checkSiteOptions({ ...base, brand, name: 'Acme\u202e' }).join()).toContain('brand.name');
+    expect(siteBrandProblems({ ...base, brand, name: 'x'.repeat(81) })).toMatchObject([{ path: 'name', code: 'text' }]);
+    expect(checkSiteOptions({ ...base, brand, name: 'x'.repeat(80) })).toEqual([]);
   });
 
   it('with nothing chosen, in one language: a home page and the always-on parts only', async () => {

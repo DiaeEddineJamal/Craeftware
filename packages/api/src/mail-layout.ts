@@ -24,7 +24,12 @@ const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const lines = (s: string) => esc(s).replace(/\r?\n/g, '<br>');
 
-export function mailLayout(site: Site, logo?: MailLogo): MailLayout {
+/** What it needs of a site: the platform's Brand screen draws the same message from a description of one. */
+export type MailSite = Pick<Site, 'brand' | 'defaultLocale'> & {
+  locale(code: string): { dir: 'ltr' | 'rtl' } | undefined;
+};
+
+export function mailLayout(site: MailSite, logo?: MailLogo): MailLayout {
   const { brand } = site;
   // on the message's white card: the same corrected colours as the back office's light theme
   const { accent, foreground, ink } = brandLook(brand).accents.light;

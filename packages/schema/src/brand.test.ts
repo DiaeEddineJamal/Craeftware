@@ -9,8 +9,12 @@ import {
   brandLook,
   checkBrandAsset,
   checkBrandFile,
+  clientFont,
   contrast,
+  initialIcon,
   isPlainSvg,
+  mailLogos,
+  menuLabel,
   mergeBrand,
   parseBrandFile,
   parseColor,
@@ -195,6 +199,14 @@ describe('the files', () => {
     );
   });
 
+  it('takes the SVG of an older drawing program, whose first line names a format', () => {
+    const illustrator =
+      '<?xml version="1.0" encoding="utf-8"?>\r\n<!-- Generator: Adobe Illustrator 19.0.0 -->\r\n' +
+      '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\r\n' +
+      '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z"/></svg>';
+    expect(why(checkBrandAsset('logo', 'l.svg', new TextEncoder().encode(illustrator)))).toBe('svg');
+  });
+
   it('refuses an SVG that runs or loads anything', () => {
     expect(why(checkBrandAsset('logo', 'l.svg', svg('<defs><path id="a"/></defs><use href="#a"/>')))).toBe('svg');
     expect(why(checkBrandAsset('logo', 'l.svg', svg('<g fill="url(#g)" style="fill:url(#g)"/>')))).toBe('svg');
@@ -215,6 +227,14 @@ describe('the files', () => {
     ])
       expect(why(checkBrandAsset('logo', 'l.svg', svg(x))), x).toBe('svg_unsafe');
     expect(isPlainSvg('<!DOCTYPE svg [<!ENTITY x "y">]><svg/>')).toBe(false);
+    for (const x of [
+      '<!DOCTYPE svg PUBLIC "a" "b" [<!ENTITY x "y">]><svg/>',
+      '<!DOCTYPE svg SYSTEM "a"><!DOCTYPE svg SYSTEM "b"><svg/>',
+      '<!DOCTYPE html><svg/>',
+      '<!DOCTYPE svg PUBLIC "a" "b"><svg onload="alert(1)"/>',
+      '<!DOCTYPE svg PUBLIC "<script>" "b"><svg/>',
+    ])
+      expect(isPlainSvg(x), x).toBe(false);
     // UTF-16 would hide a script from a check that reads UTF-8
     const utf16 = Uint8Array.from([0xff, 0xfe, ...[...'<svg><script/></svg>'].flatMap((c) => [c.charCodeAt(0), 0])]);
     expect(why(checkBrandAsset('logo', 'l.svg', utf16))).toBe('file_content');
@@ -231,5 +251,37 @@ describe('the files', () => {
     expect(woff2Info(font('@fontsource/tajawal/files/tajawal-latin-400-normal.woff2'))).toEqual({ variable: false });
     expect(why(checkBrandAsset('font', 'f.woff2', cairo))).toBe('woff2');
     expect(why(checkBrandAsset('font', 'f.woff2', cairo.subarray(0, 2000)))).toBe('file_content');
+  });
+});
+
+describe('what the back office and the platform’s preview draw alike', () => {
+  it('names an entry in the languages the client named it, and keeps the others', () => {
+    const menu = [{ key: 'collection:news', label: { fr: 'Journal' } }];
+    expect(menuLabel(menu, 'collection:news', { fr: 'Actualités', en: 'News' })).toEqual({ fr: 'Journal', en: 'News' });
+    expect(menuLabel(menu, 'collection:news', 'News')).toEqual({ fr: 'Journal', en: 'News', ar: 'News' });
+    expect(menuLabel(menu, 'collection:jobs', 'Jobs')).toBe('Jobs');
+    expect(menuLabel(undefined, 'collection:jobs', 'Jobs')).toBe('Jobs');
+  });
+
+  it('writes the client’s font over the usual one, with weights only when the file has them', () => {
+    const f = clientFont('/assets/f.woff2', true);
+    expect(f.family).toBe("'Client Font', 'Geist Variable', 'IBM Plex Sans Arabic'");
+    expect(f.fontFace).toContain('url("/assets/f.woff2") format("woff2");font-weight:100 900;');
+    expect(clientFont('/assets/f.woff2', false).fontFace).not.toContain('font-weight');
+  });
+
+  it('gives a tab icon from the name and the colour, with nothing of the name left as code', () => {
+    const icon = decodeURIComponent(initialIcon(brandLook({ name: '<b>', colors: { primary: '#0f766e' } })));
+    expect(icon).toContain('fill="#0f766e"');
+    expect(icon).toContain('>&lt;</text>');
+  });
+
+  it('an e-mail’s logo: its own, else a logo mail apps can show', () => {
+    const logo = '/assets/l.png';
+    expect(mailLogos({ name: 'A', logo, email: { logo: '/assets/m.jpg' } }).map((m) => m.address)).toEqual([
+      '/assets/m.jpg',
+      logo,
+    ]);
+    expect(mailLogos({ name: 'A', logo: '/assets/l.svg' })).toEqual([]);
   });
 });

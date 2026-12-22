@@ -224,6 +224,16 @@ export function backOfficeMenu(site: {
   ];
 }
 
+/** An entry's name with the client's own over it, wherever the screen is named (the menu, its page, a dialog). */
+export function menuLabel(menu: readonly BrandMenuEntry[] | undefined, key: string, label: Label): Label {
+  const names = menu?.find((m) => m.key === key)?.label;
+  if (!names) return label;
+  return {
+    ...(typeof label === 'string' ? Object.fromEntries(ENGINE_LOCALES.map((l) => [l, label])) : label),
+    ...names,
+  };
+}
+
 // ---- checks
 
 const CATALOGUE = {
@@ -356,7 +366,8 @@ export const brandProblem = (
   message: Object.fromEntries(ENGINE_LOCALES.map((l) => [l, t(code, l, params)])) as Record<UiLocale, string>,
 });
 
-const TEXT_MAX = { name: 80, title: 90, text: 300, menu: 40, footer: 300 };
+/** The longest text of each kind, for a form to stop at. */
+export const BRAND_TEXT_MAX = { name: 80, title: 90, text: 300, menu: 40, footer: 300 };
 // eslint-disable-next-line no-control-regex
 const BAD_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f\u2028-\u202e\u2066-\u2069]/;
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -432,7 +443,7 @@ export function parseBrandFile(
     };
 
   const brand = object({
-    name: line(TEXT_MAX.name, true),
+    name: line(BRAND_TEXT_MAX.name, true),
     logo: file('logo'),
     logoDark: file('logoDark'),
     favicon: file('favicon'),
@@ -455,7 +466,11 @@ export function parseBrandFile(
     },
     radius: (v, path) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 20 ? v : bad(path, 'radius')),
     theme: (v, path) => (v === 'light' || v === 'dark' || v === 'system' ? v : bad(path, 'theme')),
-    signIn: object({ title: text(TEXT_MAX.title), text: text(TEXT_MAX.text, true), image: file('signInImage') }),
+    signIn: object({
+      title: text(BRAND_TEXT_MAX.title),
+      text: text(BRAND_TEXT_MAX.text, true),
+      image: file('signInImage'),
+    }),
     menu: (v, path) => {
       if (!Array.isArray(v) || v.length > 200) return bad(path, 'menu');
       const seen = new Set<string>();
@@ -470,7 +485,8 @@ export function parseBrandFile(
         seen.add(key);
         if (hidden !== undefined && hidden !== null && typeof hidden !== 'boolean') bad(`${at}.hidden`, 'menu');
         if (hidden === true && key === 'dashboard') bad(`${at}.hidden`, 'menu_dashboard');
-        const names = label == null ? undefined : (text(TEXT_MAX.menu)(label, `${at}.label`) as UiText | undefined);
+        const names =
+          label == null ? undefined : (text(BRAND_TEXT_MAX.menu)(label, `${at}.label`) as UiText | undefined);
         out.push({
           key,
           ...(names && Object.keys(names).length ? { label: names } : {}),
@@ -482,10 +498,10 @@ export function parseBrandFile(
     email: object({
       senderName: (v, path) =>
         typeof v === 'string' && /[<>"]/.test(v)
-          ? bad(path, 'text', { max: TEXT_MAX.name })
-          : line(TEXT_MAX.name)(v, path),
+          ? bad(path, 'text', { max: BRAND_TEXT_MAX.name })
+          : line(BRAND_TEXT_MAX.name)(v, path),
       logo: file('emailLogo'),
-      footer: text(TEXT_MAX.footer, true),
+      footer: text(BRAND_TEXT_MAX.footer, true),
     }),
   })(input, '');
   return { brand: (brand as BrandFile | undefined) ?? {}, problems };
@@ -614,3 +630,34 @@ export function brandLook(brand: Brand): BrandLook {
     menu: brand.menu ?? [],
   };
 }
+
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** The tab's icon of a client who gave none, as a data address: the initial on their colour, as in the menu. */
+export function initialIcon({ name, accents }: Pick<BrandLook, 'name' | 'accents'>): string {
+  const { accent, foreground } = accents.light;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${accent}"/>` +
+    `<text x="16" y="22" font-family="sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="${foreground}">${esc([...name.trim()][0] ?? '')}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const CLIENT_FONT = "'Client Font'";
+/** A client's own font at an address: its family, before the usual one for the letters it lacks, and its CSS rule. */
+export function clientFont(address: string, variable: boolean): { family: string; fontFace: string } {
+  const weight = variable ? 'font-weight:100 900;' : '';
+  return {
+    family: `${CLIENT_FONT}, ${BRAND_FONTS[0]!.family}`,
+    fontFace: `@font-face{font-family:${CLIENT_FONT};src:url("${address}") format("woff2");${weight}font-display:block}`,
+  };
+}
+
+/**
+ * The files an e-mail's logo may come from, first choice first: the brand's e-mail logo, else its logo when
+ * it is a PNG or JPEG (mail apps show neither SVG nor WebP). None: the name is written.
+ */
+export const mailLogos = (brand: Brand): { kind: BrandAssetKind; address: string }[] => [
+  ...(brand.email?.logo ? [{ kind: 'emailLogo' as const, address: brand.email.logo }] : []),
+  ...(brand.logo && /\.(png|jpe?g)$/i.test(brand.logo) ? [{ kind: 'logo' as const, address: brand.logo }] : []),
+];

@@ -25,7 +25,7 @@ import { body, fail, label, messageLocale, need, param, runBefore, type Ctx } fr
 import { refuse, sectionProblems } from '../security/addresses.js';
 import { changedKeys } from '../security/audit.js';
 import { can } from '../security/rbac.js';
-import { addressProblems, ENGINE_LOCALES, fieldLabels, labelText, type Field, type Label } from '@frescokit/schema';
+import { addressProblems, fieldLabels, labelText, menuLabel, type Field, type Label } from '@frescokit/schema';
 import type { BlockStore } from './custom-pages.js';
 
 export function contentRoutes(
@@ -53,15 +53,10 @@ export function contentRoutes(
   });
 
   /** A collection or a settings group under the name the client's brand gives it, in the languages it does. */
-  const named = <T extends { label: Label }>(key: string, def: T): T => {
-    const names = site.brand.menu?.find((m) => m.key === key)?.label;
-    if (!names) return def;
-    const own =
-      typeof def.label === 'string'
-        ? Object.fromEntries(ENGINE_LOCALES.map((l) => [l, def.label as string]))
-        : def.label;
-    return { ...def, label: { ...own, ...names } };
-  };
+  const named = <T extends { label: Label }>(key: string, def: T): T => ({
+    ...def,
+    label: menuLabel(site.brand.menu, key, def.label),
+  });
 
   /** The site definition, for the back office to build its forms and menus. */
   r.get('/schema', (_req, res) => {

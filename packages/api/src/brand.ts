@@ -14,6 +14,9 @@ import {
   brandAssetName,
   brandLook,
   checkBrandAsset,
+  clientFont,
+  initialIcon,
+  mailLogos,
   mergeBrand,
   parseBrandFile,
   woff2Info,
@@ -42,7 +45,6 @@ export const publicBrand = ({ name, logo, logoDark, favicon, colors, font, radiu
 });
 
 const MAX_FILE = 256 * 1024;
-const FONT = "'Client Font'";
 
 function readBrandFile(file: string | undefined, menuKeys: string[], log: Logger): BrandFile {
   if (!file) return {};
@@ -116,19 +118,13 @@ export function loadBrand(site: Site, o: { file?: string; assets?: string; log: 
   let fontFace = '';
   if ('file' in look.font) {
     const found = asset('font', look.font.file);
-    const fallback = brandLook({ name: brand.name }).font as { family: string };
-    family = found ? `${FONT}, ${fallback.family}` : fallback.family;
-    if (found) {
-      const weight = woff2Info(found.bytes)?.variable ? 'font-weight:100 900;' : '';
-      fontFace = `@font-face{font-family:${FONT};src:url("${found.address}") format("woff2");${weight}font-display:block}`;
-    }
+    if (found) ({ family, fontFace } = clientFont(found.address, !!woff2Info(found.bytes)?.variable));
+    else family = (brandLook({ name: brand.name }).font as { family: string }).family;
   }
 
-  // mail apps show neither SVG nor WebP: the brand's e-mail logo, else its logo when it is a PNG or JPEG
-  const raster = /\.(png|jpe?g)$/i;
-  const mail =
-    asset('emailLogo', brand.email?.logo) ??
-    (brand.logo && raster.test(brand.logo) && logo ? asset('logo', brand.logo) : null);
+  let mail: ReturnType<typeof asset> = null;
+  // a logo already found wrong is not read, and named in the log, a second time
+  for (const m of mailLogos(brand)) if (m.kind !== 'logo' || logo) mail ??= asset(m.kind, m.address);
   const emailLogo = mail
     ? { content: mail.bytes, contentType: /\.png\?/i.test(mail.address) ? 'image/png' : 'image/jpeg' }
     : undefined;
@@ -151,15 +147,6 @@ export function loadBrand(site: Site, o: { file?: string; assets?: string; log: 
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
-/** The tab's icon of a client who gave none: the initial on their colour, as in the menu. */
-function initialIcon({ name, accents }: ClientLook): string {
-  const { accent, foreground } = accents.light;
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${accent}"/>` +
-    `<text x="16" y="22" font-family="sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="${foreground}">${esc([...name.trim()][0] ?? '')}</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
 
 /**
  * Puts the identity in the back office's page before it leaves: title, icon, colours, font and corners as

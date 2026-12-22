@@ -8,7 +8,7 @@
  * modules (sign-in, media, privacy, team, the page builder). To choose: a news collection, a
  * contact form, a newsletter.
  */
-import { brandFont, checkBrandFile, type BrandFile } from '@frescokit/schema';
+import { brandFont, checkBrandFile, type BrandFile, type BrandProblem } from '@frescokit/schema';
 import { CliError } from './core.js';
 
 export const LOCALES = {
@@ -34,6 +34,20 @@ export type SiteOptions = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/** The client's identity in the wizard's choices, as custom/brand.json takes it. */
+const brandOf = (o: SiteOptions): BrandFile => {
+  // a font the back office doesn't carry stays in the site definition alone, for whoever builds the site
+  const font = brandFont(o.brand?.font)?.key;
+  return {
+    name: String(o.name ?? '').trim(),
+    ...(o.brand?.logo?.trim() ? { logo: o.brand.logo.trim() } : {}),
+    colors: { primary: String(o.brand?.primary ?? '').toLowerCase() },
+    ...(font ? { font } : {}),
+  };
+};
+/** What the identity would be refused for, field by field, in the three languages. */
+export const siteBrandProblems = (o: SiteOptions): BrandProblem[] => checkBrandFile(brandOf(o));
+
 /** What is wrong with the options, if anything. */
 export function checkSiteOptions(o: SiteOptions): string[] {
   const problems: string[] = [];
@@ -42,27 +56,16 @@ export function checkSiteOptions(o: SiteOptions): string[] {
   if (!o.locales?.includes(o.defaultLocale)) problems.push('defaultLocale must be one of the locales');
   if (o.modules?.some((m) => !MODULES.includes(m))) problems.push(`modules: choose among ${MODULES.join(', ')}`);
   if (!/^#[0-9a-f]{6}$/i.test(o.brand?.primary ?? '')) problems.push('brand.primary: a colour like #2563eb');
-  if (o.brand?.logo?.trim())
-    for (const p of checkBrandFile({ logo: o.brand.logo.trim() })) problems.push(`brand.logo: ${p.message.en}`);
+  // the same checks as the Brand screen's: a project must not start with an identity it could not save again
+  for (const p of siteBrandProblems(o))
+    if (p.path !== 'colors.primary' && p.code !== 'required') problems.push(`brand.${p.path}: ${p.message.en}`);
   if (!o.privacy?.address?.trim()) problems.push('privacy.address is required');
   if (!EMAIL.test(o.privacy?.email ?? '')) problems.push('privacy.email: an e-mail address');
   return problems;
 }
 
-/**
- * custom/brand.json: the client's identity from the wizard's choices. A font the back office doesn't
- * carry stays in the site definition alone, for whoever builds the site.
- */
-export function brandSource(o: SiteOptions): string {
-  const font = brandFont(o.brand.font)?.key;
-  const brand: BrandFile = {
-    name: o.name.trim().slice(0, 80),
-    ...(o.brand.logo?.trim() ? { logo: o.brand.logo.trim() } : {}),
-    colors: { primary: o.brand.primary.toLowerCase() },
-    ...(font ? { font } : {}),
-  };
-  return JSON.stringify(brand, null, 2) + '\n';
-}
+/** custom/brand.json: the client's identity from the wizard's choices. */
+export const brandSource = (o: SiteOptions): string => JSON.stringify(brandOf(o), null, 2) + '\n';
 
 /** Generate custom/site/index.ts. */
 export function siteSource(o: SiteOptions): string {
