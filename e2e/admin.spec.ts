@@ -45,19 +45,60 @@ test('signs in with the e-mailed code, into an httpOnly session', async () => {
   await accessible(page);
 });
 
-test('edits the home page in Arabic, right to left, and the site reads it', async () => {
+test('edits the home page in Arabic, right to left, and the site changes on Publish', async () => {
   await page.goto('pages/home?lang=ar');
   const title = page.getByLabel('Titre').first();
   await expect(title).toHaveAttribute('dir', 'rtl');
   await title.fill('مرحبا بكم في الموقع');
   await page.keyboard.press('Control+s');
   await expect(page.getByRole('button', { name: 'Enregistré' })).toBeVisible();
-  const r = await page.request.get('/api/public/pages/home?locale=ar');
-  expect((await r.json()).data.hero.title).toBe('مرحبا بكم في الموقع');
+  await expect(page.getByText('Modifications non publiées')).toBeVisible();
+  const online = async () =>
+    (await (await page.request.get('/api/public/pages/home?locale=ar')).json()).data.hero.title;
+  expect(await online()).toBe('أهلا وسهلا');
+  await page.getByRole('button', { name: 'Publier' }).click();
+  await expect(page.getByRole('button', { name: 'Publié' })).toBeVisible();
+  expect(await online()).toBe('مرحبا بكم في الموقع');
   // the other languages are kept (one-language saves, D17)
   const fr = await page.request.get('/api/public/pages/home?locale=fr');
   expect((await fr.json()).data.hero.title).toBe('Bienvenue');
   await accessible(page);
+});
+
+test('previews the page as it is typed, in the language edited, without saving it', async () => {
+  await page.goto('pages/home?lang=ar');
+  await page.getByRole('button', { name: 'Aperçu' }).click();
+  const site = page.frameLocator('iframe[title="Aperçu"][aria-hidden="false"]');
+  await expect(site.locator('html')).toHaveAttribute('dir', 'rtl');
+  const title = page.getByLabel('Titre').first();
+  for (const text of ['عنوان أول', 'عنوان ثان']) {
+    await title.fill(text);
+    await expect(site.getByRole('heading', { name: text })).toBeVisible();
+  }
+  const saved = await (await page.request.get('/api/admin/pages/home?locale=ar')).json();
+  expect(saved.data.hero.title).toBe('مرحبا بكم في الموقع');
+  // left without saving
+  await page.getByRole('button', { name: 'Plus d’actions' }).click();
+  await page.getByRole('menuitem', { name: 'Abandonner les modifications' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Abandonner les modifications' }).click();
+  await expect(title).toHaveValue('مرحبا بكم في الموقع');
+});
+
+test('warns the second of two people who edit the same page', async () => {
+  await page.goto('pages/home');
+  const title = page.getByLabel('Titre').first();
+  await expect(title).toHaveValue('Bienvenue');
+  await page.request.put('/api/admin/pages/home?locale=fr', {
+    headers: { origin: new URL(page.url()).origin },
+    data: { data: { hero: { title: 'Écrit ailleurs' }, news: { title: '', items: [] } } },
+  });
+  await title.fill('Écrit ici');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Quelqu’un d’autre a modifié ce contenu' });
+  await expect(dialog).toContainText('Bandeau › Titre');
+  await accessible(page);
+  await dialog.getByRole('button', { name: 'Prendre sa version' }).click();
+  await expect(title).toHaveValue('Écrit ailleurs');
 });
 
 test('mirrors the whole interface in Arabic', async () => {
@@ -87,13 +128,49 @@ test('reads well in dark mode, on #191919', async () => {
   await page.evaluate(() => localStorage.setItem('fk-admin-theme', 'light'));
 });
 
-test('creates a news item and finds it in the list', async () => {
+test('creates a news item, publishes it, and finds it again in the bin once deleted', async () => {
   await page.goto('collections/news/new');
   await page.getByLabel('Titre').first().fill('Une première actualité');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page).toHaveURL(/collections\/news\/\d+/);
+  const online = async () => (await page.request.get('/api/public/collections/news/une-premiere-actualite')).status();
+  expect(await online()).toBe(404);
+  await page.getByRole('button', { name: 'Publier' }).click();
+  await expect(page.getByRole('button', { name: 'Publié' })).toBeVisible();
+  expect(await online()).toBe(200);
   await page.goto('collections/news');
-  await expect(page.getByText('Une première actualité')).toBeVisible();
+  await page.getByRole('button', { name: 'Actions pour « Une première actualité »' }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Supprimer' }).click();
+  await expect(page.getByRole('link', { name: 'Une première actualité' })).toHaveCount(0);
+  await page.goto('bin');
+  await page.getByRole('button', { name: 'Restaurer « Une première actualité »' }).click();
+  await expect(page.getByText('La corbeille est vide')).toBeVisible();
+  await page.goto('collections/news');
+  await expect(page.getByRole('link', { name: 'Une première actualité' })).toBeVisible();
+  // back, but not online
+  expect(await online()).toBe(404);
+  await accessible(page);
+});
+
+test('edits and publishes from a phone', async () => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('');
+  await page.getByRole('button', { name: 'Ouvrir le menu' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Pages', exact: true }).click();
+  await page.getByRole('link', { name: /^Contact/ }).click();
+  await page.getByLabel('Titre').first().fill('Nous écrire');
+  for (const name of ['Enregistrer', 'Publier', 'Aperçu']) {
+    const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(box.x, name).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(375);
+    expect(box.y + box.height, name).toBeLessThanOrEqual(812);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await accessible(page);
+  await page.getByRole('button', { name: 'Publier' }).click();
+  await expect(page.getByRole('button', { name: 'Publié' })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
 });
 
 test('builds a new page from a template and saves a block', async () => {

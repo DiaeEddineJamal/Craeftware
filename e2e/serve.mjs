@@ -1,11 +1,13 @@
 /*
  * The server the end-to-end tests run against: the starter site (fr / en / ar) and the built back
- * office at /admin, on a fresh database. Sign-in codes are on; e-mails go to a file the tests read.
+ * office at /admin, on a fresh database, and a stand-in for the client's public site, which shows the
+ * drafts it is asked for (docs/preview-protocol.md). Sign-in codes are on; e-mails go to a file the tests read.
  * Locally the database is an embedded Postgres; CI passes E2E_DATABASE_URL (its Postgres service).
  * Run `npm run build` first.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
@@ -17,6 +19,8 @@ const state = process.env.E2E_STATE ?? path.join(os.tmpdir(), 'frescokit-e2e');
 fs.rmSync(state, { recursive: true, force: true });
 fs.mkdirSync(state, { recursive: true });
 const port = Number(process.env.E2E_PORT ?? 4300);
+const sitePort = Number(process.env.E2E_SITE_PORT ?? 4305);
+const siteUrl = `http://localhost:${sitePort}`;
 
 let embedded;
 let adminUrl = process.env.E2E_DATABASE_URL;
@@ -59,14 +63,35 @@ const api = createApi(site, {
   },
   storage: localDiskStorage({ dir: path.join(state, 'uploads') }),
   admin: { dir: adminDir },
+  siteUrl,
   submissions: { perIp: 100, global: 1000, windowMs: 60_000 },
   logger: { log: () => {}, warn: console.warn, error: console.error },
 });
 await api.migrate();
 await api.seed({ admin });
 const server = api.app.listen(port, () => console.log(`e2e server on http://localhost:${port}`));
+// the client's site: its menu and the page's title, from the public API, with the draft it is given
+const text = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const publicSite = http.createServer(async (req, res) => {
+  const u = new URL(req.url, siteUrl);
+  const draft = u.searchParams.get('fk-draft');
+  const read = async (p) => {
+    const r = await fetch(`http://localhost:${port}/api/public/${p}${draft ? `?draft=${draft}` : ''}`);
+    return r.ok ? r.json() : null;
+  };
+  const [boot, page] = await Promise.all([
+    read('bootstrap'),
+    read(u.pathname === '/preview' ? `custom-pages/preview/${u.searchParams.get('t')}` : 'pages/home'),
+  ]);
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.end(`<!doctype html><html lang="${text(boot?.locale)}" dir="${text(boot?.dir)}"><title>Site</title>
+<nav>${(boot?.settings.header.nav ?? []).map((l) => `<a href="#">${text(l.label)}</a>`).join(' ')}</nav>
+<h1>${text(page?.data?.hero.title ?? page?.title)}</h1></html>`);
+});
+publicSite.listen(sitePort, '127.0.0.1');
 const stop = async () => {
   server.close();
+  publicSite.close();
   await api.close();
   await embedded?.stop();
   process.exit(0);
