@@ -2,6 +2,22 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## Next version
+
+**Drafts and Publish everywhere.** Saving a page, a settings group, a collection item or a built page keeps a draft; the public site changes only on Publish.
+
+- **Migration 5** (`drafts`): adds the drafts beside what is online. What was published stays published, what was a draft stays one; nothing to publish again after the upgrade. An item taken off the site is told from one never published by the activity log.
+- **New admin routes**: `POST …/publish` and `…/discard` for `/pages/:slug`, `/settings/:key`, `/collections/:name/:id` and `/custom-pages/:id`, and `…/unpublish` for the last two. A page's texts, SEO and added blocks (`/page-blocks/:slug`, every language) are published together. No new permission: who may edit something may publish it.
+- **`PUT` and `POST` save a draft.** For a collection item (`_published`) and a built page (`published`), `true` still publishes at once and `false` takes off the site. **A script that creates items without `_published` now creates drafts**: send `_published: true`. A script that writes pages or settings must call `/publish` after.
+- **Two people editing**: a read gives `base` (`_base` for an item); sent back with a save or a publication, it answers 409 (`code: 'edit_conflict'`, with `by`, `at`, `changes` and the new `base`) when someone else saved in between. A script that reads an item and sends it back whole carries `_base` with it; leave it out to overwrite.
+- **Hooks** (docs/hooks.md): `entry.beforeSave`, `page.beforeSave` and `settings.beforeSave` run when a draft is saved and again on Publish, with `published` saying which (new for pages and settings). `page.afterSave` and `settings.afterSave` run on Publish only, and `entry.afterSave` no longer runs for a draft of an item that is online: they still mean "this is what the site shows". `entry.beforePublish` and `customPage.beforePublish` run, as before, when something that was off the site goes online.
+- **Versions**: each save keeps one, with what changed, its language and the SEO; the first save keeps the original too. `GET /revisions/…` gives `changes`, `locale`, `original`, `published` and `current`.
+- **The bin**: `GET /bin`, `POST /bin/:id/restore` for deleted items and built pages, what older versions deleted included.
+- **Previews**: `POST /preview` replaces `/pages/:slug/draft` and `/custom-pages/preview`, for pages, items, settings and built pages. The public API takes `?draft=<token>` on `/bootstrap`, `/pages/:slug`, `/collections/:name` and `/collections/:name/:slug`, answers in the language edited when the request names none, and forbids caching.
+- **Links to built pages** go where the site's own menu and footer hold links: a flat list of footer links works, not only columns.
+- `GET /links`: what the back office's link picker offers.
+- To do: check hooks that relied on `page.afterSave` or `settings.afterSave` at each save, and scripts that write content. In the site's front end, pass `fk-draft` on to every public request as `draft`, and show the language in `fk-locale` (docs/preview-protocol.md).
+
 ## 0.9.0
 
 The back office's security, after an audit that attacked a generated project.

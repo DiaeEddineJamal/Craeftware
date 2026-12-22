@@ -2,6 +2,16 @@
 
 Newest first. Each version says what changed and what a client project must do.
 
+## Next version
+
+- **Draft, Preview, Publish** in every editor, with where the content is in words: online, unpublished changes, never published, taken off the site.
+- A preview that follows each edit, in the language edited, for pages, news, the menu and footer, and built pages, at every width. It says so when the site doesn't show drafts.
+- The back office works on a phone and a tablet.
+- A warning when someone else changed the same content, versions that say what changed, and a bin (Corbeille) that gives back deleted items and pages.
+- One link picker everywhere; links to a built page at the top level of the menu.
+- Blocks added to a page are reached from the page and the list of pages, and edited on an outline when the site has no live canvas.
+- Needs the matching `@frescokit/api`.
+
 ## 0.8.0
 
 - "Sign out everywhere" in My account. Changing the password says the other sessions are signed out. New passwords take 12 characters.
