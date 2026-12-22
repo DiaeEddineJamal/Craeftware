@@ -2,6 +2,7 @@
  * The back office end to end, in a real browser, against the starter site (fr / en / ar) served by
  * e2e/serve.mjs (DECISIONS.md D32). One signed-in session runs through the screens in order.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -10,10 +11,12 @@ import { expect, test, type Page } from '@playwright/test';
 const state = process.env.E2E_STATE!;
 const admin = () =>
   JSON.parse(fs.readFileSync(path.join(state, 'admin.json'), 'utf8')) as { email: string; password: string };
-const lastCode = () => {
-  const mails = JSON.parse(fs.readFileSync(path.join(state, 'mail.json'), 'utf8')) as { text: string }[];
-  return /\b(\d{6})\b/.exec(mails.at(-1)!.text)![1]!;
-};
+const lastMail = () =>
+  (JSON.parse(fs.readFileSync(path.join(state, 'mail.json'), 'utf8')) as { to: string; text: string }[]).at(-1)!;
+const lastCode = () => /\b(\d{6})\b/.exec(lastMail().text)![1]!;
+const lastLink = () => /https?:\/\/\S+#token=\S+/.exec(lastMail().text)![0];
+/** The same server with a client's identity (e2e/serve.mjs). */
+const branded = `http://localhost:${process.env.E2E_BRAND_PORT ?? 4306}/admin/`;
 
 test.describe.configure({ mode: 'serial' });
 let page: Page;
@@ -174,7 +177,7 @@ test('edits and publishes from a phone', async () => {
 });
 
 test('builds a new page from a template and saves a block', async () => {
-  await page.goto('custom-pages');
+  await page.goto('pages');
   await page.getByRole('button', { name: 'Nouvelle page' }).click();
   await page.getByLabel('Titre de la page').fill('Notre équipe');
   await page.getByRole('button', { name: 'Créer' }).click();
@@ -208,7 +211,7 @@ async function publishedBlocks() {
 }
 
 test('adds a FAQ to a page, moves a question with the keyboard, and publishes it', async () => {
-  await page.goto('custom-pages');
+  await page.goto('pages');
   await page.getByRole('button', { name: 'Nouvelle page' }).click();
   await page.getByLabel('Titre de la page').fill('Aide');
   await page.getByRole('button', { name: 'Créer' }).click();
@@ -246,7 +249,7 @@ test('puts a video of the library in a hero, and publishes it', async () => {
     Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex'),
     Buffer.alloc(2000),
   ]);
-  await page.goto('custom-pages');
+  await page.goto('pages');
   await page.getByRole('button', { name: 'Nouvelle page' }).click();
   await page.getByLabel('Titre de la page').fill('Accueil en vidéo');
   await page.getByText('Page d’accueil', { exact: true }).click();
@@ -280,4 +283,99 @@ test('finds and erases a person’s data (law 09-08)', async () => {
   // the toast (its screen-reader copy says it again outside the region)
   await expect(page.getByRole('region', { name: 'Notifications' }).getByText(/1 supprimé/)).toBeVisible();
   await expect(page.getByText('Aucune donnée pour cette adresse.')).toBeVisible();
+});
+
+test('lists every page once, and the old address of built pages leads there', async () => {
+  await page.goto('custom-pages');
+  await expect(page).toHaveURL(/\/admin\/pages$/);
+  await expect(page.getByRole('link', { name: /^Contact/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Aide/ })).toBeVisible();
+  await accessible(page);
+});
+
+test('says what was done in sentences, by kind, with the way to it', async () => {
+  await page.goto('activity');
+  const line = page.getByRole('listitem').filter({ hasText: 'E2E a publié la page Contact' });
+  await expect(line.first()).toBeVisible();
+  await accessible(page);
+  await line.first().getByRole('link', { name: 'Contact' }).click();
+  await expect(page).toHaveURL(/pages\/contact$/);
+});
+
+test('invites a colleague, who chooses a password, forgets it and chooses another', async ({ browser, baseURL }) => {
+  await page.goto('team');
+  await page.getByRole('button', { name: 'Inviter par e-mail' }).click();
+  await page.getByRole('dialog').getByLabel('E-mail').fill('sara@example.test');
+  await page.getByRole('dialog').getByRole('button', { name: 'Envoyer l’invitation' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(lastMail().to).toBe('sara@example.test');
+
+  const hers = await (await browser.newContext({ baseURL, locale: 'fr-FR' })).newPage();
+  const enter = async (password: string) => {
+    await hers.getByLabel('E-mail').fill('sara@example.test');
+    await hers.getByLabel('Mot de passe', { exact: true }).fill(password);
+    await hers.getByRole('button', { name: 'Continuer' }).click();
+  };
+  const [first, second] = [0, 1].map(() => crypto.randomBytes(12).toString('base64url')) as [string, string];
+  const invitation = lastLink();
+  await hers.goto(invitation);
+  // the secret leaves the address at once
+  await expect(hers).toHaveURL(/invitation$/);
+  await hers.getByLabel('Votre nom').fill('Sara');
+  await hers.getByLabel('Nouveau mot de passe').fill(first);
+  await accessible(hers);
+  await hers.getByRole('button', { name: 'Créer mon compte' }).click();
+  await expect(hers.getByRole('heading', { name: 'Votre compte est prêt' })).toBeVisible();
+
+  await hers.goto('sign-in');
+  await hers.getByRole('link', { name: 'Mot de passe oublié ?' }).click();
+  await hers.getByLabel('E-mail').fill('sara@example.test');
+  await accessible(hers);
+  await hers.getByRole('button', { name: 'Envoyer le lien' }).click();
+  await expect(hers.getByRole('heading', { name: 'Vérifiez vos e-mails' })).toBeVisible();
+  await expect.poll(() => lastMail().text).toContain('/reset#token=');
+  const reset = lastLink();
+  await hers.goto(reset);
+  await hers.getByLabel('Nouveau mot de passe').fill(second);
+  await hers.getByRole('button', { name: 'Enregistrer le mot de passe' }).click();
+  await expect(hers.getByRole('heading', { name: 'Mot de passe changé' })).toBeVisible();
+  for (const used of [reset, invitation]) {
+    await hers.goto('about:blank');
+    await hers.goto(used);
+    await expect(hers.getByRole('heading', { name: 'Ce lien ne marche plus' })).toBeVisible();
+  }
+
+  // the first password is no longer one; the second still asks for the code
+  await hers.goto('sign-in');
+  await enter(first);
+  await expect(hers.getByRole('alert')).toBeVisible();
+  await enter(second);
+  await expect(hers.getByRole('heading', { name: 'Vérifiez vos e-mails' })).toBeVisible();
+  await hers.getByLabel('Code à 6 chiffres').fill(lastCode());
+  await expect(hers.getByRole('heading', { level: 1, name: 'Tableau de bord' })).toBeVisible();
+  await hers.context().close();
+});
+
+test('shows the client’s identity before anyone signs in, from the first paint', async ({ browser }) => {
+  const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 900 } });
+  const p = await context.newPage();
+  const refused: string[] = [];
+  p.on('console', (m) => m.type() === 'error' && refused.push(m.text()));
+  // before any script: what the server sent is already in the client's look
+  const html = await (await p.request.get(branded + 'sign-in')).text();
+  expect(html).toContain('<title>Café Zellige</title>');
+  await p.goto(branded + 'sign-in');
+  await expect(p.getByRole('heading', { name: 'Connexion' })).toBeVisible();
+  await expect(p.getByText('La maison du thé')).toBeVisible();
+  await expect(p.getByRole('img', { name: 'Café Zellige' }).first()).toBeVisible();
+  expect(await p.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
+  expect(await p.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Lora');
+  await accessible(p);
+  await p.getByRole('button', { name: 'العربية' }).click();
+  await expect(p.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(p.getByText('بيت الشاي')).toBeVisible();
+  await accessible(p);
+  // nothing the content security policy had to stop
+  expect(refused.filter((x) => /security policy/i.test(x))).toEqual([]);
+  await context.close();
 });
