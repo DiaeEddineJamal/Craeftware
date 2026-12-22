@@ -1688,3 +1688,12 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **The wizard** checks the identity as the tab does, shows each problem in the interface's language, offers the back office's fonts, and no longer takes a logo's web address, which the project refused at the last step.
 - **Alternatives:** a drawing of the back office with its own styles (it would lie sooner or later); showing the running back office (it needs a build and a database, and shows only what is saved); uploading files as they are chosen (leftovers in the client's repository).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D168. The full check runs once per batch, not on every commit
+
+- **What:** a commit needs only the tests of what it changed (and a typecheck if types changed). The full `npm run check` runs once, when the batch is finished, before Luzi tests it or anything is pushed. Migrations, sign-in and hard bugs are still checked as much as needed.
+- **Why:** testing each item on its own made long batches slow.
+- **Cost:** a commit in the middle of a batch may hold a problem that only the final check shows.
+- **Replaces** "each commit passes `npm run check`" in the older `docs/PLAN-*.md` files, which are left as written.
+- **Alternative:** the full check on every commit, as before.
+- **Decided by:** Luzi (2026-12-22).
