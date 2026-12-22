@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import { WAIT_PERSON } from './bridge.js';
 import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
 import { runCommand } from './commands.js';
@@ -173,7 +174,10 @@ const SETUP_FAILED = ['ai_setup_failed', 'ai_setup_timeout'];
 const anchored = (p: string) => `/${p.replace(/[\\*?[\]]/g, '\\$&').replace(/ $/, '\\ ')}`;
 
 /** The atelier-browser MCP server, as a connector both CLIs start like the person's own (D116). */
-function browserConnector(b: { url: string; token: string; projectId: string }, cli: CliName): Connector {
+function browserConnector(
+  b: { url: string; token: string; projectId: string; conversation?: string },
+  cli: CliName,
+): Connector {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const script = ['browser-mcp.js', 'browser-mcp.ts'].map((f) => path.join(here, f)).find((f) => fs.existsSync(f))!;
   return {
@@ -181,8 +185,16 @@ function browserConnector(b: { url: string; token: string; projectId: string }, 
     kind: 'stdio',
     command: 'node',
     args: [script],
-    env: { FK_URL: b.url, FK_TOKEN: b.token, FK_PROJECT: b.projectId, FK_AGENT: cli },
+    env: {
+      FK_URL: b.url,
+      FK_TOKEN: b.token,
+      FK_PROJECT: b.projectId,
+      FK_AGENT: cli,
+      ...(b.conversation ? { FK_CONVERSATION: b.conversation } : {}),
+    },
     enabled: true,
+    // a little over the time the person has to answer
+    waits: WAIT_PERSON / 1000 + 60,
   };
 }
 
@@ -1379,7 +1391,9 @@ export function createAi(
         /** Whether the AI may run commands in its copy (D115). */
         commands?: boolean;
         /** The Atelier's browser, for the atelier-browser tools (D116): the platform's address and token. */
-        browser?: { url: string; token: string; projectId: string };
+        browser?: { url: string; token: string; projectId: string; conversation?: string };
+        /** Whether the AI waits for the person now (D139): its silence is theirs, and does not stop it. */
+        asking?: () => boolean;
         /** The conversation it runs in (D130): runs in different conversations go side by side. */
         lane?: string;
         /** The name of its working copy's folder: the conversation's id, so each new copy is in the same place (D138). */
@@ -1474,13 +1488,20 @@ export function createAi(
           let failure: unknown = null;
           // stopped after a long silence (D129); any word from the CLI starts the wait again
           const stall = () => {
+            if (opts.asking?.()) {
+              idle = setTimeout(stall, limit);
+              return;
+            }
             run.stalled = true;
             run.child = null;
             kill(child);
           };
           const limit = idleLimit();
           let idle = setTimeout(stall, limit);
-          const hard = setTimeout(stall, HARD_LIMIT);
+          const hard = setTimeout(() => {
+            opts = { ...opts, asking: undefined };
+            stall();
+          }, HARD_LIMIT);
           const take = (chunk: Buffer) => {
             clearTimeout(idle);
             idle = setTimeout(stall, limit);

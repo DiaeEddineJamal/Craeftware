@@ -78,6 +78,8 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Fixed
 
+- **Questions from the AI reach the right conversation:** each shows where it was asked, waits for up to 30 minutes even with FrescoKit's window closed, comes back after a reload, and marks its conversation in the list as needing your answer.
+- Opening a conversation that is still working shows its reply as it is written, with Stop, instead of only its end.
 - **Your AI's work is no longer lost when FrescoKit closes:** changes waiting for review are still there after a restart, an update or a crash, and a run that was at work comes back as stopped with what it had done.
 - **Stopping or a failed run no longer throws work away:** the files the AI changed before it stopped are kept for review, ready to apply or to carry on.
 - Project names in Sinopis’s list are no longer cut off on laptops with a touch screen: the + and menu buttons appear when you point at a project.

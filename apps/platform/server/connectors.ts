@@ -27,6 +27,8 @@ export type Connector = {
   env?: Record<string, string>;
   /** Whether new conversations offer it switched on. */
   enabled: boolean;
+  /** Seconds a tool call may take, when it waits for the person (Sinopis's own server only, D139). */
+  waits?: number;
 };
 
 export class ConnectorError extends Error {
@@ -181,6 +183,8 @@ export function codexMcp(connectors: Connector[]): { args: string[]; env: Record
         args.push('-c', `${key}.bearer_token_env_var=${c.tokenEnv}`);
       }
     }
+    // a tool that waits for the person needs longer than Codex's own limit, about a minute (D139)
+    if (c.waits) args.push('-c', `${key}.tool_timeout_sec=${c.waits}`);
     // runs ask no one: the person switched this connector on for the conversation
     args.push('-c', `${key}.default_tools_approval_mode=approve`);
   }

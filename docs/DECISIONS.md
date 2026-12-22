@@ -1379,9 +1379,26 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
   - **A CLI left running** by a platform that died is stopped, only once its command line shows it is that one (a process number can be reused), and the connectors' configuration file it was given, which holds secrets, is removed. When the platform closes normally it stops its CLIs itself.
 - **Plain copies move into the platform's home** (`~/.frescokit/worktrees/`), beside the worktrees; until now a folder without git was copied to the system's temporary folder, which Windows may empty while changes wait. Settings → Storage counts them there, which closes the point D136 left open.
 - **One folder per conversation:** a copy's folder is named after its conversation, so each new copy of a conversation is in the same place. D141 needs it. If the old folder cannot be removed whole (a terminal open in it), the next copy takes a name beside it.
-- **Two platforms on one computer:** each looks only in its own home folder. Two on the *same* home folder (the desktop app beside `npm run platform`) see each other's runs: one at work touches its record every 20 seconds, and the other leaves it alone.
+- **Two platforms on one computer:** each looks only in its own home folder. Two on the _same_ home folder (the desktop app beside `npm run platform`) see each other's runs: one at work touches its record every 20 seconds, and the other leaves it alone.
 - **Also fixed:** Apply, Undo and Discard answer "busy" while the AI works in the copy; deleting a conversation at work stops its run and clears its copy, which was left behind before.
 - **Tests:** `apps/platform/test/restart.test.ts` runs the platform in its own process, kills it and starts another on the same home, for a template project, one from scratch in git and one without git. On the code before this change, the kept changes come back as discarded.
 - **Not covered:** messages queued behind a run (Codex's steering, a hand-over not started yet) are not run after a crash; the ones the person sent are still shown under the request. Copies the earlier versions left in the temporary folder are not taken in.
 - **Alternatives:** storing the diffs (Apply needs the copy itself to merge, and a follow-up needs it to work in); keeping every copy for ever (disk space).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D139. An AI's question belongs to its conversation and waits for the person
+
+- **What:** a question (`ask_person`) or a permission request shows in the conversation whose AI asked it, and nowhere else. It waits on the platform until it is answered, its run ends or is stopped, or thirty minutes pass. A page that opens, reloads or reconnects is given what is waiting. The conversation is marked in the sidebar ("Needs your answer"), before the running and to-review marks, and a message with a way to it shows when it is not the open one.
+- **Why:** `server/bridge.ts` knew only the project, so with two runs a question appeared in whichever conversation was open. The page alone remembered it, so a reload lost it. With no page open it failed at once, which Claude Code read as a refusal.
+- **How:** the `atelier-browser` server is given the conversation (`FK_CONVERSATION`) and sends it with each call. `follow` starts with `{ type: 'asks' }`, everything waiting, and `{ type: 'settled' }` takes a question away on every page. The list of conversations gains `asking`. The browser's own commands still need an open page and still fail at once without one.
+- **Three limits that ended a question early, also lifted:**
+  - The silence that stops a run (15 minutes, D129) does not count while its AI waits for the person.
+  - The server's `fetch` gives up after five minutes without an answer's first byte: the platform now starts its answer at once and sends a space every 20 seconds, which JSON allows.
+  - Codex ends a tool call after about a minute: `tool_timeout_sec` is set for this server, a little over the thirty minutes.
+- **An answer that could not be sent** leaves its card there to try again; one that came too late says the question no longer waits. Before, both vanished without a word.
+- **A conversation at work, opened again** (a reload, or coming back from another one), follows its job: its words as they come, Stop and steering, not only its state every two seconds.
+- **In the UI layer:** beUI's AI Sidebar (`packages/ui/src/agents/ai-sidebar/resource-row.tsx`) hid every row icon from screen readers; an app's own icon is now read out, so the marks (needs an answer, running, to review) are.
+- **Tests:** `apps/platform/test/questions.test.ts` (the fake Claude Code asks through the real MCP server: two at once, no page open for longer than the silence limit, a page reloaded, a stop, the time limit) and `src/workspace/Questions.test.tsx` (the page).
+- **Limits:** a question does not survive the platform's own restart: its run is stopped (D138), and the AI asks again when the conversation goes on. What is half typed in a question's own box is lost by leaving the conversation.
+- **Alternatives:** keeping questions in the conversation's file (the AI that asked is gone after a restart, so no one would read the answer).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

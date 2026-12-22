@@ -3,11 +3,24 @@
  * server (open a page, read it, click, type…) waits here until the Atelier's browser panel, open in
  * the person's window, takes it, carries it out in the page and sends the result back. With no
  * Atelier open, a command fails at once and says so: the AI never waits on a browser nobody shows.
+ *
+ * A question or a permission request is for the person, not the browser (D139): it belongs to the
+ * conversation that asked, waits here with or without a page open, and is given to every page that
+ * connects until it is answered, its run ends, or its time is up.
  */
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 
-export type BrowserCommand = { id: string; action: string; args: Record<string, unknown>; agent: string };
+export type BrowserCommand = {
+  id: string;
+  action: string;
+  args: Record<string, unknown>;
+  agent: string;
+  /** The conversation whose AI sent it; none for a request outside one. */
+  conversation: string | null;
+};
+/** What a following page receives: a command, the questions waiting (on connecting), or one that ended. */
+export type BridgeEvent = BrowserCommand | { type: 'asks'; asks: BrowserCommand[] } | { type: 'settled'; id: string };
 type Result = { ok: boolean; data?: unknown; error?: string };
 
 const ACTIONS = new Set([
@@ -24,8 +37,10 @@ const ACTIONS = new Set([
   'approve',
 ]);
 /** A question or an approval waits for the person (D116); the browser's actions do not wait long. */
-const WAIT_PERSON = 30 * 60_000;
+export const WAIT_PERSON = 30 * 60_000;
 const WAIT = 60_000;
+/** Whether an action is for the person: a question, or a permission. */
+export const forPerson = (action: string) => action === 'ask' || action === 'approve';
 
 export class BridgeError extends Error {
   constructor(
@@ -36,9 +51,12 @@ export class BridgeError extends Error {
   }
 }
 
-export function createBridge() {
-  const listeners = new Map<string, Set<(c: BrowserCommand) => void>>();
-  const waiting = new Map<string, (r: Result) => void>();
+export function createBridge(waits: { person: number; browser: number } = { person: WAIT_PERSON, browser: WAIT }) {
+  const listeners = new Map<string, Set<(e: BridgeEvent) => void>>();
+  const waiting = new Map<string, { projectId: string; command: BrowserCommand; settle: (r: Result) => void }>();
+  const tell = (projectId: string, e: BridgeEvent) => listeners.get(projectId)?.forEach((send) => send(e));
+  const asks = (projectId: string) =>
+    [...waiting.values()].filter((w) => w.projectId === projectId && forPerson(w.command.action));
 
   return {
     /** The Atelier's panel follows its project's commands. */
@@ -48,21 +66,29 @@ export function createBridge() {
       res.flushHeaders();
       // a comment line now and then keeps the stream open through idle time
       const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
-      const send = (c: BrowserCommand) => res.write(`data: ${JSON.stringify(c)}\n\n`);
+      const send = (e: BridgeEvent) => res.write(`data: ${JSON.stringify(e)}\n\n`);
       const set = listeners.get(projectId) ?? new Set();
       set.add(send);
       listeners.set(projectId, set);
+      // what still waits for the person, for a page just opened or reloaded (D139)
+      send({ type: 'asks', asks: asks(projectId).map((w) => w.command) });
       req.on('close', () => {
         clearInterval(ping);
         set.delete(send);
       });
     },
 
-    /** A command from the AI: sent to the panel, answered with what it did. */
-    async run(projectId: string, action: string, args: unknown, agent: string): Promise<Result> {
+    /** A command from the AI: sent to the panel, answered with what it did. `gone`: the AI stopped waiting. */
+    async run(
+      projectId: string,
+      action: string,
+      args: unknown,
+      agent: string,
+      conversation: string | null = null,
+      gone?: AbortSignal,
+    ): Promise<Result> {
       if (!ACTIONS.has(action)) throw new BridgeError(400, 'browser_action');
-      const set = listeners.get(projectId);
-      if (!set?.size)
+      if (!forPerson(action) && !listeners.get(projectId)?.size)
         return {
           ok: false,
           error:
@@ -73,30 +99,45 @@ export function createBridge() {
         action,
         args: args && typeof args === 'object' ? (args as Record<string, unknown>) : {},
         agent: agent === 'codex' ? 'Codex' : 'Claude',
+        conversation,
       };
-      const result = new Promise<Result>((resolve) => {
-        waiting.set(command.id, resolve);
-        setTimeout(
-          () => {
-            if (waiting.delete(command.id)) resolve({ ok: false, error: 'No answer came in time.' });
-          },
-          action === 'ask' || action === 'approve' ? WAIT_PERSON : WAIT,
+      return new Promise<Result>((resolve) => {
+        const settle = (r: Result) => {
+          if (!waiting.delete(command.id)) return;
+          clearTimeout(timer);
+          // every page showing the question takes it away
+          if (forPerson(action)) tell(projectId, { type: 'settled', id: command.id });
+          resolve(r);
+        };
+        const timer = setTimeout(
+          () => settle({ ok: false, error: 'No answer came in time.' }),
+          forPerson(action) ? waits.person : waits.browser,
         );
+        waiting.set(command.id, { projectId, command, settle });
+        gone?.addEventListener('abort', () => settle({ ok: false, error: 'The request ended.' }));
+        tell(projectId, command);
       });
-      for (const send of set) send(command);
-      return result;
     },
 
-    /** The panel's answer to a command. */
-    answer(id: string, result: Result) {
-      const resolve = waiting.get(id);
-      if (!resolve) throw new BridgeError(404, 'browser_command_unknown');
-      waiting.delete(id);
-      resolve({
+    /** The page's answer to a command of its project. */
+    answer(projectId: string, id: string, result: Result) {
+      const w = waiting.get(id);
+      if (w?.projectId !== projectId) throw new BridgeError(404, 'browser_command_unknown');
+      w.settle({
         ok: !!result.ok,
         data: result.data,
         ...(result.error ? { error: String(result.error).slice(0, 2000) } : {}),
       });
+    },
+
+    /** Whether a conversation waits for the person (D139): its mark in the sidebar, and its run's patience. */
+    asking: (projectId: string, conversation: string) =>
+      asks(projectId).some((w) => w.command.conversation === conversation),
+
+    /** A conversation's run ended or was stopped: its questions wait for no one. */
+    drop(projectId: string, conversation: string) {
+      for (const w of asks(projectId))
+        if (w.command.conversation === conversation) w.settle({ ok: false, error: 'The run ended.' });
     },
   };
 }

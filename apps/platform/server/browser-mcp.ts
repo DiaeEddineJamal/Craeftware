@@ -10,6 +10,8 @@ const URL_BASE = process.env.FK_URL ?? '';
 const TOKEN = process.env.FK_TOKEN ?? '';
 const PROJECT = process.env.FK_PROJECT ?? '';
 const AGENT = process.env.FK_AGENT ?? 'claude';
+/** The conversation this run belongs to (D139): its questions are shown there and nowhere else. */
+const CONVERSATION = process.env.FK_CONVERSATION || null;
 
 const ref = { ref: { type: 'string', description: 'An element reference from browser_snapshot, such as "e12".' } };
 const TOOLS = [
@@ -96,7 +98,7 @@ async function call(name: string, args: Record<string, unknown>) {
   const res = await fetch(`${URL_BASE}/api/projects/${PROJECT}/browser/command`, {
     method: 'POST',
     headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ action, args, agent: AGENT }),
+    body: JSON.stringify({ action, args, agent: AGENT, conversation: CONVERSATION }),
   });
   const r = (await res.json().catch(() => ({ ok: false, error: `The platform answered ${res.status}.` }))) as {
     ok: boolean;

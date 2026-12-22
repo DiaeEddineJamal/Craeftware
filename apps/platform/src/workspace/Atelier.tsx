@@ -6,6 +6,7 @@
 import {
   BookmarkSimple,
   CaretUpDown,
+  ChatCircleDots,
   CircleNotch,
   ClockCounterClockwise,
   Folder,
@@ -162,6 +163,8 @@ export type ConvSummary = {
   /** Running now, or with changes waiting for review (D130). */
   running?: boolean;
   review?: boolean;
+  /** Its AI waits for the person's answer (D139). */
+  asking?: boolean;
   /** The folder of its project it is filed in, and whether it is pinned (D132). */
   folder?: string | null;
   pinned?: boolean;
@@ -294,9 +297,30 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
   });
   // a folder just made is named in place (D132)
   const [renameId, setRenameId] = useState<string | null>(null);
+  const notifications = useForgeSettings(null).effective.notifications;
+  // a question in a conversation other than the open one says so (D139), with a way to it; the open project's
+  // system notifications come from its own stream (AiPage), so only the other projects' are sent here
+  const wasAsking = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (convs.pending) return;
+    const before = wasAsking.current;
+    const now = new Set<string>();
+    found.forEach((p, i) =>
+      (convs.data[i] ?? []).forEach((c) => {
+        const key = `${p.id}:${c.id}`;
+        if (!c.asking) return;
+        now.add(key);
+        if (before?.has(key) || (p.id === projectId && c.id === cid)) return;
+        const title = t('atelier_conv_asks', { title: c.title || t('ai_conv_untitled') });
+        const open = () => navigate(`/atelier/${p.id}/${c.id}`);
+        toast(title, { action: { label: t('atelier_conv_open'), onClick: open } });
+        if (notifications && p.id !== projectId) void notify({ title, body: p.name, tag: `forge-ask-${key}`, open });
+      }),
+    );
+    wasAsking.current = now;
+  });
   // a conversation that ends while another one is open says so (D130): several can run at once
   const wasRunning = useRef<Set<string> | null>(null);
-  const notifications = useForgeSettings(null).effective.notifications;
   useEffect(() => {
     const before = wasRunning.current;
     const now = new Set<string>();
@@ -447,6 +471,16 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
         // running, or changes waiting for review (D130); pinned (beUI's bookmark); then the CLI an
         // imported one came from (D127)
         const c = convById.get(item.id);
+        // first of all, one whose AI waits for an answer (D139)
+        if (c?.asking)
+          return (
+            <ChatCircleDots
+              role="img"
+              aria-label={t('atelier_conv_asking')}
+              weight="fill"
+              className="size-4 text-warning"
+            />
+          );
         if (c?.running)
           return (
             <CircleNotch

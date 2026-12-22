@@ -1208,6 +1208,11 @@ export const messages = {
   ai_todo_completed: { fr: 'Fait', en: 'Done', ar: 'منجزة' },
   ai_todo_cancelled: { fr: 'Annulé', en: 'Cancelled', ar: 'ملغاة' },
   ask_title: { fr: '{name} a une question', en: '{name} has a question', ar: 'لدى {name} سؤال' },
+  ask_over: {
+    fr: 'Cette question n’attend plus : l’IA s’est arrêtée ou le délai est passé.',
+    en: 'This question is no longer waiting: the AI stopped or the time ran out.',
+    ar: 'لم يعد هذا السؤال قيد الانتظار: توقف الذكاء الاصطناعي أو انتهت المهلة.',
+  },
   ask_custom: { fr: 'Ou répondez avec vos mots', en: 'Or answer in your own words', ar: 'أو أجب بكلماتك' },
   ask_send: { fr: 'Répondre', en: 'Answer', ar: 'إجابة' },
   ask_permission: { fr: '{name} demande la permission', en: '{name} asks for permission', ar: '{name} يطلب الإذن' },
@@ -1280,6 +1285,12 @@ export const messages = {
     ar: 'محادثة جديدة في {name}',
   },
   atelier_conv_running: { fr: 'En cours', en: 'Running', ar: 'قيد التشغيل' },
+  atelier_conv_asking: { fr: 'Attend votre réponse', en: 'Needs your answer', ar: 'تنتظر ردّك' },
+  atelier_conv_asks: {
+    fr: '« {title} » attend votre réponse.',
+    en: '“{title}” needs your answer.',
+    ar: '«{title}» تنتظر ردّك.',
+  },
   atelier_conv_review: { fr: 'Changements à relire', en: 'Changes to review', ar: 'تغييرات للمراجعة' },
   atelier_conv_done: { fr: '« {title} » est terminée.', en: '“{title}” is done.', ar: 'انتهت «{title}».' },
   atelier_conv_done_review: {

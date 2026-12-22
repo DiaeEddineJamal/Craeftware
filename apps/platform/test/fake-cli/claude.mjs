@@ -1,10 +1,26 @@
 // A fake Claude Code for tests (DECISIONS.md D69): answers the status calls and, in print mode,
 // edits files in its folder and reports them as stream-json, like the real one. Never calls an AI.
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 
 const args = process.argv.slice(2);
+/** Calls a tool of the atelier-browser server it was given (D139), through that server, as the real one does. */
+const callTool = (name, input) =>
+  new Promise((resolve) => {
+    const config = JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8'));
+    const { command, args: rest, env } = config.mcpServers['atelier-browser'];
+    const server = spawn(command, rest, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
+    readline.createInterface({ input: server.stdout }).on('line', (l) => {
+      server.stdin.end();
+      server.kill();
+      resolve(JSON.parse(l).result.content[0].text);
+    });
+    server.stdin.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } })}\n`,
+    );
+  });
 const say = (e) => process.stdout.write(JSON.stringify(e) + '\n');
 if (args[0] === '--version') {
   console.log('9.9.9 (Claude Code)');
@@ -260,6 +276,16 @@ if (args[0] === '--version') {
           ],
         },
       });
+    // a question for the person, then a permission (D139): each waits for the answer
+    const question = /ask me (.+)/.exec(request)?.[1];
+    if (question) {
+      const answer = await callTool('ask_person', { question, options: ['Yes', 'No'] });
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: `answer: ${answer}` }] } });
+    }
+    if (request.includes('get permission')) {
+      const answer = await callTool('approve', { tool_name: 'Bash', input: { command: 'npm test' } });
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: `permission: ${answer}` }] } });
+    }
     // some work, then a long wait: stopped or stalled, its work is kept (D129)
     if (request.includes('edit then wait')) {
       fs.appendFileSync(path.join(process.cwd(), 'custom', 'hooks.ts'), '\n// half-done by the fake Claude Code\n');

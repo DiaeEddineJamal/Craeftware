@@ -91,7 +91,7 @@ import { createForgeVars, ForgeEnvError } from './forge-env.js';
 import { createStorage } from './storage.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
-import { BridgeError, createBridge } from './bridge.js';
+import { BridgeError, createBridge, forPerson } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unzip, ZipError, zipProject } from './export.js';
 import type { Home, HomeData } from './home.js';
@@ -191,7 +191,15 @@ export function createPlatform({
   const previews = createPreviews();
   // the AI's hands on that browser: commands from atelier-browser, carried out by the open panel (D116)
   const bridge = createBridge();
-  type Running = { steps: { cli: CliName; prompt: string }[]; cli: CliName; runId: string | null; turnId: string };
+  type Running = {
+    steps: { cli: CliName; prompt: string }[];
+    cli: CliName;
+    runId: string | null;
+    turnId: string;
+    /** Its job and the first turn it made, for a page that comes back to it (D139). */
+    job?: string;
+    first: string;
+  };
   const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
   /**
@@ -931,17 +939,32 @@ export function createPlatform({
   });
   /** The AI's commands for the Atelier's browser (D116): sent by atelier-browser, followed and answered by the panel. */
   api.post('/projects/:id/browser/command', async (req, res) => {
-    projectRoot(req.params.id!);
-    res.json(
-      await bridge.run(req.params.id!, String(req.body?.action ?? ''), req.body?.args, String(req.body?.agent ?? '')),
-    );
+    const pid = req.params.id!;
+    projectRoot(pid);
+    const action = String(req.body?.action ?? '');
+    const cid = typeof req.body?.conversation === 'string' ? req.body.conversation : null;
+    // the AI's side went (stopped, or it gave up): the question goes too
+    const gone = new AbortController();
+    res.on('close', () => gone.abort());
+    const answer = bridge.run(pid, action, req.body?.args, String(req.body?.agent ?? ''), cid, gone.signal);
+    if (!forPerson(action)) return void res.json(await answer);
+    // a person takes minutes, and the caller's fetch gives up after five without a word (D139): a space
+    // now and then keeps it waiting, and JSON allows it before the answer
+    res.setHeader('Content-Type', 'application/json');
+    res.flushHeaders();
+    const ping = setInterval(() => res.write(' '), 20_000);
+    try {
+      res.end(JSON.stringify(await answer));
+    } finally {
+      clearInterval(ping);
+    }
   });
   api.get('/projects/:id/browser/commands', (req, res) => {
     projectRoot(req.params.id!);
     bridge.follow(req.params.id!, req, res);
   });
   api.post('/projects/:id/browser/results/:cmd', (req, res) => {
-    bridge.answer(req.params.cmd!, req.body ?? {});
+    bridge.answer(req.params.id!, req.params.cmd!, req.body ?? {});
     res.json({ ok: true });
   });
   /** The browser's address for a local port (a project's run, a dev server): the proxy's (D115). */
@@ -1125,7 +1148,13 @@ export function createPlatform({
     // an Apply whose undo is gone (its files cleared away) can no longer be undone
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     const changes = c.run && settled ? ai.changesOf(c.run) : null;
-    return { ...c, review: c.run && changes ? { run: c.run, changes } : null };
+    const live = running.get(`${pid}:${c.id}`);
+    return {
+      ...c,
+      review: c.run && changes ? { run: c.run, changes } : null,
+      // at work now: a page that opens it follows the job, so Stop and steering work there too (D139)
+      ...(live?.job ? { job: { id: live.job, turn: live.first } } : {}),
+    };
   };
   /** Settles the pending turns once the working copy is applied or discarded. */
   const settle = (pid: string, cid: string, outcome: 'applied' | 'discarded', applied: string[] = []) => {
@@ -1152,6 +1181,8 @@ export function createPlatform({
       conversations.list(pid).map((c) => ({
         ...c,
         running: running.has(`${pid}:${c.id}`),
+        // its AI waits for the person's answer (D139)
+        asking: bridge.asking(pid, c.id),
         review: !running.has(`${pid}:${c.id}`) && !!conversations.get(pid, c.id).run,
       })),
     );
@@ -1326,7 +1357,7 @@ export function createPlatform({
       }));
     const firstTurn = begin(steps[0]!, attached);
     // what is running in this conversation, for messages sent meanwhile (steering, D116)
-    const live: Running = { steps, cli: first, runId: null, turnId: firstTurn.id };
+    const live: Running = { steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id };
     running.set(`${pid}:${cid}`, live);
     const job = jobs.start('ai', async (log) => {
       let runFrom = before.run;
@@ -1373,7 +1404,8 @@ export function createPlatform({
             connectors: conns,
             account,
             commands,
-            browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid },
+            browser: { url: `http://127.0.0.1:${req.socket.localPort}`, token, projectId: pid, conversation: cid },
+            asking: () => bridge.asking(pid, cid),
             files: n === 0 ? uploads.pick(pid, req.body?.files) : [],
             lane: `${pid}:${cid}`,
             folder: cid,
@@ -1416,7 +1448,9 @@ export function createPlatform({
                 cli: name,
                 prompt: `${prompt}\n\n(You are mentioned too: do your part, building on the turn just before.)`,
               });
+          bridge.drop(pid, cid);
         } catch (e) {
+          bridge.drop(pid, cid);
           // a run that stops or fails keeps what it did (D129): its copy, with this turn's changes, waits for review
           const kept = [live.runId, runFrom].find((id) => id && ai.changesOf(id)) ?? null;
           const keptChanges = kept ? (ai.changesOf(kept) ?? []) : [];
@@ -1440,6 +1474,7 @@ export function createPlatform({
       gone(result?.run);
       return { ...result!, turn: firstTurn.id };
     });
+    live.job = job.id;
     res.json({ job: job.id, turn: firstTurn.id });
   });
   /**

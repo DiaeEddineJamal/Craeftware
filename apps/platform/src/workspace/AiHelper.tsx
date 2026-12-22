@@ -104,6 +104,8 @@ type Conversation = {
   /** The last Apply, while it can be undone (D129). */
   undo?: { id: string; at: string; files: string[]; turns: string[] } | null;
   compactedAt?: string;
+  /** At work now (D139): its job, and the first turn that job made. */
+  job?: { id: string; turn: string };
   /** Brought in from a CLI's own session (D127). */
   imported?: { cli: CliName; session: string; at: string };
 };
@@ -186,6 +188,12 @@ export function AiPage() {
     queryFn: () => api<ProjectSummary>(`/api/projects/${id}`),
   });
   const clis = useClis();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  useEffect(() => {
+    navigateRef.current = navigate;
+  });
   // the picks a browser kept before D134 go to the platform's settings, once
   useForgeMigration();
   // Chat App's sounds, on unless Forge's settings turn them off (D134; Luzi: on)
@@ -215,10 +223,21 @@ export function AiPage() {
   useEffect(() => {
     if (!id) return;
     const events = new EventSource(`/api/projects/${id}/browser/commands`);
+    // the sidebar's mark on the conversation that waits (D139)
+    const mark = () => void qc.invalidateQueries({ queryKey: ['conversations', id] });
     events.onmessage = (m) => {
-      const c = JSON.parse(m.data) as BrowserCommand;
+      const e = JSON.parse(m.data) as BrowserCommand | { type: 'asks'; asks: Ask[] } | { type: 'settled'; id: string };
+      // on connecting, all that wait: a page reloaded or reconnected shows them again (D139)
+      if ('type' in e) {
+        if (e.type === 'asks') setAsks(e.asks);
+        else setAsks((all) => all.filter((x) => x.id !== e.id));
+        return mark();
+      }
+      const c = e;
       if (c.action === 'ask' || c.action === 'approve') {
-        setAsks((all) => [...all, c as Ask]);
+        const ask = c as Ask;
+        setAsks((all) => [...all.filter((x) => x.id !== ask.id), ask]);
+        mark();
         // with Forge in the background, a system notification when the person is turned on to it (D136)
         const n = notifyRef.current;
         if (n.on)
@@ -226,6 +245,7 @@ export function AiPage() {
             title: n.t(c.action === 'ask' ? 'forge_notify_ask' : 'forge_notify_approve', { name: c.agent }),
             body: c.action === 'ask' ? String(c.args.question ?? '').slice(0, 200) : undefined,
             tag: `forge-ask-${c.id}`,
+            open: () => ask.conversation && navigateRef.current(`/atelier/${id}/${ask.conversation}`),
           });
         return;
       }
@@ -235,8 +255,11 @@ export function AiPage() {
         return true;
       });
     };
-    return () => events.close();
-  }, [id]);
+    return () => {
+      events.close();
+      setAsks([]);
+    };
+  }, [id, qc]);
   const flip = (key: string, set: (f: (o: boolean) => boolean) => void) =>
     set((o) => {
       localStorage.setItem(key, o ? 'closed' : 'open');
@@ -338,7 +361,8 @@ export function AiPage() {
                       scratch={p.kind === 'scratch'}
                       cid={cid}
                       clis={clis.ready}
-                      asks={asks}
+                      // each question in the conversation whose AI asked it (D139)
+                      asks={asks.filter((x) => !x.conversation || x.conversation === cid)}
                       onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
                       onApplied={() => {
                         // changes reached the project: an open browser shows them (D115)
@@ -514,6 +538,8 @@ export function Session({
     model?: string;
     attached?: SentFile[];
     until?: Set<string>;
+    /** Taken up again on opening (D139): the job's first turn, shown live from there on. */
+    from?: string;
   };
   // a conversation just made for the first request: its job comes along in the navigation
   const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
@@ -563,9 +589,9 @@ export function Session({
     // then the live turn stays, its image grid included, so nothing blinks out between the two (D128)
     setChosen(null);
     const key = ['conversation', projectId, cid];
-    const until = new Set(
-      (qc.getQueryData<Conversation>(key)?.turns ?? []).filter((x) => x.outcome !== 'working').map((x) => x.id),
-    );
+    const known = qc.getQueryData<Conversation>(key)?.turns ?? [];
+    const first = live?.from ? known.findIndex((x) => x.id === live.from) : -1;
+    const until = new Set(known.filter((x, i) => x.outcome !== 'working' && (first < 0 || i < first)).map((x) => x.id));
     setLive((l) => (l ? { ...l, until } : l));
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
     void qc.refetchQueries({ queryKey: key }).finally(() => {
@@ -585,16 +611,33 @@ export function Session({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // a new message, or a reply saved: to the end; while the AI works, the Message Scroller follows it (D122)
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' });
-  }, [c?.turns.length, live]);
-
   // messages sent while it works (steering, D116): shown under the request, answered in the run
   const [steered, setSteered] = useState<string[]>([]);
   // a request on its way, before its run exists (D133): nothing else is sent until it starts or fails, so a
   // message typed meanwhile waits in the box instead of being refused as a second request
   const [sending, setSending] = useState(false);
+  // a conversation at work, opened again after a reload or from another one: its job is followed, so its
+  // words, Stop and steering are all there (D139)
+  const followed = useRef<string | null>(null);
+  const atWork = c?.job;
+  useEffect(() => {
+    if (!atWork || live || job.running || sending || followed.current === atWork.id) return;
+    followed.current = atWork.id;
+    const first = c?.turns.find((x) => x.id === atWork.turn);
+    if (!first) return;
+    const { prompt: asked, web, cli: by, model, attached } = first;
+    setLive({ prompt: asked, web, cli: by, model, attached, from: first.id });
+    setSteered(first.steered ?? []);
+    job.follow(atWork.id);
+    // when the conversation read again names a job this page does not follow
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atWork?.id]);
+
+  // a new message, or a reply saved: to the end; while the AI works, the Message Scroller follows it (D122)
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: 'end' });
+  }, [c?.turns.length, live]);
+
   /**
    * The request, with the attachments waiting in the composer and any given here (an image's marks, D123).
    * `from.viewer`: sent from the image viewer, which keeps its marks and words and shows the error itself
@@ -828,8 +871,10 @@ export function Session({
   if (cid && conversation.error)
     return <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>;
 
+  // a job taken up again shows its own turns live, the ones it already ended included
+  const own = live?.from && !live.until ? (c?.turns ?? []).findIndex((x) => x.id === live.from) : -1;
   const saved = (c?.turns ?? []).filter(
-    (x) => !live || (x.outcome !== 'working' && (!live.until || live.until.has(x.id))),
+    (x, i) => !live || (x.outcome !== 'working' && (!live.until || live.until.has(x.id)) && (own < 0 || i < own)),
   );
   // what the conversation used, and by which model (D115)
   const used = (c?.turns ?? []).filter((x) => x.usage);

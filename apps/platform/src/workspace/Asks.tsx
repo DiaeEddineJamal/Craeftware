@@ -6,16 +6,41 @@
 import { useState } from 'react';
 import { ApprovalCard, type ApprovalCardAnswers } from '@frescokit/ui/agents/approval-card';
 import { ToolApproval, type ToolApprovalStatus } from '@frescokit/ui/agents/tool-approval';
-import { api } from '@/api';
+import { toast } from '@frescokit/ui/toast';
+import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 
-export type Ask = { id: string; action: 'ask' | 'approve'; args: Record<string, unknown>; agent: string };
+export type Ask = {
+  id: string;
+  action: 'ask' | 'approve';
+  args: Record<string, unknown>;
+  agent: string;
+  /** The conversation it belongs to (D139): shown there only. */
+  conversation?: string | null;
+};
 
-const answer = (projectId: string, id: string, body: object) =>
-  api(`/api/projects/${projectId}/browser/results/${id}`, { body }).catch(() => {});
+/**
+ * Sends the answer; the card goes once it arrived (D139). A question that no longer waits (the AI stopped,
+ * or its time was up) says so and goes too; one the platform could not be asked about stays, to try again.
+ */
+function useAnswer(projectId: string, id: string, onDone: () => void) {
+  const { t } = useI18n();
+  return async (body: object) => {
+    try {
+      await api(`/api/projects/${projectId}/browser/results/${id}`, { body });
+    } catch (e) {
+      const over = e instanceof PlatformError && e.code === 'browser_command_unknown';
+      toast.error(t(over ? 'ask_over' : errorKey(e)));
+      if (!over) return false;
+    }
+    onDone();
+    return true;
+  };
+}
 
 function Question({ projectId, ask, onDone }: { projectId: string; ask: Ask; onDone(): void }) {
   const { t } = useI18n();
+  const answer = useAnswer(projectId, ask.id, onDone);
   const options = Array.isArray(ask.args.options) ? (ask.args.options as unknown[]).map(String).slice(0, 8) : [];
   return (
     <ApprovalCard
@@ -34,15 +59,10 @@ function Question({ projectId, ask, onDone }: { projectId: string; ask: Ask; onD
       onSubmit={(answers: ApprovalCardAnswers) => {
         const a = answers.q;
         const text = [...(a?.selected ?? []), a?.custom?.trim()].filter(Boolean).join(', ');
-        void answer(projectId, ask.id, { ok: true, data: text || '(no answer)' });
-        onDone();
+        void answer({ ok: true, data: text || '(no answer)' });
       }}
       onDismiss={() => {
-        void answer(projectId, ask.id, {
-          ok: false,
-          error: 'The person chose not to answer: carry on with your best judgment.',
-        });
-        onDone();
+        void answer({ ok: false, error: 'The person chose not to answer: carry on with your best judgment.' });
       }}
     />
   );
@@ -50,16 +70,14 @@ function Question({ projectId, ask, onDone }: { projectId: string; ask: Ask; onD
 
 function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; onDone(): void }) {
   const { t } = useI18n();
+  const answer = useAnswer(projectId, ask.id, onDone);
   const [status, setStatus] = useState<ToolApprovalStatus>('pending');
   const input = (ask.args.input ?? {}) as Record<string, unknown>;
   const decide = (allow: boolean) => {
     setStatus(allow ? 'approved' : 'denied');
-    void answer(
-      projectId,
-      ask.id,
-      allow ? { ok: true, data: { allow: true } } : { ok: false, error: 'The person denied it.' },
+    void answer(allow ? { ok: true, data: { allow: true } } : { ok: false, error: 'The person denied it.' }).then(
+      (sent) => sent || setStatus('pending'),
     );
-    window.setTimeout(onDone, 600);
   };
   return (
     <ToolApproval
