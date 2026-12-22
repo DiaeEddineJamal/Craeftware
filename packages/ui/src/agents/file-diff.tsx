@@ -95,7 +95,7 @@ function ChangeCount({ value, type }: { value: number; type: 'added' | 'removed'
   const { locale } = useLocale();
   if (!value) return null;
   return (
-    <span className={cn('font-mono text-xs tabular-nums', type === 'added' ? ADDED_TEXT : REMOVED_TEXT)}>
+    <span dir="ltr" className={cn('font-mono text-xs tabular-nums', type === 'added' ? ADDED_TEXT : REMOVED_TEXT)}>
       {type === 'added' ? '+' : '−'}
       {formatNumber(value, locale)}
     </span>
@@ -299,7 +299,8 @@ export function FileDiff({
 
       <AgentDisclosure id={contentId} role="region" aria-labelledby={triggerId} open={currentOpen}>
         <div className="ps-6 pt-1.5">
-          <div className="group/diff relative overflow-hidden rounded-xl border bg-card">
+          {/* code reads left to right in every language: the copy button stays clear of the line numbers */}
+          <div dir="ltr" className="group/diff relative overflow-hidden rounded-xl border bg-card">
             <div
               ref={viewportRef}
               data-slot="file-diff-viewport"
