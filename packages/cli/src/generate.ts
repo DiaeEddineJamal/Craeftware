@@ -115,9 +115,21 @@ export class ${P}ServiceBase {
   create(req: Request): Promise<${item} & Entry> {
     return this.engine.collections.create(req, this.collection);
   }
-  /** The item saved whole (in one language with \`?locale=\`). */
+  /** The item saved whole (in one language with \`?locale=\`): a draft, when it is on the site. */
   update(req: Request, id: number): Promise<${item} & Entry> {
     return this.engine.collections.update(req, this.collection, id);
+  }
+  /** Puts the item on the site, with its draft. */
+  publish(req: Request, id: number): Promise<${item} & Entry> {
+    return this.engine.collections.publish(req, this.collection, id);
+  }
+  /** Takes the item off the site; its draft is kept. */
+  unpublish(req: Request, id: number): Promise<${item} & Entry> {
+    return this.engine.collections.unpublish(req, this.collection, id);
+  }
+  /** Drops the item's draft: back to what is on the site. */
+  discard(req: Request, id: number): Promise<${item} & Entry> {
+    return this.engine.collections.discard(req, this.collection, id);
   }
   /** \`{ ids }\` in their new order. */
   reorder(req: Request): Promise<{ ok: boolean }> {
@@ -175,6 +187,27 @@ export class ${P}Controller {
   @Permission(${perm})
   update(@Req() req: Request, @Param('id') v: string) {
     return this.service.update(req, id(v));
+  }
+
+  @Post(':id/publish')
+  @HttpCode(200)
+  @Permission(${perm})
+  publish(@Req() req: Request, @Param('id') v: string) {
+    return this.service.publish(req, id(v));
+  }
+
+  @Post(':id/unpublish')
+  @HttpCode(200)
+  @Permission(${perm})
+  unpublish(@Req() req: Request, @Param('id') v: string) {
+    return this.service.unpublish(req, id(v));
+  }
+
+  @Post(':id/discard')
+  @HttpCode(200)
+  @Permission(${perm})
+  discard(@Req() req: Request, @Param('id') v: string) {
+    return this.service.discard(req, id(v));
   }
 
   @Post(':id/duplicate')
@@ -357,6 +390,24 @@ public class ${P}Controller {
   public Map<String, Object> update(
       HttpServletRequest req, @PathVariable String id, @RequestBody(required = false) Object body) {
     return service.update(signed(req), id(id), body);
+  }
+
+  @PostMapping("/{id}/publish")
+  public Map<String, Object> publish(
+      HttpServletRequest req, @PathVariable String id, @RequestBody(required = false) Object body) {
+    return service.publish(signed(req), id(id), body);
+  }
+
+  @PostMapping("/{id}/unpublish")
+  public Map<String, Object> unpublish(
+      HttpServletRequest req, @PathVariable String id, @RequestBody(required = false) Object body) {
+    return service.unpublish(signed(req), id(id), body);
+  }
+
+  @PostMapping("/{id}/discard")
+  public Map<String, Object> discard(
+      HttpServletRequest req, @PathVariable String id, @RequestBody(required = false) Object body) {
+    return service.discard(signed(req), id(id), body);
   }
 
   @PostMapping("/{id}/duplicate")

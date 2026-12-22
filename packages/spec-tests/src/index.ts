@@ -86,6 +86,8 @@ export function specSuite(spec: ModuleSpec, target: () => SpecTarget) {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     return r.body as { id: number } & Record<string, unknown>;
   };
+  const act = async (id: number, action: 'publish' | 'unpublish' | 'discard', body: unknown = {}) =>
+    call('POST', `${path}/${id}/${action}?locale=${schema.defaultLocale}`, { body });
   const read = async (id: number, locale: string) => {
     const r = await call('GET', `${path}/${id}?locale=${locale}`);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -221,13 +223,101 @@ export function specSuite(spec: ModuleSpec, target: () => SpecTarget) {
 
   it(`${spec.name}: shows an editor without its permission the published titles only`, async () => {
     const shown = await create();
-    const draft = await call('POST', path, { body: { ...values(schema.defaultLocale), _published: false } });
+    expect((await act(shown.id, 'publish')).status).toBe(200);
+    const draft = await call('POST', path, { body: values(schema.defaultLocale) });
     const list = (await call('GET', path, { token: t.editorToken })).body as Record<string, unknown>[];
     expect(list.map((x) => x.id)).toContain(shown.id);
     if (spec.access.editors) return expect(list.map((x) => x.id)).toContain(draft.body.id);
     expect(list.map((x) => x.id)).not.toContain(draft.body.id);
     for (const x of list)
       expect(['id', 'slug', spec.screen.titleField]).toEqual(expect.arrayContaining(Object.keys(x)));
+  });
+
+  const title = spec.screen.titleField;
+  /** The item's title replaced, everything else as sent. */
+  const titled = (text: string) => ({ ...values(schema.defaultLocale), [title]: text });
+  const save = (id: number, body: unknown) => call('PUT', `${path}/${id}?locale=${schema.defaultLocale}`, { body });
+  const listed = async (id: number) => {
+    const r = await call('GET', `/api/public/collections/${spec.name}?locale=${schema.defaultLocale}`, { token: null });
+    return (r.body as { id: number }[]).find((x) => x.id === id) as Record<string, unknown> | undefined;
+  };
+
+  it(`${spec.name}: keeps a draft of a saved item, and puts it online on publish only`, async () => {
+    const item = await create();
+    expect(item).toMatchObject({ _published: false, _status: { state: 'draft', publishedAt: null } });
+    expect(await listed(item.id)).toBeUndefined();
+    const live = await act(item.id, 'publish');
+    expect(live.status, JSON.stringify(live.body)).toBe(200);
+    expect(live.body).toMatchObject({ _published: true, _status: { state: 'published' } });
+    const before = String((await listed(item.id))![title]);
+
+    const saved = await save(item.id, titled('a draft'));
+    expect(saved.body).toMatchObject({ [title]: 'a draft', _published: true, _status: { state: 'changed' } });
+    expect(String((await listed(item.id))![title])).toBe(before);
+    expect((await act(item.id, 'discard')).body).toMatchObject({ [title]: before, _status: { state: 'published' } });
+
+    await save(item.id, titled('published'));
+    expect((await act(item.id, 'publish')).body._status.state).toBe('published');
+    expect(String((await listed(item.id))![title])).toBe('published');
+    // typed back to what is online: no draft is left
+    await save(item.id, titled('other'));
+    expect((await save(item.id, titled('published'))).body._status.state).toBe('published');
+
+    await save(item.id, titled('kept offline'));
+    expect((await act(item.id, 'unpublish')).body).toMatchObject({
+      [title]: 'kept offline',
+      _published: false,
+      _status: { state: 'offline' },
+    });
+    expect(await listed(item.id)).toBeUndefined();
+  });
+
+  it(`${spec.name}: takes \`_published\` as an order when it is sent`, async () => {
+    const r = await call('POST', `${path}?locale=${schema.defaultLocale}`, {
+      body: { ...titled('now'), _published: true },
+    });
+    expect(r.body).toMatchObject({ _published: true, _status: { state: 'published' } });
+    expect(await listed(r.body.id)).toBeTruthy();
+    const off = await save(r.body.id, { ...titled('off'), _published: false });
+    expect(off.body).toMatchObject({ [title]: 'off', _published: false, _status: { state: 'offline' } });
+  });
+
+  it(`${spec.name}: warns who saves over someone else's change, unless they saw it`, async () => {
+    const item = await create();
+    const mine = await read(item.id, schema.defaultLocale);
+    expect(mine._base).toBeTruthy();
+    const first = await save(item.id, { ...titled('theirs'), _base: mine._base });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const second = await save(item.id, { ...titled('mine'), _base: mine._base });
+    expect(second.status).toBe(409);
+    expect(second.body).toMatchObject({ code: 'edit_conflict', base: first.body._base, changes: [title] });
+    expect(second.body.by).toContain('@');
+    expect(second.body.error).toBeTruthy();
+    expect((await act(item.id, 'publish', { _base: mine._base })).status).toBe(409);
+    expect((await save(item.id, { ...titled('mine'), _base: second.body.base })).status).toBe(200);
+  });
+
+  it(`${spec.name}: keeps a version of each save, with what changed, and marks the one online`, async () => {
+    const item = await create();
+    await save(item.id, titled('second'));
+    await act(item.id, 'publish');
+    const list = (await call('GET', `/api/admin/revisions/entry/${item.id}?locale=${schema.defaultLocale}`)).body;
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ changes: [title], locale: schema.defaultLocale, current: true });
+    expect(list[0].published).toBeTruthy();
+    const first = await call('GET', `/api/admin/revision/${list[1].id}?locale=${schema.defaultLocale}`);
+    expect(first.body.data[title]).toBe(values(schema.defaultLocale)[title]);
+  });
+
+  it(`${spec.name}: gives a deleted item back from the bin, as it was, off the site`, async () => {
+    const item = await create();
+    await save(item.id, titled('from the bin'));
+    await call('DELETE', `${path}/${item.id}`);
+    const [first] = (await call('GET', '/api/admin/bin')).body;
+    expect(first).toMatchObject({ kind: 'entry', collection: spec.name, title: 'from the bin' });
+    const r = await call('POST', `/api/admin/bin/${first.id}/restore`);
+    expect(r.body).toMatchObject({ collection: spec.name, id: item.id });
+    expect(await read(item.id, schema.defaultLocale)).toMatchObject({ [title]: 'from the bin', _published: false });
   });
 
   it(`${spec.name}: lets editors in only when the spec says so`, async () => {

@@ -482,6 +482,12 @@ export async function runImportData(o: {
         "Imported answers have no retention date yet: it starts once the forms' privacy settings are set (IMPORT.md).",
       );
 
+    // what the old site showed is what is published: the rest was a draft there
+    for (const t of ['pages', 'settings', 'page_blocks'])
+      await target.query(`UPDATE ${t} SET published_at = updated_at`);
+    for (const t of ['entries', 'custom_pages'])
+      await target.query(`UPDATE ${t} SET published_at = updated_at WHERE published`);
+
     // the IDs go on from the highest imported one
     for (const t of ['admins', 'entries', 'media', 'revisions', 'custom_pages', 'submissions'])
       await target.query(

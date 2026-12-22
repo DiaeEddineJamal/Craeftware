@@ -23,7 +23,7 @@ import {
 // a value import: Nest injects it by the class its decorator metadata names
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { Reflector } from '@nestjs/core';
-import type { Engine } from '@frescokit/api';
+import type { DocStatus, Engine } from '@frescokit/api';
 import type { Request, Response } from 'express';
 
 /** The engine, injected with `@Inject(ENGINE)`. */
@@ -32,8 +32,21 @@ export const ENGINE = Symbol('frescokit.engine');
 /** A value per language (`{ fr, en, ar }`), or one language's value (`?locale=`). */
 export type Localized<T> = T | Record<string, T>;
 
-/** What the API adds to every item. */
-export type Entry = { id: number; slug: string | null; _published: boolean; _sort: number; _updatedAt: string };
+/**
+ * What the API adds to every item: whether it is on the site (`_published`), whether a draft waits
+ * (`_status`), its address there (`_slug`), and what an editor sends back to be warned of someone
+ * else's change (`_base`).
+ */
+export type Entry = {
+  id: number;
+  slug: string | null;
+  _published: boolean;
+  _sort: number;
+  _updatedAt: string;
+  _status: DocStatus;
+  _slug: string | null;
+  _base: string;
+};
 
 const PERMISSION = 'frescokit:permission';
 /** The permission a route needs (`collection:<name>`), checked by EngineGuard. */
