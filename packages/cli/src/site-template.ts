@@ -3,7 +3,8 @@
  * the starter's parts, only in the chosen languages. Written as plain TypeScript the client then
  * owns and edits (custom/site/index.ts).
  *
- * Always there: a home page, the site identity, header and footer settings, and the platform
+ * Always there: a home page, the site's settings (identity, header, footer, contact details, what
+ * search engines and shared links show), and the platform
  * modules (sign-in, media, privacy, team, the page builder). To choose: a news collection, a
  * contact form, a newsletter.
  */
@@ -249,10 +250,9 @@ ${o.locales.map((l) => `    { code: '${l}', label: ${str(LOCALES[l].label)}, dir
       public: true,
       fields: [
         f.text('name', ${L({ fr: 'Nom', en: 'Name', ar: 'الاسم' })}),
-        f.textarea('description', ${L({ fr: 'Description', en: 'Description', ar: 'الوصف' })}),
         f.image('logo', ${L({ fr: 'Logo', en: 'Logo', ar: 'الشعار' })}),
       ],
-      defaults: { name: ${str(name)}, description: '', logo: { src: '', alt: '' } },
+      defaults: { name: ${str(name)}, logo: { src: '', alt: '' } },
     },
     {
       key: 'header',
@@ -278,6 +278,55 @@ ${o.locales.map((l) => `    { code: '${l}', label: ${str(LOCALES[l].label)}, dir
         f.text('copyright', ${L({ fr: 'Copyright', en: 'Copyright', ar: 'حقوق النشر' })}),
       ],
       defaults: { links: [], copyright: ${str(`© ${name}`)} },
+    },
+    {
+      key: 'contact',
+      label: ${L({ fr: 'Coordonnées', en: 'Contact details', ar: 'بيانات الاتصال' })},
+      public: true,
+      fields: [
+        f.text('phone', ${L({ fr: 'Téléphone', en: 'Phone', ar: 'الهاتف' })}, { half: true, localized: false }),
+        f.text('whatsapp', ${L({ fr: 'WhatsApp', en: 'WhatsApp', ar: 'واتساب' })}, {
+          half: true,
+          localized: false,
+          help: ${L({ fr: 'Le numéro, avec l’indicatif du pays : +212…', en: 'The number, with the country code: +212…', ar: 'الرقم مع رمز البلد: ‎+212…' })},
+        }),
+        f.text('email', ${L({ fr: 'E-mail', en: 'E-mail', ar: 'البريد الإلكتروني' })}, { localized: false }),
+        f.textarea('address', ${L({ fr: 'Adresse', en: 'Address', ar: 'العنوان' })}),
+        f.url('map', ${L({ fr: 'Lien vers le plan', en: 'Link to the map', ar: 'رابط الخريطة' })}),
+        f.textarea('hours', ${L({ fr: 'Horaires', en: 'Opening hours', ar: 'أوقات العمل' })}),
+        f.list(
+          'social',
+          ${L({ fr: 'Réseaux sociaux', en: 'Social networks', ar: 'شبكات التواصل' })},
+          [
+            f.select(
+              'network',
+              ${L({ fr: 'Réseau', en: 'Network', ar: 'الشبكة' })},
+              ['Facebook', 'Instagram', 'LinkedIn', 'YouTube', 'TikTok', 'X', 'Pinterest', 'Telegram'],
+              { half: true },
+            ),
+            f.url('href', ${L({ fr: 'Adresse de la page', en: 'Page address', ar: 'عنوان الصفحة' })}, { half: true }),
+          ],
+          { itemLabel: 'network' },
+        ),
+      ],
+      defaults: { phone: '', whatsapp: '', email: '', address: '', map: '', hours: '', social: [] },
+    },
+    {
+      key: 'seo',
+      label: ${L({ fr: 'Référencement et partage', en: 'Search and sharing', ar: 'محركات البحث والمشاركة' })},
+      public: true,
+      fields: [
+        f.text('titlePattern', ${L({ fr: 'Titre des pages', en: 'Title of the pages', ar: 'عنوان الصفحات' })}, {
+          help: ${L({ fr: 'Le titre dans l’onglet et les moteurs de recherche. {page} est remplacé par le titre de la page.', en: 'The title in the tab and in search engines. {page} is replaced by the page’s title.', ar: 'العنوان في علامة التبويب ومحركات البحث. يُستبدل {page} بعنوان الصفحة.' })},
+        }),
+        f.textarea('description', ${L({ fr: 'Description', en: 'Description', ar: 'الوصف' })}, {
+          help: ${L({ fr: 'Une ou deux phrases, pour les pages qui n’ont pas la leur.', en: 'One or two sentences, for the pages without their own.', ar: 'جملة أو جملتان، للصفحات التي ليس لها وصف خاص.' })},
+        }),
+        f.image('image', ${L({ fr: 'Image de partage', en: 'Share image', ar: 'صورة المشاركة' })}, {
+          help: ${L({ fr: 'Affichée quand on partage le site, pour les pages sans image. 1200 × 630 px.', en: 'Shown when the site is shared, for the pages without an image. 1200 × 630 px.', ar: 'تظهر عند مشاركة الموقع، للصفحات بلا صورة. 1200 × 630 بكسل.' })},
+        }),
+      ],
+      defaults: { titlePattern: ${str(`{page} | ${name}`)}, description: '', image: { src: '', alt: '' } },
     },
   ],
 

@@ -121,10 +121,9 @@ export const site = defineSite({
       public: true,
       fields: [
         f.text('name', { fr: 'Nom', en: 'Name', ar: 'الاسم' }),
-        f.textarea('description', { fr: 'Description', en: 'Description', ar: 'الوصف' }),
         f.image('logo', { fr: 'Logo', en: 'Logo', ar: 'الشعار' }),
       ],
-      defaults: { name: 'Starter', description: '', logo: { src: '', alt: '' } },
+      defaults: { name: 'Starter', logo: { src: '', alt: '' } },
     },
     {
       key: 'header',
@@ -166,6 +165,87 @@ export const site = defineSite({
         legal: [],
         copyright: { fr: '© Starter', en: '© Starter', ar: '© Starter' },
       },
+    },
+    {
+      key: 'contact',
+      label: { fr: 'Coordonnées', en: 'Contact details', ar: 'بيانات الاتصال' },
+      public: true,
+      fields: [
+        f.text('phone', { fr: 'Téléphone', en: 'Phone', ar: 'الهاتف' }, { half: true, localized: false }),
+        f.text(
+          'whatsapp',
+          { fr: 'WhatsApp', en: 'WhatsApp', ar: 'واتساب' },
+          {
+            half: true,
+            localized: false,
+            help: {
+              fr: 'Le numéro, avec l’indicatif du pays : +212…',
+              en: 'The number, with the country code: +212…',
+              ar: 'الرقم مع رمز البلد: ‎+212…',
+            },
+          },
+        ),
+        f.text('email', { fr: 'E-mail', en: 'E-mail', ar: 'البريد الإلكتروني' }, { localized: false }),
+        f.textarea('address', { fr: 'Adresse', en: 'Address', ar: 'العنوان' }),
+        f.url('map', { fr: 'Lien vers le plan', en: 'Link to the map', ar: 'رابط الخريطة' }),
+        f.textarea('hours', { fr: 'Horaires', en: 'Opening hours', ar: 'أوقات العمل' }),
+        f.list(
+          'social',
+          { fr: 'Réseaux sociaux', en: 'Social networks', ar: 'شبكات التواصل' },
+          [
+            f.select(
+              'network',
+              { fr: 'Réseau', en: 'Network', ar: 'الشبكة' },
+              ['Facebook', 'Instagram', 'LinkedIn', 'YouTube', 'TikTok', 'X', 'Pinterest', 'Telegram'],
+              { half: true },
+            ),
+            f.url('href', { fr: 'Adresse de la page', en: 'Page address', ar: 'عنوان الصفحة' }, { half: true }),
+          ],
+          { itemLabel: 'network' },
+        ),
+      ],
+      defaults: { phone: '', whatsapp: '', email: '', address: '', map: '', hours: '', social: [] },
+    },
+    {
+      key: 'seo',
+      label: { fr: 'Référencement et partage', en: 'Search and sharing', ar: 'محركات البحث والمشاركة' },
+      public: true,
+      fields: [
+        f.text(
+          'titlePattern',
+          { fr: 'Titre des pages', en: 'Title of the pages', ar: 'عنوان الصفحات' },
+          {
+            help: {
+              fr: 'Le titre dans l’onglet et les moteurs de recherche. {page} est remplacé par le titre de la page.',
+              en: 'The title in the tab and in search engines. {page} is replaced by the page’s title.',
+              ar: 'العنوان في علامة التبويب ومحركات البحث. يُستبدل {page} بعنوان الصفحة.',
+            },
+          },
+        ),
+        f.textarea(
+          'description',
+          { fr: 'Description', en: 'Description', ar: 'الوصف' },
+          {
+            help: {
+              fr: 'Une ou deux phrases, pour les pages qui n’ont pas la leur.',
+              en: 'One or two sentences, for the pages without their own.',
+              ar: 'جملة أو جملتان، للصفحات التي ليس لها وصف خاص.',
+            },
+          },
+        ),
+        f.image(
+          'image',
+          { fr: 'Image de partage', en: 'Share image', ar: 'صورة المشاركة' },
+          {
+            help: {
+              fr: 'Affichée quand on partage le site, pour les pages sans image. 1200 × 630 px.',
+              en: 'Shown when the site is shared, for the pages without an image. 1200 × 630 px.',
+              ar: 'تظهر عند مشاركة الموقع، للصفحات بلا صورة. 1200 × 630 بكسل.',
+            },
+          },
+        ),
+      ],
+      defaults: { titlePattern: '{page} | Starter', description: '', image: { src: '', alt: '' } },
     },
   ],
 

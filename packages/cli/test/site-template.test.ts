@@ -48,7 +48,9 @@ describe('the wizard’s site definitions', () => {
     const hero = site.pages[0]!.sections[0]!;
     expect(hero.fields.map((x) => x.type)).toEqual(['text', 'textarea', 'image', 'video', 'link']);
     expect(site.pages[0]!.defaults.hero.video).toMatchObject({ src: '', playback: 'auto', loop: true });
-    expect(site.settings.map((s) => s.key)).toEqual(['site', 'header', 'footer']);
+    expect(site.settings.map((s) => s.key)).toEqual(['site', 'header', 'footer', 'contact', 'seo']);
+    expect(site.settingsDef('seo')!.defaults.titlePattern).toBe('{page} | Acmé Motors');
+    expect(site.settingsDef('contact')!.fields.map((x) => x.name)).toContain('social');
     expect(site.settingsDef('header')!.defaults.nav).toHaveLength(2);
     expect(site.brand).toEqual({
       name: 'Acmé Motors',

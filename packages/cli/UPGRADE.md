@@ -12,6 +12,7 @@ Newest first. The CLI's version is the FrescoKit version a project's `core/manif
 - Spring Boot: `CollectionService` has `publish`, `unpublish` and `discard`; `beforeSave` runs for a draft (`published()` false) and again on Publish, `afterSave` not for a draft of an item on the site. `ModuleKit` has the transactions (`tx()`).
 - New projects have a video in the hero of their home page, beside the image. An existing project adds the field itself: `custom/site/` is the client's.
 - `CLAUDE.md` names the one case in which `core/` may be edited, in Sinopis.
+- New projects have two more groups of settings, **Contact details** (phone, WhatsApp, e-mail, address, map, hours, social networks) and **Search and sharing** (title pattern, description, share image), saved and published like the others. The site's front end reads them in `/api/public/bootstrap`; it puts the page's title where the pattern says `{page}`. An existing project copies them from a new one if it wants them.
 - New projects declare the links of their menu and footer as address fields.
 - To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`. The database is migrated at the next start.
 
