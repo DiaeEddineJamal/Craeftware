@@ -754,19 +754,24 @@ export function Session({
     const waiting = attachments?.items ?? [];
     const items = [...waiting, ...extra];
     const failed = (e: unknown) => {
-      if (from.viewer) throw e;
+      if (from.viewer) {
+        updateDraft(draft, (d) => ({ items: [...waiting, ...d.items] }));
+        throw e;
+      }
       // above what was typed meanwhile, which stays too (D140)
-      putBack(draft, text);
+      putBack(draft, text, waiting);
       toast.error(t(errorKey(e)));
     };
     // read by the AI before the request, kept out of the person's bubble (D124, D123; review fix D128)
     const note = attachmentsText(items) + (from.note ? `${from.note}\n\n` : '');
     const sentFiles = sentAttachments(items);
     const attached = sentFiles.map(({ upload, name, size }) => ({ upload, name, size }));
-    /** Sent: what went leaves the composer; what was attached meanwhile stays. */
-    const sent = () => attachments?.remove(...waiting.map((x) => x.id));
+    // what goes leaves the composer as the message shows in the thread, at once (D174); a failure puts it back
+    attachments?.remove(...waiting.map((x) => x.id));
     if (job.running && cid) {
       if (!from.viewer) setPrompt('');
+      const added: Steered = { text, attached: sentFiles };
+      setSteered((x) => [...x, added]);
       try {
         const r = await api<{ mode: 'live' | 'queued' }>(`/api/projects/${projectId}/conversations/${cid}/steer`, {
           // what is attached goes with it, as with a request (D140)
@@ -776,13 +781,12 @@ export function Session({
             ...(attached.length ? { files: attachedFiles(items), attachments: attached } : {}),
           },
         });
-        sent();
-        setSteered((x) => [...x, sentFiles.length ? { text, attached: sentFiles } : text]);
         if (r.mode === 'queued') {
           queued.current.push({ text, items: waiting });
           toast(t('ai_steer_queued'));
         }
       } catch (e) {
+        setSteered((x) => x.filter((m) => m !== added));
         failed(e);
       }
       return;
@@ -801,6 +805,8 @@ export function Session({
     setFailed(false);
     setReviewing(false);
     setSending(true);
+    // in the thread at once, before the platform has answered (D174)
+    setLive(next);
     const here = window.location.pathname;
     try {
       // the first request makes the conversation
@@ -824,9 +830,7 @@ export function Session({
           attachments: attached,
         },
       });
-      sent();
       if (cid) {
-        setLive(next);
         job.follow(r.job);
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
       } else {
@@ -840,6 +844,7 @@ export function Session({
           navigate(`/atelier/${projectId}/${id}`, { state: { job: r.job, live: next } });
       }
     } catch (e) {
+      setLive(null);
       failed(e);
     } finally {
       setSending(false);
@@ -1061,7 +1066,7 @@ export function Session({
     );
   }
 
-  if (cid && conversation.isPending) return <Loader className="flex-1 py-24" />;
+  if (cid && conversation.isPending && !live) return <Loader className="flex-1 py-24" />;
   if (cid && conversation.error)
     return <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>;
 
@@ -1091,7 +1096,8 @@ export function Session({
   )
     .map(([k, v]) => `${k}: ${v}`)
     .join('\n');
-  const lines = failed ? job.lines.slice(0, -1) : job.lines;
+  // until its run starts, a request has said nothing: what is there is the last run's
+  const lines = sending ? [] : failed ? job.lines.slice(0, -1) : job.lines;
   const empty = !saved.length && !live;
 
   return (
@@ -1162,8 +1168,8 @@ export function Session({
             cli={live.cli}
             model={live.model}
             lines={lines}
-            live={job.live}
-            running={job.running}
+            live={sending ? '' : job.live}
+            running={job.running || sending}
             failed={failed}
             ended={!!live.until}
             projectId={projectId}

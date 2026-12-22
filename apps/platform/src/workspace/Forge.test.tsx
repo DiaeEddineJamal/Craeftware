@@ -218,6 +218,8 @@ describe('the composer', () => {
     type('Add a contact page');
     fireEvent.keyDown(box(), { key: 'Enter' });
     await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/turns'))).toHaveLength(1));
+    // it shows in the thread at once, before the platform has answered (D174)
+    expect(screen.getByRole('group', { name: 'Add a contact page' })).toBeTruthy();
     type('make it blue');
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(box().value).toBe('make it blue');
@@ -227,6 +229,19 @@ describe('the composer', () => {
     await waitFor(() => expect(sources.some((s) => s.url === '/api/jobs/j1/events')).toBe(true));
     fireEvent.keyDown(box(), { key: 'Enter' });
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/steer'))).toBe(true));
+  });
+
+  it('takes a request the platform refused out of the thread, and puts it back in the box', async () => {
+    forge();
+    await screen.findByRole('group', { name: saved.prompt });
+    let refuse = (_e: Error) => {};
+    hold = new Promise((_r, no) => (refuse = no));
+    type('Add a contact page');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(await screen.findByRole('group', { name: 'Add a contact page' })).toBeTruthy();
+    await act(async () => refuse(new Error('down')));
+    await waitFor(() => expect(box().value).toBe('Add a contact page'));
+    expect(screen.queryByRole('group', { name: 'Add a contact page' })).toBeNull();
   });
 
   it('opens the + menu; Slash commands opens beUI’s list of the skills', async () => {

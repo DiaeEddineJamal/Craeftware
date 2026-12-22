@@ -22,6 +22,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import { cn } from '@frescokit/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { updateDraft, useDraft } from './drafts';
+import { ImageViewer, type ViewedImage } from './ImageViewer';
 
 type Element = { selector: string; tag: string; text: string; html: string };
 /** A page annotated in the browser (D124): its picture, uploaded, and what was picked and written on it. */
@@ -224,30 +225,29 @@ export const sentAttachments = (items: NewAttachment[]): SentFile[] =>
 
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 
-/** The files sent with a request, above it in the conversation, as Claude shows them. */
+/** The files sent with a request, above it in the conversation, as Claude shows them; a picture opens full screen. */
 export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: string }) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
+  const [open, setOpen] = useState<ViewedImage | null>(null);
   return (
     <div className="ms-auto flex max-w-[85%] flex-wrap justify-end gap-2">
       {files.map((f) => {
         const image = IMAGE.test(f.upload);
-        if (image)
+        if (image) {
+          const src = f.preview ?? `/api/projects/${projectId}/atelier/images/${f.upload}`;
           return (
-            <a
+            <button
               key={f.upload}
-              href={`/api/projects/${projectId}/atelier/images/${f.upload}`}
-              target="_blank"
-              rel="noreferrer"
+              type="button"
+              onClick={() => setOpen({ src, name: f.name })}
+              aria-label={t('ai_img_open_name', { name: f.name })}
               title={f.name}
-              className="block overflow-hidden rounded-xl"
+              className="block cursor-zoom-in overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <img
-                src={f.preview ?? `/api/projects/${projectId}/atelier/images/${f.upload}`}
-                alt={f.name}
-                className="size-20 object-cover"
-              />
-            </a>
+              <img src={src} alt={f.name} className="size-20 object-cover" />
+            </button>
           );
+        }
         const kind = fileKind(f.name);
         return (
           <div
@@ -270,6 +270,7 @@ export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: 
           </div>
         );
       })}
+      <ImageViewer image={open} onClose={() => setOpen(null)} />
     </div>
   );
 }
