@@ -236,6 +236,11 @@ describe('the suggested message', () => {
       'Red button\n\n- Add a red button\n- Make it larger',
     );
   });
+  it('leaves out the line that only opens a list of notes', () => {
+    const notes = turn('My notes on your changes:\n\nnotes.txt:2\nsay it in French');
+    expect(commitMessage('Red button', [turn('add a red button'), notes])).toBe('Add a red button');
+    expect(commitMessage('', [notes])).toBe('My notes on your changes:');
+  });
   it('is cut at a word, to what git shows on one line', () => {
     const m = commitMessage('', [turn('word '.repeat(40))]);
     expect(m.length).toBeLessThanOrEqual(72);

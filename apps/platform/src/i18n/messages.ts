@@ -2265,7 +2265,7 @@ export const messages = {
   version_confirm_lead: {
     fr: 'Sinopis lance la commande du projet dans la copie de l’IA. Elle utilise la base de données, les e-mails et les services vers lesquels pointent les fichiers et les variables du projet : Sinopis ne peut pas les remplacer. Le fichier .env n’est pas dans la copie. Cette question n’est posée qu’une fois par projet.',
     en: 'Sinopis runs the project’s command in the AI’s copy. It uses the database, e-mail and services the project’s files and variables point to: Sinopis cannot replace them. The .env file is not in the copy. This is asked once per project.',
-    ar: 'يشغّل سينوبيس أمر المشروع داخل نسخة الذكاء الاصطناعي. ويستخدم قاعدة البيانات والبريد والخدمات التي تشير إليها ملفات المشروع ومتغيراته، ولا يستطيع سينوبيس استبدالها. ملف ‎.env‎ غير موجود في النسخة. يُطرح هذا السؤال مرة واحدة لكل مشروع.',
+    ar: 'يشغّل سينوبيس أمر المشروع داخل نسخة الذكاء الاصطناعي. ويستخدم قاعدة البيانات والبريد والخدمات التي تشير إليها ملفات المشروع ومتغيراته، ولا يستطيع سينوبيس استبدالها. ملف ‎‎.env‎‎ غير موجود في النسخة. يُطرح هذا السؤال مرة واحدة لكل مشروع.',
   },
   version_confirm_do: { fr: 'Lancer la commande', en: 'Run the command', ar: 'تشغيل الأمر' },
   version_no_dev_title: {
