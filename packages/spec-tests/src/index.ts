@@ -321,6 +321,34 @@ export function specSuite(spec: ModuleSpec, target: () => SpecTarget) {
     expect(first.body.data[title]).toBe(values(schema.defaultLocale)[title]);
   });
 
+  it(`${spec.name}: says what is left to translate, and names the item on the dashboard until it is online`, async () => {
+    const item = await create();
+    const board = async () => (await call('GET', '/api/admin/dashboard')).body;
+    const mine = (x: { kind: string; ref: string }) => x.kind === 'entry' && x.ref === String(item.id);
+    expect((await board()).drafts.items.find(mine)).toMatchObject({ collection: spec.name });
+    const other = locales().find((l) => l !== schema.defaultLocale);
+    const texts = spec.fields.filter((f) => TEXT_FIELD_TYPES.has(f.type) && localized(f)).map((f) => f.name);
+    if (other && texts.length) {
+      const left = async () => {
+        const r = await call('GET', `/api/admin/translations?kind=entry&collection=${spec.name}&ref=${item.id}`);
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        return r.body[0].languages[other] as { missing: string[]; outdated: string[] };
+      };
+      expect((await left()).missing).toEqual(expect.arrayContaining(texts));
+      expect((await call('PUT', `${path}/${item.id}?locale=${other}`, { body: values(other) })).status).toBe(200);
+      expect(await left()).toMatchObject({ missing: [], outdated: [] });
+      const again = { ...values(schema.defaultLocale), [texts[0]!]: 'changed' };
+      expect((await call('PUT', `${path}/${item.id}?locale=${schema.defaultLocale}`, { body: again })).status).toBe(
+        200,
+      );
+      expect((await left()).outdated).toEqual([texts[0]]);
+    }
+    expect((await act(item.id, 'publish')).status).toBe(200);
+    const after = await board();
+    expect(after.drafts.items.some(mine)).toBe(false);
+    expect(after.recent.some(mine)).toBe(true);
+  });
+
   it(`${spec.name}: gives a deleted item back from the bin, as it was, off the site`, async () => {
     const item = await create();
     await save(item.id, titled('from the bin'));
