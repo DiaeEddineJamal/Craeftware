@@ -13,7 +13,7 @@ import type { Server } from 'node:http';
 import { create } from '@frescokit/cli';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPlatform } from '../server/app.js';
-import { BROWSER_RULE, BROWSER_RULE_SCRATCH, promptFor, RULES, rulesFor, SCRATCH_RULES } from '../server/ai.js';
+import { BROWSER_RULE, BROWSER_RULE_SCRATCH, RULES, rulesFor, SCRATCH_RULES } from '../server/ai.js';
 import { createHome } from '../server/home.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
@@ -408,7 +408,9 @@ describe("the Atelier's instructions and memory (D115)", () => {
       method: 'PUT',
       body: { instructions: 'Keep texts short.' },
     });
-    const second = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
+    // a new conversation gets both; one going on is told only what changed (D141, sessions.test.ts)
+    const next = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const second = await p.api(`/api/projects/${p.id}/conversations/${next.id}/turns`, {
       method: 'POST',
       body: { cli: 'claude', prompt: 'and now' },
     });
@@ -642,7 +644,8 @@ describe('conversations (D105)', () => {
     expect(after.turns[1].applied).toEqual(['custom/routes.ts']);
 
     const third = await turn(c.id, 'claude', 'and a test');
-    expect(third.lines).toContain('I can see 2 earlier requests.');
+    // Claude Code goes on in its own session: only Codex's turn is new to it (D141)
+    expect(third.lines).toContain('I can see 1 earlier requests.');
     expect(third.end.result.run).not.toBe(run);
     await p.api(`/api/projects/${p.id}/conversations/${c.id}/discard`, { method: 'POST', body: {} });
     expect((await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns[2].outcome).toBe('discarded');
@@ -704,7 +707,6 @@ describe('projects from scratch (D126)', () => {
     expect(rulesFor(true, false)).not.toContain('Only edit files');
     expect(rulesFor(false, false)).toBe(SCRATCH_RULES);
     expect(rulesFor()).toBe(RULES);
-    expect(promptFor('do it', '', false, false)).toBe(`${SCRATCH_RULES}The request:\ndo it`);
     expect(BROWSER_RULE_SCRATCH).not.toContain('"backoffice"');
     expect(BROWSER_RULE).toContain('"backoffice"');
   });

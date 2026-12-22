@@ -1421,3 +1421,36 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **Tests:** `src/workspace/Drafts.test.tsx`, and "takes the files attached with a message sent meanwhile" in `test/ai.test.ts`.
 - **Alternatives:** drafts on the platform (a request at each key for something only this window needs).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D141. Each AI resumes its own session, so a follow-up sends only what is new
+
+- **What:** a follow-up carries on the session Claude Code or Codex already has of the conversation, as their own apps do, and sends only what that AI has not seen: normally the person's words alone. Before, every follow-up started a new session with the rules and the whole conversation as text (D105).
+- **Measured** with the real CLIs, the same three small requests on one 45-function file (Claude Code 2.1.353 with Haiku, codex-cli 0.179.0 with gpt-6-luna at low effort; single runs, so the figures vary by a few percent):
+
+| Turn | Claude, tokens newly written: before | after  | Claude Code itself, resumed | Codex, input not cached: before | after | Codex itself, resumed |
+| ---- | ------------------------------------ | ------ | --------------------------- | ------------------------------- | ----- | --------------------- |
+| 1    | 20,580                               | 20,917 | 20,078                      | 7,831                           | 6,339 | 8,660                 |
+| 2    | 8,644                                | 775    | 806                         | 8,874                           | 1,392 | 462                   |
+| 3    | 4,712                                | 621    | 614                         | 9,480                           | 150   | 200                   |
+
+In Codex's "after" run, its first answer said it had made the change without making it, and it made both in the second turn, hence that turn's figure. The first turn's message is about 50 tokens longer than before (the rule about `core/`, below).
+
+- **What a follow-up says besides the request**, only when there is something to say:
+  - the turns the other AI took since, as text, once;
+  - what became of its own earlier work: applied (and what was left out), discarded, applied then undone, stopped or failed with its work kept or gone. It must never believe in code that is no longer there;
+  - that the folder is a fresh copy of the project, after Apply or Discard;
+  - changes to the person's instructions, the memory or the rules (commands allowed or not, the project's checks).
+- **How:** the conversation keeps, per AI, its session's id, folder and last copy, a hash of the rules, instructions and memory notes it was given, what it was told of each turn, and what it had used (`sessions` in the conversation's file, never sent to the page). `newsFor` in `conversations.ts` and `memory.ts` write the differences; `run()` in `ai.ts` puts the message together.
+- **When a new session starts, with the conversation as text as before:** the AI's first turn in the conversation (a hand-over to the other one, an imported conversation), after Compact (from its summary), after a failed turn, and when the CLI cannot find or open the session, in which case the same request is sent again at once and the person sees nothing of it.
+- **When a CLI sums its own session up** because it grew too long, the rules, instructions and memory go again with the next message.
+- **One folder per conversation** (D138): Claude Code finds a session by its folder, and its prompt holds the folder's path, so each new copy is made in the same place; from another one, it starts a new session. Codex resumes from any folder.
+- **Codex's trap:** `codex exec resume` works in the session's _first_ folder, read only, unless `-C` and `--sandbox` come before `resume`. They always do, a test checks it, and the fake Codex behaves like the real one here. Checked against the real one with a stub in place of the service: the folder, the sandbox, the model, the effort and an attached image all follow each turn.
+- **Usage per turn:** on resume, Claude Code's cost and models and Codex's tokens cover the whole session, so a turn's are the difference. Codex's context meter showed the sum of a turn's calls; it now reads the last call's from Codex's own session file, and shows nothing when that is missing.
+- **Tools and permissions:** each turn is given exactly the tools, model and permission picked for it, even when that loses the CLI's cache (a skill, Ultracode, a connector switched on, another model). Keeping a tool defined to save tokens would let the AI use something the person did not allow for that message.
+- **Compact and the import's summary** load as little as each CLI can: for Claude Code no tools, no connectors, none of the person's settings, Haiku, a one-line system prompt and no saved session; for Codex low effort.
+- **`core/`:** a project's `CLAUDE.md` says never to edit it while Sinopis allows it (D116). The AI is now told which one wins, and that the project's core check will refuse the change until an upgrade. The template's `CLAUDE.md` itself, in `packages/cli`, is unchanged.
+- **Left as it is:** Claude Code's own memory stays on. Sessions of deleted conversations stay in the CLIs' own folders, as any other session of theirs.
+- **A consequence:** Codex's runs are no longer ephemeral, so they appear in Codex's own history and are counted in the Usage window, as Claude Code's already were.
+- **Tests:** `apps/platform/test/sessions.test.ts`, with fake CLIs that keep every message: it fails if a follow-up sends the rules or an earlier turn again.
+- **Alternatives:** the rules in Claude Code's system prompt (`--append-system-prompt-file`; the same tokens, but it keeps the first one on resume, so a changed rule would be ignored); one long-running process per conversation (a few hundred megabytes each, lost at every restart).
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

@@ -5,10 +5,10 @@
  * the Codex CLI share one context; `contextFor` writes it into the next request, whichever CLI takes it.
  */
 import crypto from 'node:crypto';
-import { memoryLines } from './memory.js';
+import { type KnownMemory, memoryLines } from './memory.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Change, CliName } from './ai.js';
+import type { Change, CliName, SessionState } from './ai.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
@@ -52,6 +52,12 @@ export type Turn = {
   undone?: boolean;
 };
 
+/**
+ * An AI's own session of a conversation (D141), which its next turn resumes: what the CLI needs to find it,
+ * and what that AI already knows, so it is told only what is new.
+ */
+export type AiSession = SessionState & KnownMemory & { told: Record<string, string> };
+
 export type Conversation = {
   id: string;
   title: string;
@@ -68,6 +74,8 @@ export type Conversation = {
   compactedAt?: string;
   /** Brought in from a CLI's own session on this computer (D127): which one, and when. */
   imported?: { cli: CliName; session: string; at: string };
+  /** Each AI's own session (D141); dropped by Compact and after a failed turn. */
+  sessions?: Partial<Record<CliName, AiSession>>;
   /** The project's folder it is filed in (D132), or none: the project's root. */
   folder?: string | null;
   /** Pinned at the top of its folder (D132). */
@@ -124,21 +132,65 @@ export function contextOf(c: Pick<Conversation, 'turns' | 'summary' | 'summaryUp
   return summary + contextFor(c.turns.slice(c.summaryUpTo ?? 0));
 }
 
-export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
+/** What became of a turn's changes, in words for an AI. */
+function fate(t: Turn): string {
+  const written = () => {
+    const left = t.files.map((f) => f.path).filter((f) => !t.applied!.includes(f));
+    const files = `applied to the project${t.applied!.length ? `: ${t.applied!.join(', ')}` : ''}`;
+    return t.undone
+      ? `${files}, then undone by the person: not in the project any more`
+      : `${files}${left.length ? `; left out, not in the project: ${left.join(', ')}` : ''}`;
+  };
+  if (t.outcome === 'applied') return t.applied ? written() : 'applied to the project';
+  if (t.outcome === 'discarded') return 'discarded by the person, not in the project';
+  if (t.outcome === 'pending') return 'on the working copy you are in now, not applied yet';
+  if (t.outcome === 'imported')
+    return 'done outside Sinopis, in its own session; may or may not still be in the project';
+  // stopped or failed: its work may have been kept, then settled (D129)
+  const kept = t.kept
+    ? '; what it changed is on the working copy you are in now, not applied yet'
+    : t.applied
+      ? `; what it changed was ${written()}`
+      : t.files.length
+        ? '; what it changed was discarded, not in the project'
+        : '';
+  return (t.outcome === 'stopped' ? 'stopped before it finished' : 'failed') + kept;
+}
+
+/** What an AI was told of each turn (D141): when this changes, it is told again. */
+const fateKey = (t: Turn) =>
+  t.outcome === 'working' ? 'pending' : [t.outcome, t.kept ? 'kept' : '', fate(t)].join('|');
+/** The turns as an AI knows them once it is given the next request: all of them, and the one it takes. */
+export const toldOf = (turns: Turn[]): Record<string, string> =>
+  Object.fromEntries(
+    turns.map((t) => [t.id, t.outcome === 'working' ? fateKey({ ...t, outcome: 'pending' }) : fateKey(t)]),
+  );
+
+/**
+ * What an AI that resumes its own session has not seen (D141): the turns the other AI took since, and what
+ * became of its own changes (applied, discarded, undone, stopped). Empty when nothing happened.
+ */
+export function newsFor(turns: Turn[], told: Record<string, string>): string {
+  const done = turns.filter((t) => t.outcome !== 'working');
+  const settled = done.filter((t) => t.id in told && told[t.id] !== fateKey(t));
+  // a turn that changed no file has nothing to apply or discard
+  const lines = settled
+    .filter((t) => t.files.length || t.outcome === 'stopped' || t.outcome === 'failed')
+    .map((t) => `- "${titleFrom(t.prompt)}": ${fate(t)}.`);
+  const unseen = done.filter((t) => !(t.id in told));
+  return (
+    (lines.length ? `What became of earlier requests in this conversation:\n${lines.join('\n')}\n\n` : '') +
+    (unseen.length ? contextFor(unseen, MAX_CONTEXT, 'Since your last answer in this conversation:\n') : '')
+  );
+}
+
+export function contextFor(
+  turns: Turn[],
+  max = MAX_CONTEXT,
+  head = 'The conversation so far (the same for every AI that takes part, oldest first):\n',
+): string {
   const done = turns.filter((t) => t.outcome !== 'working');
   if (!done.length) return '';
-  const fate = (t: Turn) =>
-    t.outcome === 'applied'
-      ? `applied to the project${t.applied?.length ? `: ${t.applied.join(', ')}` : ''}`
-      : t.outcome === 'discarded'
-        ? 'discarded, not in the project'
-        : t.outcome === 'pending'
-          ? 'on the working copy you are in now, not applied yet'
-          : t.outcome === 'stopped'
-            ? 'stopped before it finished'
-            : t.outcome === 'imported'
-              ? 'done outside Sinopis, in its own session; may or may not still be in the project'
-              : 'failed';
   const block = (t: Turn, n: number, whole: boolean) => {
     const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${t.prompt}`];
     for (const s of t.steered ?? []) lines.push(`   Added while it worked: ${typeof s === 'string' ? s : s.text}`);
@@ -147,7 +199,6 @@ export function contextFor(turns: Turn[], max = MAX_CONTEXT): string {
     else lines.push(`   No files changed (${fate(t)}).`);
     return lines.join('\n');
   };
-  const head = 'The conversation so far (the same for every AI that takes part, oldest first):\n';
   // newest first, whole while it fits, then short, then nothing
   const kept: string[] = [];
   let size = head.length;

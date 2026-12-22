@@ -49,7 +49,7 @@ describe('the conversation so far', () => {
     expect(text).toContain('2. Request (answered by Codex CLI): a route');
     expect(text).toContain('not applied yet');
     expect(text).toContain('3. Request (answered by Claude Code): a page');
-    expect(text).toContain('No files changed (discarded, not in the project).');
+    expect(text).toContain('No files changed (discarded by the person, not in the project).');
   });
 
   it('stays under its size, dropping the oldest turns first', () => {

@@ -104,9 +104,11 @@ export function ContextMeter({
   const qc = useQueryClient();
   const window =
     last?.window ?? models.find((m) => m.contextWindow)?.contextWindow ?? (cli === 'claude' ? 200_000 : undefined);
-  // the latest call's context, not the turn's total (D116)
-  const inContext = last ? (last.context ?? last.input) : 0;
-  const used = last && window ? inContext / window : 0;
+  // the latest call's context, not the turn's total (D116); Codex's total adds every call up, so without
+  // what its session file says of the last one, nothing is shown rather than a wrong figure (D141)
+  const inContext = last?.context ?? (cli === 'claude' ? last?.input : undefined);
+  const known = inContext !== undefined && !!window;
+  const used = known ? inContext / window : 0;
   const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const compact = useMutation({
     mutationFn: () => api(`/api/projects/${projectId}/conversations/${cid}/compact`, { body: { cli } }),
@@ -127,7 +129,7 @@ export function ContextMeter({
           <span className="w-10">
             <Bar value={used} />
           </span>
-          <span className="font-mono">{last && window ? `${Math.round(used * 100)}%` : '—'}</span>
+          <span className="font-mono">{known ? `${Math.round(used * 100)}%` : '—'}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="center" className="w-80 p-0">
@@ -135,7 +137,7 @@ export function ContextMeter({
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-medium">{t('ai_context')}</span>
             <span className="font-mono text-xs text-muted-foreground">
-              {last && window ? `${n.format(inContext)} / ${n.format(window)}` : t('ai_context_none')}
+              {known ? `${n.format(inContext)} / ${n.format(window)}` : t('ai_context_none')}
             </span>
           </div>
           <Bar value={used} />

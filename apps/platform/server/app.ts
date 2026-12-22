@@ -30,6 +30,8 @@ import {
   contextOf,
   ConversationError,
   createConversations,
+  newsFor,
+  toldOf,
   type Conversation,
   type Turn,
 } from './conversations.js';
@@ -1035,11 +1037,15 @@ export function createPlatform({
     const cid = req.params.cid!;
     projectRoot(pid);
     const c = conversations.get(pid, cid);
+    if (running.has(`${pid}:${cid}`)) throw new AiError(409, 'ai_busy');
     const cli = (req.body?.cli === 'codex' ? 'codex' : 'claude') as CliName;
     const summary = await ai.summarize(cli, contextOf(c) || '(nothing yet)');
     conversations.update(pid, cid, (x) => {
       x.summary = summary;
-      x.summaryUpTo = x.turns.length;
+      // the turns summed up, not one begun meanwhile
+      x.summaryUpTo = c.turns.length;
+      // both AIs start afresh from the summary (D141)
+      delete x.sessions;
       x.compactedAt = new Date().toISOString();
     });
     res.json({ summary, summaryUpTo: c.turns.length });
@@ -1158,8 +1164,9 @@ export function createPlatform({
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     const changes = c.run && settled ? ai.changesOf(c.run) : null;
     const live = running.get(`${pid}:${c.id}`);
+    const { sessions: _sessions, ...shown } = c;
     return {
-      ...c,
+      ...shown,
       review: c.run && changes ? { run: c.run, changes } : null,
       // at work now: a page that opens it follows the job, so Stop and steering work there too (D139)
       ...(live?.job ? { job: { id: live.job, turn: live.first } } : {}),
@@ -1398,7 +1405,15 @@ export function createPlatform({
             throw e;
           }
         }
-        const context = memory.contextFor(pid) + HANDOFF_RULE + contextOf(conversations.get(pid, cid));
+        // a new session gets the conversation as text (D105); one resumed, only what that AI has not seen (D141)
+        const now = conversations.get(pid, cid);
+        const context = memory.contextFor(pid) + contextOf(now);
+        const prior = now.sessions?.[step.cli];
+        // compacted by its CLI: the person's instructions and the memory go again, like the rules
+        const news = prior
+          ? (prior.rules ? memory.newsFor(pid, prior) : memory.contextFor(pid)) + newsFor(now.turns, prior.told)
+          : '';
+        const told = { ...memory.known(pid), told: toldOf(now.turns) };
         const lines: string[] = [];
         let noted = Date.now();
         const tee = (l: string) => {
@@ -1418,6 +1433,12 @@ export function createPlatform({
           const r = await ai.run(root, step.cli, (step.note ?? '') + step.prompt, tee, {
             web,
             context,
+            rules: HANDOFF_RULE,
+            session: {
+              resume: prior,
+              news,
+              keep: (s) => note((c) => void (c.sessions = { ...c.sessions, [step.cli]: { ...s, ...told } })),
+            },
             continue: runFrom,
             ...choiceOf(step.cli),
             skill: n === 0 ? skill : undefined,
@@ -1452,7 +1473,12 @@ export function createPlatform({
                 ...(images.length ? { images } : {}),
               });
             // what it chose to remember, kept for every later request (D115)
-            for (const note of t?.memory ?? []) memory.add(pid, note, 'ai');
+            for (const text of t?.memory ?? []) {
+              const saved = memory.add(pid, text, 'ai');
+              const own = c.sessions?.[step.cli];
+              // it knows what it just saved
+              if (saved && own) Object.assign(own.notes, memory.noteKnown(saved));
+            }
             c.run = r.run;
           });
           // a hand-over to the other AI: it takes the next turn
@@ -1483,6 +1509,8 @@ export function createPlatform({
                 files: keptChanges.map(({ path: p, kind }) => ({ path: p, kind })),
                 ...(keptChanges.length ? { kept: true } : {}),
               });
+            // a session that failed may fail again: the next turn starts a new one, with the text (D141)
+            if (t?.outcome === 'failed') delete c.sessions?.[step.cli];
             c.run = kept;
           });
           running.delete(`${pid}:${cid}`);

@@ -1,11 +1,28 @@
 // A fake Claude Code for tests (DECISIONS.md D69): answers the status calls and, in print mode,
 // edits files in its folder and reports them as stream-json, like the real one. Never calls an AI.
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 
 const args = process.argv.slice(2);
+/*
+ * Its sessions (D141), beside this program: each keeps its folder, the messages it was given, and how it was
+ * resumed. As with the real one, a session is found from its own folder only, and the cost and the models'
+ * use it reports are the whole session's.
+ */
+const resumeId = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null;
+const sessionFile = (id) => path.join(import.meta.dirname, 'sessions', `${id}.json`);
+const session = { id: resumeId ?? crypto.randomUUID(), cli: 'claude', cwd: process.cwd(), messages: [], args: [] };
+/** Takes a message into the session; everything the session was given so far. */
+const remember = (message) => {
+  session.messages.push(message);
+  session.args.push(args);
+  fs.mkdirSync(path.dirname(sessionFile(session.id)), { recursive: true });
+  fs.writeFileSync(sessionFile(session.id), JSON.stringify(session));
+  return session.messages.join('\n');
+};
 /** Calls a tool of the atelier-browser server it was given (D139), through that server, as the real one does. */
 const callTool = (name, input) =>
   new Promise((resolve) => {
@@ -44,8 +61,21 @@ if (args[0] === '--version') {
       });
       return;
     }
-    const request = prompt.split('The request:\n')[1] ?? '';
-    say({ type: 'system', subtype: 'init' });
+    // Compact (D116), which gives it no tools and keeps no session (D141)
+    if (prompt.startsWith('Summarize this conversation')) {
+      const bare = args[args.indexOf('--tools') + 1] === '' && args.includes('--no-session-persistence');
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: `A summary${bare ? '' : ', with tools'}.` }] },
+      });
+      return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
+    const history = remember(prompt);
+    // a message that only carries the request on a resumed session is the request
+    const request = prompt.split('The request:\n')[1] ?? (resumeId ? prompt : '');
+    say({ type: 'system', subtype: 'init', session_id: session.id });
+    // its own summing up, when the conversation grew too long (D141)
+    if (request.includes('compact yourself')) say({ type: 'system', subtype: 'compact_boundary' });
     // what its working folder holds (D130): where it is, a .env, an uncommitted draft
     if (request.includes('show copy')) {
       const cwd = process.cwd();
@@ -113,7 +143,7 @@ if (args[0] === '--version') {
     }
     // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own
     if (!fs.existsSync(path.join(process.cwd(), 'core', 'manifest.json'))) {
-      if (!prompt.includes('You are working on the project in this folder')) process.exit(3);
+      if (!history.includes('You are working on the project in this folder')) process.exit(3);
       const said = [
         prompt.includes('FrescoKit client project') ? 'template rules' : 'scratch rules',
         prompt.includes('"backoffice"') ? 'backoffice' : 'no backoffice',
@@ -179,7 +209,7 @@ if (args[0] === '--version') {
       });
       return;
     }
-    if (!prompt.includes('You are changing a FrescoKit client project')) process.exit(3);
+    if (!history.includes('You are changing a FrescoKit client project')) process.exit(3);
     // a template run reports whether it got the back office's browser rule (D126)
     if (request.includes('show browser rule'))
       say({
@@ -346,9 +376,23 @@ if (args[0] === '--version') {
       is_error: false,
       result: 'Done.',
       usage: { input_tokens: 120, output_tokens: 30 },
-      total_cost_usd: 0.002,
+      total_cost_usd: 0.002 * session.messages.length,
+      modelUsage: {
+        'fake-model': { inputTokens: 120 * session.messages.length, outputTokens: 30, contextWindow: 200000 },
+      },
     });
   };
+  if (resumeId) {
+    const known = fs.existsSync(sessionFile(resumeId))
+      ? JSON.parse(fs.readFileSync(sessionFile(resumeId), 'utf8'))
+      : null;
+    if (known?.cwd !== process.cwd()) {
+      process.stderr.write(`No conversation found with session ID: ${resumeId}\n`);
+      say({ type: 'result', subtype: 'error_during_execution', is_error: true, usage: { input_tokens: 0 } });
+      process.exit(1);
+    }
+    Object.assign(session, known);
+  }
   if (args.includes('--input-format')) {
     // stream-json input (D116): the request first, then messages sent while it works (steering)
     let first = true;

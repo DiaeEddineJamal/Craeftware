@@ -15,6 +15,10 @@ const MAX_NOTE = 400;
 const MAX_NOTES = 200;
 const MAX_INSTRUCTIONS = 8000;
 
+/** What an AI's session was told of the instructions and the memory (D141), as short hashes. */
+export type KnownMemory = { instructions: string; notes: Record<string, string> };
+export const hash = (text: string) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
+
 export class MemoryError extends Error {
   constructor(
     readonly status: number,
@@ -100,6 +104,37 @@ export function createMemory(homeDir: string) {
         parts.push(
           `What you remember about this project and the person:\n${notes.map((n) => `- ${n.text}`).join('\n')}\n`,
         );
+      return parts.length ? parts.join('\n') + '\n' : '';
+    },
+    /** What an AI given `contextFor` now knows (D141): kept with its session, to tell it only what changes. */
+    known(id: string): KnownMemory {
+      return {
+        instructions: hash(this.instructions(id).trim()),
+        notes: Object.fromEntries(readNotes(id).map((n) => [n.id, hash(n.text)])),
+      };
+    },
+    noteKnown: (n: MemoryNote): Record<string, string> => ({ [n.id]: hash(n.text) }),
+    /** What changed in the instructions and memory since an AI last knew them: empty when nothing did. */
+    newsFor(id: string, known: KnownMemory): string {
+      const parts: string[] = [];
+      const instructions = this.instructions(id).trim();
+      if (hash(instructions) !== known.instructions)
+        parts.push(
+          instructions
+            ? `The person changed their instructions for this project. They are now:\n${instructions}\n`
+            : 'The person removed their instructions for this project.\n',
+        );
+      const notes = readNotes(id);
+      const now = new Map(notes.map((n) => [n.id, hash(n.text)]));
+      const added = notes.filter((n) => !(n.id in known.notes));
+      const list = (all: MemoryNote[]) => all.map((n) => `- ${n.text}`).join('\n');
+      if (Object.entries(known.notes).some(([note, text]) => now.get(note) !== text))
+        parts.push(
+          notes.length
+            ? `Your memory of this project and the person was edited. It is now:\n${list(notes)}\n`
+            : 'Your memory of this project and the person was emptied.\n',
+        );
+      else if (added.length) parts.push(`New in your memory of this project and the person:\n${list(added)}\n`);
       return parts.length ? parts.join('\n') + '\n' : '';
     },
   };

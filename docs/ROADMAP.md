@@ -38,6 +38,8 @@ Done on 2026-12-20, from HANDOVER §6.3 to §6.8 (committed locally, not pushed)
 
 HANDOVER §6.1, projects from scratch, built on 2026-12-21 as D126 with the plan's recommended answers (`docs/PLAN-projects-from-scratch.md`): New project starts with the template or from scratch, and a project from scratch is any folder that opens in Sinopis, with the template's routes refused. HANDOVER §6.2, bringing a folder's earlier AI work into Sinopis, built on 2026-12-21 as D127 with the plan's recommended answers (`docs/PLAN-import-ai-history.md`): its Claude Code and Codex sessions become Sinopis conversations, its instruction files can join the project's instructions, its skills are listed, and what cannot be read is said.
 
+`docs/PLAN-sinopis-back-office.md` (approved 2026-12-21) step 2, Sinopis's foundations, built on 2026-12-22: the name (D137), work that survives a restart (D138), questions in their own conversation (D139), drafts (D140) and each AI resuming its own session (D141). The Arabic name, سينوبيس, waits for a native reader.
+
 Not verified yet: several Claude Code paths were tested only with the fake CLIs, because Claude Code was not signed in on the machine where they were built (D120, D123, D124); D119's model ids were since checked against the real Claude Code (2026-12-20); the Usage window's "Check Claude's limits" was not tried against a real account. Rare UI's Grid Reveal and Scratch Card are Rare UI's own, read from rareui.com's component pages in the integrated browser and copied with Rare UI's notice (D123, D125 amended); neither has been looked at in the built platform yet (D128).
 
 ## Deliberately left for later

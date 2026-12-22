@@ -1,5 +1,6 @@
 /** Starts a platform in its own process on a home folder, and talks to it (crash/platform.mjs). */
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -48,12 +49,23 @@ export async function startPlatform(home: string, aiPath: string) {
 }
 
 /** Asks again until the answer is the one waited for. */
-export async function until<T>(ask: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 20_000): Promise<T> {
+export async function until<T>(ask: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 60_000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const v = await ask();
     if (ok(v)) return v;
     if (Date.now() > end) throw new Error(`never: ${what}\n${JSON.stringify(v)?.slice(0, 1500)}`);
     await new Promise((r) => setTimeout(r, 150));
+  }
+}
+
+/** Removes a test's folder once nothing holds it: on Windows a program that just ended can, for a moment. */
+export async function removeFolder(dir: string) {
+  for (let n = 0; n < 60 && fs.existsSync(dir); n++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
   }
 }

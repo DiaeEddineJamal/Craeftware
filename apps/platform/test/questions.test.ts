@@ -8,13 +8,13 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { create } from '@frescokit/cli';
 import { createPlatform } from '../server/app.js';
 import { createBridge } from '../server/bridge.js';
 import { codexMcp } from '../server/connectors.js';
 import { createHome } from '../server/home.js';
-import { until } from './crash/start.js';
+import { removeFolder, until } from './crash/start.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
@@ -46,7 +46,9 @@ function page() {
       for (const x of parts) if (x.startsWith('data: ')) events.push(JSON.parse(x.slice(6)));
     }
   })().catch(() => {});
-  return { events, close: () => gone.abort() };
+  /** The questions it was given: as they came, or waiting already when it connected. */
+  const asked = () => events.flatMap((e) => (e.action ? [e] : (e.asks ?? [])));
+  return { events, asked, close: () => gone.abort() };
 }
 const ask = async (prompt: string) => {
   const cid = (await api(`/projects/${pid}/conversations`, {})).body.id as string;
@@ -67,7 +69,7 @@ const said = async (cid: string) => {
 
 beforeAll(async () => {
   const { root } = await create(path.join(dir, 'client'), { from: 'starter', git: false });
-  const env = { ...fakeAiEnv().env, FRESCOKIT_AI_IDLE_MS: '3000' };
+  const env = { ...fakeAiEnv().env, FRESCOKIT_AI_IDLE_MS: '8000' };
   server = createPlatform({ home: createHome(path.join(dir, 'home')), token: TOKEN, aiEnv: env }).listen(
     0,
     '127.0.0.1',
@@ -79,15 +81,18 @@ beforeAll(async () => {
 afterAll(async () => {
   server.closeAllConnections();
   await new Promise((r) => server.close(r));
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await removeFolder(dir);
 });
+
+// each test starts several programs, slow on a busy computer
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('an AI’s questions (D139)', () => {
   it('carry their conversation, two at once, and each answer reaches the AI that asked', async () => {
     const p = page();
     const [a, b] = [await ask('ask me about the colours'), await ask('ask me about the fonts')];
     const asked = await until(
-      async () => p.events.filter((e) => e.action === 'ask'),
+      async () => p.asked(),
       (x) => x.length === 2,
       'both asked',
     );
@@ -109,7 +114,7 @@ describe('an AI’s questions (D139)', () => {
   it('wait with no page open, longer than the silence that stops a run, and show on a page that connects', async () => {
     const { cid } = await ask('get permission');
     await until(marks, (m) => m[cid] === true, 'asked with no page open');
-    await new Promise((r) => setTimeout(r, 4500));
+    await new Promise((r) => setTimeout(r, 10_000));
     expect((await read(cid)).turns[0].outcome).toBe('working');
     // a page opens, then is reloaded: both are given the question
     for (let i = 0; i < 2; i++) {
@@ -130,7 +135,7 @@ describe('an AI’s questions (D139)', () => {
     const p = page();
     const { cid } = await ask('ask me anything');
     const [q] = await until(
-      async () => p.events.filter((e) => e.action === 'ask'),
+      async () => p.asked(),
       (x) => x.length === 1,
       'asked',
     );

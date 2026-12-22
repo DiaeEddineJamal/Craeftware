@@ -9,8 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { create } from '@frescokit/cli';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { startPlatform, until } from './crash/start.js';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { removeFolder, startPlatform, until } from './crash/start.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
@@ -76,7 +76,10 @@ afterEach(async () => {
   for (const p of up) await p.crash();
   up.clear();
 });
-afterAll(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+afterAll(() => removeFolder(dir));
+
+// each test starts several programs, slow on a busy computer
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('changes waiting for review, after the platform died (D138)', () => {
   it.each([

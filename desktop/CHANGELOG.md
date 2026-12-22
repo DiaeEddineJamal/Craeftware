@@ -42,6 +42,8 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Changed
 
+- **Follow-ups use far fewer tokens:** Claude and Codex now carry on their own session of a conversation, as in their own apps, instead of being sent all of it again. In our measurements a follow-up to Claude wrote 621 to 775 new tokens instead of 4,700 to 8,600. When you discard, apply or undo changes, or the other AI worked meanwhile, the AI is told.
+- Compact, and the summary when importing history, no longer load your whole Claude setup.
 - **Sinopis's conversation on beUI's chat parts:** each reply shows who answered and when, what the AI read, changed and looked up in one folded list, and the web pages it used as sources; tables and code still draw. The message box keeps everything it had (the + menu, attachments, @mentions, skills, the model picker, writing to the AI while it works) and plays a sound when you send.
 - **Faster, lighter AI runs in git projects:** Sinopis now works in a git worktree of the project instead of a full copy, starting from the project exactly as it is, unsaved work included, without touching your branch or files.
 - **No more 10-minute cut-off in Sinopis:** an AI run now stops only after 15 minutes without any activity, so long ultracode runs can finish.
@@ -78,6 +80,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Fixed
 
+- The cost and tokens under a reply are that reply's own, and Codex's context meter shows what its last call really held.
 - **Nothing you type is lost:** each conversation keeps its unsent text and attachments when you open another one, reload or restart. Files attached while the AI works are now sent with your message, and a message the AI never got comes back to the box.
 - Messages sent to Codex while it works are now read in the order you sent them.
 - **Questions from the AI reach the right conversation:** each shows where it was asked, waits for up to 30 minutes even with FrescoKit's window closed, comes back after a reload, and marks its conversation in the list as needing your answer.

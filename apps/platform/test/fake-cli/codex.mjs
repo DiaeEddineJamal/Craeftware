@@ -1,5 +1,6 @@
 // A fake Codex CLI for tests (DECISIONS.md D69): answers the status calls and, in exec mode, edits a
 // file and reports it as JSON events, like the real one. Never calls an AI.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -16,7 +17,33 @@ if (args[0] === '--version') {
   }
   console.log('Logged in using ChatGPT');
 } else if (args[0] === 'exec') {
-  const cwd = args[args.indexOf('-C') + 1];
+  /*
+   * Its sessions (D141), as the real one treats them: `-C` and `--sandbox` count only before `resume`; without
+   * them a resumed session works in its first folder, read only. What it reports is the whole session's use,
+   * and its session file in CODEX_HOME says what its last call held.
+   */
+  const at = args.indexOf('resume');
+  const own = at < 0 ? args : args.slice(0, at);
+  const resumeId = at < 0 ? null : args[at + 1];
+  const file = (id) => path.join(import.meta.dirname, 'sessions', `${id}.json`);
+  if (resumeId && !fs.existsSync(file(resumeId))) {
+    process.stderr.write(`Error: thread/resume failed: no rollout found for thread id ${resumeId}\n`);
+    process.exit(1);
+  }
+  const known = resumeId ? JSON.parse(fs.readFileSync(file(resumeId), 'utf8')) : null;
+  const cwd = own.includes('-C') ? own[own.indexOf('-C') + 1] : known.cwd;
+  const sandbox = own.includes('--sandbox') ? own[own.indexOf('--sandbox') + 1] : 'read-only';
+  const session = known ?? { id: crypto.randomUUID(), cli: 'codex', cwd, messages: [], args: [] };
+  const finish = () => {
+    const calls = session.messages.length;
+    if (process.env.CODEX_HOME) {
+      const rollout = path.join(process.env.CODEX_HOME, 'sessions', '2026', `rollout-x-${session.id}.jsonl`);
+      const info = { last_token_usage: { input_tokens: 700 + calls } };
+      fs.mkdirSync(path.dirname(rollout), { recursive: true });
+      fs.appendFileSync(rollout, JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info } }) + '\n');
+    }
+    say({ type: 'turn.completed', usage: { input_tokens: 1000 * calls, output_tokens: 10 * calls } });
+  };
   let prompt = '';
   process.stdin.on('data', (d) => (prompt += d));
   process.stdin.on('end', async () => {
@@ -26,6 +53,18 @@ if (args[0] === '--version') {
       say({ type: 'item.completed', item: { type: 'agent_message', text: `1. codex saw ${saw}` } });
       say({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
       return;
+    }
+    session.messages.push(prompt);
+    session.args.push(args);
+    const history = session.messages.join('\n');
+    if (!args.includes('--ephemeral')) {
+      fs.mkdirSync(path.dirname(file(session.id)), { recursive: true });
+      fs.writeFileSync(file(session.id), JSON.stringify(session));
+    }
+    say({ type: 'thread.started', thread_id: session.id });
+    if (sandbox === 'read-only') {
+      say({ type: 'item.completed', item: { type: 'agent_message', text: 'read only: nothing written' } });
+      return finish();
     }
     // the variables it was started with (D136): `show vars A,B` gives each value, or none
     const vars = /show vars ([A-Za-z0-9_,]+)/.exec(prompt);
@@ -42,13 +81,13 @@ if (args[0] === '--version') {
       });
     // a project from scratch (D126): neutral rules; it writes one file of its own
     if (!fs.existsSync(path.join(cwd, 'core', 'manifest.json'))) {
-      if (!prompt.includes('You are working on the project in this folder')) process.exit(3);
+      if (!history.includes('You are working on the project in this folder')) process.exit(3);
       fs.writeFileSync(path.join(cwd, 'codex.txt'), 'from codex\n');
       say({ type: 'item.completed', item: { type: 'agent_message', text: 'scratch rules' } });
       say({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
       return;
     }
-    if (!prompt.includes('You are changing a FrescoKit client project')) process.exit(3);
+    if (!history.includes('You are changing a FrescoKit client project')) process.exit(3);
     // the real one, with the person's own config, warns about approvals and fails to start their MCP servers (D114)
     if (!args.includes('--ignore-user-config') || !args.includes('approval_policy=never')) {
       process.stderr.write('WARNING: This thread is configured to ask a human for approval.\n');
@@ -123,7 +162,7 @@ if (args[0] === '--version') {
     if (earlier)
       say({ type: 'item.completed', item: { type: 'agent_message', text: `I can see ${earlier} earlier requests.` } });
     say({ type: 'item.completed', item: { type: 'agent_message', text: 'Done.' } });
-    say({ type: 'turn.completed' });
+    finish();
   });
 } else {
   process.exit(2);

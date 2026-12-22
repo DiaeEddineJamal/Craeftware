@@ -7,7 +7,7 @@
 import { type Choice, codexImagesDir } from './harness.js';
 import { aiEnvironment } from './forge-env.js';
 import { type ForgeGlobal, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
-import { MEMORY_RULE } from './memory.js';
+import { hash, MEMORY_RULE } from './memory.js';
 import { claudeMcp, codexMcp, type Connector } from './connectors.js';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -58,8 +58,8 @@ const HARD_LIMIT = 4 * 60 * 60_000;
 const HEARTBEAT = 20_000;
 
 /** The rules every run gets first: Codex doesn't read CLAUDE.md, and both get them the same way. */
-export const RULES = `You are changing a FrescoKit client project. Its rules (CLAUDE.md says the same):
-- You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a FrescoKit upgrade replaces core/.
+export const RULES = `You are changing a FrescoKit client project. Its CLAUDE.md applies, except that it says never to edit core/: here the person allows it when the request needs it (these rules win where the two differ).
+- You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a FrescoKit upgrade replaces core/, and the project's core check (its commit hook and CI) refuses the change until then.
 - The back office ships as a built package in core/vendor (no source in this project): change its look and texts through the site's settings in custom/, and say so when a request needs its source.
 - You may create new parts, such as a public front end, in their own folder.
 - A new back-office module (a collection with its own screen) is a file custom/modules/<key>.module.json in the format the module builder writes (the ModuleSpec type, copied for you into .atelier/modules.d.ts); FrescoKit adds it to custom/modules/index.ts when it is applied.
@@ -67,8 +67,6 @@ export const RULES = `You are changing a FrescoKit client project. Its rules (CL
 - Only edit files; don't run commands.
 - When asked for an image, generate it but do not write it into the project: the person sees it in the conversation and saves it where they want. Put an image in the project only when they ask you to.
 ${MEMORY_RULE}
-`;
-export const PREAMBLE = `${RULES}The request:
 `;
 
 /**
@@ -91,7 +89,6 @@ const SCRATCH_SKIP = new Set(['.venv', 'venv', '__pycache__', 'target', '.next',
 /** Whether a folder is a FrescoKit template project (its manifest), as isReadOnly decides it. */
 const isTemplate = (root: string) => fs.existsSync(path.join(root, 'core', 'manifest.json'));
 
-/** What a CLI reads on stdin: the rules, the conversation so far (D105), then the request, last. */
 /** With commands allowed (D115), the rule against running them gives way to one that keeps them in the copy. */
 export const rulesFor = (commands = false, template = true) => {
   const rules = template ? RULES : SCRATCH_RULES;
@@ -102,14 +99,6 @@ export const rulesFor = (commands = false, template = true) => {
       )
     : rules;
 };
-
-export const promptFor = (
-  request: string,
-  context = '',
-  commands = false,
-  template = true,
-) => `${rulesFor(commands, template)}${context}The request:
-${request}`;
 
 /**
  * A skill picked with / (D115): Claude Code runs a message that starts with /name as that skill;
@@ -238,6 +227,52 @@ function moduleTypes(root: string): string | null {
 
 type Exec = { file: string; shell: boolean };
 
+/**
+ * A CLI's own session, to resume (D141): its id, the working copy and folder it last worked in, the rules
+ * it was given (a hash; empty once the CLI compacted them away), and what it had used by then.
+ */
+export type SessionState = { id: string; run: string; folder: string; rules: string; totals?: Totals };
+/** What a whole session has used, as the CLIs report it on resume: a turn's own use is the difference. */
+type Totals = { input?: number; output?: number; cost?: number; models?: Record<string, number> };
+
+/** Said when the copy is not the one the session worked in: what it read may have changed. */
+const FRESH_COPY =
+  'This folder is now a fresh copy of the project as it is at present: read a file again before you change it.\n\n';
+
+/** The session a CLI says it started or resumed: Claude Code's init, Codex's thread. */
+function sessionIn(line: string): string | null {
+  if (!/"init"|"thread\.started"/.test(line)) return null;
+  try {
+    const e = JSON.parse(line);
+    const id =
+      e.type === 'thread.started' ? e.thread_id : e.type === 'system' && e.subtype === 'init' ? e.session_id : null;
+    return typeof id === 'string' && /^[\w-]{1,80}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What Codex's own session file says of its last call (D141): the context it really filled, which
+ * `turn.completed` does not (it adds every call up), and whether it compacted the conversation since.
+ */
+function codexSession(env: NodeJS.ProcessEnv, id: string, since: number): { context?: number; compacted: boolean } {
+  const root = path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+  try {
+    const name = (fs.readdirSync(root, { recursive: true }) as string[]).find((f) => f.endsWith(`${id}.jsonl`));
+    if (!name) return { compacted: false };
+    let context: number | undefined;
+    let compacted = false;
+    for (const l of fs.readFileSync(path.join(root, name), 'utf8').split('\n')) {
+      if (l.includes('"token_count"')) context = JSON.parse(l).payload?.info?.last_token_usage?.input_tokens ?? context;
+      else if (l.includes('"compacted"')) compacted ||= Date.parse(JSON.parse(l).timestamp) >= since;
+    }
+    return { context, compacted };
+  } catch {
+    return { compacted: false };
+  }
+}
+
 type Limits = { at: number; windows: { name: string; used: number; resetsAt: number | null }[] };
 const limits: { claude?: Limits } = {};
 
@@ -341,8 +376,8 @@ export function createAi(
    */
   function start(exec: Exec, args: string[], cwd?: string, extra: Record<string, string> = {}): ChildProcess {
     const e = { ...aiEnvironment(envNow(), settings().wholeEnv === true), ...extra };
-    // through a shell, an argument with spaces (a folder under a name with a space) is quoted
-    const quoted = args.map((a) => (/\s/.test(a) && !/"/.test(a) ? `"${a}"` : a));
+    // through a shell, an argument with spaces (a folder under a name with a space) or an empty one is quoted
+    const quoted = args.map((a) => ((!a || /\s/.test(a)) && !/"/.test(a) ? `"${a}"` : a));
     return exec.shell
       ? spawn(`"${exec.file}"`, quoted, { cwd, env: e, shell: true, windowsHide: true })
       : spawn(exec.file, args, { cwd, env: e, windowsHide: true });
@@ -909,7 +944,8 @@ export function createAi(
     const whole = (s: string) => (s.length > 40000 ? `${s.slice(0, 40000)}…` : s);
     const out: string[] = [];
     // Claude Code (stream-json)
-    if (e.type === 'assistant' && e.message?.usage) {
+    // (a helper agent's calls are not the conversation's context)
+    if (e.type === 'assistant' && e.message?.usage && !e.parent_tool_use_id) {
       const u = e.message.usage;
       out.push(
         `context ${(u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)}`,
@@ -965,8 +1001,24 @@ export function createAi(
             (e.usage.cache_creation_input_tokens ?? 0),
           output: e.usage.output_tokens ?? 0,
           ...(typeof e.total_cost_usd === 'number' ? { cost: e.total_cost_usd } : {}),
-          ...(e.modelUsage ? { model: Object.keys(e.modelUsage)[0] } : {}),
-          ...(e.modelUsage ? { window: (Object.values(e.modelUsage)[0] as any)?.contextWindow } : {}),
+          // of the whole session, each model's; run() keeps this turn's part (D141)
+          ...(e.modelUsage
+            ? {
+                models: Object.fromEntries(
+                  Object.entries(e.modelUsage as Record<string, any>).map(([m, u]) => [
+                    m,
+                    {
+                      used:
+                        (u.inputTokens ?? 0) +
+                        (u.outputTokens ?? 0) +
+                        (u.cacheReadInputTokens ?? 0) +
+                        (u.cacheCreationInputTokens ?? 0),
+                      window: u.contextWindow,
+                    },
+                  ]),
+                ),
+              }
+            : {}),
         })}`,
       );
     if (e.type === 'rate_limit_event' && e.rate_limit_info?.unifiedWindows) {
@@ -1024,9 +1076,8 @@ export function createAi(
     if (e.type === 'turn.completed' && e.usage)
       out.push(
         `usage ${JSON.stringify({
-          // cached input is counted inside input_tokens already
+          // cached input is counted inside input_tokens already; the whole session's when resumed (D141)
           input: e.usage.input_tokens ?? 0,
-          context: e.usage.input_tokens ?? 0,
           output: e.usage.output_tokens ?? 0,
         })}`,
       );
@@ -1114,6 +1165,8 @@ export function createAi(
     account: { use: string[]; others: string[] } = { use: [], others: [] },
     /** The commands Claude Code may run by itself (D136): none listed is any command. */
     allowedCommands: string[] = [],
+    /** Kept to be resumed (D141), and the one to resume. */
+    session: { resume?: string } | null = null,
   ): string[] {
     // the person's claude.ai connectors (D116): loaded only when one is switched on, through tool search
     // (all of them at once would fill the context), the chosen ones allowed and the others kept off
@@ -1183,6 +1236,7 @@ export function createAi(
           ...(mcp.claude?.allowed.includes('mcp__atelier-browser')
             ? ['--permission-prompt-tool', 'mcp__atelier-browser__approve']
             : []),
+          ...(session?.resume ? ['--resume', session.resume] : []),
         ]
       : [
           // the web, only when the request allows it (D104): Codex's own live search
@@ -1199,10 +1253,11 @@ export function createAi(
           ...(mcp.codex?.args ?? []),
           ...images.flatMap((i) => ['-i', i]),
           // not the person's own Codex setup (its MCP servers and plugins start and fail here, its saved
-          // reviewer asks for approvals exec cannot give): their sign-in only, no saved session, no approvals.
+          // reviewer asks for approvals exec cannot give): their sign-in only, no approvals.
           // Sinopis's settings can let their configuration in (D134, plan question 6)
           ...(settings().codexUserConfig ? [] : ['--ignore-user-config']),
-          '--ephemeral',
+          // a conversation's session is kept to be resumed (D141)
+          ...(session ? [] : ['--ephemeral']),
           '-c',
           'approval_policy=never',
           // without the person's config, Windows needs its sandbox named: the one that needs no setup
@@ -1216,6 +1271,9 @@ export function createAi(
           '--skip-git-repo-check',
           '-C',
           copy,
+          // last, after the folder and the sandbox: given after `resume`, or not at all, Codex works in the
+          // session's first folder instead of this one, read only (D141)
+          ...(session?.resume ? ['resume', session.resume] : []),
           '-',
         ];
   }
@@ -1297,6 +1355,7 @@ export function createAi(
       const exec = which(cli);
       if (!exec) throw new AiError(400, 'ai_unavailable');
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-compact-'));
+      // as little as each CLI can load (D141): no tools, none of the person's setup, a small model, no session
       const args =
         cli === 'claude'
           ? [
@@ -1304,12 +1363,22 @@ export function createAi(
               '--output-format',
               'stream-json',
               '--verbose',
-              '--disallowedTools',
-              'Bash,Edit,Write,WebFetch,WebSearch',
+              '--model',
+              'haiku',
+              '--tools',
+              '',
+              '--setting-sources',
+              'project',
+              '--strict-mcp-config',
+              '--system-prompt',
+              'You summarize conversations about a software project.',
+              '--no-session-persistence',
             ]
           : [
               'exec',
               '--json',
+              '-c',
+              'model_reasoning_effort=low',
               ...(settings().codexUserConfig ? [] : ['--ignore-user-config']),
               '--ephemeral',
               '-c',
@@ -1334,7 +1403,7 @@ export function createAi(
               .split(/\r?\n/)
               .flatMap((l) => {
                 try {
-                  return activity(l, dir).filter((x) => !x.startsWith('usage {'));
+                  return activity(l, dir).filter((x) => !/^(usage \{|context \d+$)/.test(x));
                 } catch {
                   return [];
                 }
@@ -1381,6 +1450,13 @@ export function createAi(
         web?: boolean;
         /** The conversation so far, written before the request (D105). */
         context?: string;
+        /** Rules of the conversation's own, given with the project's (how the two AIs work together, D116). */
+        rules?: string;
+        /**
+         * The AI's own session (D141). `resume`: carried on when it can be, and then `news`, what this AI has
+         * not seen, is sent instead of the rules and the context. `keep`: the session as it now stands.
+         */
+        session?: { resume?: SessionState; news: string; keep(s: SessionState): void };
         /** An earlier run whose working copy this one carries on (a follow-up, D105). */
         continue?: string | null;
         /** The model and effort picked (D115), checked by harness.ts. */
@@ -1441,12 +1517,18 @@ export function createAi(
       const template = isTemplate(root);
       const earlier = opts.continue ? runOf(opts.continue) : undefined;
       const carried = !!earlier && earlier.root === root && !earlier.child;
-      const run: Run = carried
-        ? earlier!
-        : (() => {
-            const id = crypto.randomBytes(8).toString('hex');
-            return { id, root, ...workingCopy(root, id, opts.exclude, opts.folder), child: null, changes: null };
-          })();
+      const fresh = (): Run => {
+        const id = crypto.randomBytes(8).toString('hex');
+        try {
+          return { id, root, ...workingCopy(root, id, opts.exclude, opts.folder), child: null, changes: null };
+        } catch (e) {
+          // no copy could be made: the conversation and the slot are free again
+          busy.delete(lane);
+          giveSlot();
+          throw e;
+        }
+      };
+      const run = carried ? earlier! : fresh();
       run.changes = null;
       runs.set(run.id, run);
       saveRun(run, { working: true });
@@ -1463,128 +1545,206 @@ export function createAi(
       try {
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
         if (opts.setup && (!carried || run.setupFailed)) await setUp(run, opts.setup, log, opts.vars);
-        await new Promise<void>((resolve, reject) => {
-          const child = start(
-            exec,
-            argsFor(
-              cli,
+        const commands = opts.commands === true;
+        const rules =
+          rulesFor(commands, template) +
+          (opts.browser ? (template ? BROWSER_RULE : BROWSER_RULE_SCRATCH + (opts.dev ? devRule(opts.dev) : '')) : '') +
+          (opts.checks ? checksRule(opts.checks, commands) : '') +
+          (opts.rules ?? '');
+        // Claude Code finds a session by its folder, so one from another folder starts afresh (D141)
+        const same = (x: string) => path.resolve(x).toLowerCase() === path.resolve(run.copy).toLowerCase();
+        const prior = opts.session?.resume;
+        const resumable = prior && (cli === 'codex' || same(prior.folder)) ? prior : undefined;
+        /** The message: everything, for a new session; for a resumed one, only what it has not seen. */
+        const messageFor = (resumed?: SessionState) => {
+          if (!resumed) return `${rules}${opts.context ?? ''}${attached.text}The request:\n${prompt}`;
+          const news =
+            (resumed.rules === hash(rules) ? '' : `These rules replace the ones you were given before.\n${rules}`) +
+            (resumed.run === run.id ? '' : FRESH_COPY) +
+            opts.session!.news +
+            attached.text;
+          return news ? `${news}The request:\n${prompt}` : prompt;
+        };
+        // what the CLI wrote on its error stream, shown only when the run fails
+        let stderr: string[] = [];
+        // whether the AI did or said anything in this attempt
+        let worked = false;
+        let state: SessionState | undefined;
+        const keep = (change: Partial<SessionState>) => {
+          if (!state) return;
+          state = { ...state, ...change };
+          opts.session?.keep(state);
+        };
+        const attempt = (resumed?: SessionState) =>
+          new Promise<void>((resolve, reject) => {
+            const child = start(
+              exec,
+              argsFor(
+                cli,
+                run.copy,
+                opts.web === true,
+                {
+                  model: opts.model,
+                  effort: opts.effort,
+                  speed: opts.speed,
+                  permission: opts.permission,
+                  ultracode: opts.ultracode,
+                },
+                mcp,
+                opts.commands === true,
+                attached.images,
+                !!opts.skill,
+                cli === 'claude' ? opts.account : undefined,
+                cli === 'claude' ? opts.allowedCommands : undefined,
+                opts.session ? { resume: resumed?.id } : null,
+              ),
               run.copy,
-              opts.web === true,
-              {
-                model: opts.model,
-                effort: opts.effort,
-                speed: opts.speed,
-                permission: opts.permission,
-                ultracode: opts.ultracode,
-              },
-              mcp,
-              opts.commands === true,
-              attached.images,
-              !!opts.skill,
-              cli === 'claude' ? opts.account : undefined,
-              cli === 'claude' ? opts.allowedCommands : undefined,
-            ),
-            run.copy,
-            { ...opts.vars, ...mcp.codex?.env },
-          );
-          run.child = child;
-          // what finds this CLI again if the platform dies: Claude Code's configuration file, Codex's folder
-          const temp = mcp.claude?.file ? [mcp.claude.file] : [];
-          const mark = temp[0] ? path.basename(temp[0]) : cli === 'codex' ? run.copy : '';
-          saveRun(run, { working: true, temp, ...(child.pid && mark ? { child: { pid: child.pid, mark } } : {}) });
-          let pending = 1;
-          let rest = '';
-          let failure: unknown = null;
-          // stopped after a long silence (D129); any word from the CLI starts the wait again
-          const stall = () => {
-            if (opts.asking?.()) {
-              idle = setTimeout(stall, limit);
-              return;
-            }
-            run.stalled = true;
-            run.child = null;
-            kill(child);
-          };
-          const limit = idleLimit();
-          let idle = setTimeout(stall, limit);
-          const hard = setTimeout(() => {
-            opts = { ...opts, asking: undefined };
-            stall();
-          }, HARD_LIMIT);
-          const take = (chunk: Buffer) => {
-            clearTimeout(idle);
-            idle = setTimeout(stall, limit);
-            const lines = (rest + chunk.toString('utf8')).split(/\r?\n/);
-            rest = lines.pop() ?? '';
-            for (const l of lines) {
-              try {
-                activity(l, run.copy).forEach(log);
-              } catch (e) {
-                failure = e;
+              { ...opts.vars, ...mcp.codex?.env },
+            );
+            run.child = child;
+            // what finds this CLI again if the platform dies: Claude Code's configuration file, Codex's folder
+            const temp = mcp.claude?.file ? [mcp.claude.file] : [];
+            const mark = temp[0] ? path.basename(temp[0]) : cli === 'codex' ? run.copy : '';
+            saveRun(run, { working: true, temp, ...(child.pid && mark ? { child: { pid: child.pid, mark } } : {}) });
+            stderr = [];
+            worked = false;
+            const before = resumed?.totals;
+            const spent = { input: 0, output: 0 };
+            /** A usage line, brought down from the whole session to this turn (D141). */
+            const ofThisTurn = (line: string) => {
+              const u = JSON.parse(line.slice(6)) as {
+                input: number;
+                output: number;
+                cost?: number;
+                models?: Record<string, { used: number; window?: number }>;
+              };
+              const since = (now: number, then = 0) => (now >= then ? now - then : now);
+              if (cli === 'codex') {
+                keep({ totals: { input: u.input, output: u.output } });
+                return { input: since(u.input, before?.input), output: since(u.output, before?.output) };
               }
-              // each answer ends one message; with none left, the input closes and the CLI finishes
-              if (cli === 'claude' && l.includes('"type":"result"')) {
-                pending -= 1;
-                if (pending <= 0 && !child.stdin!.writableEnded) child.stdin!.end();
-              }
-            }
-          };
-          child.stdout!.on('data', take);
-          // the CLI's own diagnostics stay out of the reply: shown only when the run fails
-          const stderr: string[] = [];
-          child.stderr!.on('data', (d: Buffer) =>
-            stderr.push(
-              ...d
-                .toString('utf8')
-                .split(/\r?\n/)
-                .filter((l) => l.trim()),
-            ),
-          );
-          const failed = () => stderr.slice(-12).forEach((l) => log(l));
-          child.on('error', (e) => reject(e));
-          child.on('close', (code, signal) => {
-            clearTimeout(idle);
-            clearTimeout(hard);
-            if (rest.trim())
-              try {
-                activity(rest, run.copy).forEach(log);
-              } catch (e) {
-                failure = e;
-              }
-            if (run.child === null) return reject(new AiError(499, run.stalled ? 'ai_stalled' : 'ai_stopped'));
-            if (!signal && !failure && code === 0) return resolve();
-            failed();
-            reject(failure ?? new AiError(502, 'ai_failed'));
-          });
-          const message = withSkill(
-            cli,
-            opts.skill,
-            promptFor(
-              prompt,
-              (opts.browser
-                ? template
-                  ? BROWSER_RULE
-                  : BROWSER_RULE_SCRATCH + (opts.dev ? devRule(opts.dev) : '')
-                : '') +
-                (opts.checks ? checksRule(opts.checks, opts.commands === true) : '') +
-                (opts.context ?? '') +
-                attached.text,
-              opts.commands === true,
-              template,
-            ),
-          );
-          if (cli === 'claude') {
-            const send = (text: string) =>
-              child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`);
-            send(message);
-            run.steer = (text) => {
-              if (child.stdin!.writableEnded || run.child !== child) return false;
-              pending += 1;
-              send(text);
-              return true;
+              // Claude Code: the tokens of each answer (one per message sent to it), the cost of the session
+              spent.input += u.input;
+              spent.output += u.output;
+              const models = Object.entries(u.models ?? {});
+              keep({ totals: { cost: u.cost, models: Object.fromEntries(models.map(([m, x]) => [m, x.used])) } });
+              const [main] = models
+                .map(([m, x]) => ({ m, window: x.window, used: since(x.used, before?.models?.[m]) }))
+                .sort((x, y) => y.used - x.used);
+              return {
+                ...spent,
+                ...(u.cost !== undefined ? { cost: since(u.cost, before?.cost) } : {}),
+                ...(main ? { model: main.m, window: main.window } : {}),
+              };
             };
-          } else child.stdin!.end(message);
-        });
+            const tell = (l: string) => {
+              if (l.startsWith('usage {')) return log(`usage ${JSON.stringify(ofThisTurn(l))}`);
+              worked = true;
+              log(l);
+            };
+            let pending = 1;
+            let rest = '';
+            let failure: unknown = null;
+            // stopped after a long silence (D129); any word from the CLI starts the wait again
+            const stall = () => {
+              if (opts.asking?.()) {
+                idle = setTimeout(stall, limit);
+                return;
+              }
+              run.stalled = true;
+              run.child = null;
+              kill(child);
+            };
+            const limit = idleLimit();
+            let idle = setTimeout(stall, limit);
+            const hard = setTimeout(() => {
+              opts = { ...opts, asking: undefined };
+              stall();
+            }, HARD_LIMIT);
+            const take = (chunk: string) => {
+              clearTimeout(idle);
+              idle = setTimeout(stall, limit);
+              const lines = (rest + chunk).split(/\r?\n/);
+              rest = lines.pop() ?? '';
+              for (const l of lines) {
+                const id = opts.session ? sessionIn(l) : null;
+                if (id) {
+                  state = {
+                    ...{ id, run: run.id, folder: run.copy, rules: hash(rules) },
+                    ...(resumed?.totals ? { totals: resumed.totals } : {}),
+                  };
+                  keep({});
+                }
+                // the CLI summed the conversation up to fit: the rules go again with the next message
+                if (l.includes('"compact_boundary"')) keep({ rules: '' });
+                try {
+                  activity(l, run.copy).forEach(tell);
+                } catch (e) {
+                  failure = e;
+                }
+                // each answer ends one message; with none left, the input closes and the CLI finishes
+                if (cli === 'claude' && l.includes('"type":"result"')) {
+                  pending -= 1;
+                  if (pending <= 0 && !child.stdin!.writableEnded) child.stdin!.end();
+                }
+              }
+            };
+            // whole letters, however the output is cut (an accent, an Arabic letter)
+            child.stdout!.setEncoding('utf8').on('data', take);
+            // a CLI that ends before reading everything: its exit says why
+            child.stdin!.on('error', () => {});
+            child.stderr!.on('data', (d: Buffer) =>
+              stderr.push(
+                ...d
+                  .toString('utf8')
+                  .split(/\r?\n/)
+                  .filter((l) => l.trim()),
+              ),
+            );
+            child.on('error', (e) => reject(e));
+            child.on('close', (code, signal) => {
+              clearTimeout(idle);
+              clearTimeout(hard);
+              if (rest.trim())
+                try {
+                  activity(rest, run.copy).forEach(tell);
+                } catch (e) {
+                  failure = e;
+                }
+              if (run.child === null) return reject(new AiError(499, run.stalled ? 'ai_stalled' : 'ai_stopped'));
+              if (!signal && !failure && code === 0) return resolve();
+              reject(failure ?? new AiError(502, 'ai_failed'));
+            });
+            const message = withSkill(cli, opts.skill, messageFor(resumed));
+            if (cli === 'claude') {
+              const send = (text: string) =>
+                child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`);
+              send(message);
+              run.steer = (text) => {
+                if (child.stdin!.writableEnded || run.child !== child) return false;
+                pending += 1;
+                send(text);
+                return true;
+              };
+            } else child.stdin!.end(message);
+          });
+        try {
+          await attempt(resumable).catch((e) => {
+            // its session is gone, or cannot be opened: the same request again, with the conversation as text
+            if (!resumable || worked || !(e instanceof AiError && e.code === 'ai_failed')) throw e;
+            state = undefined;
+            return attempt();
+          });
+        } catch (e) {
+          // the CLI's own diagnostics stay out of the reply, but for a run that failed
+          if (!(e instanceof AiError && e.status === 499)) stderr.slice(-12).forEach((l) => log(l));
+          throw e;
+        }
+        if (cli === 'codex' && state) {
+          const { context, compacted } = codexSession(envNow(), (state as SessionState).id, startedAt);
+          if (context !== undefined) log(`context ${context}`);
+          if (compacted) keep({ rules: '' });
+        }
         run.child = null;
         run.steer = undefined;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
