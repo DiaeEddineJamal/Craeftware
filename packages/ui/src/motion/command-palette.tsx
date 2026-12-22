@@ -66,6 +66,8 @@ export interface CommandPaletteProps {
   open?: boolean;
   /** Called with the new open state when the palette opens or closes. */
   onOpenChange?: (open: boolean) => void;
+  /** Called with the text searched for, to add `items` found elsewhere. */
+  onQueryChange?: (query: string) => void;
   /** Override any built-in string. `results` names items without a `group`. */
   labels?: Partial<CommandPaletteMessages>;
   /**
@@ -137,6 +139,7 @@ export function CommandPalette({
   emptyMessage: emptyMessageProp,
   open: controlledOpen,
   onOpenChange,
+  onQueryChange,
   labels,
   recent = false,
   recentLimit = 5,
@@ -157,6 +160,7 @@ export function CommandPalette({
   );
 
   const [query, setQuery] = useState('');
+  useEffect(() => onQueryChange?.(query), [query, onQueryChange]);
   // Portal target only exists client-side; render nothing during SSR/hydration.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
