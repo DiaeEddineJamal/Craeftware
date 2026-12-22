@@ -9,12 +9,12 @@ Newest first. Each version says what changed and what a client project must do.
 - `untranslated` and `translatedTexts`: the texts a document lacks in a language, and those it has, by their path (`slides.0.title`).
 - The colour maths (`accentFor`, `contrast`…) lives here; `@frescokit/ui` still exports it.
 - The page builder's own names (blocks, layouts, templates, fields) are in Arabic too.
-- **Nine new blocks** in four groups, on by default: `hero`, `banner`, `gallery`, `cards`, `faq`, `testimonials`, `figures`, `logos`, `map`. What each one holds, with an accessible HTML example, is in `BLOCKS.md`. A block of yours with one of these names takes the place of the default one, and a site with `categories` of its own keeps them (the new groups are added after).
+- **Nine new blocks** in four groups, **off in an existing project**: `hero`, `banner`, `gallery`, `cards`, `faq`, `testimonials`, `figures`, `logos`, `map`. What each one holds, with an accessible HTML example, is in `BLOCKS.md`. They come with `builder: { library: 'full' }` in the site definition, which new projects have. A block of yours with one of these names takes the place of the default one, and a site with `categories` of its own keeps them (the new groups are added after).
 - **Six new templates** (home, about, services, landing, contact, questions), with sample text in the page's language: `build` gets it as a third argument. A template is offered only where all its blocks exist.
-- **Video heroes**: the header of a built page may have `video`, `align`, `height` and `overlay` (`CPHero`), each absent until an editor sets it. A video value may have `alt`, `playback` (`auto` or `click`) and `loop`. `videoSource(address)` says whether it is a file, YouTube or Vimeo.
+- **Video heroes**: the header of a built page may have `video`, `align`, `height` and `overlay` (`CPHero`), each absent until an editor sets it, with the full library too. A video value may have `alt`, `playback` (`auto` or `click`) and `loop`. `videoSource(address)` says whether it is a file, YouTube or Vimeo.
 - A field may name the `part` of the form it belongs to.
-- `BASIC_BLOCKS` is the library as it was before.
-- To do: the site's front end must draw the new blocks and the header's video. Until it does, set `builder: { blocks: BASIC_BLOCKS }` in the site definition, so that editors don't add blocks visitors would not see. To put a video in the hero of an existing site page, add `f.video('video', …)` to its section: see the starter's home page.
+- `ALL_BLOCKS` is every ready-made block; `DEFAULT_BLOCKS` stays the simple ones, so an upgrade never offers editors a block the site may not draw. A page that holds one anyway keeps it, and the back office says that visitors may not see it (`builder.undrawn`).
+- To do: nothing breaks if you do nothing. To offer the new blocks, make the site's front end draw them all and the header's video, then set `builder: { library: 'full' }`. To put a video in the hero of an existing site page, add `f.video('video', …)` to its section: see the starter's home page.
 
 ## 0.3.0
 

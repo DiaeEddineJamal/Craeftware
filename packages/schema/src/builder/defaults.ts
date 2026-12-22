@@ -176,7 +176,7 @@ const FORM_BLOCK_FIELDS: Field[] = [
   ),
 ];
 
-/** The simple blocks: a site whose front end shows no others passes them as its `blocks`. */
+/** The simple blocks, those every site made with FrescoKit was asked to draw from the start. */
 export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'heading',
@@ -337,8 +337,14 @@ export const BASIC_BLOCKS: BlockDef[] = [
   },
 ];
 
-/** A neutral block set. A real site provides its designer's block library instead, or adds to it. */
-export const DEFAULT_BLOCKS: BlockDef[] = [...BASIC_BLOCKS, ...SECTION_BLOCKS];
+/**
+ * What a site offers when it says nothing: the simple blocks. It never grows by an upgrade, because the
+ * site's own front end draws the blocks: a new one would be published, and visitors would see nothing.
+ */
+export const DEFAULT_BLOCKS: BlockDef[] = BASIC_BLOCKS;
+
+/** Every ready-made block (BLOCKS.md): `builder: { library: 'full' }` in the site definition. */
+export const ALL_BLOCKS: BlockDef[] = [...BASIC_BLOCKS, ...SECTION_BLOCKS];
 
 /**
  * First URL segments the engine and common front ends use: a custom page cannot live under them.

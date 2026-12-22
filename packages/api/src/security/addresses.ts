@@ -7,6 +7,7 @@ import {
   addressLabel,
   addressProblems,
   cleanAddresses,
+  HERO_FIELDS,
   type AddressProblem,
   type Builder,
   type CPDoc,
@@ -47,7 +48,7 @@ export const sectionProblems = (b: Builder, sections: CPSection[]): AddressProbl
     ),
   );
 export const docProblems = (b: Builder, doc: CPDoc): AddressProblem[] => [
-  ...addressProblems(b.heroFields, doc.hero).map((p) => ({ ...p, path: `hero.${p.path}` })),
+  ...addressProblems(HERO_FIELDS, doc.hero).map((p) => ({ ...p, path: `hero.${p.path}` })),
   ...sectionProblems(b, doc.sections),
   ...addressProblems(b.seoFields, doc.seo).map((p) => ({ ...p, path: `seo.${p.path}` })),
 ];
@@ -58,7 +59,7 @@ export const cleanSectionAddresses = (b: Builder, sections: CPSection[]): CPSect
     columns: s.columns.map((c) => c.map((x) => ({ ...x, data: cleanAddresses(blockFields(b, x.type), x.data) }))),
   }));
 export const cleanDocAddresses = (b: Builder, doc: CPDoc): CPDoc => ({
-  hero: cleanAddresses(b.heroFields, doc.hero),
+  hero: cleanAddresses(HERO_FIELDS, doc.hero),
   sections: cleanSectionAddresses(b, doc.sections),
   seo: cleanAddresses(b.seoFields, doc.seo),
 });

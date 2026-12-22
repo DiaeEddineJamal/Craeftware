@@ -249,6 +249,9 @@ export const site = defineSite({
     },
   ],
 
+  // the site draws every block of @frescokit/schema's BLOCKS.md; 'basic' if it only draws the simple ones
+  builder: { library: 'full' },
+
   privacy: {
     controller: { name: 'Starter', address: 'Casablanca, Maroc', email: 'privacy@starter.test' },
     rightsContact: 'privacy@starter.test',

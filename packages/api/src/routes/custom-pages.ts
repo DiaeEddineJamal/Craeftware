@@ -44,7 +44,7 @@ import {
 } from '../drafts.js';
 import type { PreviewStore } from './preview.js';
 import { body, fail, label, messageLocale, need, param, sendError, type Ctx, runBefore } from '../http.js';
-import { builderFormWarnings } from '../privacy.js';
+import { builderWarnings } from '../privacy.js';
 import { t } from '../messages.js';
 import {
   cleanDocAddresses,
@@ -471,7 +471,9 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
          FROM custom_pages WHERE translation_group = $1 ORDER BY locale`,
       [row.translation_group],
     );
-    res.json({ ...adminOut(row), translations });
+    const out = adminOut(row);
+    const warnings = builderWarnings(site, out.doc.sections, messageLocale(site, req), out.doc.hero);
+    res.json({ ...out, translations, warnings });
   });
 
   const findPage = async (id: number) =>
@@ -573,7 +575,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
     if (live) audit(req, req.admin, { action: 'cpage.publish', ...target, details: { route } });
     if (go === 'offline' && prev.published)
       audit(req, req.admin, { action: 'cpage.unpublish', ...target, details: { route } });
-    return { ...adminOut(row), warnings: builderFormWarnings(site, doc.sections, messageLocale(site, req)) };
+    return { ...adminOut(row), warnings: builderWarnings(site, doc.sections, messageLocale(site, req), doc.hero) };
   }
 
   /** Saves a draft; `published` true or false publishes the page, or takes it off, at once. */
@@ -684,7 +686,8 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
 
   r.get('/page-blocks/:slug', async (req, res) => {
     const { def, locale } = blockTarget(req);
-    res.json((await blocksOut(def, locale)).out);
+    const { out, sections } = await blocksOut(def, locale);
+    res.json({ ...out, warnings: builderWarnings(site, sections, messageLocale(site, req)) });
   });
   /** Saves a draft; it goes online with its page (`POST /pages/:slug/publish`). */
   r.put('/page-blocks/:slug', async (req, res) => {
@@ -723,7 +726,7 @@ export function customPageRoutes(ctx: Ctx, store: ContentStore, blocks: BlockSto
       targetLabel: label(site, def.label),
       details: { locale, sections: sections.length, blocks: blockCount(sections), before: before.length },
     });
-    res.json({ ...now.out, warnings: builderFormWarnings(site, sections, messageLocale(site, req)) });
+    res.json({ ...now.out, warnings: builderWarnings(site, sections, messageLocale(site, req)) });
   });
 
   return r;

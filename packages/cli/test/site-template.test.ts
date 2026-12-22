@@ -52,6 +52,7 @@ describe('the wizard’s site definitions', () => {
     expect(site.settingsDef('seo')!.defaults.titlePattern).toBe('{page} | Acmé Motors');
     expect(site.settingsDef('contact')!.fields.map((x) => x.name)).toContain('social');
     expect(site.settingsDef('header')!.defaults.nav).toHaveLength(2);
+    expect(site.builder.blocks.map((b) => b.type)).toContain('cards');
     expect(site.brand).toEqual({
       name: 'Acmé Motors',
       colors: { primary: '#0f766e' },

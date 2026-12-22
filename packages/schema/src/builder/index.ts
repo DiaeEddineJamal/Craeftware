@@ -6,7 +6,7 @@
  * text styles, templates, reserved routes) is now site config with neutral defaults: a site
  * passes `builder` to defineSite, and gets a Builder bound to it.
  */
-import { f, type Field, type VideoValue } from '../fields.js';
+import { f, type Field, type Label, type VideoValue } from '../fields.js';
 import { createTranslate } from '../messages.js';
 import { plainText } from '../text.js';
 import { clone, slugify, uid } from '../util.js';
@@ -20,7 +20,7 @@ import {
   SECTION_BLOCKS,
 } from './blocks.js';
 import {
-  BASIC_BLOCKS,
+  ALL_BLOCKS,
   DEFAULT_BLOCKS,
   DEFAULT_CATEGORIES,
   DEFAULT_HERO_STYLES,
@@ -62,8 +62,15 @@ export type TemplateDef = {
 
 export type BuilderConfig = {
   /**
-   * Replaces the default block library. Spread DEFAULT_BLOCKS to keep the defaults; a block of yours
-   * with the type of a default one takes its place. BASIC_BLOCKS: only the simple ones.
+   * What the site's front end draws among the ready-made parts. `basic` (default): the simple blocks
+   * and a header with an image, as sites made before the others draw them. `full`: every block of
+   * BLOCKS.md, the pages made of them, and the header's video, alignment, height and veil. Set it once
+   * the site draws them all: what it doesn't draw, visitors silently don't see.
+   */
+  library?: 'basic' | 'full';
+  /**
+   * Replaces the block library. Spread DEFAULT_BLOCKS (or ALL_BLOCKS) to keep the ready-made ones; a
+   * block of yours with the type of one of them takes its place.
    */
   blocks?: BlockDef[];
   categories?: Option[];
@@ -115,7 +122,11 @@ const t = createTranslate({
 /** A setting of the page header nobody chose: the site's own design. */
 const AS_DESIGNED: Option = { value: '', label: { en: 'As designed', fr: 'Selon le site', ar: 'حسب تصميم الموقع' } };
 
-/** The hero (page header) fields of a custom page. */
+const HERO_VIDEO_LABEL: Label = { en: 'Hero video', fr: 'Vidéo de l’en-tête', ar: 'فيديو الرأس' };
+/** The header's fields only a site with the full library draws. */
+const FULL_HERO: ReadonlySet<string> = new Set(['video', 'align', 'height', 'overlay']);
+
+/** Every hero (page header) field of a custom page; `builder.heroFields` are those the site offers. */
 export const HERO_FIELDS: Field[] = [
   f.text('eyebrow', { en: 'Eyebrow', fr: 'Surtitre', ar: 'العنوان التمهيدي' }, { half: true, part: PARTS.content }),
   f.bool('crumbs', { en: 'Breadcrumb', fr: 'Fil d’Ariane', ar: 'مسار التنقل' }, { half: true, part: PARTS.content }),
@@ -123,18 +134,14 @@ export const HERO_FIELDS: Field[] = [
   f.textarea('lead', { en: 'Introduction', fr: 'Introduction', ar: 'مقدمة' }, { part: PARTS.content }),
   buttonList(PARTS.content),
   f.image('image', { en: 'Hero image', fr: 'Image de l’en-tête', ar: 'صورة الرأس' }, { part: PARTS.media }),
-  f.video(
-    'video',
-    { en: 'Hero video', fr: 'Vidéo de l’en-tête', ar: 'فيديو الرأس' },
-    {
-      part: PARTS.media,
-      help: {
-        en: 'Shown in place of the image, which stays as its still picture.',
-        fr: 'Affichée à la place de l’image, qui reste son image fixe.',
-        ar: 'يظهر مكان الصورة، التي تبقى صورته الثابتة.',
-      },
+  f.video('video', HERO_VIDEO_LABEL, {
+    part: PARTS.media,
+    help: {
+      en: 'Shown in place of the image, which stays as its still picture.',
+      fr: 'Affichée à la place de l’image, qui reste son image fixe.',
+      ar: 'يظهر مكان الصورة، التي تبقى صورته الثابتة.',
     },
-  ),
+  }),
   f.select('align', { en: 'Alignment', fr: 'Alignement', ar: 'المحاذاة' }, [AS_DESIGNED, ...ALIGN_OPTIONS], {
     half: true,
     part: PARTS.look,
@@ -175,15 +182,15 @@ export const SEO_FIELDS: Field[] = [
 export const EMPTY_SEO: CPSeo = { title: '', description: '', image: { src: '', alt: '' }, noindex: false };
 
 export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegments?: string[] } = {}) {
-  const blocks = libraryOf(config.blocks ?? DEFAULT_BLOCKS);
+  const full = config.library === 'full';
+  const blocks = libraryOf(config.blocks ?? (full ? ALL_BLOCKS : DEFAULT_BLOCKS));
   // a site with categories of its own keeps them; the default blocks it uses bring theirs
   const own = config.categories ?? DEFAULT_CATEGORIES;
   const categories = [
     ...own,
     ...DEFAULT_CATEGORIES.filter(
       (c) =>
-        !own.some((x) => x.value === c.value) &&
-        blocks.some((x) => x.category === c.value && DEFAULT_BLOCKS.includes(x)),
+        !own.some((x) => x.value === c.value) && blocks.some((x) => x.category === c.value && ALL_BLOCKS.includes(x)),
     ),
   ];
   const layouts = config.layouts ?? DEFAULT_LAYOUTS;
@@ -203,6 +210,7 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
 
   // ---- checks: a broken builder config fails at start-up, like the rest of the site definition
   const problems: string[] = [];
+  if (config.library && config.library !== 'basic' && !full) problems.push(`library: 'basic' or 'full'`);
   const seenBlocks = new Set<string>();
   for (const b of blocks) {
     if (seenBlocks.has(b.type)) problems.push(`block "${b.type}" is defined twice`);
@@ -244,7 +252,23 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
   const defaultHero = heroStyles[0]!.value;
 
   const getLayout = (key: string): LayoutDef => layouts.find((l) => l.key === key) ?? layouts[0]!;
-  const getBlockDef = (type: string) => blocks.find((b) => b.type === type);
+  const offered = (type: string) => blocks.find((b) => b.type === type);
+  /** A ready-made block the site doesn't offer is still known: kept, checked, and warned about. */
+  const getBlockDef = (type: string) => offered(type) ?? SECTION_BLOCKS.find((b) => b.type === type);
+  /** What a page holds that the site is not known to draw: the names of the parts, each once. */
+  function undrawn(sections: readonly CPSection[], hero?: CPHero): Label[] {
+    const types = new Set(
+      sections
+        .filter((s) => !s.hidden)
+        .flatMap((s) => s.columns.flat())
+        .filter((x) => !x.hidden && !offered(x.type))
+        .map((x) => x.type),
+    );
+    return [
+      ...(!full && hero && hero.style !== 'none' && hero.video?.src ? [HERO_VIDEO_LABEL] : []),
+      ...[...types].map((type) => getBlockDef(type)?.label ?? type),
+    ];
+  }
 
   function newSection(layout = layouts[0]!.key, cols: CPBlock[][] = []): CPSection {
     const n = getLayout(layout).cols.length;
@@ -429,10 +453,11 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
     textStyle,
     reservedSegments,
     previewRoute,
-    heroFields: HERO_FIELDS,
+    heroFields: full ? HERO_FIELDS : HERO_FIELDS.filter((x) => !FULL_HERO.has(x.name)),
     seoFields: SEO_FIELDS,
     getLayout,
     getBlockDef,
+    undrawn,
     newSection,
     withLayout,
     newBlock,
@@ -454,7 +479,7 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
     const doc = tpl.build('', builder);
     return (
       heroStyles.some((h) => h.value === doc.hero.style) &&
-      doc.sections.every((s) => s.columns.every((c) => c.every((x) => getBlockDef(x.type))))
+      doc.sections.every((s) => s.columns.every((c) => c.every((x) => offered(x.type))))
     );
   };
   builder.templates = config.templates ?? DEFAULT_TEMPLATES.filter(fits);
@@ -468,7 +493,7 @@ export function createBuilder(config: BuilderConfig = {}, opts: { reservedSegmen
 
 /** Default blocks a site replaced with one of its own of the same type are left out. */
 function libraryOf(list: BlockDef[]): BlockDef[] {
-  const defaults = new Set<BlockDef>([...BASIC_BLOCKS, ...SECTION_BLOCKS]);
+  const defaults = new Set<BlockDef>(ALL_BLOCKS);
   const own = new Set(list.filter((x) => !defaults.has(x)).map((x) => x.type));
   return list.filter((x) => !defaults.has(x) || !own.has(x.type));
 }

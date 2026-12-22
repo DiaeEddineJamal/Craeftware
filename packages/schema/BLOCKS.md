@@ -6,6 +6,13 @@ it receives and an accessible HTML example. The class names are examples; the lo
 A built page is `GET /api/public/custom-pages/resolve?path=/about`: `{ title, locale, dir, doc }`. `doc` has a `hero`
 (the page header), `sections` (each with `columns` of blocks: `{ id, type, data, hidden? }`) and `seo`.
 
+## Which blocks editors are offered
+
+`builder: { library: 'full' }` in the site definition offers them all, with the ready-made pages and the header's video,
+alignment, height and veil. Without it, editors have the simple blocks only: heading, text, buttons, image, video, form
+and divider. Turn it on when the site draws everything on this page: a block it doesn't draw is published and visitors
+see nothing, without an error anywhere. New projects start with it on, so their front end must draw them.
+
 ## Rules for every block
 
 - **Skip** a block or a section with `hidden: true`, a block whose `type` the site doesn't know, an item with nothing

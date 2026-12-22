@@ -8,7 +8,7 @@ import { BlockPicker } from './Pickers';
 afterEach(() => vi.unstubAllGlobals());
 
 const open = async () => {
-  const { blocks, categories } = createBuilder();
+  const { blocks, categories } = createBuilder({ library: 'full' });
   mockApi({ 'GET /api/admin/schema': () => ({ pages: [], collections: [], builder: { blocks, categories } }) });
   localStorage.setItem('fk-admin-locale', 'fr');
   const pick = vi.fn();
@@ -30,7 +30,7 @@ describe('the block picker', () => {
         ...['Questions et témoignages', 'Chiffres, logos et carte'],
       ]),
     );
-    expect(names()).toHaveLength(createBuilder().blocks.length);
+    expect(names()).toHaveLength(createBuilder({ library: 'full' }).blocks.length);
     for (const item of screen.getAllByRole('listitem')) expect(item.querySelector('svg')).toBeTruthy();
   });
 

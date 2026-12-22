@@ -46,7 +46,7 @@ export function useDraft<V>({
   const [saved, setSaved] = useState(() => ({ ...initial, json: JSON.stringify(initial.value) }));
   const [busy, setBusy] = useState<Busy>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>(initial.warnings ?? []);
   const json = JSON.stringify(value);
   const dirty = json !== saved.json;
   const latest = useRef(json);

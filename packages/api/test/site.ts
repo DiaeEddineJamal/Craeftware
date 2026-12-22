@@ -78,6 +78,7 @@ export const siteInput: SiteInput = {
       defaults: { token: 'hidden' },
     },
   ],
+  builder: { library: 'full' },
   privacy: {
     controller: { name: 'Demo SARL', address: '1 rue Test, Casablanca', email: 'privacy@example.test' },
     rightsContact: 'privacy@example.test',

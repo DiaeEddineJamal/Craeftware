@@ -1,11 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { f } from '../fields.js';
+import { f, labelText } from '../fields.js';
 import { addressProblems, cleanAddresses } from '../address.js';
-import { BASIC_BLOCKS, checkForm, createBuilder, DEFAULT_BLOCKS, formFields, sectionZone, zonePlace } from './index.js';
+import { ALL_BLOCKS, checkForm, createBuilder, DEFAULT_BLOCKS, formFields, sectionZone, zonePlace } from './index.js';
 
 describe('createBuilder', () => {
-  it('uses the neutral defaults', () => {
+  it('offers an upgraded site what it already draws, and nothing more', () => {
+    // a definition written before the new blocks says nothing about them
+    for (const b of [createBuilder(), createBuilder({ blocks: [...DEFAULT_BLOCKS] })]) {
+      expect(b.blocks.map((x) => x.type)).toEqual(['heading', 'text', 'buttons', 'image', 'video', 'form', 'divider']);
+      expect(b.templates.map((x) => x.key)).toEqual(['blank', 'article']);
+      expect(b.heroFields.map((x) => x.name)).toEqual(['eyebrow', 'crumbs', 'title', 'lead', 'buttons', 'image']);
+    }
+    expect(() => createBuilder({ library: 'all' as 'full' })).toThrow(/library/);
+  });
+
+  it('keeps what a page holds and the site is not known to draw, and names it', () => {
+    const full = createBuilder({ library: 'full' });
+    const doc = full.templates.find((x) => x.key === 'home')!.build('Accueil', full, 'fr');
+    doc.hero.style = 'image';
+    doc.hero.video = { src: '/uploads/a.mp4' };
     const b = createBuilder();
+    const kept = b.cleanDoc(doc);
+    const types = (d: typeof doc) => d.sections.flatMap((s) => s.columns.flat().map((x) => x.type));
+    expect(types(kept)).toEqual(types(doc));
+    const names = b.undrawn(kept.sections, kept.hero).map((x) => labelText(x, 'fr'));
+    expect(names[0]).toBe('Vidéo de l’en-tête');
+    expect(names.length).toBeGreaterThan(2);
+    expect(new Set(names).size).toBe(names.length);
+    expect(full.undrawn(kept.sections, kept.hero)).toEqual([]);
+    // hidden, nobody misses it
+    expect(b.undrawn(kept.sections.map((s) => ({ ...s, hidden: true })))).toEqual([]);
+    // a block nobody ever defined is still dropped
+    expect(b.cleanSections([{ columns: [[{ id: 'x', type: 'nope', data: {} }]] }])[0]!.columns[0]).toEqual([]);
+  });
+
+  it('has every ready-made block with the full library', () => {
+    const b = createBuilder({ library: 'full' });
     expect(b.blocks.map((x) => x.type)).toEqual([
       ...['heading', 'text', 'buttons', 'image', 'video', 'form', 'divider'],
       ...['hero', 'banner', 'gallery', 'cards', 'faq', 'testimonials', 'figures', 'logos', 'map'],
@@ -18,19 +48,16 @@ describe('createBuilder', () => {
   it('keeps the definitions of sites made before the new blocks', () => {
     const own = { type: 'faq', label: 'Own FAQ', category: 'text', fields: [f.text('q', 'Q')], defaults: { q: '' } };
     // a site that added a block with a name the defaults now use
-    const added = createBuilder({ blocks: [...DEFAULT_BLOCKS, own] });
+    const added = createBuilder({ blocks: [...ALL_BLOCKS, own] });
     expect(added.blocks.filter((x) => x.type === 'faq')).toEqual([own]);
     // its own two blocks of one name stay a mistake
     expect(() => createBuilder({ blocks: [own, { ...own }] })).toThrow(/defined twice/);
     // a site with its own categories
-    const named = createBuilder({ categories: [{ value: 'text', label: 'Words' }] });
+    const named = createBuilder({ library: 'full', categories: [{ value: 'text', label: 'Words' }] });
     expect(named.categories[0]).toEqual({ value: 'text', label: 'Words' });
     expect(named.categories.map((c) => c.value)).toContain('gallery');
-    // a site that shows only the simple blocks is offered only the pages made of them
-    const basic = createBuilder({ blocks: BASIC_BLOCKS });
-    expect(basic.templates.map((x) => x.key)).toEqual(['blank', 'article']);
-    // and one with its own header styles, only the pages whose header it has
-    const plain = createBuilder({ heroStyles: [{ value: 'plain', label: 'Plain' }] });
+    // a site with its own header styles, only the pages whose header it has
+    const plain = createBuilder({ library: 'full', heroStyles: [{ value: 'plain', label: 'Plain' }] });
     expect(plain.templates.map((x) => x.key)).not.toContain('home');
   });
 
@@ -70,7 +97,7 @@ describe('createBuilder', () => {
 });
 
 describe('sections and documents', () => {
-  const b = createBuilder();
+  const b = createBuilder({ library: 'full' });
 
   it('moves blocks of removed columns to the last column', () => {
     const s = b.newSection('1-1-1', [[b.newBlock('text')], [b.newBlock('image')], [b.newBlock('divider')]]);
@@ -141,7 +168,7 @@ describe('sections and documents', () => {
   });
 
   it('gives every block a value for each of its fields', () => {
-    for (const d of DEFAULT_BLOCKS)
+    for (const d of ALL_BLOCKS)
       expect(
         d.fields.map((x) => x.name).filter((n) => !(n in d.defaults)),
         d.type,
@@ -219,7 +246,7 @@ describe('sections and documents', () => {
 });
 
 describe('routes', () => {
-  const b = createBuilder({ reservedSegments: ['news'] });
+  const b = createBuilder({ library: 'full', reservedSegments: ['news'] });
 
   it('normalizes routes, keeping Arabic segments', () => {
     expect(b.normalizeRoute('/Notre Programme//2027 ')).toBe('/notre-programme/2027');
@@ -279,7 +306,7 @@ it('names its own blocks, layouts, templates and fields in the three languages',
     if (typeof o.en === 'string' && !(o.fr && o.ar)) missing.push(o.en);
     Object.values(o).forEach(walk);
   };
-  const b = createBuilder();
+  const b = createBuilder({ library: 'full' });
   walk([b.blocks, b.categories, b.layouts, b.sectionBackgrounds, b.sectionSpacing, b.heroStyles, b.textStyle]);
   walk([b.templates.map(({ label, description }) => ({ label, description })), b.heroFields, b.seoFields]);
   expect(missing).toEqual([]);

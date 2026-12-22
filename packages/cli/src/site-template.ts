@@ -330,6 +330,9 @@ ${o.locales.map((l) => `    { code: '${l}', label: ${str(LOCALES[l].label)}, dir
     },
   ],
 
+  // the site draws every block of @frescokit/schema's BLOCKS.md; 'basic' if it only draws the simple ones
+  builder: { library: 'full' },
+
   // the data controller and the page builder's forms (Moroccan law 09-08)
   privacy: {
     controller: { name: ${str(name)}, address: ${str(o.privacy.address.trim())}, email: ${str(o.privacy.email.trim())} },
