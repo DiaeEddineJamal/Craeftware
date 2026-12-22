@@ -340,15 +340,18 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
       className="relative flex h-full flex-col rounded-xl border bg-card transition-colors duration-100 hover:border-border-strong"
     >
       {/* Rare UI's folder in the project's own colour (D100): its papers lift on hover, fan out on open.
-          The card must not clip to its corners: the browser would leave out the flap's blur */}
-      <div className="relative flex h-52 items-center justify-center rounded-t-[calc(var(--radius)+3px)] border-b bg-background-subtle">
-        <Folder
-          color={pigmentOf(p.name)}
-          size="sm"
-          hovered={hovered}
-          open={opening}
-          className="h-auto w-auto translate-y-2"
-        />
+          The papers are clipped to the picture, or they would rise out of the wave's reach and stay behind.
+          That clip must have square corners: with rounded ones the browser leaves out the flap's blur */}
+      <div className="rounded-t-[calc(var(--radius)+3px)] border-b bg-background-subtle">
+        <div className="flex h-52 items-center justify-center overflow-hidden">
+          <Folder
+            color={pigmentOf(p.name)}
+            size="sm"
+            hovered={hovered}
+            open={opening}
+            className="h-auto w-auto translate-y-2"
+          />
+        </div>
       </div>
       <header className="flex items-start gap-3 px-4 pt-4">
         <div className="min-w-0 flex-1">
