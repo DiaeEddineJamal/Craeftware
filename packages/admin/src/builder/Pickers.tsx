@@ -40,7 +40,7 @@ export function BlockPicker({ open, onClose, onPick }: { open: boolean; onClose(
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="flex h-[min(44rem,88svh)] flex-col sm:max-w-3xl">
+      <DialogContent className="flex h-[min(44rem,88svh)] flex-col sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{t('choose_block')}</DialogTitle>
           <DialogDescription className="sr-only">{t('add_block')}</DialogDescription>
@@ -67,7 +67,7 @@ export function BlockPicker({ open, onClose, onPick }: { open: boolean; onClose(
           {cats.map((c) => (
             <section key={c || '_'} className="mb-6 last:mb-0">
               <h3 className="mb-2.5 text-xs font-medium text-muted-foreground">{group(c)}</h3>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {shown
                   .filter((b) => (b.category ?? '') === c)
                   .map((b) => (

@@ -623,6 +623,11 @@ export const messages = {
   translations: { fr: 'Langues', en: 'Languages', ar: 'اللغات' },
   translate_into: { fr: 'Traduire en {language}', en: 'Translate into {language}', ar: 'ترجمة إلى {language}' },
   page_header: { fr: 'En-tête de la page', en: 'Page header', ar: 'رأس الصفحة' },
+  header_none: {
+    fr: 'Cette page commence directement par sa première section.',
+    en: 'This page starts directly with its first section.',
+    ar: 'تبدأ هذه الصفحة مباشرة بقسمها الأول.',
+  },
   page_links: { fr: 'Liens vers cette page', en: 'Links to this page', ar: 'روابط إلى هذه الصفحة' },
   add_section: { fr: 'Ajouter une section', en: 'Add a section', ar: 'إضافة قسم' },
   add_block: { fr: 'Ajouter un bloc', en: 'Add a block', ar: 'إضافة كتلة' },

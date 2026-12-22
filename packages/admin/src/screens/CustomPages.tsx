@@ -263,9 +263,9 @@ function NewPageDialog({
   const check = useRouteCheck(route || title);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="flex max-h-[90svh] flex-col sm:max-w-3xl">
         <form
-          className="flex flex-col gap-4"
+          className="flex min-h-0 flex-1 flex-col gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
             setError('');
@@ -286,65 +286,68 @@ function NewPageDialog({
             <DialogTitle>{t('new_page')}</DialogTitle>
             <DialogDescription className="sr-only">{t('custom_pages_lead')}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-1.5">
-            <Label htmlFor="np-title">{t('page_title')}</Label>
-            <Input
-              id="np-title"
-              dir="auto"
-              required
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
+          {/* the choices scroll; the button to create stays in sight */}
+          <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-1">
+            <div className="grid gap-1.5">
+              <Label htmlFor="np-title">{t('page_title')}</Label>
+              <Input
+                id="np-title"
+                dir="auto"
+                required
+                autoFocus
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="np-route">{t('page_address')}</Label>
+              <Input
+                id="np-route"
+                dir="ltr"
+                placeholder={check?.route ?? '/…'}
+                value={route}
+                onChange={(e) => setRoute(e.target.value)}
+                aria-invalid={!!check?.problem}
+                aria-describedby="np-route-check"
+              />
+              <p
+                id="np-route-check"
+                className={cn('text-xs', check?.problem ? 'text-destructive' : 'text-muted-foreground')}
+                dir="auto"
+              >
+                {check?.problem ?? check?.route ?? ''}
+              </p>
+            </div>
+            {schema.builder.templates.length > 1 ? (
+              <fieldset className="min-w-0">
+                <legend className="mb-2 text-sm font-medium">{t('template')}</legend>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {schema.builder.templates.map((tp) => (
+                    <label
+                      key={tp.key}
+                      className="group flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-1.5 pb-2.5 transition-colors duration-100 hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                    >
+                      <input
+                        type="radio"
+                        name="template"
+                        value={tp.key}
+                        checked={template === tp.key}
+                        onChange={() => setTemplate(tp.key)}
+                        className="sr-only"
+                      />
+                      <PagePreview header={tp.header} outline={tp.outline} className="aspect-[80/62] w-full" />
+                      <span className="grid gap-0.5 px-1.5">
+                        <span className="text-sm font-medium">{label(tp.label)}</span>
+                        {tp.description ? (
+                          <span className="text-xs text-pretty text-muted-foreground">{label(tp.description)}</span>
+                        ) : null}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="np-route">{t('page_address')}</Label>
-            <Input
-              id="np-route"
-              dir="ltr"
-              placeholder={check?.route ?? '/…'}
-              value={route}
-              onChange={(e) => setRoute(e.target.value)}
-              aria-invalid={!!check?.problem}
-              aria-describedby="np-route-check"
-            />
-            <p
-              id="np-route-check"
-              className={cn('text-xs', check?.problem ? 'text-destructive' : 'text-muted-foreground')}
-              dir="auto"
-            >
-              {check?.problem ?? check?.route ?? ''}
-            </p>
-          </div>
-          {schema.builder.templates.length > 1 ? (
-            <fieldset className="min-w-0">
-              <legend className="mb-2 text-sm font-medium">{t('template')}</legend>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {schema.builder.templates.map((tp) => (
-                  <label
-                    key={tp.key}
-                    className="group flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-1.5 pb-2.5 transition-colors duration-100 hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft has-focus-visible:ring-2 has-focus-visible:ring-ring"
-                  >
-                    <input
-                      type="radio"
-                      name="template"
-                      value={tp.key}
-                      checked={template === tp.key}
-                      onChange={() => setTemplate(tp.key)}
-                      className="sr-only"
-                    />
-                    <PagePreview header={tp.header} outline={tp.outline} className="aspect-[80/84] w-full" />
-                    <span className="grid gap-0.5 px-1.5">
-                      <span className="text-sm font-medium">{label(tp.label)}</span>
-                      {tp.description ? (
-                        <span className="text-xs text-pretty text-muted-foreground">{label(tp.description)}</span>
-                      ) : null}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ) : null}
           {error ? (
             <p role="alert" className="text-destructive">
               {error}

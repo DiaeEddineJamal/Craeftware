@@ -203,7 +203,12 @@ export function HeroInspector({
           />
         </Row>
       ) : null}
-      <FieldsForm fields={schema.builder.heroFields} value={hero} onChange={(v) => onChange({ ...hero, ...v })} />
+      {/* no header, nothing to fill in: what was written stays, for the day one is chosen */}
+      {hero.style === 'none' ? (
+        <p className="text-sm text-pretty text-muted-foreground">{t('header_none')}</p>
+      ) : (
+        <FieldsForm fields={schema.builder.heroFields} value={hero} onChange={(v) => onChange({ ...hero, ...v })} />
+      )}
     </div>
   );
 }

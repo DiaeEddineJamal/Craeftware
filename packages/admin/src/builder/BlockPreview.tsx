@@ -40,13 +40,14 @@ const Picture = ({ x, y, w, h }: { x: number; y: number; w: number; h: number })
   </>
 );
 const Play = ({ x, y, r }: { x: number; y: number; r: number }) => (
-  <>
+  // the one thing that doesn't mirror in Arabic: a play button points the same way everywhere
+  <g className="origin-center [transform-box:fill-box] rtl:-scale-x-100">
     <circle cx={x} cy={y} r={r} className="fill-background" />
     <path
       d={`M${x - r * 0.3} ${y - r * 0.45} L${x + r * 0.5} ${y} L${x - r * 0.3} ${y + r * 0.45} Z`}
       className="fill-foreground/60"
     />
-  </>
+  </g>
 );
 
 const PLANS: Record<string, React.ReactNode> = {
