@@ -5,9 +5,9 @@
  */
 import { useI18n } from '@/i18n/i18n';
 import type { AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
-import { FileDiff, type FileDiffLine } from '@frescokit/ui/agents/file-diff';
+import { FileDiff, type FileDiffLine, type FileDiffProps } from '@frescokit/ui/agents/file-diff';
 
-type Row = {
+export type Row = {
   kind: 'ctx' | 'add' | 'del' | 'hunk';
   text: string;
   /** The line's number on its side: the new file's for context and additions, the old one's for removals. */
@@ -110,8 +110,8 @@ export function diffLines(rows: Row[]): FileDiffLine[] {
   }));
 }
 
-/** A unified diff, its added and removed lines marked. */
-export function DiffView({ diff }: { diff: string }) {
+/** A unified diff, its added and removed lines marked; its lines can be pointed at (D150, DiffNotes.tsx). */
+export function DiffView({ diff, ...lines }: { diff: string } & Pick<FileDiffProps, 'lineProps' | 'afterLine'>) {
   const { t } = useI18n();
   const files = parseDiff(diff);
   const labels = {
@@ -137,10 +137,11 @@ export function DiffView({ diff }: { diff: string }) {
             f.binary ? f.name : f.rows.map((r) => (r.kind === 'hunk' ? r.text : `${MARK[r.kind]}${r.text}`)).join('\n')
           }
           labels={labels}
+          {...(f.binary ? {} : lines)}
         />
       ))}
     </div>
   );
 }
 
-const MARK = { ctx: ' ', add: '+', del: '-' } as const;
+export const MARK = { ctx: ' ', add: '+', del: '-' } as const;

@@ -1523,3 +1523,12 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Codex:** checked with the real codex-cli 0.179.0: `codex exec --json` prints a message once, whole. Its app server streams, but is out of this step's scope.
 - **Alternatives:** the pieces as ordinary lines (saved with the conversation, and thousands of events to replay).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D150. Notes on the lines of a proposal
+
+- **What:** in the review, a line or a range is picked (click, Shift+click, or arrows, Shift+arrows and Enter) and a note written under it. The notes gather, with an optional word on the whole, and go as one follow-up on the same copy.
+- **Kept with the draft** (D140), so leaving the review or reloading loses none. They leave the draft only once the request is accepted. A note whose lines changed since says so, and still goes with the code it was written on.
+- **What the AI gets:** the file, the lines and the note, which the person sees in the bubble, and the quoted code (at most 40 lines a note), sent as the request's hidden note. The code stays out of the bubble because an `@codex` or `@claude` inside it would call that AI. Nothing is sent on later turns.
+- **Keyboard:** one line at a time holds the focus, so a long diff is one stop for Tab.
+- **packages/ui:** File Diff gained two optional props, `lineProps` and `afterLine`; nothing changes where they are not used.
+- **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.

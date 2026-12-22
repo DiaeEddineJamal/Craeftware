@@ -6,8 +6,10 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { Attachment } from './Attachments';
+import type { DiffNote } from './DiffNotes';
 
-export type Draft = { text: string; items: Attachment[] };
+/** `notes`: written on the lines of the AI's proposal, not sent yet (D150). */
+export type Draft = { text: string; items: Attachment[]; notes?: DiffNote[] };
 
 const PREFIX = 'fk-draft:';
 const EMPTY: Draft = { text: '', items: [] };
@@ -40,6 +42,7 @@ export function readDraft(key: string): Draft {
         const preview = previews.get(a.upload) ?? stored;
         return { ...a, ...(preview ? { preview } : {}) };
       }),
+      ...(d.notes?.length ? { notes: d.notes } : {}),
     };
   } catch {
     // not one of ours
@@ -53,7 +56,7 @@ export function updateDraft(key: string, change: (d: Draft) => Partial<Draft>) {
   const next = { ...now, ...change(now) };
   for (const a of next.items) if (a.preview?.startsWith('blob:')) previews.set(a.upload, a.preview);
   unstored.delete(key);
-  if (!next.text && !next.items.length) localStorage.removeItem(PREFIX + key);
+  if (!next.text && !next.items.length && !next.notes?.length) localStorage.removeItem(PREFIX + key);
   else {
     const raw = JSON.stringify({ ...next, items: next.items.map(({ preview: _preview, ...a }) => a) });
     try {

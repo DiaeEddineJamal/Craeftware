@@ -7,7 +7,7 @@
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
  */
-import { Brain, Browsers, ChatCircle, SidebarSimple, TerminalWindow } from '@phosphor-icons/react';
+import { Brain, Browsers, ChatCircle, NotePencil, SidebarSimple, TerminalWindow } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatApp } from '@frescokit/ui/agents/chat-app';
@@ -85,7 +85,7 @@ import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
-import { DiffView } from '@/workspace/DiffView';
+import { NotedDiff, NotesBar, useDiffNotes } from '@/workspace/DiffNotes';
 
 export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
 type Change = { path: string; kind: 'added' | 'changed' | 'deleted'; allowed: boolean; reason?: string; diff: string };
@@ -466,6 +466,7 @@ export function Session({
   const draft = draftKey(projectId, cid);
   const prompt = useDraft(draft).text;
   const setPrompt = (text: string) => updateDraft(draft, () => ({ text }));
+  const notes = useDiffNotes(draft);
   // the model and effort per CLI, and a skill picked with / (D115)
   const models = useModels();
   const skills = useSkills(projectId);
@@ -746,6 +747,17 @@ export function Session({
     const added = await uploadAttachments(projectId, files);
     await send(text, added, { note, viewer: true });
   };
+  // the notes written on the proposal's lines, as one request (D150)
+  const sendNotes = async (text: string, note: string) => {
+    try {
+      await send(text, [], { note, viewer: true });
+      setReviewing(false);
+    } catch (e) {
+      setReviewing(true);
+      toast.error(t(errorKey(e)));
+      throw e;
+    }
+  };
   const stop = () => {
     const run = runOf(job.lines);
     if (run) void api(`/api/projects/${projectId}/ai/${run}/cancel`, { body: {} });
@@ -879,6 +891,13 @@ export function Session({
                   >
                     {x.path}
                   </button>
+                  {notes.notes.some((n) => n.file === x.path) ? (
+                    <span className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground tabular-nums">
+                      <NotePencil aria-hidden className="size-3.5" />
+                      {notes.notes.filter((n) => n.file === x.path).length}
+                      <span className="sr-only">{t('ai_notes_here')}</span>
+                    </span>
+                  ) : null}
                   <Badge variant={x.allowed ? 'outline' : 'warning-light'}>
                     {t(`ai_kind_${x.kind}` as MessageKey)}
                   </Badge>
@@ -889,8 +908,11 @@ export function Session({
               </li>
             ))}
           </ul>
-          <div className="min-w-0 flex-1 overflow-auto p-4">{diff ? <DiffView diff={diff} /> : null}</div>
+          <div className="min-w-0 flex-1 overflow-auto p-4">
+            {diff && file ? <NotedDiff key={file} file={file} diff={diff} store={notes} /> : null}
+          </div>
         </div>
+        <NotesBar store={notes} onSend={sendNotes} />
       </main>
     );
   }
