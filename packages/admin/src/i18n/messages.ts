@@ -3,7 +3,7 @@
  * field and block labels) come from the site definition instead. Arabic texts need a native
  * speaker's review before a client goes live.
  */
-import type { Catalogue } from '@frescokit/schema';
+import { MENU_LABELS, type Catalogue } from '@frescokit/schema';
 
 export const UI_LOCALES = [
   { code: 'fr', label: 'Français', dir: 'ltr' },
@@ -101,18 +101,18 @@ export const messages = {
     ar: 'ينهي جلستك على جميع الأجهزة والمتصفحات، بما فيها هذا الجهاز. استخدمه إذا فقدت جهازا أو نسيت تسجيل الخروج في مكان آخر.',
   },
   // shell and navigation
-  nav_dashboard: { fr: 'Tableau de bord', en: 'Dashboard', ar: 'لوحة القيادة' },
+  nav_dashboard: MENU_LABELS.dashboard,
   nav_content: { fr: 'Contenu du site', en: 'Site content', ar: 'محتوى الموقع' },
-  nav_pages: { fr: 'Pages', en: 'Pages', ar: 'الصفحات' },
+  nav_pages: MENU_LABELS.pages,
   nav_custom_pages: { fr: 'Pages composées', en: 'Built pages', ar: 'صفحات مُركّبة' },
   nav_appearance: { fr: 'Apparence', en: 'Appearance', ar: 'المظهر' },
   nav_management: { fr: 'Gestion', en: 'Management', ar: 'الإدارة' },
-  nav_media: { fr: 'Médiathèque', en: 'Media library', ar: 'مكتبة الوسائط' },
-  nav_submissions: { fr: 'Demandes reçues', en: 'Submissions', ar: 'الطلبات الواردة' },
-  nav_privacy: { fr: 'Données personnelles', en: 'Personal data', ar: 'المعطيات الشخصية' },
+  nav_media: MENU_LABELS.media,
+  nav_submissions: MENU_LABELS.submissions,
+  nav_privacy: MENU_LABELS.privacy,
   nav_admin: { fr: 'Administration', en: 'Administration', ar: 'الإشراف' },
-  nav_team: { fr: 'Équipe et rôles', en: 'Team and roles', ar: 'الفريق والأدوار' },
-  nav_activity: { fr: 'Journal d’activité', en: 'Activity log', ar: 'سجل النشاط' },
+  nav_team: MENU_LABELS.team,
+  nav_activity: MENU_LABELS.activity,
   view_site: { fr: 'Voir le site', en: 'View the site', ar: 'عرض الموقع' },
   settings: { fr: 'Réglages', en: 'Settings', ar: 'الإعدادات' },
   settings_general: { fr: 'Général', en: 'General', ar: 'عام' },
@@ -876,7 +876,7 @@ export const messages = {
     ar: 'لا يؤدي أي رابط إلى هذه الصفحة بعد: لا يجدها الزوار إلا بعنوانها.',
   },
   // bin
-  nav_bin: { fr: 'Corbeille', en: 'Bin', ar: 'سلة المحذوفات' },
+  nav_bin: MENU_LABELS.bin,
   bin_lead: {
     fr: 'Ce qui a été supprimé. Restaurer un élément le remet dans le back office, hors du site : publiez-le pour le remettre en ligne.',
     en: 'What was deleted. Restoring something brings it back here, off the site: publish it to put it online again.',

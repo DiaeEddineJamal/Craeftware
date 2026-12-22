@@ -51,6 +51,11 @@ export type ApiOptions = {
   adminFrameAncestors?: string[];
   /** Serve the project's own files (custom/assets: its logo, D108) at /assets. */
   assets?: { dir: string };
+  /**
+   * The client's identity (`custom/brand.json`), over the site definition's `brand` field by field. Read
+   * once at start: a change reaches people at the next deployment, and no route writes it.
+   */
+  brandFile?: string;
   /** The client's public site, for previews and "view on the site" links in the back office. */
   siteUrl?: string;
   /** The client's hooks around saves (`custom/hooks.ts`, DECISIONS.md D40, docs/hooks.md). */

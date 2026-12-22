@@ -4,6 +4,8 @@ Newest first. Each version says what changed and what a client project must do.
 
 ## Next version
 
+**The client's identity.** New option `brandFile` (`custom/brand.json`), read once at start: logo, font, colour, corners, theme, sign-in page, menu, e-mails. A mistake in it is logged and the rest applies. `GET /api/auth/brand` gives the sign-in page's look. No route changes any of it. The sender name and logo it holds win over `MAIL_FROM_NAME` and `MAIL_LOGO`.
+
 **Drafts and Publish everywhere.** Saving a page, a settings group, a collection item or a built page keeps a draft; the public site changes only on Publish.
 
 - **Migration 5** (`drafts`): adds the drafts beside what is online. What was published stays published, what was a draft stays one; nothing to publish again after the upgrade. An item taken off the site is told from one never published by the activity log.

@@ -17,5 +17,5 @@
     "emitDecoratorMetadata": true
   },
   "include": ["*.ts", "modules/**/*.ts", "../custom/**/*.ts", "../custom/**/*.json"],
-  "exclude": ["../custom/**/*.test.ts"]
+  "exclude": ["../custom/brand.json", "../custom/**/*.test.ts"]
 }

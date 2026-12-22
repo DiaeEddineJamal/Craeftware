@@ -6,4 +6,14 @@ export { importLegacyData, importLegacyEngine, withJsExtensions, type DataReport
 export { deployGuide, deployManifest, parseEnvExample, type DeployManifest, type EnvVar } from './deploy.js';
 export { applyUpgrade, compareVersions, formatPlan, notesBetween, planUpgrade, type UpgradePlan } from './upgrade.js';
 export { checkSiteOptions, FRONTENDS, LOCALES, MODULES, siteSource, type SiteOptions } from './site-template.js';
+export {
+  BrandError,
+  checkBrand,
+  readBrand,
+  readBrandAsset,
+  saveBrandAsset,
+  writeBrand,
+  type BrandSite,
+  type BrandState,
+} from './brand.js';
 export type { Stacks } from './core.js';

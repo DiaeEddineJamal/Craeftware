@@ -13,6 +13,7 @@ import {
   type Site,
 } from '@frescokit/schema';
 import { Router, type Request, type Response } from 'express';
+import { publicBrand } from '../brand.js';
 import type { ContentStore } from '../content.js';
 import { contentLocale, fail, param, type Ctx } from '../http.js';
 import { t } from '../messages.js';
@@ -71,7 +72,7 @@ export function publicRoutes(ctx: Ctx, store: ContentStore, blocks: BlockStore, 
       dir,
       defaultLocale: site.defaultLocale,
       locales: site.locales,
-      brand: site.brand,
+      brand: publicBrand(site.brand),
       settings,
       pageLinks,
     });

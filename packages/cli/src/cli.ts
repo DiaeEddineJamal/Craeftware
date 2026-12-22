@@ -7,8 +7,9 @@
  * frescokit import --from-legacy-engine <backend> <folder> [--name <name>] [--no-git]
  * frescokit import-data <folder> --from <URL> --into <URL> [--uploads <folder>]
  */
-import { parseArgs } from 'node:util';
+import fs from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 import { BACKENDS, checkModule, CliError, type Stacks } from './core.js';
 import { create } from './create.js';
 import { generate } from './generate.js';
@@ -21,7 +22,7 @@ const USAGE = `FrescoKit
   frescokit create <folder> --from <starter|path to a site>   a new client project
   frescokit create <folder> --name "Acme Motors" --locales fr,ar --modules news,contact
       --privacy-email privacy@acme.ma --privacy-address "Casablanca" [--default fr]
-      [--primary #2563eb] [--font Inter] [--logo https://…] [--frontend by-hand|nextjs|react|html]
+      [--primary #2563eb] [--font Inter] [--logo ./logo.svg] [--frontend by-hand|nextjs|react|html]
       --backend express|nest|spring   the back-end stack (default express)
       --install    run npm install
       --no-git     do not run git init
@@ -71,7 +72,16 @@ async function run(argv: string[]): Promise<number> {
     if (!FRONTENDS.includes(frontend)) throw new CliError(`--frontend: one of ${FRONTENDS.join(', ')}`);
     const backend = (values.backend ?? 'express') as Stacks['backend'];
     if (!BACKENDS.includes(backend)) throw new CliError(`--backend: one of ${BACKENDS.join(', ')}`);
+    // the logo's file goes in custom/assets, under a name of ours
+    let logo = values.logo;
+    let assets: Record<string, Uint8Array> | undefined;
+    if (logo && !/^[a-z]+:\/\//i.test(logo) && fs.existsSync(logo)) {
+      const name = `logo${path.extname(logo).toLowerCase()}`;
+      assets = { [name]: fs.readFileSync(logo) };
+      logo = `/assets/${name}`;
+    }
     const { root, manifest } = await create(positionals[0]!, {
+      assets,
       from: values.from,
       stacks: { backend, frontend },
       site: values.from
@@ -81,7 +91,7 @@ async function run(argv: string[]): Promise<number> {
             locales,
             defaultLocale: (values.default ?? locales[0]) as SiteOptions['defaultLocale'],
             modules: list(values.modules) as SiteOptions['modules'],
-            brand: { primary: values.primary ?? '#2563eb', font: values.font, logo: values.logo },
+            brand: { primary: values.primary ?? '#2563eb', font: values.font, logo },
             privacy: { email: values['privacy-email'] ?? '', address: values['privacy-address'] ?? '' },
           },
       install: !!values.install,

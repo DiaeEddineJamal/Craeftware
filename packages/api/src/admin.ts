@@ -4,7 +4,9 @@
  * the API at /api without CORS.
  */
 import path from 'node:path';
+import fs from 'node:fs';
 import express, { Router, type Response } from 'express';
+import { brandHead, type Identity } from './brand.js';
 
 export type AdminOptions = {
   /** The back office's built files (`dist/` of `@frescokit/admin`). */
@@ -38,7 +40,12 @@ function csp(siteUrl: string | undefined, frameAncestors: string[] = []): string
 /** Origins that may show the back office in a frame: only addresses on this machine (D110). */
 export const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
 
-export function adminRoutes(o: AdminOptions, siteUrl: string | undefined, frameAncestors: string[] = []): Router {
+export function adminRoutes(
+  o: AdminOptions,
+  siteUrl: string | undefined,
+  frameAncestors: string[] = [],
+  identity?: Identity,
+): Router {
   const r = Router();
   // the platform on this machine may show a project it runs (D110); anything else never frames it
   const framers = frameAncestors.filter((x) => LOCAL_ORIGIN.test(x));
@@ -60,9 +67,17 @@ export function adminRoutes(o: AdminOptions, siteUrl: string | undefined, frameA
   );
   r.use(express.static(dir, { index: false, maxAge: 0 }));
 
+  // the page leaves here already wearing the client's identity: no flash of another colour, font or name
+  const head = identity ? brandHead(identity) : undefined;
+  let page: { stamp: number; html: string } | undefined;
   const sendIndex = (res: Response) => {
+    const stamp = fs.statSync(index).mtimeMs;
+    if (page?.stamp !== stamp) {
+      const html = fs.readFileSync(index, 'utf8');
+      page = { stamp, html: head ? head(html) : html };
+    }
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(index);
+    res.type('html').send(page.html);
   };
   // every screen address loads the app, which routes in the browser; a missing file stays a 404
   // so a broken deploy never serves HTML as a script

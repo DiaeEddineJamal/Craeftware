@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createTranslate, labelText, negotiateLocale, type Label } from '@frescokit/schema';
+import { pageLook } from '@/app/look';
 import { setApiLocale } from '@/api/client';
 import { messages, UI_LOCALES, type MessageKey, type UiLocale } from './messages';
 import { plural } from '@frescokit/ui/lib/plural';
@@ -29,6 +30,9 @@ export type I18n = {
   label(l: Label | undefined): string;
 };
 
+/** The client's own names for the menu's entries (custom/brand.json), used wherever the screen is named. */
+const NAMES = new Map((pageLook()?.menu ?? []).map((m) => [`nav_${m.key}`, m.label]));
+
 const Ctx = createContext<I18n | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
@@ -48,7 +52,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       locale,
       dir,
       setLocale,
-      t: (key, params) => plural(translate(key, locale, params), locale, params),
+      t: (key, params) => NAMES.get(key)?.[locale] ?? plural(translate(key, locale, params), locale, params),
       label: (l) => labelText(l, locale, 'fr'),
     }),
     [locale, dir, setLocale],

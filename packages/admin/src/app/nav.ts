@@ -26,12 +26,21 @@ import {
   Tray,
   UsersThree,
 } from '@phosphor-icons/react';
-import type { Label } from '@frescokit/schema';
+import type { BrandMenuEntry, Label } from '@frescokit/schema';
 import type { AdminSchema } from '@/api/schema';
 import type { MessageKey } from '@/i18n/messages';
 import { can, SUPERADMIN, type Admin } from './session';
 
-export type NavItem = { to: string; label: Label | { key: MessageKey }; icon: Icon; badge?: number };
+/** `key` names it in the client's brand (`backOfficeMenu` in @frescokit/schema). */
+export type NavItem = {
+  key: string;
+  /** Left out of the sidebar by the brand: still in the search, and at its address. Never a permission. */
+  hidden?: boolean;
+  to: string;
+  label: Label | { key: MessageKey };
+  icon: Icon;
+  badge?: number;
+};
 export type NavGroup = { key: string; label?: MessageKey; items: NavItem[] };
 
 const ui = (key: MessageKey) => ({ key });
@@ -68,44 +77,71 @@ export const collectionIcon = (name: string) =>
     Stack,
   );
 
-export function buildNav(schema: AdminSchema, me: Admin, unread = 0): NavGroup[] {
+/** What this person may open (their rights alone decide), in the order the client's brand gives. */
+export function buildNav(schema: AdminSchema, me: Admin, unread = 0, menu: readonly BrandMenuEntry[] = []): NavGroup[] {
   const content: NavItem[] = [];
   if (can(me, 'pages')) {
-    content.push({ to: '/pages', label: ui('nav_pages'), icon: Files });
-    content.push({ to: '/custom-pages', label: ui('nav_custom_pages'), icon: Layout });
+    content.push({ key: 'pages', to: '/pages', label: ui('nav_pages'), icon: Files });
+    content.push({ key: 'custom-pages', to: '/custom-pages', label: ui('nav_custom_pages'), icon: Layout });
   }
   for (const c of schema.collections)
     if (can(me, `collection:${c.name}`))
-      content.push({ to: `/collections/${c.name}`, label: c.label, icon: collectionIcon(c.name) });
+      content.push({
+        key: `collection:${c.name}`,
+        to: `/collections/${c.name}`,
+        label: c.label,
+        icon: collectionIcon(c.name),
+      });
 
   const appearance = schema.settings
     .filter((s) => can(me, `settings:${s.key}`))
-    .map<NavItem>((s) => ({ to: `/settings/${s.key}`, label: s.label, icon: settingsIcon(s.key) }));
+    .map<NavItem>((s) => ({
+      key: `settings:${s.key}`,
+      to: `/settings/${s.key}`,
+      label: s.label,
+      icon: settingsIcon(s.key),
+    }));
 
   const management: NavItem[] = [];
-  if (can(me, 'media')) management.push({ to: '/media', label: ui('nav_media'), icon: Images });
+  if (can(me, 'media')) management.push({ key: 'media', to: '/media', label: ui('nav_media'), icon: Images });
   if (can(me, 'submissions'))
-    management.push({ to: '/submissions', label: ui('nav_submissions'), icon: Tray, badge: unread || undefined });
-  if (can(me, 'privacy')) management.push({ to: '/privacy', label: ui('nav_privacy'), icon: ShieldCheck });
+    management.push({
+      key: 'submissions',
+      to: '/submissions',
+      label: ui('nav_submissions'),
+      icon: Tray,
+      badge: unread || undefined,
+    });
+  if (can(me, 'privacy'))
+    management.push({ key: 'privacy', to: '/privacy', label: ui('nav_privacy'), icon: ShieldCheck });
 
   // where what they may delete goes
-  if (content.length) management.push({ to: '/bin', label: ui('nav_bin'), icon: Trash });
+  if (content.length) management.push({ key: 'bin', to: '/bin', label: ui('nav_bin'), icon: Trash });
 
   const admin: NavItem[] =
     me.role === SUPERADMIN
       ? [
-          { to: '/team', label: ui('nav_team'), icon: UsersThree },
-          { to: '/activity', label: ui('nav_activity'), icon: ClockCounterClockwise },
+          { key: 'team', to: '/team', label: ui('nav_team'), icon: UsersThree },
+          { key: 'activity', to: '/activity', label: ui('nav_activity'), icon: ClockCounterClockwise },
         ]
       : [];
 
+  const at = new Map(menu.map((m, i) => [m.key, i]));
+  const arranged = (items: NavItem[]) =>
+    items
+      .map((x) => (menu[at.get(x.key) ?? -1]?.hidden ? { ...x, hidden: true } : x))
+      // named entries first, in the brand's order; the others keep theirs (the sort is stable)
+      .sort((a, b) => (at.get(a.key) ?? Infinity) - (at.get(b.key) ?? Infinity) || 0);
+
   return [
-    { key: 'home', items: [{ to: '/', label: ui('nav_dashboard'), icon: SquaresFour }] },
+    { key: 'home', items: [{ key: 'dashboard', to: '/', label: ui('nav_dashboard'), icon: SquaresFour }] },
     { key: 'content', label: 'nav_content' as const, items: content },
     { key: 'appearance', label: 'nav_appearance' as const, items: appearance },
     { key: 'management', label: 'nav_management' as const, items: management },
     { key: 'admin', label: 'nav_admin' as const, items: admin },
-  ].filter((g) => g.items.length);
+  ]
+    .filter((g) => g.items.length)
+    .map((g) => ({ ...g, items: arranged(g.items) }));
 }
 
 /** A menu label as text, whether it comes from the site definition or from our own texts. */

@@ -47,6 +47,8 @@ const api = createApi(site, {
   admin: backOffice,
   // the project's own files, like its logo, at /assets (D108)
   assets: { dir: fileURLToPath(new URL('../../custom/assets/', import.meta.url)) },
+  // the client's identity, over the site definition's; set by our team, never from the back office
+  brandFile: fileURLToPath(new URL('../../custom/brand.json', import.meta.url)),
   hooks: composeHooks(hooks, ...slots.map((s) => s.slot.hooks)),
   routes: composeRoutes(
     routes,

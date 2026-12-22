@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, renderAt, Route } from '@/test/render';
-import { SignIn } from './SignIn';
+import { brandLook } from '@frescokit/schema';
+import { safeNext, SignIn } from './SignIn';
 
 const ADMIN = { id: 1, email: 'a@b.ma', name: 'Salma', role: 'superadmin', roleLabel: 'Super', permissions: [] };
-const BOOT = { brand: { name: 'Legacy', colors: { primary: '#314371' } } };
+const LOOK = { ...brandLook({ name: 'Legacy', colors: { primary: '#314371' } }), font: { family: "'Cairo Variable'" } };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -13,7 +14,7 @@ describe('sign-in', () => {
     let signedIn = false;
     const { calls } = mockApi({
       'GET /api/auth/me': () => (signedIn ? { admin: ADMIN } : [401, { error: 'no' }]),
-      'GET /api/public/bootstrap': () => BOOT,
+      'GET /api/auth/brand': () => LOOK,
       'POST /api/auth/login': () => ({
         otpRequired: true,
         challenge: 'ch1',
@@ -54,12 +55,13 @@ describe('sign-in', () => {
     expect(calls.find((c) => c.path === '/api/auth/login')?.body).toMatchObject({ session: 'cookie' });
     expect(calls.find((c) => c.path === '/api/auth/otp/verify')?.body).toMatchObject({ session: 'cookie' });
     await waitFor(() => expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#314371'));
+    expect(document.documentElement.style.getPropertyValue('--font-brand')).toBe("'Cairo Variable'");
   });
 
   it('never follows a next address outside the back office', async () => {
     mockApi({
       'GET /api/auth/me': () => [401, {}],
-      'GET /api/public/bootstrap': () => BOOT,
+      'GET /api/auth/brand': () => LOOK,
       'POST /api/auth/login': () => ({ admin: ADMIN }),
     });
     renderAt(
@@ -73,5 +75,22 @@ describe('sign-in', () => {
     fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'secret-pass' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continuer' }));
     expect(await screen.findByText('home')).toBeTruthy();
+  });
+
+  it('reads the next address as a browser would', () => {
+    for (const next of ['/pages/home?x=1', '/collections/news/3']) expect(safeNext(next), next).toBe(next);
+    for (const next of [
+      null,
+      '',
+      '//evil.test',
+      '/\\evil.test',
+      '\\\\evil.test',
+      '/\t/evil.test',
+      '/\n/evil.test',
+      'https://evil.test',
+      'javascript:alert(1)',
+      'evil',
+    ])
+      expect(safeNext(next), String(next)).toBe('/');
   });
 });

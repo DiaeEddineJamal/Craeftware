@@ -58,7 +58,7 @@ import { Segmented } from '@frescokit/ui/segmented';
 import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
 import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
 import { Kbd } from '@frescokit/ui/small';
-import { useBranding } from './branding';
+import { BrandMark, useBranding } from './branding';
 import { CommandPalette, useCommandPalette } from './CommandPalette';
 import { CrumbsProvider, useActionSlot, useCrumbList } from './crumbs';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -92,27 +92,19 @@ export function Shell() {
   if (schema.isPending || !me) return <Loader fullscreen />;
   if (!schema.data) return <p className="p-6 text-destructive">{t('error_network')}</p>;
   const unread = stats.data?.submissions.reduce((n, s) => n + s.unread, 0) ?? 0;
-  const nav = buildNav(schema.data, me, unread);
+  const nav = buildNav(schema.data, me, unread, brand?.menu);
   const active = (to: string) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(to + '/'));
-  const mark = brand?.logo ? (
-    <img src={brand.logo} alt="" className="size-4 rounded-[4px] object-contain" />
-  ) : (
-    // no logo yet: the site's initial on its brand colour, not an empty tile (D95)
-    <span
-      aria-hidden
-      className="inline-flex size-4 items-center justify-center rounded-[4px] bg-primary text-[10px] font-medium text-primary-foreground"
-    >
-      {schema.data.name.slice(0, 1)}
-    </span>
-  );
+  const name = brand?.name ?? schema.data.name;
+  const mark = <BrandMark name={name} size="sm" />;
+  const sidebar = nav.map((g) => ({ ...g, items: g.items.filter((i) => !i.hidden) })).filter((g) => g.items.length);
 
   return (
     <CrumbsProvider>
       {/* a tablet starts with the menu folded: its room goes to the content */}
       <AnimatedSidebarProvider defaultOpen={window.innerWidth >= 1024}>
-        <AnimatedSidebar collapsible="icon" ariaLabel={schema.data.name}>
+        <AnimatedSidebar collapsible="icon" ariaLabel={name}>
           <AnimatedSidebarHeader>
-            <SidebarTop name={schema.data.name} mark={mark} />
+            <SidebarTop name={name} mark={mark} />
             <AnimatedSidebarMenu>
               <AnimatedSidebarMenuItem>
                 <AnimatedSidebarMenuButton
@@ -139,7 +131,7 @@ export function Shell() {
             </AnimatedSidebarMenu>
           </AnimatedSidebarHeader>
           <AnimatedSidebarContent>
-            {nav.map((g) => (
+            {sidebar.map((g) => (
               <AnimatedSidebarGroup key={g.key}>
                 {g.label ? <AnimatedSidebarGroupLabel>{t(g.label)}</AnimatedSidebarGroupLabel> : null}
                 <AnimatedSidebarMenu>

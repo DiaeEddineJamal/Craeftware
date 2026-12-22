@@ -29,6 +29,8 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist dist
+# read while running: the client's identity (brand.json) and files (assets/)
+COPY --from=build /app/custom custom
 COPY --from=spring /app/dist/spring/app.jar dist/spring/app.jar
 RUN mkdir -p uploads && chown node:node uploads
 USER node

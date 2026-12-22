@@ -23,6 +23,7 @@ import { NotFound } from '@/screens/Soon';
 import { PageEditor, PagesList } from '@/screens/Pages';
 import { SettingsEditor } from '@/screens/Settings';
 import { SignIn } from '@/screens/SignIn';
+import { pageLook } from './look';
 import { RequirePerm, RequireSession } from './session';
 import { Shell } from './Shell';
 
@@ -34,10 +35,11 @@ const queryClient = newQueryClient();
 
 /** Everything around the screens: data, language, theme, direction, tooltips, toasts. */
 export function Providers({ client, children }: { client: QueryClient; children: React.ReactNode }) {
+  const look = pageLook();
   return (
     <QueryClientProvider client={client}>
       <I18nProvider>
-        <ThemeProvider storageKey="fk-admin-theme">
+        <ThemeProvider storageKey="fk-admin-theme" accent={look?.primary} defaultMode={look?.theme}>
           <RadixDirection>
             {/* BRIEF §4.3: the first tooltip waits, the next ones open at once; no sounds in a back office */}
             <MotionConfig reducedMotion="user">

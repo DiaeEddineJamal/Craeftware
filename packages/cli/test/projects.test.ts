@@ -20,6 +20,7 @@ import { builderSuite, everyField, forEditors, specSuite, type SpecTarget } from
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../api/test/helpers.js';
 import { frescokitVersion, REPO } from '../src/core.js';
+import { readBrand, saveBrandAsset, writeBrand } from '../src/brand.js';
 import { create } from '../src/create.js';
 import type { SiteOptions } from '../src/site-template.js';
 import { generate } from '../src/generate.js';
@@ -60,6 +61,7 @@ const hasJava = (() => {
   }
 })();
 
+const LOGO = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z"/></svg>';
 const CUSTOM_ROUTES = `import { defineRoutes } from '@frescokit/api';
 
 export default defineRoutes((r, { site }) => {
@@ -249,6 +251,9 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
     expect(path.relative(REPO, root).startsWith('..')).toBe(true);
     fs.writeFileSync(path.join(root, 'custom', 'routes.ts'), CUSTOM_ROUTES);
     fs.writeFileSync(path.join(root, 'custom', 'hooks.ts'), CUSTOM_HOOKS);
+    // the client's identity, as the platform's Brand screen writes it: the same on every stack
+    const { address } = saveBrandAsset(root, 'logo', { name: 'logo.svg', bytes: Buffer.from(LOGO) });
+    writeBrand(root, { ...readBrand(root, { name }).file, logo: address, radius: 3, font: 'cairo' }, { name });
     if (from === 'starter') {
       fs.writeFileSync(path.join(root, 'custom/modules/test-drives.module.json'), JSON.stringify(TEST_DRIVES, null, 2));
       fs.writeFileSync(path.join(root, 'custom/modules/dealers.module.json'), JSON.stringify(forEditors, null, 2));
@@ -365,8 +370,16 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
       expect((await refused.json()).error).toBe('Refused by the client.');
     }
     // the back office is there when FrescoKit's was built before generating
-    if (fs.existsSync(path.join(REPO, 'packages', 'admin', 'dist', 'index.html')))
-      expect((await fetch(`${base}/admin/`)).status).toBe(200);
+    if (fs.existsSync(path.join(REPO, 'packages', 'admin', 'dist', 'index.html'))) {
+      const page = await fetch(`${base}/admin/`);
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain('--radius:0.1875rem');
+      expect(html).toContain("--font-brand:'Cairo Variable'");
+    }
+    const look = await (await fetch(`${base}/api/auth/brand`)).json();
+    expect(look).toMatchObject({ name, radius: 3 });
+    expect(await (await fetch(base + look.logo)).text()).toBe(LOGO);
   }, 120_000);
 
   // the spec suite (D61), on the project as it runs: the reference for the other stacks

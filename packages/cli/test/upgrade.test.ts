@@ -40,7 +40,7 @@ async function makeOld() {
   fs.writeFileSync(file('package.json'), JSON.stringify(pkg, null, 2));
   fs.appendFileSync(file('custom/hooks.ts'), '\n// the client’s own hook\n');
   // a project made before modules existed has no custom/modules
-  fs.rmSync(file('custom/modules'), { recursive: true });
+  fs.rmSync(file('custom/modules'), { recursive: true, force: true });
 }
 
 beforeAll(async () => {
@@ -95,6 +95,21 @@ describe('frescokit upgrade', () => {
     await expect(planUpgrade(root)).rejects.toThrow(/core\/Dockerfile: changed/);
     fs.writeFileSync(file('core/Dockerfile'), keep);
   });
+
+  it('never overwrites the client’s identity (custom/brand.json and its files)', async () => {
+    const mine = '{ "name": "Mine",   "radius": 3 }';
+    fs.writeFileSync(file('custom/brand.json'), mine);
+    fs.writeFileSync(file('custom/assets/logo.svg'), '<svg/>');
+    const p = await planUpgrade(root);
+    expect([...p.changes.map((c) => c.file), ...p.scaffold].filter((f) => /brand|assets/.test(f))).toEqual([]);
+    await applyUpgrade(root);
+    expect(fs.readFileSync(file('custom/brand.json'), 'utf8')).toBe(mine);
+    expect(fs.readFileSync(file('custom/assets/logo.svg'), 'utf8')).toBe('<svg/>');
+    expect(fs.readFileSync(file('core/server.ts'), 'utf8')).toContain('custom/brand.json');
+    // its running image has the identity and the files too
+    expect(fs.readFileSync(file('core/Dockerfile'), 'utf8')).toContain('/app/custom custom');
+    await makeOld();
+  }, 180_000);
 
   it('applies: a new core, the package pointed at it, custom/ and the client’s scripts kept', async () => {
     await applyUpgrade(root);

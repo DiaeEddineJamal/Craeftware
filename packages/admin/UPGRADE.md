@@ -4,6 +4,7 @@ Newest first. Each version says what changed and what a client project must do.
 
 ## Next version
 
+- **The client's identity**: logo (and one for the dark theme), icon, colour, font, corners, starting theme, sign-in page and menu, from `custom/brand.json`. The page comes with its look, so nothing flashes; fonts are served by this package, with their licences in `licences/fonts.txt`. Hiding a menu entry is presentation, never a permission: its address keeps working for whoever may use it.
 - **Draft, Preview, Publish** in every editor, with where the content is in words: online, unpublished changes, never published, taken off the site.
 - A preview that follows each edit, in the language edited, for pages, news, the menu and footer, and built pages, at every width. It says so when the site doesn't show drafts.
 - The back office works on a phone and a tablet.

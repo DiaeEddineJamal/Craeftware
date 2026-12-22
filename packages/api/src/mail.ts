@@ -6,7 +6,15 @@ import nodemailer, { type Transporter } from 'nodemailer';
 
 /** An inline image, shown in the HTML with `<img src="cid:<cid>">`. */
 export type MailAttachment = { filename: string; content: Uint8Array; contentType: string; cid: string };
-export type MailMessage = { to: string; subject: string; html: string; text: string; attachments?: MailAttachment[] };
+export type MailMessage = {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  attachments?: MailAttachment[];
+  /** The sender's name from the client's brand; without it, the mailer's own (MAIL_FROM_NAME). */
+  fromName?: string;
+};
 export type Mailer = { send(message: MailMessage): Promise<void> };
 
 export type SmtpConfig = {
@@ -38,9 +46,9 @@ export function smtpMailer(cfg: SmtpConfig): Mailer {
       greetingTimeout: 15_000,
     }));
   return {
-    async send(m) {
+    async send({ fromName, ...m }) {
       await transport().sendMail({
-        from: { name: cfg.from.name ?? '', address: cfg.from.address },
+        from: { name: fromName ?? cfg.from.name ?? '', address: cfg.from.address },
         ...m,
         attachments: m.attachments?.map((a) => ({ ...a, content: Buffer.from(a.content) })),
       });

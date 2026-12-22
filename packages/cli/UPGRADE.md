@@ -4,6 +4,8 @@ Newest first. The CLI's version is the FrescoKit version a project's `core/manif
 
 ## Next version
 
+- **The client's identity** in `custom/brand.json`, for Express, Nest and Spring Boot alike: it wins over `brand` in the site definition, field by field, and an upgrade never touches it. New projects have one; an existing project goes on without. `readBrand`, `checkBrand`, `writeBrand` and `saveBrandAsset` read and write it safely. `--logo` takes a file, no longer an address.
+- The Docker image holds `custom/`: the logo and the identity were missing from it.
 - **Drafts and Publish** on Express, Nest and Spring Boot alike: read the API's notes.
 - Nest: the generated services and controllers have `publish`, `unpublish` and `discard`. A service that overrides `update` keeps running on each save; override `publish` too for a check that matters only when an item goes on the site.
 - Spring Boot: `CollectionService` has `publish`, `unpublish` and `discard`; `beforeSave` runs for a draft (`published()` false) and again on Publish, `afterSave` not for a draft of an item on the site. `ModuleKit` has the transactions (`tx()`).

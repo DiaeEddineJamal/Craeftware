@@ -114,6 +114,11 @@ const catalogue = {
     ar: 'رمز تسجيل الدخول الخاص بك: {code}',
   },
   otp_email_hello: { fr: 'Bonjour {name},', en: 'Hello {name},', ar: 'مرحبا {name}،' },
+  mail_link_hint: {
+    fr: 'Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :',
+    en: 'If the button does not work, copy this address into your browser:',
+    ar: 'إذا لم يعمل الزر، انسخ هذا العنوان في متصفحك:',
+  },
   otp_email_body: {
     fr: 'Voici votre code pour vous connecter à {site}. Il est valable {minutes} minutes.',
     en: 'Here is your code to sign in to {site}. It is valid for {minutes} minutes.',

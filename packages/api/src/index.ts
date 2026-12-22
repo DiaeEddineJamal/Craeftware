@@ -14,7 +14,7 @@ import bcrypt from 'bcryptjs';
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type Express, type Request } from 'express';
 import helmet from 'helmet';
-import { withDefaults, type Site } from '@frescokit/schema';
+import { withBrand, withDefaults, type Site } from '@frescokit/schema';
 import { resolveOptions, type ApiOptions } from './config.js';
 import { upstreamReady } from './forward.js';
 import { collectionActions, type CollectionActions } from './collections.js';
@@ -32,6 +32,9 @@ import { blockStore, customPageRoutes, publicCustomPageRoutes } from './routes/c
 import { mediaRoutes } from './routes/media.js';
 import { publicRoutes } from './routes/public.js';
 import { adminRoutes } from './admin.js';
+import { loadBrand } from './brand.js';
+import type { Mailer } from './mail.js';
+import { mailLayout } from './mail-layout.js';
 import { adminPrivacyRoutes, publicPrivacyRoutes } from './routes/privacy.js';
 import { adminSubmissionRoutes, publicSubmissionRoutes } from './routes/submissions.js';
 import { teamRoutes } from './routes/team.js';
@@ -91,12 +94,19 @@ const FORWARDED = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', '
 /** The migration that came with the check of addresses: what is already stored is reported then, once. */
 const ADDRESS_CHECK = 4;
 
-export function createApi(site: Site, options: ApiOptions): Api {
+export function createApi(definition: Site, options: ApiOptions): Api {
   const opts = resolveOptions(options);
   if (opts.otp.enabled && !options.mailer)
     throw new Error('Sign-in codes are on (otp.enabled) but no mailer is configured: pass `mailer`, or turn otp off.');
   if (!options.pool && !options.databaseUrl) throw new Error('Pass `databaseUrl` or `pool`.');
   const log = opts.logger;
+  const identity = loadBrand(definition, { file: options.brandFile, assets: options.assets?.dir, log });
+  const site = withBrand(definition, identity.brand);
+  const senderName = identity.brand.email?.senderName;
+  const mailer: Mailer | undefined = options.mailer && {
+    send: (m) => options.mailer!.send(senderName ? { fromName: senderName, ...m } : m),
+  };
+  const layout = mailLayout(site, identity.emailLogo ?? options.emailLogo);
   const db = options.pool
     ? new Db(options.pool, false)
     : Db.connect(options.databaseUrl!, (err) => log.error('database connection lost:', err.message));
@@ -110,13 +120,13 @@ export function createApi(site: Site, options: ApiOptions): Api {
     opts,
     log,
     storage: options.storage ?? localDiskStorage(),
-    mailer: options.mailer,
+    mailer,
     audit,
     lockout: createLockout(db, opts.lockout),
     otp: createOtp({
       db,
-      mailer: options.mailer,
-      logo: options.emailLogo,
+      mailer,
+      layout,
       site,
       secret: opts.jwtSecret,
       ...opts.otp,
@@ -196,6 +206,8 @@ export function createApi(site: Site, options: ApiOptions): Api {
       ...(options.version ? { version: options.version } : {}),
     });
   });
+  // the sign-in page's look when the page did not bring it (development: Vite serves the page)
+  app.get('/api/auth/brand', (_req, res) => void res.json(identity.look));
   app.use('/api/auth', authRoutes(ctx));
   app.use('/api/public', publicRoutes(ctx, store, blocks, previews));
   app.use('/api/public', publicCustomPageRoutes(ctx, blocks, previews));
@@ -227,7 +239,8 @@ export function createApi(site: Site, options: ApiOptions): Api {
   }
   // an unknown address of the API answers in JSON; on another Node stack (Nest), that stack does it
   if (!options.externalCollections || options.upstream) app.use('/api', () => fail(404, 'not_found'));
-  if (options.admin) app.use('/admin', adminRoutes(options.admin, options.siteUrl, options.adminFrameAncestors));
+  if (options.admin)
+    app.use('/admin', adminRoutes(options.admin, options.siteUrl, options.adminFrameAncestors, identity));
   // the project's own files, like the logo the wizard saved (D108); never listed, an hour in caches
   if (options.assets)
     app.use(

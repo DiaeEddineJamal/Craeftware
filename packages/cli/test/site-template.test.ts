@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { Site } from '@frescokit/schema';
 import { readManifest } from '../src/core.js';
 import { create } from '../src/create.js';
-import { checkSiteOptions, siteSource, type SiteOptions } from '../src/site-template.js';
+import { brandSource, checkSiteOptions, siteSource, type SiteOptions } from '../src/site-template.js';
 
 // inside the repository, so the generated file resolves @frescokit/schema
 const tmp = fs.mkdtempSync(path.join(import.meta.dirname, '.generated-'));
@@ -20,7 +20,7 @@ const base: SiteOptions = {
   locales: ['fr', 'en', 'ar'],
   defaultLocale: 'fr',
   modules: ['news', 'contact', 'newsletter'],
-  brand: { primary: '#0F766E', font: 'Inter', logo: 'https://cdn.acme.ma/logo.svg' },
+  brand: { primary: '#0F766E', font: 'Inter', logo: '/assets/logo.svg' },
   privacy: { address: 'Casablanca, Maroc', email: 'privacy@acme.ma' },
 };
 
@@ -54,9 +54,28 @@ describe('the wizard’s site definitions', () => {
       name: 'Acmé Motors',
       colors: { primary: '#0f766e' },
       font: 'Inter',
-      logo: 'https://cdn.acme.ma/logo.svg',
+      logo: '/assets/logo.svg',
     });
     expect(site.privacy?.controller.email).toBe('privacy@acme.ma');
+  });
+
+  it('writes the identity as data a tool can change (custom/brand.json)', () => {
+    // Inter is one of the back office's fonts; another one is kept for whoever builds the site
+    expect(JSON.parse(brandSource(base))).toEqual({
+      name: 'Acmé Motors',
+      logo: '/assets/logo.svg',
+      colors: { primary: '#0f766e' },
+      font: 'inter',
+    });
+    expect(JSON.parse(brandSource({ ...base, brand: { primary: '#000000', font: 'Futura' } }))).toEqual({
+      name: 'Acmé Motors',
+      colors: { primary: '#000000' },
+    });
+  });
+
+  it('refuses a logo on another website: the back office could not show it', () => {
+    const problems = checkSiteOptions({ ...base, brand: { primary: '#000000', logo: 'https://cdn.acme.ma/l.svg' } });
+    expect(problems.join()).toContain('add the picture as a file');
   });
 
   it('with nothing chosen, in one language: a home page and the always-on parts only', async () => {
@@ -99,11 +118,20 @@ describe('the wizard’s site definitions', () => {
     try {
       const { root } = await create(path.join(dir, 'acme'), {
         site: base,
+        assets: { 'logo.svg': new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') },
         stacks: { backend: 'express', frontend: 'nextjs' },
         git: false,
       });
       expect(readManifest(root).stacks).toEqual({ backend: 'express', frontend: 'nextjs' });
       expect(fs.readFileSync(path.join(root, 'custom/site/index.ts'), 'utf8')).toContain("name: 'Acmé Motors'");
+      expect(JSON.parse(fs.readFileSync(path.join(root, 'custom/brand.json'), 'utf8')).logo).toBe('/assets/logo.svg');
+      await expect(
+        create(path.join(dir, 'unsafe'), {
+          site: base,
+          assets: { 'logo.svg': new TextEncoder().encode('<svg onload="alert(1)"/>') },
+          git: false,
+        }),
+      ).rejects.toThrow(/SVG holds code/);
       await expect(
         create(path.join(dir, 'bad'), { site: { ...base, privacy: { address: '', email: '' } }, git: false }),
       ).rejects.toThrow(/privacy.address is required/);

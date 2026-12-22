@@ -21,8 +21,9 @@ import {
   type Manifest,
   type Stacks,
 } from './core.js';
+import { BrandError, checkBrand } from './brand.js';
 import { generatorFor, writeFiles } from './generate.js';
-import { siteSource, type SiteOptions } from './site-template.js';
+import { brandSource, siteSource, type SiteOptions } from './site-template.js';
 
 export type CreateOptions = {
   /** `starter`, or the path to a site definition: a folder with index.ts, or one .ts file. */
@@ -75,6 +76,7 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
     if (o.site) {
       fs.mkdirSync(path.join(root, 'custom', 'site'), { recursive: true });
       fs.writeFileSync(path.join(root, 'custom', 'site', 'index.ts'), siteSource(o.site));
+      fs.writeFileSync(path.join(root, 'custom', 'brand.json'), brandSource(o.site));
     } else if (o.from) copySite(o.from, path.join(root, 'custom', 'site'));
     else throw new CliError('Give a site: --from starter, a path, or the site options.');
     for (const f of CUSTOM_SCAFFOLD) {
@@ -86,6 +88,12 @@ export async function create(folder: string, o: CreateOptions): Promise<{ root: 
     for (const [file, bytes] of Object.entries(o.assets ?? {})) {
       if (!/^[\w.-]+$/.test(file) || file.startsWith('.')) throw new CliError(`Not an asset name: ${file}`);
       fs.writeFileSync(path.join(root, 'custom', 'assets', file), bytes);
+    }
+
+    // the wizard's logo must be a picture and nothing else, like one saved later
+    if (o.site?.brand.logo) {
+      const problems = checkBrand(root, JSON.parse(brandSource(o.site)));
+      if (problems.length) throw new BrandError(problems);
     }
 
     const stacks = o.stacks ?? { backend: 'express', frontend: 'by-hand' };

@@ -7,6 +7,7 @@
  * modules (sign-in, media, privacy, team, the page builder). To choose: a news collection, a
  * contact form, a newsletter.
  */
+import { brandFont, checkBrandFile, type BrandFile } from '@frescokit/schema';
 import { CliError } from './core.js';
 
 export const LOCALES = {
@@ -40,10 +41,26 @@ export function checkSiteOptions(o: SiteOptions): string[] {
   if (!o.locales?.includes(o.defaultLocale)) problems.push('defaultLocale must be one of the locales');
   if (o.modules?.some((m) => !MODULES.includes(m))) problems.push(`modules: choose among ${MODULES.join(', ')}`);
   if (!/^#[0-9a-f]{6}$/i.test(o.brand?.primary ?? '')) problems.push('brand.primary: a colour like #2563eb');
-  if (o.brand?.logo && !/^(https?:\/\/|\/)\S+$/.test(o.brand.logo)) problems.push('brand.logo: an address');
+  if (o.brand?.logo?.trim())
+    for (const p of checkBrandFile({ logo: o.brand.logo.trim() })) problems.push(`brand.logo: ${p.message.en}`);
   if (!o.privacy?.address?.trim()) problems.push('privacy.address is required');
   if (!EMAIL.test(o.privacy?.email ?? '')) problems.push('privacy.email: an e-mail address');
   return problems;
+}
+
+/**
+ * custom/brand.json: the client's identity from the wizard's choices. A font the back office doesn't
+ * carry stays in the site definition alone, for whoever builds the site.
+ */
+export function brandSource(o: SiteOptions): string {
+  const font = brandFont(o.brand.font)?.key;
+  const brand: BrandFile = {
+    name: o.name.trim().slice(0, 80),
+    ...(o.brand.logo?.trim() ? { logo: o.brand.logo.trim() } : {}),
+    colors: { primary: o.brand.primary.toLowerCase() },
+    ...(font ? { font } : {}),
+  };
+  return JSON.stringify(brand, null, 2) + '\n';
 }
 
 /** Generate custom/site/index.ts. */
@@ -216,6 +233,7 @@ export const site = defineSite({
 ${o.locales.map((l) => `    { code: '${l}', label: ${str(LOCALES[l].label)}, dir: '${LOCALES[l].dir}' },`).join('\n')}
   ],
   defaultLocale: '${o.defaultLocale}',
+  // custom/brand.json goes over this, field by field: change the identity there
   brand: { ${brand.join(', ')} },
 
   pages: [
