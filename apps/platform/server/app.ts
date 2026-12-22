@@ -946,7 +946,7 @@ export function createPlatform({
     const pid = req.params.id!;
     const root = projectRoot(pid);
     let known = paths.get(pid);
-    if (!known || Date.now() - known.at > 10_000) {
+    if (!known || Date.now() - known.at > 30_000) {
       known = { at: Date.now(), files: ai.filesOf(root, effectiveFor(home.read(), entry(pid)).exclude) };
       paths.set(pid, known);
     }

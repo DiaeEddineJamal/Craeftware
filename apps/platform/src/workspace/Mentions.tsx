@@ -21,7 +21,8 @@ export function useMentions(
   const files = useQuery({
     queryKey: ['paths', projectId, typed],
     queryFn: () => api<string[]>(`/api/projects/${projectId}/atelier/paths?q=${encodeURIComponent(typed!)}`),
-    enabled: !!typed,
+    // from the @ alone, so the project's files are listed by the time a name is typed
+    enabled: typed !== undefined,
     staleTime: 10_000,
     placeholderData: (before) => before,
   });
