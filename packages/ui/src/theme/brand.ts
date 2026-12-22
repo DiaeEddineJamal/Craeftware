@@ -81,5 +81,6 @@ export function applyBrand(primary: string | undefined, dark: boolean) {
   const root = document.documentElement.style;
   root.setProperty('--primary', a.accent);
   root.setProperty('--primary-foreground', a.foreground);
-  root.setProperty('--primary-ink', inkFor(a.accent, page));
+  // read on cards too, which are a step lighter than the page in the dark theme
+  root.setProperty('--primary-ink', inkFor(a.accent, dark ? '#1f1f1f' : page));
 }

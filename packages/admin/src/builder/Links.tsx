@@ -1,6 +1,6 @@
 /*
- * Where links to a custom page appear (placements): a main-menu group, a footer column, or the
- * "see also" band of another page. The site merges them in when it reads the header and footer,
+ * Where links to a custom page appear (placements): the main menu (its first level, or under a
+ * group), the footer where this site keeps its links, or the "see also" band of another page. The site merges them in when it reads the header and footer,
  * so they go away with the page (routes/custom-pages.ts). Menu and footer need their settings
  * permission, as in the API.
  */
@@ -14,13 +14,15 @@ import { Input } from '@frescokit/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 
 type Targets = {
+  /** The menu's groups; none when this site's menu has one level. */
   nav: { label: string; href: string; key?: string }[];
-  footer: { columns: { title: string }[]; legal: string[] };
+  footer: { columns: { title: string }[]; lists: { column: string; label: string }[] };
   pages: { route: string; label: string; group?: string }[];
   can: { header: boolean; footer: boolean };
 };
 
-const LEGAL = '__legal';
+/** The menu's first level: a placement without a group (a select has no empty value). */
+const TOP = '__top';
 
 export function LinksEditor({
   locale,
@@ -40,25 +42,22 @@ export function LinksEditor({
   });
   const tg = targets.data;
   const set = (i: number, p: CPPlacement) => onChange(value.map((x, j) => (j === i ? p : x)));
+  const places = [
+    ...(tg?.footer.columns ?? []).map((c) => ({ value: c.title, label: c.title })),
+    ...(tg?.footer.lists ?? []).map((l) => ({ value: l.column, label: l.label })),
+  ].filter((o) => o.value);
   const add = (kind: CPPlacement['kind']) => {
     const id = uid('p');
     const p: CPPlacement =
       kind === 'header'
-        ? {
-            id,
-            kind,
-            group: tg?.nav[0]?.href ?? '',
-            groupLabel: tg?.nav[0]?.label ?? '',
-            label: title,
-            position: 'end',
-          }
+        ? { id, kind, group: '', groupLabel: '', label: title, position: 'end' }
         : kind === 'footer'
-          ? { id, kind, column: tg?.footer.columns[0]?.title ?? LEGAL, label: title, position: 'end' }
+          ? { id, kind, column: places[0]?.value ?? '', label: title, position: 'end' }
           : { id, kind, route: tg?.pages[0]?.route ?? '/', label: title };
     onChange([...value, p]);
   };
   const kindName = (k: CPPlacement['kind']) =>
-    t(k === 'header' ? 'link_menu' : k === 'footer' ? 'link_footer' : 'link_page');
+    t(k === 'header' ? 'link_menu' : k === 'footer' ? 'link_footer_any' : 'link_page');
   const allowed = (k: CPPlacement['kind']) =>
     (k === 'header' ? tg?.can.header : k === 'footer' ? tg?.can.footer : true) ?? false;
 
@@ -68,14 +67,23 @@ export function LinksEditor({
         <h2 className="font-medium">{t('page_links')}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{t('links_lead')}</p>
       </div>
+      {tg && !value.length ? (
+        <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">{t('links_none')}</p>
+      ) : null}
       {value.map((p, i) => (
-        <div key={p.id} className="flex flex-col gap-2 rounded-lg border bg-background p-3">
+        <div
+          key={p.id}
+          role="group"
+          aria-label={`${kindName(p.kind)} : ${p.label || title}`}
+          className="flex flex-col gap-2.5 rounded-lg border bg-background p-3"
+        >
           <div className="flex items-center gap-2">
             <span className="me-auto text-sm font-medium">{kindName(p.kind)}</span>
             <Button
               variant="ghost"
-              size="icon-xs"
-              aria-label={t('remove')}
+              size="icon-sm"
+              aria-label={`${t('remove')} : ${kindName(p.kind)}`}
+              title={t('remove')}
               disabled={!allowed(p.kind)}
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >
@@ -83,45 +91,58 @@ export function LinksEditor({
             </Button>
           </div>
           {p.kind === 'header' ? (
-            <Pick
-              label={t('link_menu')}
-              value={p.group}
-              disabled={!allowed('header')}
-              options={(tg?.nav ?? []).map((n) => ({ value: n.href, label: n.label }))}
-              onChange={(group) =>
-                set(i, { ...p, group, groupLabel: tg?.nav.find((n) => n.href === group)?.label ?? '' })
-              }
-            />
+            // a menu of one level has one place: nothing to choose
+            tg?.nav.length || p.group ? (
+              <Pick
+                label={t('link_place')}
+                value={p.group || TOP}
+                disabled={!allowed('header')}
+                options={[
+                  { value: TOP, label: t('link_top_level') },
+                  ...(tg?.nav ?? [])
+                    .filter((n) => n.href)
+                    .map((n) => ({ value: n.href, label: t('link_under', { name: n.label }) })),
+                ]}
+                onChange={(v) =>
+                  set(i, {
+                    ...p,
+                    group: v === TOP ? '' : v,
+                    groupLabel: v === TOP ? '' : (tg?.nav.find((n) => n.href === v)?.label ?? ''),
+                  })
+                }
+              />
+            ) : null
           ) : p.kind === 'footer' ? (
-            <Pick
-              label={t('link_footer')}
-              value={p.column}
-              disabled={!allowed('footer')}
-              options={[
-                ...(tg?.footer.columns ?? []).map((c) => ({ value: c.title, label: c.title })),
-                { value: LEGAL, label: t('legal_links') },
-              ]}
-              onChange={(column) => set(i, { ...p, column })}
-            />
+            places.length > 1 || !places.some((o) => o.value === p.column) ? (
+              <Pick
+                label={t('link_place')}
+                value={p.column}
+                disabled={!allowed('footer')}
+                options={places}
+                onChange={(column) => set(i, { ...p, column })}
+              />
+            ) : null
           ) : (
             <Pick
-              label={t('link_page')}
+              label={t('link_place')}
               value={p.route}
-              options={(tg?.pages ?? []).map((x) => ({ value: x.route, label: `${x.label} · ${x.route}` }))}
+              options={(tg?.pages ?? []).map((x) => ({ value: x.route, label: x.label }))}
               onChange={(route) => set(i, { ...p, route })}
             />
           )}
-          <Input
-            aria-label={t('link_label')}
-            placeholder={t('link_label')}
-            dir="auto"
-            disabled={!allowed(p.kind)}
-            value={p.label}
-            onChange={(e) => set(i, { ...p, label: e.target.value })}
-          />
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            {t('link_label')}
+            <Input
+              dir="auto"
+              placeholder={title}
+              disabled={!allowed(p.kind)}
+              value={p.label}
+              onChange={(e) => set(i, { ...p, label: e.target.value })}
+            />
+          </label>
           {p.kind !== 'page' ? (
             <Pick
-              label={t('position_end')}
+              label={t('link_order')}
               value={p.position}
               disabled={!allowed(p.kind)}
               options={[
@@ -162,18 +183,23 @@ function Pick({
 }) {
   const known = options.some((o) => o.value === value);
   return (
-    <Select value={value || undefined} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger className="w-full" aria-label={label}>
-        <SelectValue placeholder={label} />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
-        {value && !known ? <SelectItem value={value}>{value}</SelectItem> : null}
-      </SelectContent>
-    </Select>
+    <div className="grid gap-1">
+      <span aria-hidden className="text-xs text-muted-foreground">
+        {label}
+      </span>
+      <Select value={value || undefined} onValueChange={onChange} disabled={disabled}>
+        <SelectTrigger className="w-full" aria-label={label}>
+          <SelectValue placeholder={label} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+          {value && !known ? <SelectItem value={value}>{value}</SelectItem> : null}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

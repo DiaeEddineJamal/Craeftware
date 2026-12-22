@@ -20,12 +20,31 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowDown, ArrowUp, Copy, DotsSixVertical, Eye, EyeSlash, Plus, Trash } from '@phosphor-icons/react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  DotsSixVertical,
+  DotsThree,
+  Eye,
+  EyeSlash,
+  Plus,
+  Trash,
+} from '@phosphor-icons/react';
 import { Fragment } from 'react';
-import { sectionZone, type CPBlock, type CPSection } from '@frescokit/schema';
+import { sectionZone, type CPBlock, type CPSection, type Field } from '@frescokit/schema';
 import { useSchema } from '@/api/schema';
+import { holdsAddress } from '@/fields/LinkPicker';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@frescokit/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@frescokit/ui/dropdown-menu';
+import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
 import { cn } from '@frescokit/ui/lib/utils';
 import { BlockIcon } from './BlockIcon';
 import type { Zone } from './Inspector';
@@ -51,23 +70,63 @@ const strip = (v: unknown) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** A line of text that says what a block contains: its title or text, never a setting's code. */
-const TEXT_KEYS = ['title', 'heading', 'text', 'body', 'label', 'name', 'quote', 'intro', 'lead'];
-function summary(block: CPBlock): string {
-  const data = block.data ?? {};
-  const keys = [...TEXT_KEYS.filter((k) => k in data), ...Object.keys(data).filter((k) => !TEXT_KEYS.includes(k))];
-  for (const k of keys) {
-    const v = data[k];
-    if (typeof v === 'string') {
-      const s = strip(v);
-      // skip addresses and short codes (alignments, styles: "start", "dark")
-      if (s && !/^(\/|https?:|#)/.test(v) && !/^[a-z0-9-]{1,12}$/.test(s)) return s.slice(0, 120);
-    } else if (Array.isArray(v) && v.length && typeof v[0] === 'object') {
-      const first = Object.values(v[0] as object).find((x) => typeof x === 'string' && strip(x));
-      if (first) return `${strip(first).slice(0, 80)} · ${v.length}`;
+/**
+ * What a block shows, in a line: its title or text, its image or video's name, its buttons; never a
+ * setting's code. `fields` tell which values are content.
+ */
+const FIRST = ['title', 'heading', 'text', 'body', 'label', 'name', 'quote', 'intro', 'lead', 'caption'];
+const fileName = (src: string) => {
+  const last = src.split(/[?#]/)[0]!.split('/').filter(Boolean).at(-1) ?? src;
+  try {
+    // uploads end with a random part: facade-9b237754.png
+    return decodeURIComponent(last).replace(/-[0-9a-f]{8}(?=\.\w+$)/, '');
+  } catch {
+    return last;
+  }
+};
+export function blockContent(
+  data: Record<string, any> | undefined,
+  fields: readonly Field[] | undefined,
+): { text: string; image?: string } {
+  const list = [...(fields ?? [])].sort((a, b) => {
+    const at = (f: Field) => (FIRST.includes(f.name) ? FIRST.indexOf(f.name) : FIRST.length);
+    return at(a) - at(b);
+  });
+  let text = '';
+  let image: string | undefined;
+  const take = (s: string) => {
+    if (!text) text = s;
+  };
+  for (const f of list) {
+    const v = data?.[f.name];
+    if (!v) continue;
+    if (f.type === 'text' || f.type === 'textarea' || f.type === 'richtext') {
+      if (typeof v === 'string' && !holdsAddress(f)) take(strip(v));
+    } else if (f.type === 'link') take(strip(v.label));
+    else if (f.type === 'image') {
+      if (v.src) image ??= String(v.src);
+    } else if (f.type === 'list' && Array.isArray(v) && v.length) {
+      const names = v.map((x) => blockContent(x, f.fields));
+      image ??= names.find((x) => x.image)?.image;
+      take(
+        names
+          .map((x) => x.text)
+          .filter(Boolean)
+          .join(' · '),
+      );
+    } else if (f.type === 'group') {
+      const inner = blockContent(v, f.fields);
+      image ??= inner.image;
+      take(inner.text);
     }
   }
-  return '';
+  // no words: the name of its picture or its film
+  for (const f of list) {
+    const v = data?.[f.name];
+    if (f.type === 'image' && v?.src) take(strip(v.alt) || fileName(v.src));
+    if (f.type === 'video' && v?.src) take(/^https?:/.test(v.src) ? String(v.src) : fileName(v.src));
+  }
+  return { text: text.slice(0, 160), image };
 }
 
 export function Outline(p: Props) {
@@ -128,8 +187,8 @@ function AddSection({ onClick, prominent }: { onClick(): void; prominent?: boole
       type="button"
       onClick={onClick}
       className={cn(
-        'group flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground',
-        prominent ? 'justify-center rounded-lg border border-dashed py-4' : 'h-4',
+        'group flex items-center gap-2 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        prominent ? 'justify-center rounded-lg border border-dashed py-4' : 'h-6',
       )}
     >
       {prominent ? null : <span className="h-px flex-1 bg-border group-hover:bg-border-strong" />}
@@ -140,44 +199,86 @@ function AddSection({ onClick, prominent }: { onClick(): void; prominent?: boole
   );
 }
 
+/** What can be done with a block or a section: buttons with room, a menu without. */
 function Tools({
   kind,
   id,
+  name,
   hidden,
   first,
   last,
+  menu,
   onAct,
 }: {
   kind: 'block' | 'section';
   id: string;
+  name: string;
   hidden?: boolean;
   first?: boolean;
   last?: boolean;
+  menu?: boolean;
   onAct: Props['onAct'];
 }) {
   const { t } = useI18n();
-  const b = (act: Act, label: string, icon: React.ReactNode, disabled = false) => (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-label={label}
-      disabled={disabled}
-      onClick={(e) => {
-        e.stopPropagation();
-        onAct(kind, id, act);
-      }}
-    >
-      {icon}
-    </Button>
-  );
+  const mobile = useIsMobile();
+  const all: { act: Act; label: string; icon: React.ReactNode; off?: boolean }[] = [
+    { act: 'up', label: t('move_up'), icon: <ArrowUp />, off: first },
+    { act: 'down', label: t('move_down'), icon: <ArrowDown />, off: last },
+    { act: 'dup', label: t('duplicate'), icon: <Copy /> },
+    { act: 'hide', label: hidden ? t('show') : t('hide'), icon: hidden ? <EyeSlash /> : <Eye /> },
+    { act: 'del', label: t('delete'), icon: <Trash /> },
+  ];
+  if (menu || mobile)
+    return (
+      <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size={mobile ? 'icon' : 'icon-sm'}
+              aria-label={t('actions_for', { name })}
+            >
+              <DotsThree weight="bold" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {all.map((x) => (
+              <Fragment key={x.act}>
+                {x.act === 'del' ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem
+                  disabled={x.off}
+                  variant={x.act === 'del' ? 'destructive' : 'default'}
+                  onSelect={() => onAct(kind, id, x.act)}
+                >
+                  {x.icon}
+                  {x.label}
+                </DropdownMenuItem>
+              </Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+    );
   return (
     <span className="flex shrink-0 items-center">
-      {b('up', t('move_up'), <ArrowUp />, first)}
-      {b('down', t('move_down'), <ArrowDown />, last)}
-      {b('dup', t('duplicate'), <Copy />)}
-      {b('hide', hidden ? t('show') : t('hide'), hidden ? <EyeSlash /> : <Eye />)}
-      {b('del', t('delete'), <Trash />)}
+      {all.map((x) => (
+        <Button
+          key={x.act}
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`${x.label} : ${name}`}
+          title={x.label}
+          disabled={x.off}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAct(kind, id, x.act);
+          }}
+        >
+          {x.icon}
+        </Button>
+      ))}
     </span>
   );
 }
@@ -187,6 +288,8 @@ function SectionCard({ section: s, first, last, ...p }: Props & { section: CPSec
   const { data: schema } = useSchema();
   const layout = schema?.builder.layouts.find((l) => l.key === s.layout);
   const selected = p.sel?.kind === 'section' && p.sel.id === s.id;
+  const mobile = useIsMobile();
+  const name = `${t('section')} · ${layout ? label(layout.label) : s.layout}`;
   return (
     <section
       className={cn(
@@ -202,15 +305,18 @@ function SectionCard({ section: s, first, last, ...p }: Props & { section: CPSec
           className="me-auto truncate text-start text-xs font-medium text-muted-foreground"
           onClick={() => p.onSelect({ kind: 'section', id: s.id })}
         >
-          {t('section')} · {layout ? label(layout.label) : s.layout}
+          {name}
           {s.anchor ? ` · #${s.anchor}` : ''}
         </button>
-        <Tools kind="section" id={s.id} hidden={s.hidden} first={first} last={last} onAct={p.onAct} />
+        <Tools kind="section" id={s.id} name={name} hidden={s.hidden} first={first} last={last} onAct={p.onAct} />
       </div>
       <div
         className="grid gap-2 p-2"
         style={{
-          gridTemplateColumns: (layout?.cols ?? s.columns.map(() => 1)).map((c) => `minmax(0, ${c}fr)`).join(' '),
+          // columns side by side need room: on a phone they follow each other, as on the site
+          gridTemplateColumns: mobile
+            ? 'minmax(0, 1fr)'
+            : (layout?.cols ?? s.columns.map(() => 1)).map((c) => `minmax(0, ${c}fr)`).join(' '),
         }}
       >
         {s.columns.map((col, ci) => (
@@ -259,6 +365,9 @@ function BlockCard({ block: b, ...p }: Props & { block: CPBlock; first: boolean;
     id: b.id,
   });
   const selected = p.sel?.kind === 'block' && p.sel.id === b.id;
+  const type = def ? label(def.label) : b.type;
+  const content = blockContent(b.data, def?.fields);
+  const name = content.text ? `${type} : ${content.text.slice(0, 40)}` : type;
   return (
     <div
       ref={setNodeRef}
@@ -268,7 +377,7 @@ function BlockCard({ block: b, ...p }: Props & { block: CPBlock; first: boolean;
         p.onSelect({ kind: 'block', id: b.id });
       }}
       className={cn(
-        'group flex items-center gap-1.5 rounded-md border bg-background px-1.5 py-1.5',
+        'flex items-center gap-1.5 rounded-md border bg-background px-1.5 py-1.5',
         selected && 'border-primary ring-2 ring-primary/30',
         b.hidden && 'opacity-60',
         isDragging && 'relative z-10 shadow-lg',
@@ -279,25 +388,41 @@ function BlockCard({ block: b, ...p }: Props & { block: CPBlock; first: boolean;
         ref={setActivatorNodeRef}
         {...attributes}
         {...listeners}
-        aria-label={t('drag_to_move')}
-        className="flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:bg-accent"
+        aria-label={t('move_named', { name })}
+        className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:bg-accent"
       >
         <DotsSixVertical />
       </button>
-      <BlockIcon name={def?.icon} className="size-4 shrink-0 text-muted-foreground" />
+      {content.image ? (
+        <img src={content.image} alt="" loading="lazy" className="size-8 shrink-0 rounded-sm bg-muted object-cover" />
+      ) : (
+        <BlockIcon name={def?.icon} className="mx-2 size-4 shrink-0 text-muted-foreground" />
+      )}
       <button
         type="button"
-        className="min-w-0 flex-1 text-start"
+        className="min-w-0 flex-1 rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => p.onSelect({ kind: 'block', id: b.id })}
       >
-        <span className="block truncate text-sm font-medium">{def ? label(def.label) : b.type}</span>
-        <span className="block truncate text-xs text-muted-foreground" dir="auto">
-          {summary(b)}
-        </span>
+        {content.text ? (
+          <>
+            <span className="block truncate text-sm font-medium" dir="auto">
+              {content.text}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {type}
+              {b.hidden ? ` · ${t('hidden_on_site')}` : ''}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="block truncate text-sm font-medium">{type}</span>
+            {def?.fields.some((f) => f.type !== 'select' && f.type !== 'boolean') ? (
+              <span className="block truncate text-xs text-foreground-subtle">{t('block_empty')}</span>
+            ) : null}
+          </>
+        )}
       </button>
-      <span className="hidden group-hover:flex group-focus-within:flex">
-        <Tools kind="block" id={b.id} hidden={b.hidden} onAct={p.onAct} />
-      </span>
+      <Tools kind="block" id={b.id} name={name} hidden={b.hidden} menu onAct={p.onAct} />
     </div>
   );
 }

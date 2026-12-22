@@ -17,7 +17,6 @@ function Harness({ spy }: { spy(v: any): void }) {
         locale: { code: 'fr', label: 'Français', dir: 'ltr' },
         defaultLocale: 'fr',
         localizeByDefault: true,
-        routes: [],
       }}
     >
       <FieldsForm

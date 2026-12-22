@@ -29,10 +29,10 @@ import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
 import { cn } from '@frescokit/ui/lib/utils';
+import { LinkPicker, type Picked } from './LinkPicker';
 
 /** Browsers write colours as rgb(); the stored HTML uses hex. */
 export const hexColors = (html: string) =>
@@ -257,78 +257,37 @@ function ColorButton({ editor }: { editor: Editor }) {
   );
 }
 
+/** The selected text's link, chosen as every other link is; the "remove" button is there while it has one. */
 function LinkButton({ editor, active }: { editor: Editor; active: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [href, setHref] = useState('');
-  const apply = () => {
-    const v = href.trim();
-    if (!v) editor.chain().focus().extendMarkRange('link').unsetLink().run();
-    else if (SAFE_HREF.test(v) || /^[\w.-]+\.[a-z]{2,}/i.test(v))
-      editor
-        .chain()
-        .focus()
-        .extendMarkRange('link')
-        .setLink({ href: SAFE_HREF.test(v) ? v : `https://${v}` })
+  const href = open ? ((editor.getAttributes('link').href as string | undefined) ?? '') : '';
+  const pick = (p: Picked) => {
+    if (!SAFE_HREF.test(p.href)) return;
+    const chain = editor.chain().focus().extendMarkRange('link');
+    // nothing selected and not in a link: the name of what was chosen is written, linked
+    if (editor.state.selection.empty && !editor.isActive('link'))
+      chain
+        .insertContent({
+          type: 'text',
+          text: p.label || p.href,
+          marks: [{ type: 'link', attrs: { href: p.href } }],
+        })
         .run();
-    setOpen(false);
+    else chain.setLink({ href: p.href }).run();
   };
   return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (o) setHref((editor.getAttributes('link').href as string) ?? '');
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('rt_link')}
-          aria-pressed={active}
-          onMouseDown={(e) => e.preventDefault()}
-          className={cn(active && 'bg-accent text-foreground')}
-        >
-          <LinkSimple weight={active ? 'bold' : 'regular'} />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72" align="start">
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply();
-          }}
-        >
-          <Input
-            dir="ltr"
-            autoFocus
-            placeholder="https://…"
-            value={href}
-            onChange={(e) => setHref(e.target.value)}
-            aria-label={t('link_address')}
-          />
-          <Button type="submit" size="sm">
-            {t('apply')}
-          </Button>
-          {active ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('rt_link_remove')}
-              onClick={() => {
-                editor.chain().focus().extendMarkRange('link').unsetLink().run();
-                setOpen(false);
-              }}
-            >
-              <LinkBreak />
-            </Button>
-          ) : null}
-        </form>
-      </PopoverContent>
-    </Popover>
+    <>
+      <ToolButton icon={LinkSimple} label={t('rt_link')} active={active} onClick={() => setOpen(true)} />
+      {active ? (
+        <ToolButton
+          icon={LinkBreak}
+          label={t('rt_link_remove')}
+          active={false}
+          onClick={() => editor.chain().focus().extendMarkRange('link').unsetLink().run()}
+        />
+      ) : null}
+      <LinkPicker open={open} onOpenChange={setOpen} value={href} onPick={pick} />
+    </>
   );
 }

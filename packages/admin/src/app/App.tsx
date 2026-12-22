@@ -10,6 +10,7 @@ import { Toaster } from '@frescokit/ui/toast';
 import { TooltipProvider } from '@frescokit/ui/tooltip';
 import { Account } from '@/screens/Account';
 import { CollectionItem, CollectionList } from '@/screens/Collections';
+import { Bin } from '@/screens/Bin';
 import { Dashboard } from '@/screens/Dashboard';
 import { MediaLibrary } from '@/screens/Media';
 import { Activity } from '@/screens/Activity';
@@ -77,6 +78,7 @@ export const routes: RouteObject[] = [
       { path: 'collections/:name', element: <CollectionList /> },
       { path: 'collections/:name/:id', element: <CollectionItem /> },
       { path: 'media', element: <MediaLibrary /> },
+      { path: 'bin', element: <Bin /> },
       {
         path: 'submissions',
         element: (

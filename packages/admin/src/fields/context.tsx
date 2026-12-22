@@ -11,8 +11,6 @@ export type EditContext = {
   locale: Locale;
   defaultLocale: string;
   localizeByDefault: boolean;
-  /** Addresses on the site, offered in link fields. */
-  routes: { href: string; label: string }[];
 };
 
 const Ctx = createContext<EditContext | null>(null);

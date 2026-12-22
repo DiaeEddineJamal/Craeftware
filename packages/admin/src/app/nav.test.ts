@@ -34,6 +34,7 @@ describe('the menu', () => {
       '/media',
       '/submissions',
       '/privacy',
+      '/bin',
       '/team',
       '/activity',
     ]);
@@ -42,7 +43,7 @@ describe('the menu', () => {
 
   it('shows an editor only what their role allows, and drops empty groups', () => {
     const nav = buildNav(schema, user('editor', ['collection:news', 'media']));
-    expect(paths(nav)).toEqual(['/', '/collections/news', '/media']);
+    expect(paths(nav)).toEqual(['/', '/collections/news', '/media', '/bin']);
     expect(nav.map((g) => g.key)).toEqual(['home', 'content', 'management']);
   });
 });

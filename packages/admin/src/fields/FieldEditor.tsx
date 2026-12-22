@@ -15,6 +15,7 @@ import { Switch } from '@frescokit/ui/switch';
 import { Textarea } from '@frescokit/ui/textarea';
 import { useEdit, useLocalized } from './context';
 import { FieldsForm } from './FieldsForm';
+import { holdsAddress, LinkInput } from './LinkPicker';
 import { ListEditor } from './ListEditor';
 import { ReferenceEditor } from './ReferenceEditor';
 import { RichText } from './RichText';
@@ -33,15 +34,20 @@ const EMPTY = '__none__';
 
 export function FieldEditor(p: EditorProps) {
   const { field } = p;
+  if (holdsAddress(field))
+    return (
+      <LinkInput
+        id={p.id}
+        value={text(p.value)}
+        onChange={p.onChange}
+        describedBy={field.help ? `${p.id}-help` : undefined}
+      />
+    );
   switch (field.type) {
     case 'text':
     case 'textarea':
     case 'richtext':
       return <TextEditor {...p} />;
-    case 'url':
-      return (
-        <Input id={p.id} type="url" dir="ltr" value={text(p.value)} onChange={(e) => p.onChange(e.target.value)} />
-      );
     case 'number':
       return (
         <Input
@@ -209,7 +215,7 @@ function ImageEditor({ id, value, onChange }: EditorProps<ImageValue | undefined
   const v = value ?? { src: '' };
   return (
     <div className="flex flex-col gap-3 rounded-lg border p-3">
-      <div className="flex gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <MediaPicker
           kind="image"
           selected={v.src}
@@ -323,13 +329,12 @@ function VideoEditor({ id, value, onChange }: EditorProps<VideoValue | undefined
 
 function LinkEditor({ id, field, value, hint, onChange }: EditorProps<LinkValue | undefined>) {
   const { t } = useI18n();
-  const { routes, locale, defaultLocale } = useEdit();
+  const { locale, defaultLocale } = useEdit();
   const localized = useLocalized(field);
   const v = value ?? { label: '', href: '' };
-  const listId = `${id}-routes`;
   const hintLabel = localized && locale.code !== defaultLocale && !v.label ? (hint?.label ?? '') : '';
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid gap-2 rounded-lg border p-3">
       <Input
         id={id}
         aria-label={t('link_text')}
@@ -339,24 +344,16 @@ function LinkEditor({ id, field, value, hint, onChange }: EditorProps<LinkValue 
             : t('link_text')
         }
         {...(localized ? { dir: locale.dir, lang: locale.code } : { dir: 'auto' as const })}
-        value={v.label}
+        value={v.label ?? ''}
         onChange={(e) => onChange({ ...v, label: e.target.value })}
       />
-      <Input
-        dir="ltr"
-        aria-label={t('link_address')}
-        placeholder="/contact"
-        list={listId}
-        value={v.href}
-        onChange={(e) => onChange({ ...v, href: e.target.value })}
+      <LinkInput
+        label={t('link_address')}
+        value={v.href ?? ''}
+        onChange={(href) => onChange({ ...v, href })}
+        // a link without a text takes the name of what it leads to
+        onPick={(p) => onChange({ ...v, href: p.href, label: v.label || (hintLabel ? '' : (p.label ?? '')) })}
       />
-      <datalist id={listId}>
-        {routes.map((r) => (
-          <option key={r.href} value={r.href}>
-            {r.label}
-          </option>
-        ))}
-      </datalist>
     </div>
   );
 }

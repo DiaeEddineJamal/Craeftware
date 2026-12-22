@@ -1,6 +1,21 @@
 /* The back office: FrescoKit's shared tokens and components (packages/ui), plus its own rich text. */
 @import '../../ui/src/styles.css';
 
+/* a phone zooms into a field whose text is under 16 px, and stays zoomed */
+@media (max-width: 767px) {
+  input:not([type='checkbox'], [type='radio'], [type='color']),
+  textarea,
+  [contenteditable='true'] {
+    font-size: 1rem !important;
+  }
+}
+
+/* a French title in the Arabic interface keeps its start when it is cut, and stays on the side of its row */
+[dir='auto'].truncate {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+
 /* rich text being edited: readable, close to how a site shows it */
 .fk-prose {
   line-height: 1.6;

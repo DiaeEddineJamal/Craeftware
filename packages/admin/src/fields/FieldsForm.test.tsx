@@ -1,16 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { f, type Field } from '@frescokit/schema';
 import { newQueryClient, Providers } from '@/app/App';
 import { EditProvider, type EditContext } from './context';
+import { mockApi } from '@/test/render';
 import { FieldsForm } from './FieldsForm';
+import { toHref } from './LinkPicker';
 
 const AR: EditContext = {
   locale: { code: 'ar', label: 'العربية', dir: 'rtl' },
   defaultLocale: 'fr',
   localizeByDefault: true,
-  routes: [{ href: '/contact', label: 'Contact' }],
 };
 const FR: EditContext = { ...AR, locale: { code: 'fr', label: 'Français', dir: 'ltr' } };
 
@@ -108,6 +109,47 @@ describe('field editors', () => {
     expect(last(spy).max).toBe(12);
     fireEvent.change(screen.getByLabelText('Adresse'), { target: { value: '/contact' } });
     expect(last(spy).cta).toEqual({ label: '', href: '/contact' });
+  });
+
+  it('chooses where a link goes from the site, for a link field and for a menu’s text `href` alike', async () => {
+    mockApi({
+      'GET /api/admin/schema': () => ({ pages: [], collections: [] }),
+      'GET /api/admin/links': () => [
+        { kind: 'page', href: '/contact', label: 'Nous écrire', online: true },
+        { kind: 'built', href: '/equipe', label: 'Équipe', online: false },
+        { kind: 'entry', href: '/news/salon', label: 'Salon', group: 'Actualités', online: true },
+      ],
+    });
+    const spy = mount(
+      [
+        f.link('cta', 'Bouton'),
+        f.list('nav', 'Menu', [f.text('label', 'Libellé'), f.text('href', 'Lien', { localized: false })]),
+      ],
+      { nav: [{ label: 'Un', href: '' }] },
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Choisir…' })[0]!);
+    let dialog = await screen.findByRole('dialog', { name: 'Choisir un lien' });
+    // a built page that isn't online says so
+    expect((await within(dialog).findByRole('button', { name: /Équipe/ })).textContent).toContain('pas en ligne');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Nous écrire/ }));
+    // an empty link takes the name of the page it leads to
+    expect(last(spy).cta).toEqual({ label: 'Nous écrire', href: '/contact' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Un' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Choisir…' })[1]!);
+    dialog = await screen.findByRole('dialog', { name: 'Choisir un lien' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Actualités' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Salon/ }));
+    expect(last(spy).nav).toEqual([{ label: 'Un', href: '/news/salon' }]);
+  });
+
+  it('reads an address as people type it', () => {
+    expect(toHref('exemple.ma/offres')).toBe('https://exemple.ma/offres');
+    expect(toHref(' contact@exemple.ma ')).toBe('mailto:contact@exemple.ma');
+    expect(toHref('+212 5 22 00 00 00')).toBe('tel:+212522000000');
+    expect(toHref('الموقع.المغرب')).toBe('https://الموقع.المغرب');
+    for (const v of ['/contact', '#equipe', 'https://a.ma', 'mailto:a@b.ma', 'contact']) expect(toHref(v)).toBe(v);
   });
 
   it('keeps a date that is not ISO editable as text instead of wiping it', () => {

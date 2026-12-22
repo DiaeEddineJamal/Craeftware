@@ -21,3 +21,6 @@ export const formatDate = (date: string | Date, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
 
 export const formatNumber = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
+
+/** An address of the client's site. */
+export const siteHref = (siteUrl: string, route: string) => siteUrl.replace(/\/$/, '') + route;

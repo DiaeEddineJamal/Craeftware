@@ -1,14 +1,17 @@
 /*
  * The live canvas: the site's own page in a frame (`?fk-edit=1`), showing the added sections as
  * they are edited and sending back what the user does there (docs/preview-protocol.md). Messages
- * are taken only from that frame and the site's origin, and every value is checked.
+ * are taken only from that frame and the site's origin, and every value is checked. A site that
+ * doesn't answer `fk:ready` doesn't speak the protocol: the screen goes to the outline.
  */
 import { DeviceMobile, Monitor } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '@frescokit/ui/toast';
 import type { CPSection } from '@frescokit/schema';
+import { siteHref } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
 import { Button } from '@frescokit/ui/button';
+import { Skeleton } from '@frescokit/ui/empty-state';
 import { cn } from '@frescokit/ui/lib/utils';
 import type { BuilderApi } from './Builder';
 import type { Zone } from './Inspector';
@@ -37,6 +40,7 @@ export function applyEdit(sections: CPSection[], id: string, f: string, value: s
 export function LiveCanvas({
   siteUrl,
   route,
+  locale,
   sections,
   sel,
   setSel,
@@ -45,9 +49,12 @@ export function LiveCanvas({
   onSave,
   onZones,
   onEdit,
+  onSilent,
 }: {
   siteUrl: string;
   route: string;
+  /** The language edited, for the site to show. */
+  locale: string;
   sections: CPSection[];
   sel: Sel;
   setSel(s: Sel): void;
@@ -56,14 +63,24 @@ export function LiveCanvas({
   onSave(): void;
   onZones(z: Zone[]): void;
   onEdit(next: (s: CPSection[]) => CPSection[], key: string): void;
+  /** The site never answered. */
+  onSilent(): void;
 }) {
   const { t } = useI18n();
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const origin = new URL(siteUrl).origin;
-  const src = `${siteUrl.replace(/\/$/, '')}${route}${route.includes('?') ? '&' : '?'}fk-edit=1`;
+  const src = `${siteHref(siteUrl, route)}${route.includes('?') ? '&' : '?'}fk-edit=1&fk-locale=${locale}`;
   const post = (m: Record<string, unknown>) => frame.current?.contentWindow?.postMessage(m, origin);
+  const sendRef = useRef<() => void>(() => {});
+  const show = (d: typeof device) => {
+    if (d === device) return;
+    // another frame: it says again when it is ready
+    setReady(false);
+    setLoaded(false);
+    setDevice(d);
+  };
 
   // the latest handlers, for the message listener registered once
   const live = useRef({ sections, sel, setSel, actions, undo, onSave, onZones, onEdit });
@@ -89,7 +106,11 @@ export function LiveCanvas({
         case 'fk:zones': {
           const z = zonesOf(m.zones);
           if (z.length) L.onZones(z);
-          if (m.type === 'fk:ready') setReady(true);
+          if (m.type === 'fk:ready') {
+            setReady(true);
+            // a page that loaded again starts from nothing
+            sendRef.current();
+          }
           return;
         }
         case 'fk:select':
@@ -152,20 +173,33 @@ export function LiveCanvas({
   const selForSite = sel && 'id' in sel ? sel : null;
   const state = JSON.stringify({ sections, sel: selForSite });
   useEffect(() => {
-    if (ready) post({ type: 'fk:state', ...JSON.parse(state) });
+    sendRef.current = () => post({ type: 'fk:state', ...JSON.parse(state) });
+    if (ready) sendRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, state]);
 
+  // no answer some time after the page loaded, or at all: this site has no live canvas
+  const [loaded, setLoaded] = useState(false);
+  const silent = useRef(onSilent);
+  useEffect(() => {
+    silent.current = onSilent;
+  });
+  useEffect(() => {
+    if (ready) return;
+    const id = setTimeout(() => silent.current(), loaded ? 3000 : 12_000);
+    return () => clearTimeout(id);
+  }, [ready, loaded]);
+
   return (
     <div
-      className="flex h-[calc(100svh-9rem)] flex-col overflow-hidden rounded-xl border bg-muted"
+      className="flex h-[calc(100svh-10.75rem)] flex-col overflow-hidden rounded-xl border bg-muted"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-center gap-1 border-b bg-background p-1.5">
         <Button
           size="sm"
           variant={device === 'desktop' ? 'secondary' : 'ghost'}
-          onClick={() => setDevice('desktop')}
+          onClick={() => show('desktop')}
           aria-pressed={device === 'desktop'}
         >
           <Monitor data-icon="inline-start" />
@@ -174,20 +208,28 @@ export function LiveCanvas({
         <Button
           size="sm"
           variant={device === 'mobile' ? 'secondary' : 'ghost'}
-          onClick={() => setDevice('mobile')}
+          onClick={() => show('mobile')}
           aria-pressed={device === 'mobile'}
         >
           <DeviceMobile data-icon="inline-start" />
           {t('preview_mobile')}
         </Button>
       </div>
-      <div className="flex flex-1 justify-center overflow-hidden">
+      <div className="relative flex flex-1 justify-center overflow-hidden">
+        {ready ? null : (
+          <div role="status" className="absolute inset-0 z-[1] flex flex-col gap-4 bg-background p-6">
+            <p className="text-sm text-muted-foreground">{t('canvas_opening')}</p>
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-5 w-1/2" />
+          </div>
+        )}
         <iframe
           ref={frame}
           key={device}
           src={src}
           title={t('live_canvas')}
-          onLoad={() => setReady(false)}
+          onLoad={() => setLoaded(true)}
           className={cn('h-full border-0 bg-white', device === 'mobile' ? 'w-[390px] shadow-lg' : 'w-full')}
         />
       </div>

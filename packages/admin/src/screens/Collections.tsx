@@ -1,6 +1,7 @@
 /*
  * A collection (news, members, events…): the list (search, status filter, drag to reorder, publish,
- * duplicate, delete) and the item editor, one language at a time (DECISIONS.md D17).
+ * duplicate, delete) and the item editor, one language at a time (DECISIONS.md D17). Saving keeps a
+ * draft; Publish puts it on the site.
  */
 import {
   closestCenter,
@@ -21,10 +22,11 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import {
   ArrowSquareOut,
-  ClockCounterClockwise,
+  CloudArrowUp,
   Copy,
   DotsSixVertical,
   DotsThree,
+  EyeSlash,
   Image as ImageIcon,
   MagnifyingGlass,
   Plus,
@@ -32,7 +34,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from '@frescokit/ui/toast';
 import type { CollectionDef } from '@frescokit/schema';
@@ -40,7 +42,13 @@ import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
 import { PageActions, useCrumbs } from '@/app/crumbs';
-import { timeAgo } from '@/app/format';
+import { siteHref, timeAgo } from '@/app/format';
+import { EditorFrame } from '@/editor/EditorFrame';
+import { HistorySheet } from '@/editor/History';
+import { PreviewPane, useWide } from '@/editor/Preview';
+import { EditorSkeleton, ListSkeleton, LoadError } from '@/editor/skeletons';
+import { StatusBadge, type DocStatus } from '@/editor/status';
+import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider, type EditContext } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { emptyItem } from '@/fields/ListEditor';
@@ -64,15 +72,22 @@ import {
   DropdownMenuTrigger,
 } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
-import { Switch } from '@frescokit/ui/switch';
-import { Loader } from '@frescokit/ui/loader';
 import { EmptyState } from '@frescokit/ui/empty-state';
-import { DeleteButton } from '@frescokit/ui/rare/delete-button';
 import { cn } from '@frescokit/ui/lib/utils';
-import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { NotFound } from './Soon';
 
-type Entry = { id: number; slug?: string; _published: boolean; _sort: number; _updatedAt: string; [k: string]: any };
+type Entry = {
+  id: number;
+  slug?: string;
+  _published: boolean;
+  _sort: number;
+  _updatedAt: string;
+  _status: DocStatus;
+  /** Its address on the site, null when it isn't there. */
+  _slug: string | null;
+  _base: string;
+  [k: string]: any;
+};
 
 const plain = (v: unknown): string => {
   const s = typeof v === 'object' && v !== null ? ((v as any).label ?? (v as any).alt ?? '') : v;
@@ -82,8 +97,9 @@ const plain = (v: unknown): string => {
     .trim();
 };
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
-const itemRoute = (def: CollectionDef, e: { slug?: string }) =>
-  def.route && e.slug ? def.route.replace(':slug', encodeURIComponent(e.slug)) : undefined;
+/** An item's page on the site, when it is there and has one. */
+const onSite = (siteUrl: string | null, def: CollectionDef, slug: string | null | undefined) =>
+  siteUrl && def.route && slug ? siteHref(siteUrl, def.route.replace(':slug', encodeURIComponent(slug))) : null;
 
 function useCollection() {
   const { name = '' } = useParams();
@@ -97,7 +113,7 @@ export function CollectionList() {
   const { name, schema, def } = useCollection();
   const { label } = useI18n();
   useCrumbs(def ? [{ label: label(def.label) }] : []);
-  if (!schema) return <Loader className="flex-1" />;
+  if (!schema) return <ListSkeleton />;
   if (!def) return <NotFound />;
   return <List key={name} schema={schema} def={def} />;
 }
@@ -112,21 +128,23 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
     queryFn: () => api<Entry[]>(withLocale(`/api/admin/collections/${def.name}`, schema.defaultLocale)),
   });
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<'all' | 'published' | 'draft'>('all');
+  const [status, setStatus] = useState<'all' | 'published' | 'changed' | 'draft'>('all');
   const [toDelete, setToDelete] = useState<Entry | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  if (rows.isPending) return <Loader className="flex-1" />;
-  if (rows.isError) return <p className="p-6 text-destructive">{errorText(rows.error, t('error_network'))}</p>;
+  if (rows.isPending) return <ListSkeleton />;
+  if (rows.isError) return <LoadError error={rows.error} retry={() => void rows.refetch()} />;
 
   const all = rows.data ?? [];
   const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const title = (e: Entry) => plain(e[def.titleField]) || t('untitled');
+  const inStatus = (e: Entry, s: typeof status) =>
+    s === 'all' || (s === 'published' ? e._published : s === 'changed' ? e._status.state === 'changed' : !e._published);
   const list = all.filter(
     (e) =>
-      (status === 'all' || e._published === (status === 'published')) &&
+      inStatus(e, status) &&
       (!q || norm(`${title(e)} ${plain(def.subtitleField ? e[def.subtitleField] : '')}`).includes(norm(q))),
   );
   const canReorder = !q && status === 'all' && all.length > 1;
@@ -146,15 +164,10 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
       void refresh();
     }
   };
-  const setPublished = async (e: Entry, published: boolean) => {
-    qc.setQueryData<Entry[]>(key, (l) => l?.map((x) => (x.id === e.id ? { ...x, _published: published } : x)));
+  const act = async (e: Entry, action: 'publish' | 'unpublish') => {
     try {
-      // the full item in the default language, so nothing else changes
-      const full = await api<Entry>(withLocale(`/api/admin/collections/${def.name}/${e.id}`, schema.defaultLocale));
-      await api(withLocale(`/api/admin/collections/${def.name}/${e.id}`, schema.defaultLocale), {
-        method: 'PUT',
-        body: { ...full, _published: published },
-      });
+      await api(`/api/admin/collections/${def.name}/${e.id}/${action}`, { method: 'POST' });
+      toast.success(action === 'publish' ? t('published_now') : t('unpublished'));
     } catch (x) {
       toast.error(errorText(x, t('error_network')));
     }
@@ -170,21 +183,27 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
     }
   };
 
-  const published = all.filter((e) => e._published).length;
+  const count = (s: typeof status) => all.filter((e) => inStatus(e, s)).length;
   const chips: { value: typeof status; label: string; n: number; dot?: string }[] = [
     { value: 'all', label: t('all'), n: all.length },
-    { value: 'published', label: t('published'), n: published, dot: 'bg-success' },
-    { value: 'draft', label: t('draft'), n: all.length - published, dot: 'bg-foreground-subtle' },
+    { value: 'published', label: t('state_published'), n: count('published'), dot: 'bg-success' },
+    // only when there are some: most days there are none
+    ...(count('changed')
+      ? [{ value: 'changed' as const, label: t('state_changed'), n: count('changed'), dot: 'bg-warning' }]
+      : []),
+    { value: 'draft', label: t('draft'), n: count('draft'), dot: 'border border-foreground-subtle' },
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
-      <PageActions>
-        <Button size="sm" onClick={() => navigate(`/collections/${def.name}/new`)}>
-          <Plus data-icon="inline-start" />
-          {t('new')}
-        </Button>
-      </PageActions>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
+      {all.length ? (
+        <PageActions>
+          <Button size="sm" onClick={() => navigate(`/collections/${def.name}/new`)}>
+            <Plus data-icon="inline-start" />
+            {t('new')}
+          </Button>
+        </PageActions>
+      ) : null}
 
       {all.length === 0 ? (
         <EmptyState
@@ -201,7 +220,7 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
         // Beautiful UI's Filter Table (MIT, D99): status chips with their counts over one table
         <section className="overflow-hidden rounded-xl border bg-card">
           <div className="flex flex-wrap items-center gap-1 border-b px-2 py-2">
-            <div role="group" aria-label={t('status')} className="flex items-center gap-1">
+            <div role="group" aria-label={t('status')} className="flex flex-wrap items-center gap-1">
               {chips.map((c) => {
                 const on = status === c.value;
                 return (
@@ -209,10 +228,9 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
                     key={c.value}
                     type="button"
                     aria-pressed={on}
-                    aria-label={c.label}
                     onClick={() => setStatus(c.value)}
                     className={cn(
-                      'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium outline-none transition-colors duration-100',
+                      'flex h-8 items-center gap-1.5 rounded-md md:h-7 px-2.5 text-xs font-medium outline-none transition-colors duration-100',
                       'focus-visible:ring-2 focus-visible:ring-ring',
                       on
                         ? 'bg-muted text-foreground shadow-[inset_0_0_0_1px_var(--border)]'
@@ -221,9 +239,7 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
                   >
                     {c.dot ? <span aria-hidden className={cn('size-1.5 rounded-full', c.dot)} /> : null}
                     {c.label}
-                    <span aria-hidden className="font-mono text-[11px] tabular-nums text-foreground-subtle">
-                      {c.n}
-                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-foreground-subtle">{c.n}</span>
                   </button>
                 );
               })}
@@ -239,7 +255,7 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
           </div>
           <div
             aria-hidden
-            className="hidden grid-cols-[1.75rem_minmax(0,1fr)_9rem_7rem_2rem] items-center gap-3 border-b px-3 py-1.5 text-[11px] text-foreground-subtle sm:grid"
+            className="hidden grid-cols-[1.75rem_minmax(0,1fr)_12rem_7rem_2rem] items-center gap-3 border-b px-3 py-1.5 text-[11px] text-foreground-subtle sm:grid"
           >
             <span />
             <span>{t('col_title')}</span>
@@ -263,10 +279,11 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
                       entry={e}
                       def={def}
                       title={title(e)}
-                      siteUrl={schema.siteUrl}
+                      viewUrl={onSite(schema.siteUrl, def, e._slug)}
                       canReorder={canReorder}
                       updated={timeAgo(e._updatedAt, locale)}
-                      onPublish={(p) => void setPublished(e, p)}
+                      onPublish={() => void act(e, 'publish')}
+                      onUnpublish={() => void act(e, 'unpublish')}
                       onDuplicate={() => void duplicate(e)}
                       onDelete={() => setToDelete(e)}
                     />
@@ -288,7 +305,8 @@ function List({ schema, def }: { schema: AdminSchema; def: CollectionDef }) {
         onClose={() => setToDelete(null)}
         onDelete={async () => {
           await api(`/api/admin/collections/${def.name}/${toDelete!.id}`, { method: 'DELETE' });
-          toast.success(t('deleted'));
+          toast.success(t('moved_to_bin'));
+          void qc.invalidateQueries({ queryKey: ['bin'] });
           void refresh();
         }}
       />
@@ -300,20 +318,22 @@ function Row({
   entry: e,
   def,
   title,
-  siteUrl,
+  viewUrl,
   canReorder,
   updated,
   onPublish,
+  onUnpublish,
   onDuplicate,
   onDelete,
 }: {
   entry: Entry;
   def: CollectionDef;
   title: string;
-  siteUrl: string | null;
+  viewUrl: string | null;
   canReorder: boolean;
   updated: string;
-  onPublish(p: boolean): void;
+  onPublish(): void;
+  onUnpublish(): void;
   onDuplicate(): void;
   onDelete(): void;
 }) {
@@ -323,13 +343,12 @@ function Row({
   });
   const image = def.imageField ? e[def.imageField] : undefined;
   const src = typeof image === 'string' ? image : image?.src;
-  const href = itemRoute(def, e);
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'grid grid-cols-[1.75rem_minmax(0,1fr)_auto_2rem] items-center gap-3 bg-card px-3 py-2 transition-colors duration-100 hover:bg-accent/40 sm:grid-cols-[1.75rem_minmax(0,1fr)_9rem_7rem_2rem]',
+        'grid grid-cols-[1.75rem_minmax(0,1fr)_2rem] items-center gap-3 bg-card px-3 py-2 transition-colors duration-100 hover:bg-accent/40 sm:grid-cols-[1.75rem_minmax(0,1fr)_12rem_7rem_2rem]',
         isDragging && 'relative z-10 shadow-lg',
       )}
     >
@@ -339,7 +358,7 @@ function Row({
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
-          aria-label={t('drag_to_move')}
+          aria-label={t('move_named', { name: title })}
           className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-foreground-subtle hover:bg-accent hover:text-foreground"
         >
           <DotsSixVertical />
@@ -358,37 +377,49 @@ function Row({
           </span>
         ) : null}
         <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">{title}</span>
+          <span className="block truncate text-sm font-medium" dir="auto">
+            {title}
+          </span>
           {def.subtitleField && plain(e[def.subtitleField]) ? (
-            <span className="block truncate text-xs text-muted-foreground">{plain(e[def.subtitleField])}</span>
+            <span className="block truncate text-xs text-muted-foreground" dir="auto">
+              {plain(e[def.subtitleField])}
+            </span>
           ) : null}
+          <StatusBadge status={e._status} className="mt-0.5 sm:hidden" />
         </span>
       </Link>
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Switch checked={e._published} onCheckedChange={onPublish} aria-label={t('published')} />
-        <span className="hidden sm:inline">{e._published ? t('published') : t('draft')}</span>
-      </label>
+      <StatusBadge status={e._status} className="hidden sm:inline-flex" />
       <time className="hidden truncate text-xs text-foreground-subtle sm:block">{updated}</time>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-xs" aria-label={t('more_actions')}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('actions_for', { name: title })}>
             <DotsThree weight="bold" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {e._status.state === 'published' ? null : (
+            <DropdownMenuItem onSelect={onPublish}>
+              <CloudArrowUp />
+              {t('publish')}
+            </DropdownMenuItem>
+          )}
+          {viewUrl ? (
+            <DropdownMenuItem onSelect={() => window.open(viewUrl, '_blank', 'noopener,noreferrer')}>
+              <ArrowSquareOut />
+              {t('view_on_site')}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onSelect={onDuplicate}>
             <Copy />
             {t('duplicate')}
           </DropdownMenuItem>
-          {href && siteUrl ? (
-            <DropdownMenuItem
-              onSelect={() => window.open(siteUrl.replace(/\/$/, '') + href, '_blank', 'noopener,noreferrer')}
-            >
-              <ArrowSquareOut />
-              {t('view_site')}
+          <DropdownMenuSeparator />
+          {e._published ? (
+            <DropdownMenuItem onSelect={onUnpublish}>
+              <EyeSlash />
+              {t('unpublish')}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={onDelete}>
             <Trash />
             {t('delete')}
@@ -441,170 +472,206 @@ function DeleteDialog({
 export function CollectionItem() {
   const { id = '' } = useParams();
   const { name, schema, def } = useCollection();
-  if (!schema) return <Loader className="flex-1" />;
+  if (!schema) return <EditorSkeleton />;
   if (!def) return <NotFound />;
-  return <ItemEditor key={`${name}/${id}`} schema={schema} def={def} id={id} />;
+  return <LoadedItem key={`${name}/${id}`} schema={schema} def={def} id={id} />;
 }
 
 type Values = Record<string, any>;
-const META = new Set(['id', 'slug', '_published', '_sort', '_updatedAt']);
-const fieldsOnly = (e: Entry): Values =>
-  Object.fromEntries(Object.entries(e).filter(([k]) => !META.has(k) || k === 'slug'));
+const META = new Set(['id', 'slug', '_published', '_sort', '_updatedAt', '_status', '_slug', '_base']);
+const valuesOf = (e: Entry, def: CollectionDef): Values =>
+  Object.fromEntries(
+    Object.entries(e).filter(([k]) => !META.has(k) || (k === 'slug' && def.fields.some((f) => f.name === 'slug'))),
+  );
+const NEW: DocStatus = { state: 'draft', updatedAt: null, updatedBy: null, publishedAt: null };
 
-function ItemEditor({ schema, def, id }: { schema: AdminSchema; def: CollectionDef; id: string }) {
+function LoadedItem({ schema, def, id }: { schema: AdminSchema; def: CollectionDef; id: string }) {
+  const [locale, setLocale] = useContentLocale(schema);
+  const isNew = id === 'new';
+  // read once each time it is opened: an editor never swaps what is typed for a newer answer
+  const item = useQuery({
+    queryKey: ['entry', def.name, id, locale.code],
+    queryFn: () => api<Entry>(withLocale(`/api/admin/collections/${def.name}/${id}`, locale.code)),
+    enabled: !isNew,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  if (!isNew && item.isPending) return <EditorSkeleton />;
+  if (item.isError) return <LoadError error={item.error} retry={() => void item.refetch()} />;
+  return (
+    <ItemEditor
+      key={locale.code}
+      schema={schema}
+      def={def}
+      item={item.data ?? null}
+      locale={locale}
+      setLocale={setLocale}
+    />
+  );
+}
+
+function ItemEditor({
+  schema,
+  def,
+  item,
+  locale,
+  setLocale,
+}: {
+  schema: AdminSchema;
+  def: CollectionDef;
+  /** Null: a new one. */
+  item: Entry | null;
+  locale: AdminSchema['locales'][number];
+  setLocale(code: string): void;
+}) {
   const { t, label } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [locale, setLocale] = useContentLocale(schema);
-  const isNew = id === 'new';
-  const path = `/api/admin/collections/${def.name}/${id}`;
-  const item = useQuery({
-    queryKey: ['entry', def.name, id, locale.code],
-    queryFn: () => api<Entry>(withLocale(path, locale.code)),
-    enabled: !isNew,
-  });
+  const isNew = !item;
+  const collection = `/api/admin/collections/${def.name}`;
+  // a new item gets its ID with its first save
+  const id = useRef<number | null>(item?.id ?? null);
+  const path = () => withLocale(`${collection}/${id.current}`, locale.code);
+  const act = (action: string) => withLocale(`${collection}/${id.current}/${action}`, locale.code);
   const hints = useQuery({
-    queryKey: ['entry', def.name, id, schema.defaultLocale],
-    queryFn: () => api<Entry>(withLocale(path, schema.defaultLocale)),
+    queryKey: ['entry-hint', def.name, item?.id],
+    queryFn: () => api<Entry>(withLocale(`${collection}/${item!.id}`, schema.defaultLocale)),
     enabled: !isNew && locale.code !== schema.defaultLocale,
   });
 
-  const [value, setValue] = useState<Values | null>(() => (isNew ? emptyItem(def.fields) : null));
-  const [published, setPublished] = useState(true);
-  const [base, setBase] = useState(() => (isNew ? JSON.stringify({ v: emptyItem(def.fields), p: true }) : ''));
-  const [loadedFor, setLoadedFor] = useState<unknown>(null);
-  if (item.data && loadedFor !== item.data) {
-    setLoadedFor(item.data);
-    setValue(fieldsOnly(item.data));
-    setPublished(item.data._published);
-    setBase(JSON.stringify({ v: fieldsOnly(item.data), p: item.data._published }));
-  }
-  const dirty = !!value && JSON.stringify({ v: value, p: published }) !== base;
-  const [saving, setSaving] = useState(false);
+  const [value, setValue] = useState<Values>(() => (item ? valuesOf(item, def) : emptyItem(def.fields)));
+  const [live, setLive] = useState(item?._slug ?? null);
   const [showHistory, setShowHistory] = useState(false);
-  const [goTo, setGoTo] = useState<string | null>(null);
-  // move to the created item's address once its state is saved (the guard sees nothing unsaved)
-  useEffect(() => {
-    if (goTo && !dirty) navigate(goTo, { replace: true, state: { force: true } });
-  }, [goTo, dirty, navigate]);
-
-  const title =
-    plain(value?.[def.titleField]) || (isNew ? t('new_named', { name: label(def.singular) }) : t('untitled'));
-  useCrumbs([{ label: label(def.label), to: `/collections/${def.name}` }, { label: title }]);
-
-  const save = async () => {
-    if (!value || saving || (!dirty && !isNew)) return;
-    setSaving(true);
-    try {
-      const body = { ...value, _published: published };
-      const out = isNew
-        ? await api<Entry>(withLocale(`/api/admin/collections/${def.name}`, locale.code), { body })
-        : await api<Entry>(withLocale(path, locale.code), { method: 'PUT', body });
-      void qc.invalidateQueries({ queryKey: ['collection', def.name] });
-      void qc.invalidateQueries({ queryKey: ['stats'] });
-      if (isNew) {
-        setBase(JSON.stringify({ v: value, p: published }));
-        setGoTo(
-          `/collections/${def.name}/${out.id}${locale.code !== schema.defaultLocale ? `?lang=${locale.code}` : ''}`,
-        );
-        toast.success(t('created'));
-      } else {
-        qc.setQueryData(['entry', def.name, id, locale.code], out);
-        toast.success(t('saved'));
-      }
-    } catch (e) {
-      toast.error(errorText(e, t('error_network')));
-    } finally {
-      setSaving(false);
-    }
+  const [previewing, setPreviewing] = useState(false);
+  const wide = useWide();
+  const savedOf = (e: Entry): Saved<Values> => ({ value: valuesOf(e, def), base: e._base, status: e._status });
+  const take = (e: Entry) => {
+    id.current = e.id;
+    setLive(e._slug);
+    return savedOf(e);
   };
-  useSaveShortcut(save);
+  const draft = useDraft<Values>({
+    value,
+    initial: item ? savedOf(item) : { value, base: '', status: NEW },
+    replace: setValue,
+    requests: {
+      save: async (v, base) =>
+        take(
+          id.current === null
+            ? await api<Entry>(withLocale(collection, locale.code), { body: v })
+            : await api<Entry>(path(), { method: 'PUT', body: { ...v, _base: base } }),
+        ),
+      publish: async (base) => take(await api<Entry>(act('publish'), { body: { _base: base } })),
+      discard: async (base) => take(await api<Entry>(act('discard'), { body: { _base: base } })),
+      unpublish: async (base) => take(await api<Entry>(act('unpublish'), { body: { _base: base } })),
+      load: async () => take(await api<Entry>(path())),
+    },
+    onSaved: () => {
+      for (const key of ['collection', 'entry-hint', 'stats', 'revisions', 'links'])
+        void qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+  // move to the created item's address once it is stored (the guard sees nothing unsaved)
+  const created = isNew && !draft.busy && !draft.dirty && !!draft.status.updatedAt;
+  useEffect(() => {
+    if (created)
+      navigate(
+        `/collections/${def.name}/${id.current}${locale.code !== schema.defaultLocale ? `?lang=${locale.code}` : ''}`,
+        { replace: true, state: { force: true } },
+      );
+  }, [created, navigate, def.name, locale.code, schema.defaultLocale]);
 
+  const title = plain(value[def.titleField]) || (isNew ? t('new_named', { name: label(def.singular) }) : t('untitled'));
+  useCrumbs([{ label: label(def.label), to: `/collections/${def.name}` }, { label: title }]);
   const ctx = useMemo<EditContext>(
-    () => ({
-      locale,
-      defaultLocale: schema.defaultLocale,
-      localizeByDefault: schema.localizeByDefault,
-      routes: schema.pages.map((p) => ({ href: p.route, label: label(p.label) })),
-    }),
-    [locale, schema, label],
+    () => ({ locale, defaultLocale: schema.defaultLocale, localizeByDefault: schema.localizeByDefault }),
+    [locale, schema],
   );
-
-  if (!isNew && item.isPending) return <Loader className="flex-1" />;
-  if (item.isError) return <p className="p-6 text-destructive">{errorText(item.error, t('error_network'))}</p>;
-  if (!value) return null;
-  const href = itemRoute(def, { slug: value.slug ?? item.data?.slug });
+  const online = onSite(schema.siteUrl, def, live);
 
   return (
     <EditProvider value={ctx}>
-      <PageActions>
-        {/* a new item is created in the default language first */}
-        {isNew ? null : <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />}
-        <label className="flex items-center gap-2 text-sm">
-          <Switch checked={published} onCheckedChange={setPublished} aria-label={t('published')} />
-          {published ? t('published') : t('draft')}
-        </label>
-        {!isNew ? (
-          <>
-            <Button variant="ghost" size="sm" onClick={() => setShowHistory(true)}>
-              <ClockCounterClockwise data-icon="inline-start" />
-              {t('history')}
-            </Button>
-            {href && schema.siteUrl ? (
-              <Button variant="ghost" size="icon-sm" asChild aria-label={t('view_site')}>
-                <a href={schema.siteUrl.replace(/\/$/, '') + href} target="_blank" rel="noreferrer">
-                  <ArrowSquareOut />
-                </a>
-              </Button>
-            ) : null}
-            {/* Rare UI's delete button (D100): it asks in place, the check deletes for good */}
-            <DeleteButton
-              labels={{
-                delete: t('delete'),
-                confirm: t('delete_confirm', { name: title }),
-                cancel: t('cancel'),
-                deleted: t('deleted'),
-                kept: t('kept'),
-              }}
-              onConfirm={() =>
-                void api(path, { method: 'DELETE' })
-                  .then(() => {
-                    void qc.invalidateQueries({ queryKey: ['collection', def.name] });
-                    toast.success(t('deleted'));
+      <EditorFrame
+        draft={draft}
+        name={title}
+        named={{ fields: def.fields }}
+        isNew={isNew}
+        // a new item is written in the default language first
+        languages={isNew ? undefined : { locales: schema.locales, value: locale.code, onChange: setLocale }}
+        preview={{ open: previewing, toggle: () => setPreviewing((p) => !p) }}
+        viewUrl={online}
+        onHistory={isNew ? undefined : () => setShowHistory(true)}
+        actions={
+          isNew
+            ? []
+            : [
+                {
+                  key: 'duplicate',
+                  label: t('duplicate'),
+                  icon: <Copy />,
+                  onSelect: () =>
+                    void api<Entry>(`${collection}/${id.current}/duplicate`, { method: 'POST' }).then(
+                      (copy) => {
+                        void qc.invalidateQueries({ queryKey: ['collection', def.name] });
+                        toast.success(t('duplicated'));
+                        navigate(`/collections/${def.name}/${copy.id}`);
+                      },
+                      (x) => toast.error(errorText(x, t('error_network'))),
+                    ),
+                },
+              ]
+        }
+        onDelete={
+          isNew
+            ? undefined
+            : () =>
+                void api(`${collection}/${id.current}`, { method: 'DELETE' }).then(
+                  () => {
+                    for (const key of ['collection', 'bin', 'stats']) void qc.invalidateQueries({ queryKey: [key] });
+                    toast.success(t('moved_to_bin'));
                     navigate(`/collections/${def.name}`, { state: { force: true } });
-                  })
-                  .catch((x) => toast.error(errorText(x, t('error_network'))))
-              }
-            />
-          </>
-        ) : null}
-        <Button size="sm" onClick={() => void save()} disabled={(!dirty && !isNew) || saving}>
-          {saving ? t('saving') : dirty || isNew ? t('save') : t('saved')}
-        </Button>
-      </PageActions>
-      <div className="mx-auto w-full max-w-3xl px-6 py-6">
-        <div className="rounded-xl border bg-card p-5">
-          <FieldsForm
-            fields={def.fields}
-            value={value}
-            hint={locale.code !== schema.defaultLocale && hints.data ? fieldsOnly(hints.data) : undefined}
-            onChange={setValue}
-          />
+                  },
+                  (x) => toast.error(errorText(x, t('error_network'))),
+                )
+        }
+      />
+      <div className="flex flex-1 items-start">
+        <div className={cn('min-w-0 flex-1 pb-28 md:pb-6', previewing && wide && 'w-1/2')}>
+          <div className="mx-auto w-full max-w-3xl px-4 py-5 md:px-6 md:py-6">
+            <div className="rounded-xl border bg-card p-4 md:p-5">
+              <FieldsForm
+                fields={def.fields}
+                value={value}
+                hint={locale.code !== schema.defaultLocale && hints.data ? valuesOf(hints.data, def) : undefined}
+                onChange={setValue}
+              />
+            </div>
+          </div>
         </div>
+        <PreviewPane
+          open={previewing}
+          split={wide}
+          body={{
+            kind: 'entry',
+            collection: def.name,
+            id: item?.id ?? null,
+            locale: locale.code,
+            data: value,
+          }}
+          onlineUrl={online}
+          onClose={() => setPreviewing(false)}
+        />
       </div>
-      <UnsavedGuard dirty={dirty} />
-      {!isNew ? (
+      {item ? (
         <HistorySheet
           open={showHistory}
           onOpenChange={setShowHistory}
           kind="entry"
-          refId={id}
+          refId={String(item.id)}
           locale={locale.code}
-          onLoad={(d) => {
-            setValue(d);
-            setShowHistory(false);
-            toast(t('version_loaded'));
-          }}
+          named={{ fields: def.fields }}
+          dirty={draft.dirty}
+          onLoad={(v) => setValue(v.data)}
         />
       ) : null}
     </EditProvider>

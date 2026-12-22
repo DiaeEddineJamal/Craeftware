@@ -60,10 +60,12 @@ export function BlockInspector({ block, onChange }: { block: CPBlock; onChange(b
       <div className="flex items-center gap-2">
         <BlockIcon name={def?.icon} className="size-5 text-muted-foreground" />
         <h2 className="me-auto font-medium">{def ? label(def.label) : block.type}</h2>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          {t('hidden_on_site')}
-          <Switch checked={!!block.hidden} onCheckedChange={(hidden) => onChange({ ...block, hidden })} />
-        </label>
+        <Switch
+          checked={!!block.hidden}
+          onCheckedChange={(hidden) => onChange({ ...block, hidden })}
+          label={t('hidden_on_site')}
+          className="text-xs"
+        />
       </div>
       {def ? (
         <FieldsForm fields={def.fields} value={block.data} onChange={(data) => onChange({ ...block, data })} />
@@ -91,10 +93,12 @@ export function SectionInspector({
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <h2 className="me-auto font-medium">{t('section')}</h2>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          {t('hidden_on_site')}
-          <Switch checked={!!s.hidden} onCheckedChange={(hidden) => onChange({ ...s, hidden })} />
-        </label>
+        <Switch
+          checked={!!s.hidden}
+          onCheckedChange={(hidden) => onChange({ ...s, hidden })}
+          label={t('hidden_on_site')}
+          className="text-xs"
+        />
       </div>
       {zones?.length ? (
         <Row id="s-place" label={t('place')}>

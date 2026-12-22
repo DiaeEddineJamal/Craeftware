@@ -1,31 +1,44 @@
 /*
  * Sections added to one of the site's own pages (BRIEF §3): under its header, after one of its
- * sections, or at its end, in one language (DECISIONS.md D12). Edited on the live canvas inside the
- * site when it speaks the preview protocol, else on the outline.
+ * sections, or at its end, in one language (DECISIONS.md D12). They are part of the page: one
+ * draft, published together. Edited on the live canvas inside the site when it speaks the preview
+ * protocol, else on the outline.
  */
-import { ClockCounterClockwise, WarningCircle } from '@phosphor-icons/react';
+import { Info } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { toast } from '@frescokit/ui/toast';
 import type { CPSection } from '@frescokit/schema';
-import { api, ApiError } from '@/api/client';
+import { api } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
-import { PageActions, useCrumbs } from '@/app/crumbs';
+import { useCrumbs } from '@/app/crumbs';
+import { siteHref } from '@/app/format';
 import { Builder, useUndo } from '@/builder/Builder';
 import type { Zone } from '@/builder/Inspector';
 import { LiveCanvas } from '@/builder/LiveCanvas';
 import type { Sel } from '@/builder/model';
+import { EditorFrame } from '@/editor/EditorFrame';
+import { HistorySheet } from '@/editor/History';
+import { PreviewPane } from '@/editor/Preview';
+import { EditorSkeleton, LoadError } from '@/editor/skeletons';
+import type { DocStatus } from '@/editor/status';
+import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider } from '@/fields/context';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
 import { Segmented } from '@frescokit/ui/segmented';
-import { Loader } from '@frescokit/ui/loader';
-import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { NotFound } from './Soon';
 
-type Blocks = { slug: string; locale: string; label: string; route: string; sections: CPSection[] };
+type Blocks = { sections: CPSection[]; base: string; status: DocStatus; warnings?: string[] };
+const savedOf = (b: Blocks): Saved<CPSection[]> => ({
+  value: b.sections,
+  base: b.base,
+  status: b.status,
+  warnings: b.warnings,
+});
+
+/** Whether this site answered the live canvas, remembered for this visit: the wait is not paid twice. */
+const silentKey = (siteUrl: string) => `fk-no-canvas:${siteUrl}`;
 
 export function PageBlocksEditor() {
   const { slug = '' } = useParams();
@@ -41,21 +54,21 @@ export function PageBlocksEditor() {
         ]
       : [],
   );
-  if (!schema) return <Loader className="flex-1" />;
+  if (!schema) return <EditorSkeleton />;
   if (!def || def.blocks === false) return <NotFound />;
   return <Loaded schema={schema} slug={slug} />;
 }
 
 function Loaded({ schema, slug }: { schema: AdminSchema; slug: string }) {
   const [locale, setLocale] = useContentLocale(schema);
-  const path = `/api/admin/page-blocks/${slug}`;
   const q = useQuery({
     queryKey: ['page-blocks', slug, locale.code],
-    queryFn: () => api<Blocks>(withLocale(path, locale.code)),
+    queryFn: () => api<Blocks>(withLocale(`/api/admin/page-blocks/${slug}`, locale.code)),
+    staleTime: Infinity,
+    gcTime: 0,
   });
-  const { t } = useI18n();
-  if (q.isPending) return <Loader className="flex-1" />;
-  if (q.isError || !q.data) return <p className="p-6 text-destructive">{t('error_network')}</p>;
+  if (q.isPending) return <EditorSkeleton />;
+  if (q.isError) return <LoadError error={q.error} retry={() => void q.refetch()} />;
   return <Editor key={locale.code} schema={schema} slug={slug} data={q.data} setLocale={setLocale} locale={locale} />;
 }
 
@@ -75,17 +88,20 @@ function Editor({
   const { t, label } = useI18n();
   const qc = useQueryClient();
   const def = schema.pages.find((p) => p.slug === slug)!;
-  const path = `/api/admin/page-blocks/${slug}`;
   const doc = useUndo<CPSection[]>(data.sections);
-  const [base, setBase] = useState(() => JSON.stringify(data.sections));
   const [sel, setSel] = useState<Sel>(null);
-  const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState(false);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const live = !!schema.siteUrl;
-  const [mode, setMode] = useState<'live' | 'outline'>(live ? 'live' : 'outline');
+  const [previewing, setPreviewing] = useState(false);
+  // the site's own page as the canvas needs a site that answers, and room for it
+  const [canLive, setCanLive] = useState(
+    () =>
+      !!schema.siteUrl &&
+      window.matchMedia('(min-width: 1024px)').matches &&
+      !sessionStorage.getItem(silentKey(schema.siteUrl)),
+  );
+  const [fellBack, setFellBack] = useState(false);
+  const [mode, setMode] = useState<'live' | 'outline'>('live');
   const [liveZones, setLiveZones] = useState<Zone[] | null>(null);
-  const dirty = JSON.stringify(doc.value) !== base;
   // the page's spots: under its header, after each of its sections, at its end
   const zones: Zone[] = liveZones ?? [
     { id: 'top', label: t('zone_top') },
@@ -93,66 +109,59 @@ function Editor({
     { id: 'bottom', label: t('zone_bottom') },
   ];
 
-  const save = async () => {
-    if (saving || !dirty) return;
-    setSaving(true);
-    try {
-      const out = await api<Blocks & { warnings?: string[] }>(withLocale(path, locale.code), {
-        method: 'PUT',
-        body: { sections: doc.value },
-      });
-      setBase(JSON.stringify(doc.value));
-      setWarnings(out.warnings ?? []);
-      void qc.invalidateQueries({ queryKey: ['doc', `/api/admin/pages/${slug}`] });
-      toast.success(t('saved'));
-    } catch (e) {
-      toast.error(e instanceof ApiError && e.message ? e.message : t('error_network'));
-    } finally {
-      setSaving(false);
-    }
+  const path = withLocale(`/api/admin/page-blocks/${slug}`, locale.code);
+  const load = async () => savedOf(await api<Blocks>(path));
+  /** Publishing and discarding are the page's: its texts and its blocks go together. */
+  const page = async (action: string, blocksBase: string) => {
+    await api(withLocale(`/api/admin/pages/${slug}/${action}`, locale.code), { body: { blocksBase } });
+    return load();
   };
-  useSaveShortcut(save);
+  const draft = useDraft<CPSection[]>({
+    value: doc.value,
+    initial: savedOf(data),
+    replace: doc.swap,
+    requests: {
+      save: async (sections, base) => savedOf(await api<Blocks>(path, { method: 'PUT', body: { sections, base } })),
+      publish: (base) => page('publish', base),
+      discard: (base) => page('discard', base),
+      load,
+    },
+    onSaved: () => {
+      for (const key of ['pages', 'stats', 'revisions']) void qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+  const live = canLive && mode === 'live';
+  const route = def.route.split('?')[0]!;
+  const online = schema.siteUrl ? siteHref(schema.siteUrl, route) : null;
 
   return (
-    <EditProvider
-      value={{
-        locale,
-        defaultLocale: locale.code,
-        localizeByDefault: false,
-        routes: schema.pages.map((p) => ({ href: p.route, label: label(p.label) })),
-      }}
-    >
-      <PageActions>
-        <LanguageTabs locales={schema.locales} value={locale.code} onChange={setLocale} />
-        {live ? (
-          <Segmented
-            label={t('live_canvas')}
-            value={mode}
-            onChange={(v) => setMode(v as typeof mode)}
-            options={[
-              { value: 'live', label: t('live_canvas') },
-              { value: 'outline', label: t('outline') },
-            ]}
-          />
-        ) : null}
-        <Button variant="ghost" size="sm" onClick={() => setHistory(true)}>
-          <ClockCounterClockwise data-icon="inline-start" />
-          <span className="hidden xl:inline">{t('history')}</span>
-        </Button>
-        <Button size="sm" onClick={() => void save()} disabled={!dirty || saving}>
-          {saving ? t('saving') : dirty ? t('save') : t('saved')}
-        </Button>
-      </PageActions>
-      {warnings.length ? (
-        <div className="flex gap-2 border-b bg-warning/10 px-4 py-2 text-sm">
-          <WarningCircle className="mt-0.5 shrink-0 text-warning" />
-          <ul className="list-disc ps-4">
-            {warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+    <EditProvider value={{ locale, defaultLocale: locale.code, localizeByDefault: false }}>
+      <EditorFrame
+        draft={draft}
+        name={label(def.label)}
+        named={{}}
+        always
+        languages={{ locales: schema.locales, value: locale.code, onChange: setLocale }}
+        end={
+          canLive ? (
+            <Segmented
+              label={t('added_blocks')}
+              value={mode}
+              onChange={(v) => setMode(v as typeof mode)}
+              className="shrink-0 flex-nowrap"
+              options={[
+                { value: 'live', label: t('live_canvas') },
+                { value: 'outline', label: t('outline') },
+              ]}
+            />
+          ) : undefined
+        }
+        // the live canvas is the page itself: a preview of it would show the same
+        preview={live ? undefined : { open: previewing, toggle: () => setPreviewing((p) => !p) }}
+        viewUrl={online}
+        onHistory={() => setHistory(true)}
+        discardText={t('discard_page_text')}
+      />
       <Builder
         sections={doc.value}
         setSections={(next, key) => doc.set((s) => next(s), key)}
@@ -160,38 +169,57 @@ function Editor({
         setSel={setSel}
         undo={doc}
         zones={zones}
+        notice={
+          fellBack ? (
+            <p role="status" className="mb-3 flex gap-2 rounded-lg border bg-muted/50 px-3 py-2.5 text-sm">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              {t('canvas_fallback')}
+            </p>
+          ) : live ? undefined : (
+            <p className="mb-3 text-sm text-muted-foreground">{t('page_blocks_lead')}</p>
+          )
+        }
         canvas={
-          live && mode === 'live'
+          live
             ? (actions) => (
                 <LiveCanvas
                   siteUrl={schema.siteUrl!}
-                  route={def.route.split('?')[0]!}
+                  route={route}
+                  locale={locale.code}
                   sections={doc.value}
                   sel={sel}
                   setSel={setSel}
                   actions={actions}
                   undo={doc}
-                  onSave={save}
+                  onSave={() => void draft.save()}
                   onZones={setLiveZones}
                   onEdit={(next, key) => doc.set(next, key)}
+                  onSilent={() => {
+                    sessionStorage.setItem(silentKey(schema.siteUrl!), '1');
+                    setCanLive(false);
+                    setFellBack(true);
+                  }}
                 />
               )
             : undefined
         }
       />
-      <UnsavedGuard dirty={dirty} />
+      <PreviewPane
+        open={previewing}
+        split={false}
+        body={{ kind: 'page', slug, locale: locale.code, sections: doc.value }}
+        onlineUrl={online}
+        onClose={() => setPreviewing(false)}
+      />
       <HistorySheet
         open={history}
         onOpenChange={setHistory}
         kind="page-blocks"
         refId={slug}
         locale={locale.code}
-        onLoad={(d) => {
-          const list = (d as { sections?: CPSection[] }).sections ?? (Array.isArray(d) ? (d as CPSection[]) : null);
-          if (list) doc.set(list);
-          setHistory(false);
-          toast(t('version_loaded'));
-        }}
+        named={{}}
+        dirty={draft.dirty}
+        onLoad={(v) => doc.set((v.data as { sections?: CPSection[] }).sections ?? [])}
       />
     </EditProvider>
   );

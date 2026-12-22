@@ -1,31 +1,29 @@
 /*
  * New pages built from blocks (BRIEF §3): the list, one row per language version (DECISIONS.md
  * D7), creating one from a template, and the editor (builder, page header, SEO, links, languages,
- * preview of unsaved edits, history).
+ * preview, history). A page's title, address, content and links are one draft until Publish.
  */
-import {
-  ArrowSquareOut,
-  ClockCounterClockwise,
-  Copy,
-  DotsThree,
-  Eye,
-  Plus,
-  Trash,
-  WarningCircle,
-} from '@phosphor-icons/react';
+import { ArrowSquareOut, Copy, DotsThree, Layout, Plus, Trash } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from '@frescokit/ui/toast';
-import type { CPDoc, CPPlacement, CPSection, CustomPage } from '@frescokit/schema';
+import type { CPDoc, CPPlacement, CustomPage } from '@frescokit/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { PageActions, useCrumbs } from '@/app/crumbs';
-import { timeAgo } from '@/app/format';
+import { siteHref, timeAgo } from '@/app/format';
 import { Builder, useUndo } from '@/builder/Builder';
 import { HeroInspector } from '@/builder/Inspector';
 import { LinksEditor } from '@/builder/Links';
 import type { Sel } from '@/builder/model';
+import { EditorFrame } from '@/editor/EditorFrame';
+import { LanguageTabs } from '@/editor/editing';
+import { HistorySheet } from '@/editor/History';
+import { PreviewPane } from '@/editor/Preview';
+import { EditorSkeleton, ListSkeleton, LoadError } from '@/editor/skeletons';
+import { StatusBadge, type DocStatus } from '@/editor/status';
+import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { useI18n } from '@/i18n/i18n';
@@ -39,7 +37,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@frescokit/ui/dialog';
-import { Badge } from '@frescokit/ui/reui/badge';
 import { Button } from '@frescokit/ui/button';
 import {
   Dialog,
@@ -58,19 +55,17 @@ import {
 } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
 import { Label } from '@frescokit/ui/label';
-import { Switch } from '@frescokit/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
-import { Loader } from '@frescokit/ui/loader';
+import { EmptyState } from '@frescokit/ui/empty-state';
 import { cn } from '@frescokit/ui/lib/utils';
-import { HistorySheet, LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 
-type Row = CustomPage & { sections: number; blocks: number };
-type Full = CustomPage & {
+type Page = CustomPage & { status: DocStatus; base: string; liveRoute: string | null; warnings?: string[] };
+type Row = Page & { sections: number; blocks: number };
+type Full = Page & {
   translations: { id: number; locale: string; route: string; title: string; published: boolean }[];
 };
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
-const siteHref = (siteUrl: string, route: string) => siteUrl.replace(/\/$/, '') + route;
 
 /** The address as the API will store it, and whether it is free (checked as the user types). */
 function useRouteCheck(route: string, id = 0) {
@@ -109,42 +104,61 @@ export function CustomPagesList() {
     queryFn: () => api<Row[]>(`/api/admin/custom-pages?locale=${encodeURIComponent(code)}`),
     enabled: !!code,
   });
-  if (!schema || rows.isPending) return <Loader className="flex-1" />;
+  if (!schema || rows.isPending) return <ListSkeleton />;
+  if (rows.isError) return <LoadError error={rows.error} retry={() => void rows.refetch()} />;
   const refresh = () => qc.invalidateQueries({ queryKey: ['custom-pages'] });
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="me-auto">
-          <p className="text-sm text-muted-foreground">{t('custom_pages_lead')}</p>
-        </div>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
+      {/* an empty list says it in its middle: one way to start, not two */}
+      {rows.data.length ? (
         <PageActions>
-          <LanguageTabs locales={schema.locales} value={code} onChange={setLang} />
           <Button size="sm" onClick={() => setCreating(true)}>
             <Plus data-icon="inline-start" />
             {t('new_page')}
           </Button>
         </PageActions>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="me-auto text-sm text-muted-foreground">{t('custom_pages_lead')}</p>
+        <LanguageTabs locales={schema.locales} value={code} onChange={setLang} />
       </div>
-      {!rows.data?.length ? (
-        <p className="rounded-xl border px-4 py-10 text-center text-muted-foreground">{t('no_pages')}</p>
+      {!rows.data.length ? (
+        <EmptyState
+          icon={<Layout />}
+          title={t('no_pages')}
+          action={
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus data-icon="inline-start" />
+              {t('new_page')}
+            </Button>
+          }
+        />
       ) : (
-        <ul className="divide-y rounded-xl border">
+        <ul className="divide-y rounded-xl border bg-card">
           {rows.data.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/50">
+            <li
+              key={p.id}
+              className="flex items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-accent/40"
+            >
               <Link to={`/custom-pages/${p.id}`} className="min-w-0 flex-1">
                 <span className="block truncate font-medium" dir="auto">
                   {p.title}
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  <span dir="ltr">{p.route}</span> · {t('n_sections_blocks', { s: p.sections, b: p.blocks })}
-                  {p.updatedAt ? ` · ${timeAgo(p.updatedAt, ui)}` : ''}
+                  <bdi dir="ltr">{p.route}</bdi>
+                  <span className="hidden md:inline">
+                    {' '}
+                    · {t('blocks_n', { n: p.blocks })}
+                    {p.updatedAt ? ` · ${timeAgo(p.updatedAt, ui)}` : ''}
+                  </span>
                 </span>
+                <StatusBadge status={p.status} className="mt-1 sm:hidden" />
               </Link>
-              <Badge variant={p.published ? 'secondary' : 'outline'}>{p.published ? t('published') : t('draft')}</Badge>
+              <StatusBadge status={p.status} className="hidden sm:inline-flex" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label={t('more_actions')}>
+                  <Button variant="ghost" size="icon-sm" aria-label={t('actions_for', { name: p.title })}>
                     <DotsThree weight="bold" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -166,14 +180,14 @@ export function CustomPagesList() {
                     <Copy />
                     {t('duplicate')}
                   </DropdownMenuItem>
-                  {p.published && schema.siteUrl ? (
+                  {p.liveRoute && schema.siteUrl ? (
                     <DropdownMenuItem
                       onSelect={() =>
-                        window.open(siteHref(schema.siteUrl ?? '', p.route), '_blank', 'noopener,noreferrer')
+                        window.open(siteHref(schema.siteUrl!, p.liveRoute!), '_blank', 'noopener,noreferrer')
                       }
                     >
                       <ArrowSquareOut />
-                      {t('view_site')}
+                      {t('view_on_site')}
                     </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuSeparator />
@@ -210,7 +224,8 @@ export function CustomPagesList() {
               onClick={async () => {
                 try {
                   await api(`/api/admin/custom-pages/${toDelete!.id}`, { method: 'DELETE' });
-                  toast.success(t('deleted'));
+                  toast.success(t('moved_to_bin'));
+                  void qc.invalidateQueries({ queryKey: ['bin'] });
                   void refresh();
                 } catch (e) {
                   toast.error(errorText(e, t('error_network')));
@@ -350,75 +365,69 @@ function NewPageDialog({
 export function CustomPageEditor() {
   const { id = '' } = useParams();
   const { data: schema } = useSchema();
-  const page = useQuery({ queryKey: ['custom-page', id], queryFn: () => api<Full>(`/api/admin/custom-pages/${id}`) });
-  const { t } = useI18n();
-  if (!schema || page.isPending) return <Loader className="flex-1" />;
-  if (page.isError || !page.data)
-    return <p className="p-6 text-destructive">{errorText(page.error, t('error_network'))}</p>;
-  return <Editor key={`${id}:${page.data.updatedAt}`} schema={schema} page={page.data} />;
+  // read once each time it is opened: an editor never swaps what is typed for a newer answer
+  const page = useQuery({
+    queryKey: ['custom-page', id],
+    queryFn: () => api<Full>(`/api/admin/custom-pages/${id}`),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  if (!schema || page.isPending) return <EditorSkeleton />;
+  if (page.isError) return <LoadError error={page.error} retry={() => void page.refetch()} />;
+  return <Editor key={id} schema={schema} page={page.data} />;
 }
 
-type Meta = { title: string; route: string; published: boolean; placements: CPPlacement[] };
+/** All of a built page: what one draft holds, and what undo goes through. */
+type Whole = { title: string; route: string; doc: CPDoc; placements: CPPlacement[] };
+const wholeOf = (p: Page): Whole => ({ title: p.title, route: p.route, doc: p.doc, placements: p.placements });
+const savedOf = (p: Page): Saved<Whole> => ({
+  value: wholeOf(p),
+  base: p.base,
+  status: p.status,
+  warnings: p.warnings,
+});
 
 function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
-  const { t, label } = useI18n();
+  const { t } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const doc = useUndo<CPDoc>(page.doc);
-  const [meta, setMeta] = useState<Meta>({
-    title: page.title,
-    route: page.route,
-    published: page.published,
-    placements: page.placements,
-  });
-  const [base, setBase] = useState(() => JSON.stringify({ doc: page.doc, meta }));
+  const undo = useUndo<Whole>(wholeOf(page));
+  const { doc, title, route, placements } = undo.value;
   const [sel, setSel] = useState<Sel>(null);
-  const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState(false);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const dirty = JSON.stringify({ doc: doc.value, meta }) !== base;
-  const check = useRouteCheck(meta.route !== page.route ? meta.route : '', page.id);
+  const [previewing, setPreviewing] = useState(false);
+  const [liveRoute, setLiveRoute] = useState(page.liveRoute);
+  const check = useRouteCheck(route !== page.route ? route : '', page.id);
   const locale = schema.locales.find((l) => l.code === page.locale) ?? schema.locales[0]!;
-  useCrumbs([{ label: t('nav_custom_pages'), to: '/custom-pages' }, { label: meta.title || page.title }]);
+  useCrumbs([{ label: t('nav_custom_pages'), to: '/custom-pages' }, { label: title || page.title }]);
 
-  const save = async () => {
-    if (saving || !dirty) return;
-    setSaving(true);
-    try {
-      const out = await api<CustomPage & { warnings?: string[] }>(`/api/admin/custom-pages/${page.id}`, {
-        method: 'PUT',
-        body: { ...meta, doc: doc.value },
-      });
-      setBase(JSON.stringify({ doc: doc.value, meta }));
-      setWarnings(out.warnings ?? []);
-      void qc.invalidateQueries({ queryKey: ['custom-pages'] });
-      toast.success(t('saved'));
-    } catch (e) {
-      toast.error(errorText(e, t('error_network')));
-    } finally {
-      setSaving(false);
-    }
+  const path = `/api/admin/custom-pages/${page.id}`;
+  const take = (p: Page) => {
+    setLiveRoute(p.liveRoute);
+    return savedOf(p);
   };
-  useSaveShortcut(save);
-
-  const preview = async () => {
-    if (!schema.siteUrl) return;
-    // opened first, filled after: browsers block a window opened after an await
-    const w = window.open('about:blank', '_blank');
-    try {
-      const { token } = await api<{ token: string }>('/api/admin/custom-pages/preview', {
-        body: { title: meta.title, route: meta.route, locale: page.locale, doc: doc.value },
-      });
-      if (w) w.location.href = `${siteHref(schema.siteUrl, schema.builder.previewRoute ?? '/preview')}?t=${token}`;
-    } catch (e) {
-      w?.close();
-      toast.error(errorText(e, t('error_network')));
-    }
-  };
+  const post = async (action: string, base: string) => take(await api<Page>(`${path}/${action}`, { body: { base } }));
+  const draft = useDraft<Whole>({
+    value: undo.value,
+    initial: savedOf(page),
+    replace: undo.swap,
+    requests: {
+      save: async (v, base) => take(await api<Page>(path, { method: 'PUT', body: { ...v, base } })),
+      publish: (base) => post('publish', base),
+      discard: (base) => post('discard', base),
+      unpublish: (base) => post('unpublish', base),
+      load: async () => take(await api<Page>(path)),
+    },
+    onSaved: () => {
+      for (const key of ['custom-pages', 'links', 'targets', 'revisions'])
+        void qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+  const setDoc = (next: (d: CPDoc) => CPDoc, key?: string) => undo.set((v) => ({ ...v, doc: next(v.doc) }), key);
   const translate = async (code: string) => {
     try {
       const p = await api<CustomPage>('/api/admin/custom-pages', {
-        body: { title: meta.title, locale: code, translationOf: page.id },
+        body: { title, locale: code, translationOf: page.id },
       });
       void qc.invalidateQueries({ queryKey: ['custom-pages'] });
       navigate(`/custom-pages/${p.id}`);
@@ -426,129 +435,130 @@ function Editor({ schema, page }: { schema: AdminSchema; page: Full }) {
       toast.error(errorText(e, t('error_network')));
     }
   };
-  const setSections = (next: (s: CPSection[]) => CPSection[], key?: string) =>
-    doc.set((d) => ({ ...d, sections: next(d.sections) }), key);
-  const ctx = {
-    locale,
-    defaultLocale: locale.code,
-    localizeByDefault: false,
-    routes: schema.pages.map((p) => ({ href: p.route, label: label(p.label) })),
-  };
+  const online = schema.siteUrl && liveRoute ? siteHref(schema.siteUrl, liveRoute) : null;
 
   return (
-    <EditProvider value={ctx}>
-      <div className="sticky top-12 z-[5] flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur">
-        <Input
-          aria-label={t('page_title')}
-          dir="auto"
-          lang={locale.code}
-          className="w-56"
-          inputClassName="font-medium"
-          value={meta.title}
-          onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
-        />
-        <div className="flex flex-col">
-          <Input
-            aria-label={t('page_address')}
-            dir="ltr"
-            className="w-52"
-            inputClassName="font-mono text-xs"
-            error={!!check?.problem}
-            value={meta.route}
-            onChange={(e) => setMeta((m) => ({ ...m, route: e.target.value }))}
-            title={check?.problem ?? undefined}
-          />
-        </div>
-        <Translations schema={schema} page={page} onTranslate={translate} />
-        <label className="ms-auto flex items-center gap-2 text-sm">
-          <Switch
-            checked={meta.published}
-            onCheckedChange={(published) => setMeta((m) => ({ ...m, published }))}
-            aria-label={t('published')}
-          />
-          {meta.published ? t('published') : t('draft')}
-        </label>
-        <Button variant="ghost" size="sm" onClick={() => setHistory(true)}>
-          <ClockCounterClockwise data-icon="inline-start" />
-          <span className="hidden xl:inline">{t('history')}</span>
-        </Button>
-        {schema.siteUrl ? (
-          <Button variant="ghost" size="sm" onClick={() => void preview()}>
-            <Eye data-icon="inline-start" />
-            {t('preview')}
-          </Button>
-        ) : null}
-        <Button onClick={() => void save()} disabled={!dirty || saving || !!check?.problem}>
-          {saving ? t('saving') : dirty ? t('save') : t('saved')}
-        </Button>
-      </div>
-      {check?.problem ? (
-        <p className="border-b bg-destructive/10 px-4 py-1.5 text-sm text-destructive">{check.problem}</p>
-      ) : null}
-      {warnings.length ? (
-        <div className="flex gap-2 border-b bg-warning/10 px-4 py-2 text-sm">
-          <WarningCircle className="mt-0.5 shrink-0 text-warning" />
-          <div>
-            <p className="font-medium">{t('warnings')}</p>
-            <ul className="list-disc ps-4">
-              {warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      ) : null}
+    <EditProvider value={{ locale, defaultLocale: locale.code, localizeByDefault: false }}>
+      <EditorFrame
+        draft={draft}
+        name={title}
+        named={{}}
+        problem={!title.trim() ? t('title_needed') : check?.problem}
+        start={<Translations schema={schema} page={page} onTranslate={translate} />}
+        preview={{ open: previewing, toggle: () => setPreviewing((p) => !p) }}
+        viewUrl={online}
+        onHistory={() => setHistory(true)}
+        actions={[
+          {
+            key: 'duplicate',
+            label: t('duplicate'),
+            icon: <Copy />,
+            onSelect: () =>
+              void api<CustomPage>(`${path}/duplicate`, { method: 'POST' }).then(
+                (copy) => {
+                  void qc.invalidateQueries({ queryKey: ['custom-pages'] });
+                  toast.success(t('duplicated'));
+                  navigate(`/custom-pages/${copy.id}`);
+                },
+                (e) => toast.error(errorText(e, t('error_network'))),
+              ),
+          },
+        ]}
+        onDelete={() =>
+          void api(path, { method: 'DELETE' }).then(
+            () => {
+              for (const key of ['custom-pages', 'bin', 'links']) void qc.invalidateQueries({ queryKey: [key] });
+              toast.success(t('moved_to_bin'));
+              navigate('/custom-pages', { state: { force: true } });
+            },
+            (e) => toast.error(errorText(e, t('error_network'))),
+          )
+        }
+      />
       <Builder
-        sections={doc.value.sections}
-        setSections={setSections}
+        sections={doc.sections}
+        setSections={(next, key) => setDoc((d) => ({ ...d, sections: next(d.sections) }), key)}
         sel={sel}
         setSel={setSel}
-        undo={doc}
+        undo={undo}
+        notice={
+          <div className="mb-4 grid gap-3 sm:grid-cols-2" onClick={(e) => e.stopPropagation()}>
+            <div className="grid gap-1.5">
+              <Label htmlFor="cp-title">{t('page_title')}</Label>
+              <Input
+                id="cp-title"
+                dir="auto"
+                lang={locale.code}
+                value={title}
+                onChange={(e) => undo.set((v) => ({ ...v, title: e.target.value }), 'title')}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="cp-route">{t('page_address')}</Label>
+              <Input
+                id="cp-route"
+                dir="ltr"
+                inputClassName="font-mono text-xs"
+                error={!!check?.problem}
+                value={route}
+                onChange={(e) => undo.set((v) => ({ ...v, route: e.target.value }), 'route')}
+              />
+            </div>
+          </div>
+        }
         inspector={
           <Tabs defaultValue="hero">
-            <TabsList className="h-auto flex-wrap">
-              <TabsTrigger value="hero">{t('page_header')}</TabsTrigger>
-              <TabsTrigger value="seo">{t('seo')}</TabsTrigger>
-              <TabsTrigger value="links">{t('page_links')}</TabsTrigger>
+            <TabsList className="h-auto">
+              <TabsTrigger value="hero" className="px-3">
+                {t('tab_header')}
+              </TabsTrigger>
+              <TabsTrigger value="links" className="px-3">
+                {t('tab_links')}
+              </TabsTrigger>
+              <TabsTrigger value="seo" className="px-3">
+                {t('seo')}
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="hero" className="pt-4">
               <HeroInspector
-                hero={doc.value.hero}
-                onChange={(hero) => doc.set((d) => ({ ...d, hero: hero as CPDoc['hero'] }), 'hero')}
-              />
-            </TabsContent>
-            <TabsContent value="seo" className="pt-4">
-              <FieldsForm
-                fields={schema.builder.seoFields}
-                value={doc.value.seo}
-                onChange={(seo) => doc.set((d) => ({ ...d, seo: seo as CPDoc['seo'] }), 'seo')}
+                hero={doc.hero}
+                onChange={(hero) => setDoc((d) => ({ ...d, hero: hero as CPDoc['hero'] }), 'hero')}
               />
             </TabsContent>
             <TabsContent value="links" className="pt-4">
               <LinksEditor
                 locale={page.locale}
-                title={meta.title}
-                value={meta.placements}
-                onChange={(placements) => setMeta((m) => ({ ...m, placements }))}
+                title={title}
+                value={placements}
+                onChange={(next) => undo.set((v) => ({ ...v, placements: next }), 'placements')}
+              />
+            </TabsContent>
+            <TabsContent value="seo" className="pt-4">
+              <FieldsForm
+                fields={schema.builder.seoFields}
+                value={doc.seo}
+                onChange={(seo) => setDoc((d) => ({ ...d, seo: seo as CPDoc['seo'] }), 'seo')}
               />
             </TabsContent>
           </Tabs>
         }
       />
-      <UnsavedGuard dirty={dirty} />
+      <PreviewPane
+        open={previewing}
+        split={false}
+        body={{ kind: 'custom-page', id: page.id, locale: page.locale, title, route, doc, placements }}
+        onlineUrl={online}
+        onClose={() => setPreviewing(false)}
+      />
       <HistorySheet
         open={history}
         onOpenChange={setHistory}
         kind="custom-page"
         refId={String(page.id)}
         locale={page.locale}
-        onLoad={(d) => {
-          const r = d as Partial<Meta> & { doc?: CPDoc };
-          if (r.doc) doc.set(r.doc);
-          setMeta((m) => ({ ...m, ...(r.title ? { title: r.title } : {}), ...(r.route ? { route: r.route } : {}) }));
-          setHistory(false);
-          toast(t('version_loaded'));
-        }}
+        named={{}}
+        dirty={draft.dirty}
+        onLoad={(v) => undo.set((now) => ({ ...now, ...(v.data as Partial<Whole>) }))}
       />
     </EditProvider>
   );

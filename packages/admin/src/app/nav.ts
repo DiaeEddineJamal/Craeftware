@@ -22,6 +22,7 @@ import {
   SquareHalfBottom,
   SquaresFour,
   Stack,
+  Trash,
   Tray,
   UsersThree,
 } from '@phosphor-icons/react';
@@ -86,6 +87,9 @@ export function buildNav(schema: AdminSchema, me: Admin, unread = 0): NavGroup[]
   if (can(me, 'submissions'))
     management.push({ to: '/submissions', label: ui('nav_submissions'), icon: Tray, badge: unread || undefined });
   if (can(me, 'privacy')) management.push({ to: '/privacy', label: ui('nav_privacy'), icon: ShieldCheck });
+
+  // where what they may delete goes
+  if (content.length) management.push({ to: '/bin', label: ui('nav_bin'), icon: Trash });
 
   const admin: NavItem[] =
     me.role === SUPERADMIN

@@ -6,10 +6,12 @@
  */
 import {
   ArrowSquareOut,
+  CaretLeft,
   CaretUpDown,
   GearSix,
   Info,
   Keyboard,
+  List,
   MagnifyingGlass,
   SidebarSimple,
   SignOut,
@@ -54,6 +56,7 @@ import {
 import { DARK, LIGHT, ThemeSelector } from '@frescokit/ui/rare/theme-selector';
 import { Segmented } from '@frescokit/ui/segmented';
 import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
+import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
 import { Kbd } from '@frescokit/ui/small';
 import { useBranding } from './branding';
 import { CommandPalette, useCommandPalette } from './CommandPalette';
@@ -105,7 +108,8 @@ export function Shell() {
 
   return (
     <CrumbsProvider>
-      <AnimatedSidebarProvider>
+      {/* a tablet starts with the menu folded: its room goes to the content */}
+      <AnimatedSidebarProvider defaultOpen={window.innerWidth >= 1024}>
         <AnimatedSidebar collapsible="icon" ariaLabel={schema.data.name}>
           <AnimatedSidebarHeader>
             <SidebarTop name={schema.data.name} mark={mark} />
@@ -113,12 +117,25 @@ export function Shell() {
               <AnimatedSidebarMenuItem>
                 <AnimatedSidebarMenuButton
                   onSelect={() => palette.setOpen(true)}
+                  className="max-md:h-11"
                   icon={<MagnifyingGlass />}
                   badge={<Kbd className="h-[18px] px-1 text-[10px]">Ctrl K</Kbd>}
                 >
                   {t('search')}
                 </AnimatedSidebarMenuButton>
               </AnimatedSidebarMenuItem>
+              {schema.data.siteUrl ? (
+                <AnimatedSidebarMenuItem>
+                  <AnimatedSidebarMenuButton
+                    href={schema.data.siteUrl}
+                    target="_blank"
+                    icon={<ArrowSquareOut />}
+                    className="max-md:h-11"
+                  >
+                    {t('view_site')}
+                  </AnimatedSidebarMenuButton>
+                </AnimatedSidebarMenuItem>
+              ) : null}
             </AnimatedSidebarMenu>
           </AnimatedSidebarHeader>
           <AnimatedSidebarContent>
@@ -152,7 +169,7 @@ export function Shell() {
           <AnimatedSidebarRail />
         </AnimatedSidebar>
         <AnimatedSidebarInset>
-          <TopBar siteUrl={schema.data.siteUrl} />
+          <TopBar />
           <div className="flex flex-1 flex-col">
             <ErrorBoundary
               resetKey={pathname}
@@ -241,8 +258,8 @@ export function Shell() {
 /** The sidebar's top row: the site and the fold toggle; folded, only the toggle. */
 function SidebarTop({ name, mark }: { name: string; mark: ReactNode }) {
   const { t } = useI18n();
-  const { state } = useAnimatedSidebar();
-  const folded = state === 'collapsed';
+  const { state, isMobile } = useAnimatedSidebar();
+  const folded = state === 'collapsed' && !isMobile;
   return (
     <div className="flex h-9 items-center gap-1">
       {folded ? null : (
@@ -264,39 +281,60 @@ function SidebarTop({ name, mark }: { name: string; mark: ReactNode }) {
   );
 }
 
-/** The page header (D96): the breadcrumb, whose last step is the page's h1, and the page's actions. */
-function TopBar({ siteUrl }: { siteUrl?: string | null }) {
+/**
+ * The page header (D96): the breadcrumb, whose last step is the page's h1, and the page's actions.
+ * On a phone it starts with the menu, or the way back when the page is inside another.
+ */
+function TopBar() {
   const { t } = useI18n();
+  const mobile = useIsMobile();
   const crumbs = useCrumbList();
   const setSlot = useActionSlot();
   const last = crumbs.at(-1);
+  const parent = crumbs.slice(0, -1).findLast((c) => c.to);
   return (
-    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-3 border-b bg-background px-4 md:px-6">
-      <div className="flex min-w-0 items-center gap-2 text-sm">
-        {crumbs.slice(0, -1).map((c, i) => (
+    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background px-2 md:gap-3 md:px-6">
+      {mobile ? (
+        <AnimatedSidebarTrigger
+          className={buttonClass('ghost', 'icon-lg', 'shrink-0')}
+          aria-label={t('open_menu')}
+          title={t('open_menu')}
+        >
+          <List className="size-5" />
+        </AnimatedSidebarTrigger>
+      ) : null}
+      {mobile && parent ? (
+        <Button variant="ghost" size="icon-lg" className="-ms-2 shrink-0" asChild>
+          <Link to={parent.to!} aria-label={`${t('back')} : ${parent.label}`}>
+            <CaretLeft className="rtl:-scale-x-100" />
+          </Link>
+        </Button>
+      ) : null}
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+        {(mobile ? [] : crumbs.slice(0, -1)).map((c, i) => (
           <Fragment key={`${i}:${c.label}`}>
             {c.to ? (
-              <Link to={c.to} className="truncate text-muted-foreground transition-colors hover:text-foreground">
+              <Link
+                to={c.to}
+                className="max-w-48 shrink-0 truncate text-muted-foreground transition-colors hover:text-foreground"
+              >
                 {c.label}
               </Link>
             ) : (
-              <span className="truncate text-muted-foreground">{c.label}</span>
+              <span className="shrink-0 truncate text-muted-foreground">{c.label}</span>
             )}
             <span aria-hidden className="text-foreground-subtle">
               /
             </span>
           </Fragment>
         ))}
-        {last ? <h1 className="truncate font-medium">{last.label}</h1> : null}
+        {last ? (
+          <h1 className="min-w-0 truncate font-medium" dir="auto">
+            {last.label}
+          </h1>
+        ) : null}
       </div>
-      <div ref={setSlot} className="ms-auto flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto" />
-      {siteUrl ? (
-        <Button variant="ghost" size="icon-sm" asChild aria-label={t('view_site')} title={t('view_site')}>
-          <a href={siteUrl} target="_blank" rel="noreferrer">
-            <ArrowSquareOut />
-          </a>
-        </Button>
-      ) : null}
+      <div ref={setSlot} className="flex shrink-0 items-center gap-1.5 md:gap-2" />
     </header>
   );
 }
@@ -315,7 +353,7 @@ function NavButton({
 }) {
   const href = useHref(to);
   const navigate = useNavigate();
-  return <AnimatedSidebarMenuButton href={href} navigate={() => navigate(to)} {...rest} />;
+  return <AnimatedSidebarMenuButton href={href} navigate={() => navigate(to)} className="max-md:h-11" {...rest} />;
 }
 
 function UserMenu({ onSettings }: { onSettings(): void }) {
