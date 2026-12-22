@@ -9,10 +9,11 @@ import { aiEnvironment } from './forge-env.js';
 import { type ForgeGlobal, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
 import { hash, MEMORY_RULE } from './memory.js';
 import { claudeMcp, codexMcp, type Connector } from './connectors.js';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { createAwake } from './awake.js';
 import { isSecretFile, plainPaths } from './mentions.js';
 import { fileURLToPath } from 'node:url';
@@ -522,6 +523,8 @@ export function createAi(
     stalled?: boolean;
     /** A message for the AI while it works (D116): true when it got it, false when it cannot take one now. */
     steer?: (text: string) => boolean;
+    /** Its copy being noted, just before its CLI starts (D158): a message sent meanwhile waits for it. */
+    starting?: Promise<unknown>;
     /**
      * What stays out of its changes (D135), a gitignore file outside the copy: the person's own global
      * excludes, the project's list, and what its setup command made.
@@ -1149,46 +1152,48 @@ export function createAi(
 
   /**
    * The copy's files as they are now, as a git tree (D158): made through an index of its own, so the one the
-   * review and Apply compare with is not touched. Null when git cannot.
+   * review and Apply compare with is not touched. Null when git cannot. Not waited on in place: the platform
+   * goes on answering meanwhile.
    */
-  function treeOf(run: Run): string | null {
-    const index = path.join(os.tmpdir(), `frescokit-turn-${run.id}`);
-    const git = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
-      spawnSync('git', [...withIgnore(run), ...args], {
+  const gitIn = async (run: Run, args: string[], extra: NodeJS.ProcessEnv = {}) =>
+    (
+      await promisify(execFile)('git', [...withIgnore(run), ...args], {
         cwd: run.copy,
         encoding: 'utf8',
         windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
         env: { ...process.env, ...extra },
-      });
+      })
+    ).stdout;
+  async function treeOf(run: Run): Promise<string | null> {
+    const index = path.join(os.tmpdir(), `frescokit-turn-${run.id}`);
     try {
       // from the copy's own index, so files that did not change are not read again
-      fs.copyFileSync(path.resolve(run.copy, git(['rev-parse', '--git-path', 'index']).stdout.trim()), index);
-      if (git(['add', '-A'], { GIT_INDEX_FILE: index }).status !== 0) return null;
-      const tree = git(['write-tree'], { GIT_INDEX_FILE: index });
-      return tree.status === 0 ? tree.stdout.trim() : null;
+      const own = (await gitIn(run, ['rev-parse', '--git-path', 'index'])).trim();
+      await fs.promises.copyFile(path.resolve(run.copy, own), index);
+      await gitIn(run, ['add', '-A'], { GIT_INDEX_FILE: index });
+      return (await gitIn(run, ['write-tree'], { GIT_INDEX_FILE: index })).trim();
     } catch {
       return null;
     } finally {
       fs.rmSync(index, { force: true });
     }
   }
-  function betweenTrees(run: Run, from: string, to: string | null): TurnDiff | null {
+  async function betweenTrees(run: Run, from: string, to: string | null): Promise<TurnDiff | null> {
     if (!to || from === to) return null;
-    const git = (...how: string[]) =>
-      spawnSync('git', ['diff', '--no-color', '--no-renames', ...how, from, to, '--', '.', ':(exclude).atelier'], {
-        cwd: run.copy,
-        encoding: 'utf8',
-        windowsHide: true,
-        maxBuffer: 64 * 1024 * 1024,
-      }).stdout;
-    const counted = git('--numstat')
+    const how = ['--no-color', '--no-renames', '--numstat', '--patch'];
+    // the counts, a line per file, then the diff itself
+    const out = await gitIn(run, ['diff', ...how, from, to, '--', '.', ':(exclude).atelier']);
+    const start = out.indexOf('diff --git ');
+    if (start < 0) return null;
+    const counted = out
+      .slice(0, start)
       .split(/\r?\n/)
       .filter(Boolean)
       .map((l) => l.split('\t'));
-    if (!counted.length) return null;
     // a binary file has no lines to count ("-")
     const sum = (i: 0 | 1) => counted.reduce((n, l) => n + (Number(l[i]) || 0), 0);
-    return { files: counted.length, added: sum(0), removed: sum(1), diff: git() };
+    return { files: counted.length, added: sum(0), removed: sum(1), diff: out.slice(start) };
   }
 
   /** The content of a file in a copy, to tell whether it is as the setup command left it (D135). */
@@ -1528,6 +1533,14 @@ export function createAi(
       }
     },
 
+    /** When a run about to start its CLI has done so, or could not. */
+    async ready(id: string) {
+      const starting = runs.get(id)?.starting;
+      if (!starting) return;
+      await starting;
+      await new Promise((r) => setImmediate(r));
+    },
+
     /** Send a running AI a message (D116): false when it cannot take one now (Codex, or not running). */
     steer(id: string, text: string, files: { path: string; name: string; image: boolean }[] = []): boolean {
       const run = runs.get(id);
@@ -1706,7 +1719,17 @@ export function createAi(
           state = { ...state, ...change };
           opts.session?.keep(state);
         };
-        before = opts.changed ? treeOf(run) : null;
+        if (opts.changed) {
+          // Stop works meanwhile, as during the setup command
+          let halted = false;
+          run.stopSetup = () => (halted = true);
+          const noted = treeOf(run);
+          run.starting = noted;
+          before = await noted;
+          run.starting = undefined;
+          run.stopSetup = undefined;
+          if (halted) throw new AiError(499, 'ai_stopped');
+        }
         const attempt = (resumed?: SessionState) =>
           new Promise<void>((resolve, reject) => {
             const child = start(
@@ -1939,7 +1962,7 @@ export function createAi(
         clearInterval(beat);
         rest();
         try {
-          const diff = before && fs.existsSync(run.copy) ? betweenTrees(run, before, treeOf(run)) : null;
+          const diff = before && fs.existsSync(run.copy) ? await betweenTrees(run, before, await treeOf(run)) : null;
           if (diff) opts.changed?.(diff);
         } catch {
           // only a view of the turn: the review has the changes

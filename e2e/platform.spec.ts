@@ -4,6 +4,7 @@
  * its canvas and side panel, the code tab's read-only core, the upgrades view, a module built with
  * the module builder and shown on the canvas, a (fake) AI CLI's proposal applied, then dark mode and Arabic, each screen checked with axe.
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -252,6 +253,50 @@ test('makes a project from scratch and opens it in Sinopis, accessibly', async (
   // none of the template's sections under it
   await expect(page.getByRole('button', { name: 'Carte', exact: true })).toHaveCount(0);
   await accessible(page);
+});
+
+// a note on a line of the review, sent as a follow-up (D150), then the applied files committed (D148)
+test('writes a note on the diff with the keyboard, applies, then commits only that', async () => {
+  test.setTimeout(3 * 60_000);
+  const root = path.join(process.env.E2E_PLATFORM_STATE!, 'clients', 'bac-a-sable');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  // this folder's own identity, so nothing depends on the computer's
+  git('config', 'user.name', 'E2E');
+  git('config', 'user.email', 'e2e@example.com');
+  fs.writeFileSync(path.join(root, 'mine.txt'), 'staged by the person\n');
+  git('add', 'mine.txt');
+
+  const main = page.getByRole('main').last();
+  await main.getByLabel('Ce que vous voulez').fill('write into notes.txt');
+  await main.getByRole('button', { name: 'Lancer' }).click();
+  await main.getByRole('button', { name: 'Relire les changements' }).click({ timeout: 60_000 });
+  await main.getByRole('button', { name: 'notes.txt', exact: true }).click();
+  const line = main.getByRole('button', { name: /from the AI/ }).first();
+  await line.focus();
+  await page.keyboard.press('Enter');
+  await main.getByLabel('Note sur ces lignes').fill('dis-le en français');
+  await page.keyboard.press('Enter');
+  await expect(main.getByText('dis-le en français')).toBeVisible();
+  await accessible(page);
+  await main.getByRole('button', { name: 'Envoyer les notes' }).click();
+  // the follow-up is done, and its message shows the file and the note
+  await expect(main.getByText('dis-le en français').first()).toBeVisible();
+  const review = main.getByRole('button', { name: 'Relire les changements' }).last();
+  await expect(review).toBeVisible({ timeout: 60_000 });
+
+  await main.getByRole('button', { name: /^Appliquer \(\d+\)/ }).click();
+  await main.getByRole('button', { name: 'Commiter', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Commiter les fichiers appliqués' });
+  await dialog.getByLabel('Message').fill('Ajoute les notes');
+  await accessible(page);
+  await dialog.getByRole('button', { name: 'Commiter', exact: true }).click();
+  await expect(main.getByText(/^Commité : [0-9a-f]+ sur /)).toBeVisible({ timeout: 30_000 });
+  expect(git('log', '-1', '--format=%s').trim()).toBe('Ajoute les notes');
+  const committed = git('show', '--name-only', '--format=', 'HEAD').split('\n');
+  expect(committed).toContain('notes.txt');
+  expect(committed).not.toContain('mine.txt');
+  // what the person had staged still is
+  expect(git('diff', '--cached', '--name-only').trim()).toBe('mine.txt');
 });
 
 test('reads well in dark mode and in Arabic', async () => {

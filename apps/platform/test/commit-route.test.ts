@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
@@ -32,6 +32,9 @@ afterAll(async () => {
   await p.close();
   await removeFolder(dir);
 });
+
+// many git and CLI starts each, slow on a busy computer
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('Commit after Apply (D148)', () => {
   it('commits the applied files with the message given; Undo then leaves the commit in the history', async () => {

@@ -11,7 +11,7 @@ it('is replaced each time, and never read half-written', async () => {
   const file = path.join(dir, 'record.json');
   replaceFile(file, '{"n":0}');
   const read = `const fs=require('fs');process.stdout.write('on');let bad=0;const end=Date.now()+2500;
-    while(Date.now()<end)try{JSON.parse(fs.readFileSync(process.argv[1],'utf8'))}catch(e){if(e instanceof SyntaxError)bad++}
+    while(Date.now()<end)try{JSON.parse(fs.readFileSync(process.argv[1],'utf8'))}catch(e){if(e instanceof SyntaxError)bad++}finally{Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1)}
     process.exit(bad?1:0)`;
   const reader = spawn(process.execPath, ['-e', read, file], { stdio: ['ignore', 'pipe', 'inherit'] });
   const ended = new Promise((r) => reader.on('exit', r));

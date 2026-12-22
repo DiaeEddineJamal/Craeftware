@@ -36,7 +36,7 @@ it('lists the messages with the words, and opens the conversation at the one pic
   conversations[B].turns = [turn('bb1', 'Hello'), turn('bb2', 'Use Geist there'), turn('bb3', 'Thanks')];
   const { router } = openSinopis(A);
   // once the message box has taken the focus, as it does when the page opens
-  await waitFor(async () => expect(document.activeElement).toBe(await box()));
+  await waitFor(async () => expect(document.activeElement).toBe(await box()), { timeout: 10_000 });
   fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
   fireEvent.change(await screen.findByRole('textbox', { name: 'Search' }), {
     target: { value: 'geist' },

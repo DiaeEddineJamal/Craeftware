@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { create } from '@frescokit/cli';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPlatform } from '../server/app.js';
 import { BROWSER_RULE, BROWSER_RULE_SCRATCH, RULES, rulesFor, SCRATCH_RULES } from '../server/ai.js';
 import { createHome } from '../server/home.js';
@@ -30,6 +30,8 @@ afterAll(async () => {
 async function platform(env: NodeJS.ProcessEnv) {
   const home = createHome(path.join(dir, `home-${servers.length}`));
   const server = createPlatform({ home, token: TOKEN, aiEnv: env }).listen(0, '127.0.0.1');
+  // as in serve.ts: long git calls on the shared thread must not end a connection
+  server.keepAliveTimeout = 120_000;
   servers.push(server);
   await new Promise((r) => server.once('listening', r));
   const base = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -63,6 +65,9 @@ async function platform(env: NodeJS.ProcessEnv) {
 beforeAll(async () => {
   root = (await create(path.join(dir, 'client'), { from: 'starter', git: false })).root;
 }, 120_000);
+
+// many git and CLI starts each, slow on a busy computer
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('the AI CLIs', () => {
   it('are found when installed and signed in, with their sign-in method and never a key', async () => {

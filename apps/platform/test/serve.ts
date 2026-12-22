@@ -21,6 +21,8 @@ export async function serve(
   const fake = fakeAiEnv();
   const app = createPlatform({ home, token: TOKEN, aiEnv: { ...fake.env, ...env }, ...rest });
   const server: Server = app.listen(0, '127.0.0.1');
+  // the tests share the server's thread: its long git calls must not end a connection about to be used again
+  server.keepAliveTimeout = 120_000;
   await new Promise((r) => server.once('listening', r));
   const base = `http://localhost:${(server.address() as AddressInfo).port}/api`;
   const api = async (p: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') => {

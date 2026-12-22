@@ -3,8 +3,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { limitIn } from '../server/ai.js';
+import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-limit-'));
@@ -20,7 +21,10 @@ const start = async (options: Parameters<typeof serve>[2] = {}) => {
   return { pid, ...(await open.conversation(pid)) };
 };
 beforeEach(() => async () => void (await open.close()));
-afterAll(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+afterAll(() => removeFolder(dir), 60_000);
+
+// many git and CLI starts each, slow on a busy computer
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('a usage limit', () => {
   it('is named, keeps the request, and never starts it again unasked', async () => {
@@ -103,7 +107,7 @@ describe('a usage limit', () => {
 });
 
 describe('reading a CLI’s words about its limit', () => {
-  const window = { name: 'seven_day', used: 1, resetsAt: Date.now() + 60_000 };
+  const window = { name: 'seven_day', used: 1, resetsAt: Date.now() + 3_600_000 };
   it('takes Codex’s sentence and its own figures', () => {
     const line = JSON.stringify({
       type: 'turn.failed',

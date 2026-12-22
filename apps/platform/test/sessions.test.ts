@@ -70,6 +70,7 @@ beforeAll(async () => {
     CLAUDE_CONFIG_DIR: path.join(dir, 'claude-home'),
   };
   server = createPlatform({ home: createHome(home), token: TOKEN, aiEnv: env }).listen(0, '127.0.0.1');
+  server.keepAliveTimeout = 120_000;
   await new Promise((r) => server.once('listening', r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
   pid = (await api('/projects', { path: root })).id;

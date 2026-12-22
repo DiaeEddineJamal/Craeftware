@@ -1729,7 +1729,7 @@ export function createPlatform({
    * A message while the AI works (steering, D116): Claude Code gets it at once and carries on; Codex,
    * which takes its input once, gets it as the next turn of the same run.
    */
-  api.post('/projects/:id/conversations/:cid/steer', (req, res) => {
+  api.post('/projects/:id/conversations/:cid/steer', async (req, res) => {
     const pid = req.params.id!;
     const cid = req.params.cid!;
     projectRoot(pid);
@@ -1740,6 +1740,8 @@ export function createPlatform({
     const note = typeof req.body?.note === 'string' ? req.body.note : '';
     if (note.length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
     const { files, attached } = attachmentsOf(pid, req.body);
+    if (live.runId) await ai.ready(live.runId);
+    if (running.get(`${pid}:${cid}`) !== live) throw new AiError(409, 'ai_not_running');
     const now = live.runId ? ai.steer(live.runId, note + text, files) : false;
     if (!now) {
       // after the ones already waiting, in the order they were sent, and before any hand-over
