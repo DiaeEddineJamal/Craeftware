@@ -61,6 +61,23 @@ isn't there, and "view on the site" links to the published page.
 | `fk:page-link`   | none                                                                                                                                        | A link of the page was clicked: links are off while editing.                                     |
 | `fk:pv-scroll`   | `y`                                                                                                                                         | Preview frames report their scroll, so a reload keeps the position.                              |
 
+## Blocks, videos and maps
+
+FrescoKit ships no front-end code: a client's site draws the blocks itself. `BLOCKS.md` in
+`@frescokit/schema` gives, for each block and for the page header, the data it receives and an accessible
+HTML example.
+
+- **Nothing of another company loads before the visitor asks for it** (law 09-08). A YouTube or Vimeo
+  video and the `map` block's `embed` send the visitor's IP address to that company. The site first shows
+  its own picture, or a plain panel, with a button that names the company; the frame is created on that click.
+  This click-to-load is the site's responsibility: the API gives the address and cannot enforce it. The address
+  and the link to directions are shown without any consent.
+- **Automatic playback** is for files only: muted, with a pause button, and not at all when the visitor
+  prefers reduced motion (the still picture is shown).
+- An unknown block type is skipped, never an error: a site may be older than the back office.
+- In the live canvas, `fk:edit` reaches the items of the new blocks too (`items.2.title`). Only plain texts are
+  typed in the page; formatted ones (`faq` answers) are edited in the back office's panel.
+
 ## For a client's front end
 
 1. Read `fk-draft` and pass it to every public request as `draft`, uncached (Legacy does it in a
@@ -68,3 +85,5 @@ isn't there, and "view on the site" links to the published page.
 2. Serve `previewRoute` (Legacy: `/apercu`) for unsaved new pages.
 3. Optionally, mount the live canvas when framed with `fk-edit` (Legacy: `components/custom/EditCanvas.tsx`
    in `clients/legacy/front`, loaded only then).
+4. Draw the blocks and the header's video from `BLOCKS.md` (`@frescokit/schema`). Until the site draws the ready-made
+   blocks, set `builder: { blocks: BASIC_BLOCKS }` in the site definition.

@@ -28,15 +28,18 @@ Each package builds with `tsc -b` to `dist/`, and `@frescokit/admin` with Vite (
 
 Stack-neutral and free of I/O: it runs in the API, the back office and the site.
 
-| File                 | What                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `fields.ts`          | The 15 field types, the `f.*` helpers, labels (`Label` = a string or a per-language map).                                |
-| `locales.ts`         | Languages: which fields are localized, `normalizeFields` (to store), `resolveFields` (to read), `negotiateLocale`.       |
-| `site.ts`            | `defineSite()`: validates a site definition (pages, collections, settings, forms, brand, languages) and returns lookups. |
-| `messages.ts`        | `createTranslate`: message catalogues with fallback to English.                                                          |
-| `privacy.ts`         | Privacy settings for forms and the site (law 09-08), their checks, the sensitive-field check.                            |
-| `util.ts`, `text.ts` | Unicode `slugify`, `withDefaults`, plain text and search normalization.                                                  |
-| `builder/`           | The page builder: block, layout and template definitions, document cleaning, routes, form blocks.                        |
+| File                   | What                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `fields.ts`            | The 15 field types, the `f.*` helpers, labels (`Label` = a string or a per-language map).                                |
+| `locales.ts`           | Languages: which fields are localized, `normalizeFields` (to store), `resolveFields` (to read), `negotiateLocale`.       |
+| `site.ts`              | `defineSite()`: validates a site definition (pages, collections, settings, forms, brand, languages) and returns lookups. |
+| `messages.ts`          | `createTranslate`: message catalogues with fallback to English.                                                          |
+| `privacy.ts`           | Privacy settings for forms and the site (law 09-08), their checks, the sensitive-field check.                            |
+| `util.ts`, `text.ts`   | Unicode `slugify`, `withDefaults`, plain text and search normalization.                                                  |
+| `builder/`             | The page builder: block, layout and template definitions, document cleaning, routes, form blocks.                        |
+| `builder/blocks.ts`    | The ready-made blocks in four groups. What each one holds, with an HTML example for the site, is in `BLOCKS.md`.         |
+| `builder/templates.ts` | The pages to start from, with sample text in the page's language.                                                        |
+| `video.ts`             | What a video address is: a file, YouTube or Vimeo.                                                                       |
 
 A **site definition** is everything client-specific: pages (with sections of fields), collections, settings documents, form types, brand and languages. Nothing client-specific lives in the packages.
 
