@@ -7,6 +7,8 @@ Newest first. The CLI's version is the FrescoKit version a project's `core/manif
 - **Drafts and Publish** on Express, Nest and Spring Boot alike: read the API's notes.
 - Nest: the generated services and controllers have `publish`, `unpublish` and `discard`. A service that overrides `update` keeps running on each save; override `publish` too for a check that matters only when an item goes on the site.
 - Spring Boot: `CollectionService` has `publish`, `unpublish` and `discard`; `beforeSave` runs for a draft (`published()` false) and again on Publish, `afterSave` not for a draft of an item on the site. `ModuleKit` has the transactions (`tx()`).
+- New projects have a video in the hero of their home page, beside the image. An existing project adds the field itself: `custom/site/` is the client's.
+- `CLAUDE.md` names the one case in which `core/` may be edited, in Sinopis.
 - New projects declare the links of their menu and footer as address fields.
 - To do: `frescokit upgrade --yes`, then `npm install` and `npm run build`. The database is migrated at the next start.
 

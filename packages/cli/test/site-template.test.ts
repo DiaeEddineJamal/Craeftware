@@ -44,6 +44,10 @@ describe('the wizard’s site definitions', () => {
     expect(site.pages.map((p) => p.slug)).toEqual(['home', 'contact']);
     expect(site.collections.map((c) => c.name)).toEqual(['news']);
     expect(site.forms.map((f) => f.type)).toEqual(['contact', 'newsletter']);
+    // the home page's hero takes an image or a video
+    const hero = site.pages[0]!.sections[0]!;
+    expect(hero.fields.map((x) => x.type)).toEqual(['text', 'textarea', 'image', 'video', 'link']);
+    expect(site.pages[0]!.defaults.hero.video).toMatchObject({ src: '', playback: 'auto', loop: true });
     expect(site.settings.map((s) => s.key)).toEqual(['site', 'header', 'footer']);
     expect(site.settingsDef('header')!.defaults.nav).toHaveLength(2);
     expect(site.brand).toEqual({

@@ -16,6 +16,7 @@ Newest first. Each version says what changed and what a client project must do.
 - **Previews**: `POST /preview` replaces `/pages/:slug/draft` and `/custom-pages/preview`, for pages, items, settings and built pages. The public API takes `?draft=<token>` on `/bootstrap`, `/pages/:slug`, `/collections/:name` and `/collections/:name/:slug`, answers in the language edited when the request names none, and forbids caching.
 - **Links to built pages** go where the site's own menu and footer hold links: a flat list of footer links works, not only columns.
 - `GET /links`: what the back office's link picker offers.
+- **Built pages** start in their own language: a template's sample text is written in it. `GET /schema` gives each template's `header` and `outline` (the blocks it is made of).
 - To do: check hooks that relied on `page.afterSave` or `settings.afterSave` at each save, and scripts that write content. In the site's front end, pass `fk-draft` on to every public request as `draft`, and show the language in `fk-locale` (docs/preview-protocol.md).
 
 ## 0.9.0

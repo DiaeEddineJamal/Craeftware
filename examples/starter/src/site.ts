@@ -27,6 +27,17 @@ export const site = defineSite({
             f.text('title', { fr: 'Titre', en: 'Title', ar: 'العنوان' }),
             f.textarea('lead', { fr: 'Accroche', en: 'Lead', ar: 'المقدمة' }),
             f.image('image', { fr: 'Image', en: 'Image', ar: 'الصورة' }),
+            f.video(
+              'video',
+              { fr: 'Vidéo', en: 'Video', ar: 'الفيديو' },
+              {
+                help: {
+                  fr: 'Affichée à la place de l’image, qui reste son image fixe.',
+                  en: 'Shown in place of the image, which stays as its still picture.',
+                  ar: 'يظهر مكان الصورة، التي تبقى صورته الثابتة.',
+                },
+              },
+            ),
             f.link('cta', { fr: 'Bouton', en: 'Button', ar: 'الزر' }),
           ],
         },
@@ -48,6 +59,7 @@ export const site = defineSite({
             ar: 'موقع FrescoKit بثلاث لغات.',
           },
           image: { src: '', alt: '' },
+          video: { src: '', poster: '', alt: '', playback: 'auto', loop: true },
           cta: { label: { fr: 'Nous écrire', en: 'Contact us', ar: 'راسلونا' }, href: '/contact' },
         },
         news: { title: { fr: 'Dernières nouvelles', en: 'Latest news', ar: 'آخر الأخبار' }, items: [] },

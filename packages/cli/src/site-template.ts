@@ -80,6 +80,13 @@ export function siteSource(o: SiteOptions): string {
             f.text('title', ${L({ fr: 'Titre', en: 'Title', ar: 'العنوان' })}),
             f.textarea('lead', ${L({ fr: 'Accroche', en: 'Lead', ar: 'المقدمة' })}),
             f.image('image', ${L({ fr: 'Image', en: 'Image', ar: 'الصورة' })}),
+            f.video('video', ${L({ fr: 'Vidéo', en: 'Video', ar: 'الفيديو' })}, {
+              help: ${L({
+                fr: 'Affichée à la place de l’image, qui reste son image fixe.',
+                en: 'Shown in place of the image, which stays as its still picture.',
+                ar: 'يظهر مكان الصورة، التي تبقى صورته الثابتة.',
+              })},
+            }),
             f.link('cta', ${L({ fr: 'Bouton', en: 'Button', ar: 'الزر' })}),
           ],
         },${
@@ -101,6 +108,7 @@ export function siteSource(o: SiteOptions): string {
           title: ${L({ fr: 'Bienvenue', en: 'Welcome', ar: 'أهلا وسهلا' })},
           lead: '',
           image: { src: '', alt: '' },
+          video: { src: '', poster: '', alt: '', playback: 'auto', loop: true },
           cta: { label: '', href: '' },
         },${has('news') ? `\n        news: { title: ${L({ fr: 'Dernières nouvelles', en: 'Latest news', ar: 'آخر الأخبار' })}, items: [] },` : ''}
       },
