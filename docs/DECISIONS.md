@@ -1543,3 +1543,10 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Signing in:** the version keeps the project's administrator and session secret. Cookies are shared between ports of `localhost`, so another secret would sign the person out of the project itself.
 - **Alternatives:** ending the project's connections to copy its database while it runs (can break the running project); an empty database (nothing to look at); building in the working copy (its output would show as the AI's changes, and Windows would hold the folder on Discard).
 - **Decided by:** Luzi (plan approved 2026-12-21); details by Claude, open to review.
+
+## D152. Longer messages, and large pastes attached
+
+- **What:** a message holds 20,000 characters, on the page and on the server (Enter, steering and hand-overs alike). A pasted text of more than 4,000 characters or 80 lines becomes an attached text file; its card opens it, puts it back in the message when it fits, or removes it. If it cannot be attached it goes in the box, so nothing is lost.
+- **Tokens:** an attached paste is sent as a path, which the AI reads as far as it needs. When earlier requests are told again to the other AI (D105, D141), each is cut at 4,000 characters, as long as it could be before.
+- **Notes sent before a message** (the code of diff notes, an annotated page) have their own limit of 100,000 characters, so they no longer eat into the message's.
+- **Decided by:** Luzi (plan approved 2026-12-21); the figures by Claude, open to review.

@@ -262,6 +262,19 @@ describe('two AIs in one conversation', () => {
   });
 });
 
+describe('a long message (D152)', () => {
+  it('goes whole to the AI asked, and shortened when the other AI is told of it', async () => {
+    const cid = await conversation();
+    const long = `long one ${'z'.repeat(15_000)} the end`;
+    await turn(cid, 'claude', long);
+    expect(last(cid, 'claude')).toContain('the end');
+    await turn(cid, 'codex', 'next');
+    expect(last(cid, 'codex')).toContain('zzz… (cut here)');
+    expect(last(cid, 'codex')).not.toContain('the end');
+    expect((await api(at(cid, '/turns'), { cli: 'claude', prompt: 'z'.repeat(20_001) })).error).toBe('ai_prompt');
+  });
+});
+
 describe('a turn that did not end well', () => {
   it('stopped: its session goes on, told that it was stopped and what is left of its work', async () => {
     const cid = await conversation();

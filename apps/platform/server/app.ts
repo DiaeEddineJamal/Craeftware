@@ -24,7 +24,7 @@ import {
   projectName,
   type SiteOptions,
 } from '@frescokit/cli';
-import { AiError, createAi, type CliName } from './ai.js';
+import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type CliName } from './ai.js';
 import {
   contextFor,
   contextOf,
@@ -925,6 +925,13 @@ export function createPlatform({
     fs.copyFileSync(f!, target);
     res.json({ path: rel });
   });
+  /** A text pasted large enough to be attached (D152), to read again or put back in the message. */
+  api.get('/projects/:id/atelier/pasted/:file', (req, res) => {
+    projectRoot(req.params.id!);
+    const f = uploads.file(req.params.id!, req.params.file!);
+    if (!f || !f.endsWith('.txt')) fail404();
+    res.json({ text: fs.readFileSync(f!, 'utf8') });
+  });
   /** A file attached to an Atelier message (D116): the body, named by ?name. */
   api.post('/projects/:id/atelier/uploads', express.raw({ type: () => true, limit: '26mb' }), (req, res) => {
     projectRoot(req.params.id!);
@@ -1264,6 +1271,7 @@ export function createPlatform({
   });
   api.delete('/projects/:id/conversations/:cid', async (req, res) => {
     projectRoot(req.params.id!);
+    await versions.end(`${req.params.id!}:${req.params.cid!}`);
     checking.get(`${req.params.id!}:${req.params.cid!}`)?.();
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     const c = conversations.remove(req.params.id!, req.params.cid!);
@@ -1271,7 +1279,6 @@ export function createPlatform({
     if (live) {
       live.steps.length = 0;
       if (live.runId) ai.cancel(live.runId);
-    await versions.end(`${req.params.id!}:${req.params.cid!}`);
     } else if (c.run) ai.discard(c.run);
     if (c.undo) ai.dropUndo(c.undo.id);
     res.json({ ok: true });
@@ -1343,7 +1350,8 @@ export function createPlatform({
     const lead = /^\s*@(claude|codex)\b/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined;
     const first = (lead ?? cli) as CliName;
     // one run per conversation (D130): others on the same project go side by side
-    await ai.check(root, first, preface + prompt, `${pid}:${cid}`);
+    if (preface.length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
+    await ai.check(root, first, prompt, `${pid}:${cid}`);
     // checks at work in this conversation's copy give way to the new request (D135)
     checking.get(`${pid}:${cid}`)?.();
     const picks = (req.body?.choices ?? {}) as Partial<
@@ -1391,6 +1399,7 @@ export function createPlatform({
     // what is running in this conversation, for messages sent meanwhile (steering, D116)
     const live: Running = { steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id };
     running.set(`${pid}:${cid}`, live);
+    versions.pause(`${pid}:${cid}`);
     const job = jobs.start('ai', async (log) => {
       let runFrom = before.run;
       let result: Awaited<ReturnType<typeof ai.run>> | null = null;
@@ -1399,7 +1408,6 @@ export function createPlatform({
       for (let n = 0; steps.length; n++) {
         const step = steps.shift()!;
         if (n > 0 && !step.mine && ++handed > 4) continue;
-    versions.pause(`${pid}:${cid}`);
         const turn = n === 0 ? firstTurn : begin(step);
         Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
         if (n > 0) {
@@ -1524,21 +1532,21 @@ export function createPlatform({
             c.run = kept;
           });
           running.delete(`${pid}:${cid}`);
+          versions.resume(`${pid}:${cid}`);
           gone(kept);
           throw e;
         }
       }
       running.delete(`${pid}:${cid}`);
+      versions.resume(`${pid}:${cid}`);
       gone(result?.run);
       return { ...result!, turn: firstTurn.id };
     });
-          versions.resume(`${pid}:${cid}`);
     live.job = job.id;
     res.json({ job: job.id, turn: firstTurn.id });
   });
   /**
    * A message while the AI works (steering, D116): Claude Code gets it at once and carries on; Codex,
-      versions.resume(`${pid}:${cid}`);
    * which takes its input once, gets it as the next turn of the same run.
    */
   api.post('/projects/:id/conversations/:cid/steer', (req, res) => {
@@ -1546,10 +1554,11 @@ export function createPlatform({
     const cid = req.params.cid!;
     projectRoot(pid);
     const text = String(req.body?.text ?? '').trim();
-    if (!text || text.length > 4000) throw new AiError(400, 'ai_prompt');
+    if (!text || text.length > MAX_PROMPT) throw new AiError(400, 'ai_prompt');
     const live = running.get(`${pid}:${cid}`);
     if (!live) throw new AiError(409, 'ai_not_running');
     const note = typeof req.body?.note === 'string' ? req.body.note : '';
+    if (note.length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
     const { files, attached } = attachmentsOf(pid, req.body);
     const now = live.runId ? ai.steer(live.runId, note + text, files) : false;
     if (!now) {
@@ -1571,6 +1580,8 @@ export function createPlatform({
   api.post('/projects/:id/conversations/:cid/apply', async (req, res) => {
     const pid = req.params.id!;
     const root = projectRoot(pid);
+    idle(pid, req.params.cid!);
+    await versions.end(`${pid}:${req.params.cid!}`);
     const c = conversations.get(pid, req.params.cid!);
     idle(pid, c.id);
     if (!c.run) throw new AiError(404, 'ai_run_unknown');
@@ -1580,8 +1591,6 @@ export function createPlatform({
     const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
     // a module the AI wrote reaches the back office through the modules index (D116)
     // only in a template project: a project from scratch may have its own custom/modules/ (D126)
-    idle(pid, req.params.cid!);
-    await versions.end(`${pid}:${req.params.cid!}`);
     if (entry(pid).kind !== 'scratch' && out.applied.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f))) {
       const index = path.join(root, 'custom', 'modules', 'index.ts');
       const now = () => (fs.existsSync(index) ? fs.readFileSync(index) : null);
@@ -1647,6 +1656,8 @@ export function createPlatform({
   api.post('/projects/:id/conversations/:cid/discard', async (req, res) => {
     const pid = req.params.id!;
     projectRoot(pid);
+    idle(pid, req.params.cid!);
+    await versions.end(`${pid}:${req.params.cid!}`);
     const c = conversations.get(pid, req.params.cid!);
     idle(pid, c.id);
     checking.get(`${pid}:${c.id}`)?.();
@@ -1654,17 +1665,6 @@ export function createPlatform({
     settle(pid, c.id, 'discarded');
     res.json({ ok: true });
   });
-  /**
-   * The project's checks in the conversation's working copy (D135), from the review before Apply: its
-    idle(pid, req.params.cid!);
-    await versions.end(`${pid}:${req.params.cid!}`);
-   * check command through the project's shell, within ten minutes, as a job whose lines are the output.
-   * The job ends with whether they passed, the last lines, and whether a failure looks like a copy without
-   * its dependencies (`missing`, said in the review when the project has no setup command).
-   */
-  api.post('/projects/:id/conversations/:cid/checks', (req, res) => {
-    const pid = req.params.id!;
-    const cid = req.params.cid!;
   /**
    * The AI's version, run before Apply (D151): its state, start, stop. Refused with the reason, in the
    * page's words, on a hosted database, while the project itself runs (`stopRun` stops it first), and the
@@ -1709,6 +1709,15 @@ export function createPlatform({
     await versions.end(`${req.params.id!}:${req.params.cid!}`);
     res.json({ ok: true });
   });
+  /**
+   * The project's checks in the conversation's working copy (D135), from the review before Apply: its
+   * check command through the project's shell, within ten minutes, as a job whose lines are the output.
+   * The job ends with whether they passed, the last lines, and whether a failure looks like a copy without
+   * its dependencies (`missing`, said in the review when the project has no setup command).
+   */
+  api.post('/projects/:id/conversations/:cid/checks', (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
     projectRoot(pid);
     const settings = effectiveFor(home.read(), entry(pid));
     const command = settings.checkCommand;

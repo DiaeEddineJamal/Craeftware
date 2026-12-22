@@ -198,9 +198,12 @@ export function contextFor(
 ): string {
   const done = turns.filter((t) => t.outcome !== 'working');
   if (!done.length) return '';
+  // an earlier message is told again no longer than it could be before messages grew (D152)
+  const brief = (text: string) => (text.length > 4000 ? `${text.slice(0, 4000)}… (cut here)` : text);
   const block = (t: Turn, n: number, whole: boolean) => {
-    const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${t.prompt}`];
-    for (const s of t.steered ?? []) lines.push(`   Added while it worked: ${typeof s === 'string' ? s : s.text}`);
+    const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${brief(t.prompt)}`];
+    for (const s of t.steered ?? [])
+      lines.push(`   Added while it worked: ${brief(typeof s === 'string' ? s : s.text)}`);
     if (whole && t.said.length) lines.push(`   Answer: ${t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
     if (t.files.length) lines.push(`   Files changed: ${t.files.map((f) => f.path).join(', ')} (${fate(t)})`);
     else lines.push(`   No files changed (${fate(t)}).`);

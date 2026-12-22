@@ -58,7 +58,10 @@ export class AiError extends Error {
 }
 
 const SKIP = new Set(['node_modules', 'dist', '.git', 'uploads']);
-const MAX_PROMPT = 4000;
+/** The most characters in a message (D152); the page's box stops there too (Paste.tsx). */
+export const MAX_PROMPT = 20_000;
+/** The most in what goes before it: the code of notes on a diff (D150), what was picked on a page (D124). */
+export const MAX_NOTE = 100_000;
 /** What an AI says in one go, at most. */
 const MAX_SAID = 40_000;
 /** Between two pieces of the words being written, in ms (D149). */
@@ -1827,9 +1830,6 @@ export function createAi(
       return run && !run.child && !run.stopSetup ? (run.changes ??= changes(run)) : null;
     },
 
-    /** Whether another platform on the same home folder is at work on it now (D138). */
-    elsewhere(id: string) {
-      const r = readRun(id);
     /** What git shows as changed in the copy, before the AI's version runs in it (D151). */
     marksOf(id: string): string[] | null {
       const run = runOf(id);
@@ -1844,6 +1844,9 @@ export function createAi(
       saveRun(run, { working: false });
     },
 
+    /** Whether another platform on the same home folder is at work on it now (D138). */
+    elsewhere(id: string) {
+      const r = readRun(id);
       return !!r && elsewhere(r);
     },
 

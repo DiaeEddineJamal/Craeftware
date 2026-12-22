@@ -85,6 +85,8 @@ import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
+import { isLargePaste, MAX_MESSAGE, PasteDialog, pasteFile } from '@/workspace/Paste';
+import { useTryVersion, VersionButton } from '@/workspace/Version';
 import { NotedDiff, NotesBar, useDiffNotes } from '@/workspace/DiffNotes';
 
 export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
@@ -363,12 +365,12 @@ export function AiPage() {
                         // changes reached the project: an open browser shows them (D115)
                         setApplied((n) => n + 1);
                       }}
-                    />
-                  </div>
                       onBrowser={() => {
                         localStorage.setItem('fk-atelier-browser', 'open');
                         setBrowserOpen(true);
                       }}
+                    />
+                  </div>
                 )}
                 {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
                 {browserOpen || terminalOpen ? (
@@ -399,9 +401,9 @@ export function AiPage() {
                       const browser = browserOpen ? (
                         <BrowserPanel
                           projectId={p.id}
+                          cid={cid}
                           scratch={p.kind === 'scratch'}
                           expanded={browserWide}
-                          cid={cid}
                           onExpand={() => setBrowserWide((w) => !w)}
                           onClose={() => {
                             setBrowserWide(false);
@@ -445,9 +447,9 @@ export function Session({
   cid,
   clis,
   onApplied,
+  onBrowser = () => {},
   asks = [],
   onAsked,
-  onBrowser = () => {},
   scratch = false,
 }: {
   projectId: string;
@@ -456,10 +458,10 @@ export function Session({
   cid?: string;
   clis: Cli[];
   onApplied?(): void;
-  asks?: Ask[];
-  onAsked?(id: string): void;
   /** Opens Sinopis's browser, where the AI's version shows (D151). */
   onBrowser?(): void;
+  asks?: Ask[];
+  onAsked?(id: string): void;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -487,6 +489,18 @@ export function Session({
   const attachFiles = useAttachFiles(projectId);
   const addFiles = (files: FileList | File[]) => void attachFiles(files).catch((e) => toast.error(t(errorKey(e))));
   const drop = useFileDrop(addFiles);
+  const attachPaste = (pasted: string) => {
+    const n = (attachments?.items.filter((a) => a.kind === 'file' && a.pasted).length ?? 0) + 1;
+    void uploadAttachments(projectId, [pasteFile(pasted, n)])
+      .then(([a]) => a?.kind === 'file' && attachments?.add({ ...a, pasted: true }))
+      .catch((e) => {
+        // not lost: in the box after all, as far as it goes
+        updateDraft(draft, (d) => ({ text: (d.text + pasted).slice(0, MAX_MESSAGE) }));
+        toast.error(t(errorKey(e)));
+      });
+  };
+  /** The pasted text open to be read (D152). */
+  const [opened, setOpened] = useState<Attachment | null>(null);
   // the skills, as Prompt Input's slash commands (D133): a skill picked from / stays in the text, highlighted,
   // as in Claude; the request starts with it (D116)
   const skillCommands: PromptCommand[] = (skills.data?.[cli] ?? []).map((x) => ({
@@ -778,6 +792,7 @@ export function Session({
       })
       .catch((e) => toast.error(t(errorKey(e))));
 
+  const version = useTryVersion(projectId, cid, onBrowser);
   const review = c?.review ?? null;
   // a core change waits for a deliberate tick (D116): it is allowed, but an upgrade replaces it
   const picked =
@@ -792,7 +807,6 @@ export function Session({
           description: r.merged.length ? t('ai_applied_merged', { n: r.merged.length }) : undefined,
         });
         onApplied?.();
-  const version = useTryVersion(projectId, cid, onBrowser);
         for (const key of ['files', 'file', 'project', 'modules'])
           void qc.invalidateQueries({ queryKey: [key, projectId] });
         setReviewing(false);
@@ -856,6 +870,7 @@ export function Session({
     return (
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {conflictDialog}
+        {version.dialog}
         <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
           <Button variant="ghost" size="sm" onClick={() => setReviewing(false)}>
             {t('ai_back_to_conv')}
@@ -864,13 +879,13 @@ export function Session({
             <h2 className="font-medium">{t('ai_review')}</h2>
             <p className="text-sm text-muted-foreground">{t('ai_review_lead')}</p>
           </div>
+          <VersionButton version={version} onOpen={onBrowser} />
           <Button variant="outline" onClick={discard}>
             {t('ai_discard')}
           </Button>
           <Button onClick={() => apply()} disabled={!picked.size}>
             {t('ai_apply', { n: picked.size })}
           </Button>
-        {version.dialog}
         </div>
         {/* the project's checks in this copy, before Apply (D135), once a check command is set */}
         {forge.effective.checkCommand && cid ? (
@@ -879,7 +894,6 @@ export function Session({
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-80 md:overflow-y-auto md:border-e md:border-b-0">
             {review.changes.map((x) => (
-          <VersionButton version={version} onOpen={onBrowser} />
               <li key={x.path} className={cn('grid gap-1 rounded-lg px-2 py-2', file === x.path && 'bg-accent')}>
                 <div className="flex items-center gap-2">
                   <Checkbox
@@ -1061,8 +1075,28 @@ export function Session({
           <AppliedCard projectId={projectId} cid={cid} undo={c.undo} onUndo={undo} onCommitted={committed} />
         ) : null}
         <div ref={bottom} />
+        {version.dialog}
       </MessageScroller>
 
+      {opened ? (
+        <PasteDialog
+          projectId={projectId}
+          upload={opened.upload}
+          name={opened.name}
+          room={MAX_MESSAGE - prompt.length - 1}
+          onClose={() => setOpened(null)}
+          onRemove={() => {
+            attachments?.remove(opened.id);
+            setOpened(null);
+          }}
+          onText={(pasted) => {
+            updateDraft(draft, (d) => ({ text: d.text.trim() ? `${d.text}\n${pasted}` : pasted }));
+            attachments?.remove(opened.id);
+            setOpened(null);
+            requestAnimationFrame(() => box.current?.focus());
+          }}
+        />
+      ) : null}
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
         {/* typing @ offers the two AIs, above the box (D116) */}
@@ -1072,10 +1106,9 @@ export function Session({
         <PromptInput
           textareaRef={box}
           // what is attached sits inside the box, above the text, as in Claude (D116)
-          header={attachments?.items.length ? <AttachmentCards /> : undefined}
+          header={attachments?.items.length ? <AttachmentCards onOpen={setOpened} /> : undefined}
           value={prompt}
           onValueChange={setPrompt}
-        {version.dialog}
           decorate={decorate}
           onSubmit={(text) => {
             if (sending && !job.running) return;
@@ -1093,14 +1126,20 @@ export function Session({
           placeholder={empty ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder') : t('ai_placeholder_followup')}
           aria-label={t('ai_prompt')}
           autoFocus
-          maxLength={4000}
+          maxLength={MAX_MESSAGE}
           onKeyDown={(e) => mentionMenu.onKeyDown(e)}
           // an image pasted into the box is attached, as in Claude
           onPaste={(e) => {
             const files = Array.from(e.clipboardData.files);
             if (files.length) {
               e.preventDefault();
-              addFiles(files);
+              return addFiles(files);
+            }
+            // a large text is attached, to stay out of the way (D152)
+            const pasted = e.clipboardData.getData('text/plain').replace(/\r\n/g, '\n');
+            if (isLargePaste(pasted)) {
+              e.preventDefault();
+              attachPaste(pasted);
             }
           }}
           labels={{

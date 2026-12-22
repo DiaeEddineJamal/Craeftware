@@ -37,7 +37,9 @@ type Annotation = {
   size: number;
   preview?: string;
 };
-export type NewAttachment = { kind: 'file'; name: string; upload: string; size: number; preview?: string } | Annotation;
+export type NewAttachment =
+  // `pasted`: a large text pasted in the box (D152), to open or put back in it
+  { kind: 'file'; name: string; upload: string; size: number; preview?: string; pasted?: true } | Annotation;
 export type Attachment = NewAttachment & { id: string };
 
 type Store = {
@@ -140,7 +142,7 @@ function fileKind(name: string): { icon: typeof File; label: string } {
 }
 
 /** The attachments, as cards above the message box, drawn like Claude's desktop app (D116). */
-export function AttachmentCards() {
+export function AttachmentCards({ onOpen }: { onOpen?(a: Attachment): void }) {
   const { t, locale } = useI18n();
   const store = useAttachments();
   if (!store?.items.length) return null;
@@ -150,7 +152,7 @@ export function AttachmentCards() {
       aria-label={t('br_attachment_remove')}
       onClick={() => store.remove(id)}
       className={cn(
-        'absolute -end-1.5 -top-1.5 grid size-5 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs transition-opacity hover:text-foreground',
+        'absolute -end-1.5 -top-1.5 z-10 grid size-5 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs transition-opacity hover:text-foreground',
         'opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100',
       )}
     >
@@ -170,10 +172,14 @@ export function AttachmentCards() {
           );
         }
         const kind = fileKind(a.name);
+        const pasted = a.kind === 'file' && a.pasted;
         return (
           <div
             key={a.id}
-            className="group relative flex h-16 w-60 shrink-0 items-center gap-3 rounded-xl bg-muted/70 px-2.5"
+            className={cn(
+              'group relative flex h-16 w-60 shrink-0 items-center gap-3 rounded-xl bg-muted/70 px-2.5',
+              pasted && 'hover:bg-muted',
+            )}
           >
             {/* the file's tile: its type's icon, its extension under it */}
             <span className="relative flex h-11 w-9 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border bg-background">
@@ -183,9 +189,20 @@ export function AttachmentCards() {
               </span>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium" title={a.name}>
-                {a.name}
-              </span>
+              {pasted ? (
+                // the whole card opens it
+                <button
+                  type="button"
+                  onClick={() => onOpen?.(a)}
+                  className="block max-w-full truncate rounded-sm text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                >
+                  {t('ai_paste_title')}
+                </button>
+              ) : (
+                <span className="block truncate text-sm font-medium" title={a.name}>
+                  {a.name}
+                </span>
+              )}
               <span className="block truncate text-xs text-muted-foreground">{size(a.size, locale)}</span>
             </span>
             {remove(a.id)}
