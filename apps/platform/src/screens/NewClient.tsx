@@ -563,7 +563,7 @@ export function NewClient() {
                 disabled={!ready || !!following || generate.isPending}
                 onClick={() => generate.mutate()}
               >
-                {running ? (
+                {running || generate.isPending ? (
                   <>
                     <Spinner size={14} className="text-current" />
                     {t('generating')}
