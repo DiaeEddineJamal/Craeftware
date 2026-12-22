@@ -1510,6 +1510,7 @@ In Codex's "after" run, its first answer said it had made the change without mak
   - Two Applies in a row without a commit: a file both wrote is committed with both changes.
   - The modules index Sinopis writes when a module is applied goes with it, since the project does not build without it.
   - Refused, saying what to do: no repository, no name and e-mail for git, no branch (detached HEAD), a merge, rebase or cherry-pick under way, another git program at work. A hook that refuses: its output is shown, the message typed stays, nothing changed. `--no-verify` is never used.
+  - Git is asked about all the files together, and never while the server waits: a first version asked file by file and held everything up for 8 s with two files on a busy Windows computer.
   - The message is the request's first line, or the conversation's title and a line per request. No AI is asked.
 - **Undo after a commit** says first that the files go back and the commit stays in the history: going back is a new change, theirs to commit. History is never rewritten.
 - **Alternatives:** `git commit --only -- <files>` (commits the person's own changes in those files, and unstages theirs); committing on a detached HEAD with a warning (easily lost).

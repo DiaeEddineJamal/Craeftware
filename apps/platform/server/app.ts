@@ -1811,13 +1811,13 @@ export function createPlatform({
    * The Commit button (D148): what a commit of the last Apply would hold and a message for it, then the
    * commit itself, of those files only. Never a push.
    */
-  api.get('/projects/:id/conversations/:cid/commit', (req, res) => {
+  api.get('/projects/:id/conversations/:cid/commit', async (req, res) => {
     const pid = req.params.id!;
     const root = projectRoot(pid);
     const c = conversations.get(pid, req.params.cid!);
     if (!c.undo) throw new AiError(404, 'ai_undo_none');
     const turns = c.turns.filter((t) => c.undo!.turns.includes(t.id));
-    res.json({ ...commitPlan(root, ai.appliedFiles(root, c.undo.id)), message: commitMessage(c.title, turns) });
+    res.json({ ...(await commitPlan(root, ai.appliedFiles(root, c.undo.id))), message: commitMessage(c.title, turns) });
   });
   api.post('/projects/:id/conversations/:cid/commit', async (req, res) => {
     const pid = req.params.id!;

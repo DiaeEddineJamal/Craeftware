@@ -54,7 +54,7 @@ describe('what a commit after Apply holds', () => {
     write('b.txt', 'mine, not staged\n');
     write('mine.txt', 'untracked\n');
     const files = [applied('a.txt', text({ 1: 'TWO' })), applied('src/new file é.txt', 'new\n')];
-    const plan = commitPlan(root, files);
+    const plan = await commitPlan(root, files);
     expect(plan).toMatchObject({ problem: null, branch: 'main', left: [] });
     expect(plan.files).toEqual([
       { path: 'a.txt', kind: 'changed', edited: false },
@@ -89,11 +89,24 @@ describe('what a commit after Apply holds', () => {
     expect(git('diff', '--name-only').trim()).toBe('');
   });
 
+  it('keeps the server free while git works, however many files', async () => {
+    const files = Array.from({ length: 20 }, (_, i) => applied(`many/${i}.txt`, `${i}\n`));
+    let beats = 0;
+    const heart = setInterval(() => beats++, 5);
+    const plan = await commitPlan(root, files);
+    clearInterval(heart);
+    expect(plan.files.map((f) => f.path)).toEqual(files.map((f) => f.path));
+    expect(beats).toBeGreaterThan(3);
+    const r = await commitApplied(root, files, 'Many');
+    expect(r.files).toHaveLength(20);
+    expect(git('status', '--porcelain').trim()).toBe('');
+  });
+
   it('separates the person’s changes made before the Apply and since', async () => {
     write('a.txt', text({ 7: 'before, mine' }));
     const files = [applied('a.txt', text({ 0: 'ONE', 7: 'before, mine' }))];
     write('a.txt', text({ 0: 'ONE', 3: 'since, mine', 7: 'before, mine' }));
-    expect(commitPlan(root, files).files).toEqual([{ path: 'a.txt', kind: 'changed', edited: true }]);
+    expect((await commitPlan(root, files)).files).toEqual([{ path: 'a.txt', kind: 'changed', edited: true }]);
     await commitApplied(root, files, 'One');
     expect(inHead('a.txt')).toBe(text({ 0: 'ONE' }));
     expect(read('a.txt')).toBe(text({ 0: 'ONE', 3: 'since, mine', 7: 'before, mine' }));
@@ -111,7 +124,7 @@ describe('what a commit after Apply holds', () => {
       applied('secret/x.txt', 'x\n'),
     ];
     fs.rmSync(path.join(root, 'gone.txt'));
-    const plan = commitPlan(root, files);
+    const plan = await commitPlan(root, files);
     expect(plan.files.map((f) => f.path)).toEqual(['b.txt']);
     expect(plan.left).toEqual([
       { path: 'a.txt', reason: 'mixed' },
@@ -157,29 +170,29 @@ describe('what a commit after Apply holds', () => {
 });
 
 describe('when it cannot commit', () => {
-  const problem = () => commitPlan(root, [applied('a.txt', text({ 1: 'TWO' }))]).problem;
+  const problem = async () => (await commitPlan(root, [applied('a.txt', text({ 1: 'TWO' }))])).problem;
 
   it('says so without a repository, on no branch, or in the middle of a merge', async () => {
     git('checkout', '-q', '--detach');
-    expect(problem()).toBe('commit_detached');
+    expect(await problem()).toBe('commit_detached');
     git('checkout', '-q', 'main');
     git('checkout', '--', 'a.txt');
     fs.writeFileSync(path.join(root, '.git', 'MERGE_HEAD'), git('rev-parse', 'HEAD'));
-    expect(problem()).toBe('commit_merging');
+    expect(await problem()).toBe('commit_merging');
     root = path.join(dir, `plain-${++n}`);
     fs.mkdirSync(root);
-    expect(problem()).toBe('commit_no_git');
+    expect(await problem()).toBe('commit_no_git');
     await expect(commitApplied(root, [applied('a.txt', 'x')], 'x')).rejects.toMatchObject({ code: 'commit_no_git' });
   });
 
-  it('says so without a name and e-mail for git', () => {
+  it('says so without a name and e-mail for git', async () => {
     git('config', '--unset', 'user.name');
     git('config', '--unset', 'user.email');
     git('config', 'user.useConfigOnly', 'true');
     const keep = { ...process.env };
     Object.assign(process.env, { GIT_CONFIG_GLOBAL: path.join(dir, 'none'), GIT_CONFIG_NOSYSTEM: '1' });
     try {
-      expect(problem()).toBe('commit_no_identity');
+      expect(await problem()).toBe('commit_no_identity');
     } finally {
       for (const k of ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'])
         if (keep[k] === undefined) delete process.env[k];
@@ -191,7 +204,7 @@ describe('when it cannot commit', () => {
     const files = [applied('a.txt', text({ 1: 'TWO' }))];
     await expect(commitApplied(root, files, '  \n')).rejects.toMatchObject({ code: 'commit_message' });
     git('commit', '-qam', 'by hand');
-    expect(commitPlan(root, files)).toMatchObject({ problem: 'commit_nothing', files: [] });
+    expect(await commitPlan(root, files)).toMatchObject({ problem: 'commit_nothing', files: [] });
   });
 
   it('shows what a refusing hook said, and changes nothing', async () => {
