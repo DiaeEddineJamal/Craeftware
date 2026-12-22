@@ -102,32 +102,27 @@ export function changedFromProject(file: BrandFile, { base, known }: Pick<Identi
 const nothing = (v: unknown) =>
   v === undefined || v === null || v === '' || (typeof v === 'object' && !Object.keys(v).length);
 
+/** `known` false: the site definition was not read yet, so what is under the file's values is not known. */
+type Originals = { base: Brand; saved: BrandFile; known?: boolean };
+
 /**
  * A field given a value by the person. Emptied, it is "none" where the site definition has something, and
- * simply left out where it has nothing. The original value typed again is not a change.
+ * simply left out where it has nothing; not known yet, it is "none", so that it lasts. The original value typed again is not a change.
  */
-export function setField(
-  file: BrandFile,
-  path: Field,
-  value: unknown,
-  o: { base: Brand; saved: BrandFile },
-): BrandFile {
+export function setField(file: BrandFile, path: Field, value: unknown, o: Originals): BrandFile {
   const original = valueAt(o.base, path);
   const before = valueAt(o.saved, path);
   // an identity always has a name: an empty one stays, for the check to say so
   if (path === 'name') return put(file, path, value === original && before === undefined ? undefined : value);
-  if (nothing(value)) return put(file, path, original === undefined && before !== null ? undefined : null);
+  if (nothing(value)) {
+    const under = original !== undefined || (o.known === false && before !== undefined);
+    return put(file, path, under || before === null ? null : undefined);
+  }
   return put(file, path, before === undefined && same(value, original) ? undefined : value);
 }
 
 /** One language of a text; the others stay as they are in effect. */
-export function setText(
-  file: BrandFile,
-  path: Field,
-  lang: keyof UiText,
-  value: string,
-  o: { base: Brand; saved: BrandFile },
-): BrandFile {
+export function setText(file: BrandFile, path: Field, lang: keyof UiText, value: string, o: Originals): BrandFile {
   const all = { ...(effective(file, o.base, path) as UiText | undefined) };
   if (value) all[lang] = value;
   else delete all[lang];

@@ -68,7 +68,7 @@ describe('an install under way', () => {
 
   it('stops, then tries again, on the project’s page', async () => {
     let now = status('running', { lines: ['$ npm install'] });
-    const calls = mount(<ProjectInstall id={ID} />, {
+    const calls = mount(<ProjectInstall id={ID} known />, {
       [`GET /api/installs/${ID}`]: () => [200, now],
       [`DELETE /api/projects/${ID}/install`]: () => {
         now = status('stopped');

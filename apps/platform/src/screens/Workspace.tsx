@@ -212,7 +212,7 @@ export function Workspace() {
           </>
         }
       ></PageHeader>
-      {p.install ? <ProjectInstall id={p.id} /> : null}
+      <ProjectInstall id={p.id} known={!!p.install} />
       <main className="flex min-h-0 flex-1 flex-col">
         <TabsContent value="canvas" className="flex min-h-0 flex-1 flex-col">
           {p.install ? null : !p.site?.ok ? (

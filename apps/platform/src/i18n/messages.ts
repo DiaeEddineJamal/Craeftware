@@ -3130,6 +3130,16 @@ export const messages = {
     en: 'Run the project to start its dev server and open it here.',
     ar: 'شغّل المشروع لبدء خادم التطوير وفتحه هنا.',
   },
+  error_install_stopped: {
+    fr: 'L’installation des dépendances a été arrêtée.',
+    en: 'Installing the dependencies was stopped.',
+    ar: 'أُوقف تثبيت الحزم.',
+  },
+  error_install_elsewhere: {
+    fr: 'Une autre fenêtre de FrescoKit installe déjà ce projet. Attendez qu’elle finisse, ou arrêtez cette installation depuis la page du projet.',
+    en: 'Another FrescoKit window is already installing this project. Wait for it to finish, or stop that install from the project’s page.',
+    ar: 'نافذة أخرى من FrescoKit تثبّت هذا المشروع الآن. انتظر انتهاءها أو أوقف ذلك التثبيت من صفحة المشروع.',
+  },
   error_dev_exited: {
     fr: 'La commande de développement s’est arrêtée avant que son adresse réponde. Vérifiez-la dans Réglages → Sinopis.',
     en: 'The dev command stopped before its address answered. Check it in Settings → Sinopis.',
@@ -3499,6 +3509,16 @@ export const messages = {
     fr: 'Un collègue ou une IA a modifié : {fields}. Rien n’est encore écrasé.',
     en: 'A colleague or an AI changed: {fields}. Nothing is overwritten yet.',
     ar: 'عدّل زميل أو ذكاء اصطناعي: {fields}. لم يُستبدل شيء بعد.',
+  },
+  brand_changed_unreadable: {
+    fr: 'custom/brand.json a été modifié et ne peut plus être lu : ce n’est pas du JSON valide. Rien n’est encore écrasé.',
+    en: 'custom/brand.json was changed and can no longer be read: it is not valid JSON. Nothing is overwritten yet.',
+    ar: 'عُدّل الملف custom/brand.json ولم تعد قراءته ممكنة: ليس JSON صالحًا. لم يُستبدل شيء بعد.',
+  },
+  brand_changed_unreadable_note: {
+    fr: 'Garder vos modifications remplace ce fichier par la dernière version lisible, avec vos modifications. Prendre leur version efface ce que vous n’avez pas enregistré.',
+    en: 'Keeping your changes replaces that file with the last version that could be read, with your changes in it. Taking their version drops what you have not saved.',
+    ar: 'الاحتفاظ بتعديلاتك يستبدل هذا الملف بآخر نسخة أمكنت قراءتها مع تعديلاتك. اعتماد نسختهم يحذف ما لم تحفظه.',
   },
   brand_changed_both: {
     fr: 'Modifié des deux côtés : {fields}.',

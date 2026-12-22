@@ -93,6 +93,20 @@ describe('a client whose install hangs', () => {
     });
   }, 240_000);
 
+  it('starts anew under the name of a project whose stopped install left a record', async () => {
+    const { id, folder } = (await create('Again', false)).body;
+    await until(id, 'done');
+    fs.writeFileSync(path.join(folder, 'install-mode'), 'hang');
+    await api(`/api/projects/${id}/install`, 'POST');
+    await api(`/api/projects/${id}/install`, 'DELETE');
+    await until(id, 'stopped');
+    await api(`/api/projects/${id}`, 'DELETE');
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    expect((await create('Again', false)).status).toBe(200);
+    await until(id, 'done');
+    expect((await api(`/api/installs/${encodeURIComponent('../platform')}`)).body).toBeNull();
+  }, 120_000);
+
   it('tells a project missing from the list from a folder with something else in it', async () => {
     const { id } = (await create('Unlisted', false)).body;
     await until(id, 'done');

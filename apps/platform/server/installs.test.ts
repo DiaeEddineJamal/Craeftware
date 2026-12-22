@@ -225,6 +225,9 @@ describe('installing a project', () => {
       installs.recover();
       expect(pids.every(alive)).toBe(true);
       expect(installs.status(p.id)).toMatchObject({ state: 'running' });
+      // neither a run nor another try touches it
+      await expect(installs.ensure(p.id, p.root, () => {})).rejects.toThrow('install_elsewhere');
+      expect(pids.every(alive)).toBe(true);
       // the person can still stop it from here
       expect(installs.stop(p.id)).toBe(true);
       await until(() => !pids.some(alive));

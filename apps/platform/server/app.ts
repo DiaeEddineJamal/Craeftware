@@ -2147,7 +2147,9 @@ export function createPlatform({
   });
   /** A project being created or installed, or whose install did not end well; null when there is nothing to say. */
   api.get('/installs/:id', (req, res) => {
-    res.json(installs.status(req.params.id!));
+    const id = req.params.id!;
+    // it names a file
+    res.json(/^[0-9a-f]{12}$/.test(id) ? installs.status(id) : null);
   });
   /** Install its packages: from the Brand tab, or again after a stop, a failure or a restart. Joins the one under way. */
   api.post('/projects/:id/install', (req, res) => {

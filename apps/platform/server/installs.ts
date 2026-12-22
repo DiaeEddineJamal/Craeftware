@@ -101,7 +101,8 @@ export function createInstalls(homeDir: string, command = INSTALL) {
       return null;
     }
     // another platform on this home folder is still at it
-    if (s.state === 'running' && !(alive(s.by) && s.by !== process.pid && s.pid && alive(s.pid)))
+    // (no process yet: it is removing an unfinished node_modules)
+    if (s.state === 'running' && !(alive(s.by) && s.by !== process.pid && (!s.pid || alive(s.pid))))
       return { ...s, state: 'interrupted' };
     return s;
   }
@@ -178,6 +179,8 @@ export function createInstalls(homeDir: string, command = INSTALL) {
     /** Installs a project's packages, or joins the install under way; its lines go to `log`. */
     start(id: string, root: string, log: (line: string) => void = () => {}): Promise<void> {
       let l = live.get(id);
+      // left alone: only Stop, asked by the person, ends what another open platform is doing
+      if (!l && settled(id)?.state === 'running') return Promise.reject(new Error('install_elsewhere'));
       if (!l) {
         passing.delete(id);
         l = { root, lines: [], listeners: new Set(), child: null, ended: null, promise: Promise.resolve() };
@@ -230,6 +233,8 @@ export function createInstalls(homeDir: string, command = INSTALL) {
     },
     /** A project being created, for the page that follows it. */
     creating(id: string, name: string) {
+      // the folder is new: what an earlier project of that name left says nothing about it
+      forget(id);
       passing.set(id, { state: 'creating', name, startedAt: Date.now(), lines: [] });
     },
     created(id: string, error?: string) {

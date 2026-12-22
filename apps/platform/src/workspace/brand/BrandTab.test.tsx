@@ -228,6 +228,20 @@ describe('a file someone else changed meanwhile', () => {
     });
   });
 
+  it('keeps everything else when theirs can’t be read any more', async () => {
+    const before = server.file!;
+    await show();
+    type('Name', 'Acme SA');
+    server = identity({ version: 'v2', file: null, problems: [brandProblem('', 'not_json')] });
+    refuse = (b) => (b.version === 'v2' ? null : [409, { error: 'identity_changed', current: server }]);
+    save();
+    const dialog = await screen.findByRole('alertdialog', { name: 'The identity changed in the meantime' });
+    expect(within(dialog).getByText(/can no longer be read/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep my changes' }));
+    await screen.findByText(/Saved in the project/);
+    expect(puts().at(-1)).toEqual({ version: 'v2', file: { ...before, name: 'Acme SA' } });
+  });
+
   it('takes theirs when asked, and does nothing on Cancel', async () => {
     let dialog = await conflict();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));

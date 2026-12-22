@@ -126,6 +126,9 @@ const SECTIONS = {
 type SectionKey = keyof typeof SECTIONS;
 const VIEW: Partial<Record<SectionKey, PreviewView>> = { signin: 'sign-in', menu: 'office', email: 'email' };
 
+/** The file is there, and can't be read. */
+const isBroken = (i: Identity) => i.file === null && i.problems.some((p) => p.code === 'not_json');
+
 type Loaded = { version: string; file: BrandFile };
 let made = 0;
 
@@ -158,7 +161,7 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
   const [theme, setTheme] = useState<'light' | 'dark'>(
     starting === 'light' || starting === 'dark' ? starting : dark ? 'dark' : 'light',
   );
-  const broken = identity.file === null && identity.problems.some((p) => p.code === 'not_json');
+  const broken = isBroken(identity);
   const [replacing, setReplacing] = useState(false);
   const locked = broken && !replacing;
 
@@ -215,7 +218,7 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
     // what was wrong with it was about another value
     setRefused((list) => list.filter((p) => fieldOf(p) !== field));
   };
-  const o = { base, saved: loaded.file };
+  const o = { base, saved: loaded.file, known: identity.known };
   const live = useMemo(() => parseBrandFile(draft, { menuKeys }).problems, [draft, menuKeys]);
   /** The files as they are on disk, said at their field while it still names them. */
   const onDisk = [
@@ -283,7 +286,8 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
   }, [target]);
 
   async function save(mine = draft, from = loaded) {
-    if (saving || locked) return;
+    // what is written over an unreadable file is chosen first: Replace it, or Keep my changes
+    if (saving || (locked && from === loaded)) return;
     const wrong = [...parseBrandFile(mine, { menuKeys }).problems];
     if (wrong.length) return reveal(wrong[0]!);
     if (mine === draft && !dirty) return;
@@ -333,9 +337,11 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
   }
   useSaveShortcut(() => save());
 
+  const unreadable = !!theirs && isBroken(theirs);
   const keepMine = () => {
     if (!theirs) return;
-    const next = load(theirs);
+    // nothing to read in theirs: what was here before stays, with my changes
+    const next = unreadable ? { version: theirs.version, file: loaded.file } : load(theirs);
     const mine = rebase(draft, loaded.file, next.file);
     setLoaded(next);
     setDraft(mine);
@@ -606,10 +612,14 @@ function Editor({ projectId, identity }: { projectId: string; identity: Identity
           <AlertDialogHeader>
             <AlertDialogTitle>{t('brand_changed_title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('brand_changed_text', { fields: elsewhere.length ? list(elsewhere) : 'custom/brand.json' })}
-              {both.length ? ` ${t('brand_changed_both', { fields: list(both) })}` : ''}
+              {unreadable
+                ? t('brand_changed_unreadable')
+                : t('brand_changed_text', { fields: elsewhere.length ? list(elsewhere) : 'custom/brand.json' })}
+              {both.length && !unreadable ? ` ${t('brand_changed_both', { fields: list(both) })}` : ''}
             </AlertDialogDescription>
-            <p className="text-sm text-pretty text-muted-foreground">{t('brand_changed_note')}</p>
+            <p className="text-sm text-pretty text-muted-foreground">
+              {t(unreadable ? 'brand_changed_unreadable_note' : 'brand_changed_note')}
+            </p>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>

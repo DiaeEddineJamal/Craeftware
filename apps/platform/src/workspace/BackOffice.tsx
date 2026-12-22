@@ -19,6 +19,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, type ProjectSummary } from '@/api';
 import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';
+import { messages, type MessageKey } from '@/i18n/messages';
 import { JobLog } from '@/jobs';
 import { Logo } from '@/Logo';
 
@@ -169,6 +170,10 @@ export function CredentialsCard({
 const reducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+/** Why a run failed: a code of the catalogue in the person's language, else what the program said. */
+const runError = (t: ReturnType<typeof useI18n>['t'], error: string) =>
+  `error_${error}` in messages ? t(`error_${error}` as MessageKey) : error;
+
 export function BackOfficeButton({ project }: { project: ProjectSummary }) {
   const { t } = useI18n();
   const qc = useQueryClient();
@@ -263,7 +268,7 @@ export function BackOfficeButton({ project }: { project: ProjectSummary }) {
             {state === 'stopped' && !s?.admin ? (
               <p className="text-xs text-muted-foreground">{t('bo_first_lead')}</p>
             ) : null}
-            {s?.error ? <p className="text-xs text-destructive">{s.error}</p> : null}
+            {s?.error ? <p className="text-xs text-destructive">{runError(t, s.error)}</p> : null}
           </div>
 
           {s?.admin ? (
@@ -351,7 +356,7 @@ export function BackOfficeTab({ project }: { project: ProjectSummary }) {
           <h2 className="font-medium">{t('bo_tab_title')}</h2>
           <p className="text-pretty text-sm text-muted-foreground">{t('bo_tab_lead')}</p>
         </div>
-        {s?.error ? <p className="text-sm text-destructive">{s.error}</p> : null}
+        {s?.error ? <p className="text-sm text-destructive">{runError(t, s.error)}</p> : null}
         <div>
           <Button onClick={start}>{s?.state === 'failed' ? t('bo_retry') : t('bo_run')}</Button>
         </div>

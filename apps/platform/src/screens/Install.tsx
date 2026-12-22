@@ -20,13 +20,13 @@ export const LONG = 3 * 60_000;
 
 export const working = (state: InstallState | null | undefined) => state === 'creating' || state === 'running';
 
-/** A project's install as the server knows it; null when there is nothing to say. */
-export const useInstall = (id: string | null) =>
+/** A project's install as the server knows it; null when there is nothing to say. `follow`: one may start any time. */
+export const useInstall = (id: string | null, follow = false) =>
   useQuery({
     queryKey: ['install', id],
     queryFn: () => api<InstallStatus | null>(`/api/installs/${id}`),
     enabled: !!id,
-    refetchInterval: (q) => (working(q.state.data?.state) ? 1000 : false),
+    refetchInterval: (q) => (follow || working(q.state.data?.state) ? 1000 : false),
   });
 
 export function InstallPanel({
@@ -139,10 +139,15 @@ export function InstallPanel({
   );
 }
 
-/** On a project's page: its install, while it is under way or has not ended well. */
-export function ProjectInstall({ id }: { id: string }) {
-  const { data } = useInstall(id);
-  if (!data || data.state === 'not_created') return null;
+/**
+ * On a project's page: its install, while it is under way or has not ended well. `known`: the page thinks there
+ * is one. A run that starts may install too, so it is watched.
+ */
+export function ProjectInstall({ id, known }: { id: string; known: boolean }) {
+  // read by the back office button, beside
+  const run = useQuery<{ state: string }>({ queryKey: ['run', id], enabled: false });
+  const { data } = useInstall(id, run.data?.state === 'starting');
+  if (!data || data.state === 'not_created' || (data.state === 'done' && !known)) return null;
   return (
     // kept for the moment it ends well: the panel then has the page read the project again
     <div className={data.state === 'done' ? 'hidden' : 'border-b px-4 py-4 md:px-6'}>

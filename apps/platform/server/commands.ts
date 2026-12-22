@@ -90,18 +90,25 @@ export function stopOrphan({
         ],
         { encoding: 'utf8', windowsHide: true },
       )
-    : spawnSync('ps', ['-o', 'args=', '-o', 'lstart=', '-p', String(Number(pid))], {
+    : // the start first: a command line before another column is cut short
+      spawnSync('ps', ['-ww', '-o', 'lstart=', '-o', 'args=', '-p', String(Number(pid))], {
         encoding: 'utf8',
         env: { ...process.env, LC_ALL: 'C' },
       });
   if (!r.stdout?.includes(mark)) return;
   if (startedAt !== undefined) {
     const said = r.stdout.trim();
-    const began = win ? Number(said.split(/\s+/).at(-1)) : Date.parse(said.slice(-24));
+    const began = win ? Number(said.split(/\s+/).at(-1)) : Date.parse(said.slice(0, 24));
     if (!(Math.abs(began - startedAt) < 10_000)) return;
   }
   if (win) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
-  else process.kill(pid);
+  else
+    try {
+      // its whole group, when it leads one (startCommand, an install)
+      process.kill(-pid, 'SIGTERM');
+    } catch {
+      process.kill(pid, 'SIGTERM');
+    }
 }
 
 export type CommandResult = {

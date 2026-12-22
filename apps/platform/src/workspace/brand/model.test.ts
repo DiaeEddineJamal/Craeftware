@@ -45,6 +45,13 @@ describe('one field changed', () => {
     expect(setField(typed, 'colors.primary', '#0f766e', { base, saved })).toEqual(saved);
   });
 
+  it('writes a removed value as none while the project’s own is not known, so that it lasts', () => {
+    const saved = { logo: '/assets/logo.png' };
+    expect(setField(saved, 'logo', null, { base: {} as never, saved, known: false })).toEqual({ logo: null });
+    expect(setField(saved, 'logo', null, { base: {} as never, saved, known: true })).toEqual({});
+    expect(setField({}, 'logo', null, { base: {} as never, saved: {}, known: false })).toEqual({});
+  });
+
   it('keeps an empty name, for the check to refuse', () => {
     expect(setField({ name: 'A' }, 'name', '', o)).toEqual({ name: '' });
   });
