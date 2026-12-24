@@ -2309,6 +2309,33 @@ export function createAi(
       fs.writeFileSync(record, JSON.stringify(saved));
     },
 
+    /**
+     * The chosen changes of a working copy, for a pull request (D179): each file as the copy started and as it
+     * is now. Nothing is written, and the copy stays. `changed`: every file changed there, chosen or not.
+     */
+    workOf(root: string, id: string, chosen: string[]) {
+      const run = runOf(id);
+      if (!run || run.root !== root) throw new AiError(404, 'ai_run_unknown');
+      if (run.child || run.stopSetup) throw new AiError(409, 'ai_busy');
+      run.changes ??= changes(run);
+      const files = run.changes
+        .filter((c) => c.allowed && chosen.includes(c.path))
+        .map((c) => {
+          const file = path.join(run.copy, c.path);
+          return {
+            path: c.path,
+            before: c.isNew ? null : startOf(run, c.path),
+            after: fs.readFileSync(file) as Buffer | null,
+            executable: !win && (fs.statSync(file).mode & 0o111) !== 0,
+          };
+        });
+      return {
+        files,
+        skipped: run.changes.filter((c) => c.kind === 'deleted').map((c) => c.path),
+        changed: run.changes.map((c) => c.path),
+      };
+    },
+
     /** Whether an Apply can still be undone. */
     canUndo: (id: string) => fs.existsSync(path.join(undoRoot, id, 'undo.json')),
     /** Forget an Apply's undo (a newer Apply, or the conversation deleted). */

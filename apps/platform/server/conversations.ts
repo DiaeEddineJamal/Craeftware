@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName, SessionState } from './ai.js';
 import { replaceFile } from './replace.js';
+import type { SavedPull } from './pull-request.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
@@ -95,6 +96,8 @@ export type Conversation = {
     /** Committed with the Commit button (D148). */
     commit?: { hash: string; branch: string; files: string[] };
   } | null;
+  /** Its pull request (D179), as last seen. */
+  pull?: SavedPull;
   /** After Compact (D116): the summary of the turns before summaryUpTo, which later requests carry instead. */
   summary?: string;
   summaryUpTo?: number;

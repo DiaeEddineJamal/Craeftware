@@ -14,7 +14,7 @@ const TOKEN = crypto.randomBytes(16).toString('hex');
 export async function serve(
   dir: string,
   env: NodeJS.ProcessEnv = {},
-  options: { home?: string; limitMargin?: number } = {},
+  options: { home?: string; limitMargin?: number; gh?: string[] } = {},
 ) {
   const { home: homeDir = fs.mkdtempSync(path.join(dir, 'home-')), ...rest } = options;
   const home = createHome(homeDir);

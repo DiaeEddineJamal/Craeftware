@@ -2238,6 +2238,231 @@ export const messages = {
     ar: 'ملفات أُعيدت كما كانت: {n}.',
   },
   ai_commit: { fr: 'Commiter', en: 'Commit', ar: 'تثبيت' },
+  pr_create: {
+    fr: 'Créer une pull request',
+    en: 'Create pull request',
+    ar: 'إنشاء طلب دمج',
+  },
+  pr_update: {
+    fr: 'Mettre à jour la pull request',
+    en: 'Update pull request',
+    ar: 'تحديث طلب الدمج',
+  },
+  pr_update_title: {
+    fr: 'Ajouter à la pull request {n}',
+    en: 'Add to pull request {n}',
+    ar: 'إضافة إلى طلب الدمج {n}',
+  },
+  pr_push_update: {
+    fr: 'Envoyer',
+    en: 'Push',
+    ar: 'إرسال',
+  },
+  pr_number: {
+    fr: 'Pull request {n}',
+    en: 'Pull request {n}',
+    ar: 'طلب الدمج {n}',
+  },
+  pr_open: {
+    fr: 'Voir sur GitHub',
+    en: 'View on GitHub',
+    ar: 'عرض على GitHub',
+  },
+  pr_where_private: {
+    fr: 'Vers {repo}, dépôt privé, avec le compte {account}. Votre dossier et votre branche ne changent pas.',
+    en: 'To {repo}, a private repository, as {account}. Your folder and your branch do not change.',
+    ar: 'إلى {repo}، مستودع خاص، بحساب {account}. لا يتغير مجلدك ولا فرعك.',
+  },
+  pr_where_public: {
+    fr: 'Vers {repo}, dépôt public, avec le compte {account} : tout le monde pourra le lire. Votre dossier et votre branche ne changent pas.',
+    en: 'To {repo}, a public repository, as {account}: anyone will be able to read it. Your folder and your branch do not change.',
+    ar: 'إلى {repo}، مستودع عام، بحساب {account}: سيتمكن أي شخص من قراءته. لا يتغير مجلدك ولا فرعك.',
+  },
+  pr_reading: {
+    fr: 'Lecture de GitHub…',
+    en: 'Reading GitHub…',
+    ar: 'قراءة GitHub…',
+  },
+  pr_into: {
+    fr: 'vers',
+    en: 'into',
+    ar: 'إلى',
+  },
+  pr_base: {
+    fr: 'Branche de destination',
+    en: 'Destination branch',
+    ar: 'الفرع الوجهة',
+  },
+  pr_title: {
+    fr: 'Titre',
+    en: 'Title',
+    ar: 'العنوان',
+  },
+  pr_body: {
+    fr: 'Description',
+    en: 'Description',
+    ar: 'الوصف',
+  },
+  pr_draft: {
+    fr: 'Brouillon',
+    en: 'Draft',
+    ar: 'مسودة',
+  },
+  pr_kind_reverted: {
+    fr: 'Annulé',
+    en: 'Taken back',
+    ar: 'تم التراجع',
+  },
+  pr_left: {
+    fr: 'Pas dans la pull request',
+    en: 'Not in the pull request',
+    ar: 'خارج طلب الدمج',
+  },
+  pr_left_mixed: {
+    fr: 'Modifié aussi sur GitHub, aux mêmes endroits.',
+    en: 'Also changed on GitHub, in the same places.',
+    ar: 'عُدّل أيضًا على GitHub في المواضع نفسها.',
+  },
+  pr_left_missing: {
+    fr: 'Ce fichier n’est pas sur GitHub : envoyez d’abord vos commits.',
+    en: 'This file is not on GitHub: push your own commits first.',
+    ar: 'هذا الملف غير موجود على GitHub: أرسل تثبيتاتك أولًا.',
+  },
+  pr_left_changed: {
+    fr: 'Ce que l’IA y avait écrit n’est plus connu.',
+    en: 'What the AI wrote in it is no longer known.',
+    ar: 'لم يعد معروفًا ما كتبه الذكاء الاصطناعي فيه.',
+  },
+  pr_left_ignored: {
+    fr: 'Ignoré par git.',
+    en: 'Ignored by git.',
+    ar: 'يتجاهله git.',
+  },
+  pr_left_deleted: {
+    fr: 'Supprimé par l’IA : les suppressions restent à faire par vous.',
+    en: 'Deleted by the AI: deletions are left for you to make.',
+    ar: 'حذفه الذكاء الاصطناعي: يبقى الحذف لك.',
+  },
+  pr_ahead: {
+    fr: 'Votre branche a {n} commit(s) absents de {base} sur GitHub. Si ces changements en dépendent, envoyez-les d’abord.',
+    en: 'Your branch has {n} commit(s) that {base} on GitHub does not. If these changes need them, push them first.',
+    ar: 'في فرعك {n} تثبيت غير موجود في {base} على GitHub. إذا كانت هذه التغييرات تعتمد عليها فأرسلها أولًا.',
+  },
+  pr_preparing: {
+    fr: 'Préparation du commit…',
+    en: 'Preparing the commit…',
+    ar: 'تحضير التثبيت…',
+  },
+  pr_pushing: {
+    fr: 'Envoi vers GitHub…',
+    en: 'Pushing to GitHub…',
+    ar: 'الإرسال إلى GitHub…',
+  },
+  pr_opening: {
+    fr: 'Ouverture de la pull request…',
+    en: 'Opening the pull request…',
+    ar: 'فتح طلب الدمج…',
+  },
+  pr_created: {
+    fr: 'Pull request {n} ouverte',
+    en: 'Pull request {n} opened',
+    ar: 'فُتح طلب الدمج {n}',
+  },
+  pr_updated: {
+    fr: 'Pull request {n} mise à jour',
+    en: 'Pull request {n} updated',
+    ar: 'حُدّث طلب الدمج {n}',
+  },
+  error_pr_no_gh: {
+    fr: 'Il faut l’outil gh de GitHub. Installez-le depuis cli.github.com, puis réessayez.',
+    en: 'GitHub’s gh tool is needed. Install it from cli.github.com, then try again.',
+    ar: 'تلزم أداة gh من GitHub. ثبّتها من cli.github.com ثم أعد المحاولة.',
+  },
+  error_pr_signed_out: {
+    fr: 'Vous n’êtes pas connecté à GitHub. Lancez « gh auth login » dans un terminal, puis réessayez.',
+    en: 'You are not signed in to GitHub. Run “gh auth login” in a terminal, then try again.',
+    ar: 'لست مسجّل الدخول إلى GitHub. نفّذ «gh auth login» في طرفية ثم أعد المحاولة.',
+  },
+  error_pr_no_git: {
+    fr: 'Ce projet n’est pas un dépôt git.',
+    en: 'This project is not a git repository.',
+    ar: 'هذا المشروع ليس مستودع git.',
+  },
+  error_pr_no_remote: {
+    fr: 'Ce projet n’est relié à aucun dépôt GitHub.',
+    en: 'This project is not linked to a GitHub repository.',
+    ar: 'هذا المشروع غير مرتبط بمستودع GitHub.',
+  },
+  error_pr_not_github: {
+    fr: 'Le dépôt distant de ce projet n’est pas sur GitHub, ou « gh » n’y est pas connecté.',
+    en: 'This project’s remote is not on GitHub, or “gh” is not signed in to it.',
+    ar: 'المستودع البعيد لهذا المشروع ليس على GitHub، أو أن «gh» غير متصل به.',
+  },
+  error_pr_repo_missing: {
+    fr: 'Aucun de vos comptes GitHub ne voit ce dépôt. Connectez le bon avec « gh auth login ».',
+    en: 'None of your GitHub accounts can see this repository. Sign in to the right one with “gh auth login”.',
+    ar: 'لا يرى أي من حساباتك على GitHub هذا المستودع. سجّل الدخول بالحساب الصحيح عبر «gh auth login».',
+  },
+  error_pr_no_push: {
+    fr: 'Aucun de vos comptes GitHub ne peut écrire dans ce dépôt.',
+    en: 'None of your GitHub accounts can write to this repository.',
+    ar: 'لا يستطيع أي من حساباتك على GitHub الكتابة في هذا المستودع.',
+  },
+  error_pr_archived: {
+    fr: 'Ce dépôt est archivé sur GitHub : il ne prend plus de changements.',
+    en: 'This repository is archived on GitHub: it takes no more changes.',
+    ar: 'هذا المستودع مؤرشف على GitHub ولا يقبل تغييرات.',
+  },
+  error_pr_offline: {
+    fr: 'GitHub n’a pas répondu. Vérifiez votre connexion, puis réessayez.',
+    en: 'GitHub did not answer. Check your connection, then try again.',
+    ar: 'لم يستجب GitHub. تحقق من اتصالك ثم أعد المحاولة.',
+  },
+  error_pr_no_base: {
+    fr: 'Cette branche n’est pas sur GitHub. Un dépôt vide a d’abord besoin d’un premier envoi.',
+    en: 'This branch is not on GitHub. An empty repository first needs a first push.',
+    ar: 'هذا الفرع غير موجود على GitHub. يحتاج المستودع الفارغ إلى إرسال أول.',
+  },
+  error_pr_nothing: {
+    fr: 'Il n’y a rien de nouveau à envoyer.',
+    en: 'There is nothing new to send.',
+    ar: 'لا جديد لإرساله.',
+  },
+  error_pr_apply_first: {
+    fr: 'Un module a besoin d’être appliqué d’abord : Sinopis complète alors le projet. Appliquez, puis créez la pull request.',
+    en: 'A module has to be applied first: Sinopis then completes the project. Apply, then create the pull request.',
+    ar: 'يجب تطبيق الوحدة أولًا، فيُكمل سينوبيس المشروع. طبّق ثم أنشئ طلب الدمج.',
+  },
+  error_pr_text: {
+    fr: 'Il faut un titre, sur une seule ligne.',
+    en: 'A title is needed, on one line.',
+    ar: 'يلزم عنوان في سطر واحد.',
+  },
+  error_pr_moved: {
+    fr: 'La branche a changé sur GitHub entre-temps. Réessayez.',
+    en: 'The branch changed on GitHub in the meantime. Try again.',
+    ar: 'تغيّر الفرع على GitHub في الأثناء. أعد المحاولة.',
+  },
+  error_pr_push_failed: {
+    fr: 'L’envoi a été refusé :',
+    en: 'The push was refused:',
+    ar: 'رُفض الإرسال:',
+  },
+  error_pr_refused: {
+    fr: 'GitHub a refusé la pull request :',
+    en: 'GitHub refused the pull request:',
+    ar: 'رفض GitHub طلب الدمج:',
+  },
+  error_pr_not_signed: {
+    fr: 'Votre signature de commits n’a pas répondu. Vérifiez-la, puis réessayez.',
+    en: 'Your commit signature did not answer. Check it, then try again.',
+    ar: 'لم يستجب توقيع التثبيتات. تحقق منه ثم أعد المحاولة.',
+  },
+  error_pr_failed: {
+    fr: 'Le commit n’a pas pu être préparé.',
+    en: 'The commit could not be prepared.',
+    ar: 'تعذّر تحضير التثبيت.',
+  },
   ai_commit_title: {
     fr: 'Commiter les fichiers appliqués',
     en: 'Commit the applied files',

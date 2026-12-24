@@ -66,6 +66,8 @@ import {
 import { createInstalls } from './installs.js';
 import { createJobs, run } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan } from './commit.js';
+import { createGithub } from './github.js';
+import { pullPlan, pullRequest, type PrRequest, type Work } from './pull-request.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
 import {
@@ -155,6 +157,8 @@ export type PlatformOptions = {
   port?: number;
   /** What installs a project's packages (tests): `npm install` by default. */
   npmInstall?: string;
+  /** The `gh` program and its first arguments (tests give a pretend one). */
+  gh?: string[];
 };
 
 /** An error the UI shows: a code it translates, and a status. */
@@ -211,9 +215,11 @@ export function createPlatform({
   quit,
   limitMargin = 30_000,
   npmInstall,
+  gh,
 }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
+  const github = createGithub(gh);
   // Forge's own settings (D134), read live from platform.json: the CLIs' programs, data folders and limits
   const forgeGlobal = () => home.read().forge ?? {};
   /** The environment the CLIs are looked up and run with, their data folders from the settings. */
@@ -2014,6 +2020,90 @@ export function createPlatform({
         if (x.undo?.id === undo.id) x.undo.commit = commit;
       });
     res.json(commit);
+  });
+  /**
+   * The conversation's work, for its pull request (D179): what its last Apply wrote, while it can be undone,
+   * then the changes waiting for review that the person chose, each on top of the other.
+   */
+  const pullWork = (pid: string, cid: string, body: any): { req: PrRequest; message: string } => {
+    const root = projectRoot(pid);
+    idle(pid, cid);
+    const c = conversations.get(pid, cid);
+    const waiting = c.run && ai.changesOf(c.run) ? c.run : null;
+    const chosen: string[] = waiting && Array.isArray(body?.files) ? body.files.map(String) : [];
+    // a module needs the index Sinopis writes when it is applied, or the project does not build
+    if (entry(pid).kind !== 'scratch' && chosen.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
+      throw new AiError(409, 'pr_apply_first');
+    const files = new Map<string, Work['files'][number]>();
+    const applied = c.undo && ai.canUndo(c.undo.id) ? c.undo : null;
+    for (const f of applied ? ai.appliedFiles(root, applied.id) : [])
+      files.set(f.path, { path: f.path, steps: [{ before: f.before, after: f.after }] });
+    const mine = waiting ? ai.workOf(root, waiting, chosen) : null;
+    for (const f of mine?.files ?? []) {
+      const steps = files.get(f.path)?.steps ?? [];
+      files.set(f.path, {
+        path: f.path,
+        steps: [...steps, { before: f.before, after: f.after }],
+        executable: f.executable,
+      });
+    }
+    if (!files.size) throw new AiError(409, 'pr_nothing');
+    const turns = c.turns.filter((t) => t.outcome === 'pending' || t.kept || applied?.turns.includes(t.id));
+    return {
+      req: {
+        cid,
+        title: c.title,
+        work: { files: [...files.values()], skipped: mine?.skipped ?? [], changed: mine?.changed ?? [], run: waiting },
+        saved: c.pull ?? null,
+      },
+      message: commitMessage(c.title, turns),
+    };
+  };
+  /** What the pull request would hold, where it would go and as whom; read from GitHub, nothing sent to it. */
+  api.post('/projects/:id/conversations/:cid/pull/plan', async (req, res) => {
+    const pid = req.params.id!;
+    const { req: asked, message } = pullWork(pid, req.params.cid!, req.body);
+    const base = typeof req.body?.base === 'string' && req.body.base ? req.body.base : undefined;
+    const plan = await pullPlan(github, projectRoot(pid), asked, base);
+    const [title = '', ...rest] = message.split('\n');
+    res.json({ ...plan, title, body: rest.join('\n').trim() });
+  });
+  /** Pushes it and opens it, or adds to the one that is open (D179): only from this request, the person's click. */
+  api.post('/projects/:id/conversations/:cid/pull', (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const root = projectRoot(pid);
+    const { req: asked } = pullWork(pid, cid, req.body);
+    const shown = req.body?.shown ?? {};
+    const job = jobs.start('pull', async (log) => {
+      const saved = await pullRequest(
+        github,
+        root,
+        asked,
+        {
+          title: String(req.body?.title ?? ''),
+          body: String(req.body?.body ?? ''),
+          draft: req.body?.draft === true,
+          shown: {
+            repo: String(shown.repo ?? ''),
+            account: String(shown.account ?? ''),
+            base: String(shown.base ?? ''),
+            update: shown.update ?? null,
+            files: Array.isArray(shown.files) ? shown.files.map(String) : [],
+          },
+        },
+        log,
+      ).catch((e) => {
+        // a job's end carries the code alone: what git or GitHub said goes before it
+        const said = e instanceof AiError ? (e.details as { output?: string }).output : undefined;
+        if (said) log(said);
+        throw e;
+      });
+      // a push can take minutes: the conversation may be gone
+      if (conversations.has(pid, cid)) conversations.amend(pid, cid, (x) => void (x.pull = saved));
+      return { number: saved.number, url: saved.url };
+    });
+    res.json({ job: job.id });
   });
   api.post('/projects/:id/conversations/:cid/discard', async (req, res) => {
     const pid = req.params.id!;

@@ -29,6 +29,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
+import { PullButton, type Pull } from './PullRequest';
 
 /** The last Apply, while it can be undone (D129), and its commit once made. */
 export type Undo = {
@@ -51,12 +52,15 @@ export function AppliedCard({
   projectId,
   cid,
   undo,
+  pull,
   onUndo,
   onCommitted,
 }: {
   projectId: string;
   cid: string;
   undo: Undo;
+  /** The conversation's pull request (D179), when it has one. */
+  pull?: Pull | null;
   onUndo(): void;
   onCommitted(): void;
 }) {
@@ -76,7 +80,8 @@ export function AppliedCard({
           {t(commit ? 'ai_undo_committed_hint' : 'ai_undo_hint')}
         </span>
       </p>
-      <span className="flex gap-2">
+      <span className="flex flex-wrap gap-2">
+        <PullButton size="sm" projectId={projectId} cid={cid} pull={pull} onDone={onCommitted} />
         <Button size="sm" variant="outline" onClick={() => (commit ? setAsking(true) : onUndo())}>
           <ArrowCounterClockwise />
           {t('ai_undo')}

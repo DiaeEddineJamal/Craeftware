@@ -80,6 +80,7 @@ import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
+import { PullButton, PullCard, type Pull } from './PullRequest';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
 import { LimitCard, type Limited } from '@/workspace/Limit';
@@ -98,6 +99,7 @@ type Conversation = {
   run: string | null;
   review: { run: string; changes: Change[] } | null;
   undo?: Undo | null;
+  pull?: Pull | null;
   /** The request its AI's usage limit stopped (D154). */
   limited?: Limited;
   compactedAt?: string;
@@ -985,6 +987,16 @@ export function Session({
           <Button variant="outline" onClick={discard}>
             {t('ai_discard')}
           </Button>
+          {cid ? (
+            <PullButton
+              projectId={projectId}
+              cid={cid}
+              files={[...picked]}
+              pull={c?.pull}
+              disabled={!picked.size}
+              onDone={refresh}
+            />
+          ) : null}
           <Button onClick={() => apply()} disabled={!picked.size}>
             {t('ai_apply', { n: picked.size })}
           </Button>
@@ -1192,9 +1204,18 @@ export function Session({
             )}
           </div>
         ) : null}
+        {/* its pull request (D179), with the way to it */}
+        {c?.pull && !live ? <PullCard pull={c.pull} /> : null}
         {/* the last Apply can be undone while nothing changed its files since (D129) */}
         {c?.undo && cid && !review && !live ? (
-          <AppliedCard projectId={projectId} cid={cid} undo={c.undo} onUndo={undo} onCommitted={committed} />
+          <AppliedCard
+            projectId={projectId}
+            cid={cid}
+            undo={c.undo}
+            pull={c.pull}
+            onUndo={undo}
+            onCommitted={committed}
+          />
         ) : null}
         <div ref={bottom} />
         {version.dialog}

@@ -33,14 +33,14 @@ const MAX_MESSAGE = 5000;
 const LIMIT = 10 * 60_000;
 
 /** git in a folder, away from any repository the platform itself was started from. */
-const envOf = (extra: NodeJS.ProcessEnv = {}) => {
+export const envOf = (extra: NodeJS.ProcessEnv = {}) => {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' };
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete env[k];
   return { ...env, ...extra };
 };
 type Said = { ok: boolean; bytes: Buffer; text: string };
 /** Never in the way of the server: git starts slowly on a busy Windows, and an Apply can hold many files. */
-const gitIn =
+export const gitIn =
   (cwd: string) =>
   (args: string[], input?: Buffer | string, extra?: NodeJS.ProcessEnv): Promise<Said> =>
     new Promise((resolve) => {
@@ -62,13 +62,13 @@ const gitIn =
       child.stdin.end(input);
     });
 /** A few at a time. */
-async function each<T, R>(list: T[], of: (x: T) => Promise<R>): Promise<R[]> {
+export async function each<T, R>(list: T[], of: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
   for (let i = 0; i < list.length; i += 6) out.push(...(await Promise.all(list.slice(i, i + 6).map(of))));
   return out;
 }
 /** What `git cat-file --batch` printed, by object. */
-function contents(out: Buffer): Map<string, Buffer> {
+export function contents(out: Buffer): Map<string, Buffer> {
   const found = new Map<string, Buffer>();
   for (let at = 0; at < out.length;) {
     const end = out.indexOf(10, at);
@@ -83,7 +83,7 @@ function contents(out: Buffer): Map<string, Buffer> {
 }
 
 /** `mine` brought from `base` onto `now`, line by line; null when they overlap, or are not text. */
-async function merged(now: Buffer, base: Buffer, mine: Buffer): Promise<Buffer | null> {
+export async function merged(now: Buffer, base: Buffer, mine: Buffer): Promise<Buffer | null> {
   if (now.equals(base) || now.equals(mine)) return mine;
   if (base.equals(mine)) return now;
   if ([now, base, mine].some((b) => b.includes(0))) return null;
@@ -102,7 +102,7 @@ async function merged(now: Buffer, base: Buffer, mine: Buffer): Promise<Buffer |
 }
 
 /** `ls-tree -z` and `ls-files --stage -z`, by path. */
-const table = (out: Buffer) =>
+export const table = (out: Buffer) =>
   new Map(
     out
       .toString()
