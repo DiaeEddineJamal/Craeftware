@@ -128,11 +128,16 @@ export const messages = {
     en: 'Create a client with the wizard, or add the folder of a project FrescoKit made.',
     ar: 'أنشئ عميلًا بالمساعد، أو أضف مجلد مشروع أنشأه FrescoKit.',
   },
-  add_project: { fr: 'Ajouter un projet existant', en: 'Add an existing project', ar: 'إضافة مشروع موجود' },
+  import: { fr: 'Importer', en: 'Import', ar: 'استيراد' },
+  add_project: {
+    fr: 'Importer un projet existant',
+    en: 'Import an existing project',
+    ar: 'استيراد مشروع موجود',
+  },
   add_project_lead: {
-    fr: 'Le dossier d’un projet créé par FrescoKit (avec core/manifest.json), par exemple le clone d’un collègue.',
-    en: 'The folder of a project FrescoKit made (with core/manifest.json), a colleague’s clone for example.',
-    ar: 'مجلد مشروع أنشأه FrescoKit (يحتوي على core/manifest.json)، مثل نسخة زميل.',
+    fr: 'N’importe quel projet sur lequel vous travaillez déjà. Un projet du modèle FrescoKit est reconnu et garde tous ses outils ; tout autre s’ouvre dans Sinopis. Vos fichiers restent tels quels.',
+    en: 'Any project you already work on. One made from the FrescoKit template is recognised and keeps all its tools; any other opens in Sinopis. Your files stay as they are.',
+    ar: 'أي مشروع تعمل عليه بالفعل. يُتعرَّف على مشروع من قالب FrescoKit ويحتفظ بكل أدواته، ويُفتح أي مشروع آخر في سينوبيس. تبقى ملفاتك كما هي.',
   },
   folder: { fr: 'Dossier', en: 'Folder', ar: 'المجلد' },
   add: { fr: 'Ajouter', en: 'Add', ar: 'إضافة' },
@@ -2617,9 +2622,9 @@ export const messages = {
     ar: 'أفلت ملف .zip للمشروع أو تصفّح',
   },
   upload_project_lead: {
-    fr: 'Un export de FrescoKit ou un .zip du projet, jusqu’à 300 Mo. Il est décompressé dans votre dossier de projets, puis installé.',
-    en: 'A FrescoKit export or a .zip of the project, up to 300 MB. It is unpacked into your projects folder, then installed.',
-    ar: 'تصدير من FrescoKit أو ملف .zip للمشروع، حتى 300 ميغابايت. يُفكّ في مجلد مشاريعك ثم يُثبَّت.',
+    fr: 'Jusqu’à 300 Mo, décompressé dans votre dossier de projets. Un projet du modèle est ensuite installé.',
+    en: 'Up to 300 MB, unpacked into your projects folder. A template project is then installed.',
+    ar: 'حتى 300 ميغابايت، يُفكّ في مجلد مشاريعك. ثم يُثبَّت مشروع القالب.',
   },
   upload_failed: { fr: 'L’ajout a échoué.', en: 'Adding it failed.', ar: 'فشلت الإضافة.' },
   upload_too_large: {
@@ -2638,6 +2643,11 @@ export const messages = {
     fr: 'Ce n’est pas un fichier .zip lisible (ni chiffré, ni abîmé).',
     en: 'This is not a readable .zip file (not encrypted, not damaged).',
     ar: 'هذا ليس ملف .zip قابلًا للقراءة (غير مشفّر وغير تالف).',
+  },
+  error_folder_missing: {
+    fr: 'Ce dossier n’existe pas. Vérifiez son adresse.',
+    en: 'This folder does not exist. Check its path.',
+    ar: 'هذا المجلد غير موجود. تحقق من مساره.',
   },
   error_not_a_project: {
     fr: 'Ce dossier n’est pas un projet FrescoKit (pas de core/manifest.json).',
@@ -2742,11 +2752,16 @@ export const messages = {
     en: 'Core, back office, front end and modules, ready to use.',
     ar: 'النواة ولوحة الإدارة والواجهة والوحدات، جاهزة للاستخدام.',
   },
+  new_import_lead: {
+    fr: 'Un dossier ou un .zip que vous avez déjà. Sans le modèle FrescoKit, il s’ouvre dans Sinopis.',
+    en: 'A folder or a .zip you already have. Without the FrescoKit template, it opens in Sinopis.',
+    ar: 'مجلد أو ملف .zip لديك بالفعل. دون قالب FrescoKit يُفتح في سينوبيس.',
+  },
   new_from_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
   new_from_scratch_lead: {
-    fr: 'N’importe quel dossier, sans modèle. Claude Code et Codex y travaillent dans Sinopis.',
-    en: 'Any folder, no template. Claude Code and Codex work on it in Sinopis.',
-    ar: 'أي مجلد، دون قالب. يعمل عليه Claude Code وCodex في سينوبيس.',
+    fr: 'Un nouveau dossier, sans modèle. Claude Code et Codex y travaillent dans Sinopis.',
+    en: 'A new folder, no template. Claude Code and Codex work on it in Sinopis.',
+    ar: 'مجلد جديد، دون قالب. يعمل عليه Claude Code وCodex في سينوبيس.',
   },
   scratch_name: { fr: 'Nom du projet', en: 'Project name', ar: 'اسم المشروع' },
   scratch_folder: { fr: 'Dossier', en: 'Folder', ar: 'المجلد' },
@@ -2761,12 +2776,6 @@ export const messages = {
     fr: '{name} est prêt dans Sinopis',
     en: '{name} is ready in Sinopis',
     ar: '{name} جاهز في سينوبيس',
-  },
-  project_kind_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
-  add_as_scratch: {
-    fr: 'L’ajouter comme projet de zéro',
-    en: 'Add it as a project from scratch',
-    ar: 'أضفه كمشروع من الصفر',
   },
   br_empty_scratch_lead: {
     fr: 'Tapez l’adresse locale d’un serveur lancé dans le terminal.',

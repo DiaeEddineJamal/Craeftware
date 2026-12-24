@@ -128,15 +128,29 @@ describe('adding a project from a .zip', () => {
     expect(again.status).toBe(400);
   }, 120_000);
 
-  it('refuses what is not a zip, or not a FrescoKit project', async () => {
+  it('takes a zip of any other project for Sinopis, nothing moved or installed (D178)', async () => {
+    const { zip } = await import('../server/export.js');
+    const names = ['backend/main.py', 'frontend/index.html', 'notes.md'];
+    const r = await api('/api/projects/upload?name=Mine.zip', {
+      method: 'POST',
+      body: new Uint8Array(zip(names.map((n) => ({ name: `my-shop/${n}`, data: Buffer.from(n) })))),
+    });
+    const end = await follow((await r.json()).job);
+    expect(end).toMatchObject({ type: 'done', result: { kind: 'scratch' } });
+    for (const n of names) expect(fs.readFileSync(path.join(projects, 'my-shop', n), 'utf8')).toBe(n);
+    const list = (await (await api('/api/projects')).json()) as { name: string; kind: string }[];
+    expect(list.find((p) => p.name === 'my-shop')?.kind).toBe('scratch');
+  });
+
+  it('refuses what is not a zip, or an empty one', async () => {
     const notZip = await api('/api/projects/upload', { method: 'POST', body: new Uint8Array(Buffer.from('hello')) });
     expect((await notZip.json()).error).toBe('upload_not_zip');
     const { zip } = await import('../server/export.js');
     const other = await api('/api/projects/upload', {
       method: 'POST',
-      body: new Uint8Array(zip([{ name: 'readme.txt', data: Buffer.from('x') }])),
+      body: new Uint8Array(zip([])),
     });
-    expect((await other.json()).error).toBe('not_a_project');
+    expect((await other.json()).error).toMatch(/^upload_(empty|not_zip)$/);
   });
 });
 

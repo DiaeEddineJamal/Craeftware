@@ -283,7 +283,12 @@ test('makes a project from scratch and opens it in Sinopis, accessibly', async (
   await page.getByRole('button', { name: 'Créer et ouvrir dans Sinopis' }).click();
   await page.waitForURL(/\/atelier\/[0-9a-f]{12}$/);
   // named in the header; the sidebar is folded since the browser opened (D177)
-  await expect(page.getByRole('main').getByText(/Bac à sable$/).first()).toBeVisible();
+  await expect(
+    page
+      .getByRole('main')
+      .getByText(/Bac à sable$/)
+      .first(),
+  ).toBeVisible();
   // none of the template's sections under it
   await expect(page.getByRole('button', { name: 'Carte', exact: true })).toHaveCount(0);
   await accessible(page);

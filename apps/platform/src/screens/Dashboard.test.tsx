@@ -107,18 +107,18 @@ describe('the home dashboard', () => {
     const calls = mount({
       'GET /api/projects': () => [200, list],
       'POST /api/projects': (b) => {
-        if (b.path !== '/clients/acme') return [400, { error: 'not_a_project' }];
+        if (b.path !== '/clients/acme') return [400, { error: 'folder_missing' }];
         list = [project()];
         return [200, list[0]];
       },
     });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
     const folder = await screen.findByLabelText('Folder');
     fireEvent.change(folder, { target: { value: '/tmp/nothing' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText('This folder is not a FrescoKit project (no core/manifest.json).')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('This folder does not exist. Check its path.')).toBeTruthy();
     fireEvent.change(folder, { target: { value: '/clients/acme' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'acme' })).toBeTruthy());
     expect(calls.filter((c) => c === 'POST /api/projects')).toHaveLength(2);
   });
@@ -142,7 +142,7 @@ describe('the home dashboard', () => {
     });
     const link = await screen.findByRole('link', { name: 'Side app' });
     expect(link.getAttribute('href')).toBe('/atelier/s1');
-    expect(screen.getByText('From scratch')).toBeTruthy();
+    expect(screen.getByText('Sinopis')).toBeTruthy();
     expect(screen.queryByText('Core intact')).toBeNull();
     expect(screen.queryByText('Up to date')).toBeNull();
     expect(screen.queryByText('No production address')).toBeNull();
@@ -154,23 +154,16 @@ describe('the home dashboard', () => {
     expect(screen.queryByText(/Production address/)).toBeNull();
   });
 
-  it('offers to add a folder that is not a FrescoKit project as a project from scratch (D126)', async () => {
-    let sent: unknown = null;
+  it('imports a folder without the template’s fingerprint in one step, as a project of Sinopis (D178)', async () => {
     const calls = mount({
       'GET /api/projects': () => [200, []],
-      'POST /api/projects': () => [400, { error: 'not_a_project' }],
-      'POST /api/projects/scratch': (b) => {
-        sent = b;
-        return [200, project({ id: 's2', kind: 'scratch', name: 'my-repo', path: '/work/my-repo' })];
-      },
+      'POST /api/projects': () => [200, project({ id: 's2', kind: 'scratch', name: 'my-repo', path: '/work/my-repo' })],
     });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
-    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/work/my-repo/' } });
-    expect(screen.queryByRole('button', { name: 'Add it as a project from scratch' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Add it as a project from scratch' }));
-    await waitFor(() => expect(calls).toContain('POST /api/projects/scratch'));
-    expect(sent).toEqual({ name: 'my-repo', path: '/work/my-repo/' });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
+    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/work/my-repo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('my-repo is ready in Sinopis')).toBeTruthy();
+    expect(calls).not.toContain('POST /api/projects/scratch');
   });
 
   it('offers the folder’s earlier AI work after adding it, when some is found (D127)', async () => {
@@ -199,9 +192,9 @@ describe('the home dashboard', () => {
         },
       ],
     });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
     fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByText('Bring in what the AIs know')).toBeTruthy();
     expect(screen.getByText('Login page')).toBeTruthy();
     expect(calls).toContain('GET /api/projects/a1/atelier/import');
@@ -216,9 +209,9 @@ describe('the home dashboard', () => {
       'POST /api/projects': () => [200, project({ id: 'a1' })],
       'GET /api/projects/a1/atelier/import': () => new Promise((r) => (answer = r)),
     });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
     fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(calls).toContain('GET /api/projects/a1/atelier/import'));
     fireEvent.keyDown(screen.getByLabelText('Folder'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByLabelText('Folder')).toBeNull());
@@ -244,7 +237,7 @@ describe('the home dashboard', () => {
       },
     ]);
     await new Promise((r) => setTimeout(r, 20));
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
     expect(await screen.findByLabelText('Folder')).toBeTruthy();
     expect(screen.queryByText('Bring in what the AIs know')).toBeNull();
   });
@@ -264,9 +257,9 @@ describe('the home dashboard', () => {
         },
       ],
     });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add an existing project' }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
     fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(calls).toContain('GET /api/projects/a1/atelier/import'));
     await waitFor(() => expect(screen.queryByLabelText('Folder')).toBeNull());
     expect(screen.queryByText('Bring in what the AIs know')).toBeNull();

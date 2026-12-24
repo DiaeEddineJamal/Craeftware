@@ -1,6 +1,6 @@
 /*
- * A new project starts with a choice (D126): from the FrescoKit template (the wizard, NewClient) or
- * from scratch, any folder that only Forge works on. From scratch asks a name and, optionally, a
+ * A new project starts with a choice (D126, D178): from the FrescoKit template (the wizard, NewClient), from
+ * scratch, a folder that only Sinopis works on, or one that exists already, imported (Dashboard's dialog). From scratch asks a name and, optionally, a
  * folder (Browse… like the onboarding); without one, a new folder is made in the projects folder.
  */
 import { ArrowRight, FolderOpen, FolderSimplePlus, SquaresFour, type Icon } from '@phosphor-icons/react';
@@ -34,19 +34,32 @@ export const scratchFolder = (name: string) =>
         .replace(/[^\p{L}\p{N}-]+/gu, '-')
         .replace(/^-+|-+$/g, '') || 'project';
 
-function Choice({ to, icon: Glyph, title, lead }: { to: string; icon: Icon; title: MessageKey; lead: MessageKey }) {
+function Choice({
+  to,
+  state,
+  icon: Glyph,
+  title,
+  lead,
+}: {
+  to: string;
+  state?: object;
+  icon: Icon;
+  title: MessageKey;
+  lead: MessageKey;
+}) {
   const { t } = useI18n();
   return (
     <Link
       to={to}
+      state={state}
       className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-5 outline-none transition-colors duration-100 hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex size-9 items-center justify-center rounded-lg border bg-background-subtle text-muted-foreground group-hover:text-foreground">
         <Glyph aria-hidden className="size-5" />
       </span>
-      <span className="flex items-center gap-1.5 text-[0.9375rem] font-medium">
+      <span className="text-[0.9375rem] font-medium text-balance">
         {t(title)}
-        <ArrowRight aria-hidden className="size-3.5 text-foreground-subtle rtl:-scale-x-100" />
+        <ArrowRight aria-hidden className="ms-1.5 inline size-3.5 text-foreground-subtle rtl:-scale-x-100" />
       </span>
       <span className="text-sm text-muted-foreground">{t(lead)}</span>
     </Link>
@@ -68,12 +81,16 @@ export function NewProject() {
       />
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 md:px-6 md:py-10">
         <p className="text-sm text-muted-foreground">{t('new_choice_lead')}</p>
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-3 sm:grid-cols-3">
           <li>
             <Choice to="/new/template" icon={SquaresFour} title="new_from_template" lead="new_from_template_lead" />
           </li>
           <li>
             <Choice to="/new/scratch" icon={FolderSimplePlus} title="new_from_scratch" lead="new_from_scratch_lead" />
+          </li>
+          <li>
+            {/* the projects page opens its import dialog */}
+            <Choice to="/" state={{ add: true }} icon={FolderOpen} title="add_project" lead="new_import_lead" />
           </li>
         </ul>
       </main>

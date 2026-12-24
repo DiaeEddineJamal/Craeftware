@@ -95,12 +95,14 @@ describe('who may reach it', () => {
 });
 
 describe('the project list', () => {
-  it('adds a project by its folder, and refuses a folder FrescoKit did not make', async () => {
-    expect(
-      (await json(await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: dir }) }))).body,
-    ).toEqual({
-      error: 'not_a_project',
-    });
+  it('adds a project by its folder, and refuses one that is missing or holds the platform', async () => {
+    const refused = async (path: string) =>
+      (await json(await api('/api/projects', { method: 'POST', body: JSON.stringify({ path }) }))).body.error;
+    expect(await refused(dir)).toBe('scratch_folder_unsafe');
+    expect(await refused('')).toBe('folder_absolute');
+    // a mistyped folder is not made
+    expect(await refused(path.join(dir, 'no-such-folder'))).toBe('folder_missing');
+    expect(fs.existsSync(path.join(dir, 'no-such-folder'))).toBe(false);
     const added = await json(await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: acme }) }));
     expect(added.status).toBe(200);
     expect(added.body).toMatchObject({ id: projectId(acme), name: 'acme', found: true });
@@ -618,6 +620,19 @@ describe('projects from scratch (D126)', () => {
     const missing = path.join(dir, 'made', 'here');
     expect((await scratchApi({ name: 'Made', path: missing })).status).toBe(200);
     expect(fs.readdirSync(missing)).toEqual([]);
+  });
+
+  it('imports a project without the template’s fingerprint for Sinopis, its files untouched (D178)', async () => {
+    const mine = path.join(dir, 'My App');
+    fs.mkdirSync(path.join(mine, 'core'), { recursive: true });
+    fs.writeFileSync(path.join(mine, 'core', 'index.js'), 'run()\n');
+    const add = () => api('/api/projects', { method: 'POST', body: JSON.stringify({ path: mine }) });
+    const r = await json(await add());
+    expect(r.body).toMatchObject({ kind: 'scratch', name: 'My App', found: true });
+    expect(fs.readdirSync(mine)).toEqual(['core']);
+    expect(fs.readdirSync(path.join(mine, 'core'))).toEqual(['index.js']);
+    expect((await json(await add())).body.error).toBe('project_exists');
+    await api(`/api/projects/${r.body.id}`, { method: 'DELETE' });
   });
 
   it('refuses wrong names and folders', async () => {

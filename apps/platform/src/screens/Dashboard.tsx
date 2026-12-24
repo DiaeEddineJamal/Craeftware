@@ -3,7 +3,7 @@
  * its core and its health. Only what is real (DECISIONS.md D47): "last deploy" waits for the DevOps
  * hand-off (phase 9).
  */
-import { ArrowCircleUp, DotsThree, FolderPlus, Globe, Plus, SquaresFour } from '@phosphor-icons/react';
+import { ArrowCircleUp, DotsThree, FolderOpen, FolderPlus, Globe, Plus, SquaresFour } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { DistortionWave } from 'distortion-waves';
@@ -33,9 +33,10 @@ import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
-import { api, errorKey, PlatformError, projectHome, upload, useProjects, type ProjectSummary } from '@/api';
+import { api, errorKey, projectHome, upload, useProjects, type ProjectSummary } from '@/api';
 import { useJob } from '@/jobs';
-import { inDesktop, pickFolder } from '@/desktop';
+import { browseFolder } from '@/desktop';
+import { Spinner } from '@frescokit/ui/loader';
 import { AttachmentUpload, type AttachmentUploadItem } from '@frescokit/ui/motion/attachment-upload';
 import { CoreSeal, StatusDot } from '@/CoreSeal';
 import { Monogram, pigmentOf } from '@/Monogram';
@@ -473,12 +474,12 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
   );
 }
 
-/** A project from scratch (D126), in place of the core's seal. */
+/** A project only Sinopis works on (D126, D178), made from scratch or imported, in place of the core's seal. */
 function ScratchLabel() {
   const { t } = useI18n();
   return (
     <Badge variant="outline" className="shrink-0">
-      {t('project_kind_scratch')}
+      {t('ai_page_title')}
     </Badge>
   );
 }
@@ -512,6 +513,7 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const [path, setPath] = useState('');
+  const [browsing, setBrowsing] = useState(false);
   const navigate = useNavigate();
   // after a folder is added: its earlier AI work, offered when some is found (D127)
   const [importing, setImporting] = useState<{ id: string; scan: ImportScan; then?: string } | null>(null);
@@ -548,10 +550,10 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
     void qc.invalidateQueries({ queryKey: ['projects'] });
     if (e.type === 'done') {
       mark('complete');
-      const r = e.result as { id: string };
+      const r = e.result as Pick<ProjectSummary, 'id' | 'kind'>;
       onClose();
       setItems([]);
-      navigate(`/projects/${r.id}`);
+      navigate(projectHome(r));
     } else mark('failed', t('upload_failed'));
   });
   const send = (file: File) => {
@@ -564,28 +566,9 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
     mutationFn: () => api<ProjectSummary>('/api/projects', { body: { path } }),
     onSuccess: (p) => {
       void qc.invalidateQueries({ queryKey: ['projects'] });
-      toast.success(t('project_added', { name: p.name }));
+      // one without the template's fingerprint is Sinopis's (D178)
+      toast.success(t(p.kind === 'scratch' ? 'scratch_created' : 'project_added', { name: p.name }));
       setPath('');
-      void offerImport(p.id);
-    },
-  });
-  // a folder FrescoKit did not make can still be added as a project from scratch, opened in Forge (D126)
-  const notProject = add.error instanceof PlatformError && add.error.code === 'not_a_project';
-  const addScratch = useMutation({
-    mutationFn: () => {
-      const folder = path.trim();
-      const name =
-        folder
-          .replace(/[\\/]+$/, '')
-          .split(/[\\/]/)
-          .pop() || folder;
-      return api<ProjectSummary>('/api/projects/scratch', { body: { name, path: folder } });
-    },
-    onSuccess: (p) => {
-      void qc.invalidateQueries({ queryKey: ['projects'] });
-      toast.success(t('scratch_created', { name: p.name }));
-      setPath('');
-      add.reset();
       void offerImport(p.id, projectHome(p));
     },
   });
@@ -644,39 +627,36 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
                   onChange={(e) => {
                     setPath(e.target.value);
                     add.reset();
-                    addScratch.reset();
                   }}
-                  error={
-                    addScratch.error ? t(errorKey(addScratch.error)) : add.error ? t(errorKey(add.error)) : undefined
-                  }
+                  error={add.error ? t(errorKey(add.error)) : undefined}
                 />
-                {/* the desktop app's own folder picker (D111); in a browser the path is typed */}
-                {inDesktop() ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    onClick={() => void pickFolder(t('add_project')).then((f) => f && setPath(f))}
-                  >
-                    {t('browse')}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-            <DialogFooter>
-              {notProject ? (
+                {/* the system's own folder picker, in the desktop app and in a browser (D111, D114) */}
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={addScratch.isPending}
-                  onClick={() => addScratch.mutate()}
+                  size="sm"
+                  className="h-8"
+                  disabled={browsing}
+                  onClick={() => {
+                    setBrowsing(true);
+                    browseFolder(t('add_project'), path.trim() || undefined)
+                      .then((f) => {
+                        if (!f) return;
+                        setPath(f);
+                        add.reset();
+                      })
+                      .catch((e) => toast.error(t(errorKey(e))))
+                      .finally(() => setBrowsing(false));
+                  }}
                 >
-                  {t('add_as_scratch')}
+                  {browsing ? <Spinner size={14} /> : <FolderOpen />}
+                  {t('browse')}
                 </Button>
-              ) : null}
+              </div>
+            </div>
+            <DialogFooter>
               <Button type="submit" disabled={add.isPending || !path.trim()}>
-                {t('add')}
+                {t('import')}
               </Button>
             </DialogFooter>
           </form>

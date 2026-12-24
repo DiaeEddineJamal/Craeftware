@@ -113,7 +113,7 @@ import { createPreviews } from './previews.js';
 import { createVersions } from './versions.js';
 import { BridgeError, createBridge, forPerson } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
-import { joinProject, unzip, ZipError, zipProject } from './export.js';
+import { joinProject, unwrapped, unzip, ZipError, zipProject } from './export.js';
 import type { Home, HomeData } from './home.js';
 import { isProject, projectId, summarize, summarizeAll } from './projects.js';
 
@@ -520,9 +520,16 @@ export function createPlatform({
     res.json(list.map((p) => ({ ...p, install: installs.unfinished(p.id) })));
   });
   /** Add a project FrescoKit made, by its folder (a colleague's clone…). */
+  /**
+   * Import a project by its folder (D178): one with the template's fingerprint (core/manifest.json) as a
+   * template project, any other as one only Sinopis works on (D126). The folder is never made, nor changed.
+   */
   api.post('/projects', async (req, res) => {
-    const p = path.resolve(String(req.body?.path ?? ''));
-    if (!req.body?.path || !isProject(p)) throw new PlatformError(400, 'not_a_project');
+    const given = String(req.body?.path ?? '').trim();
+    if (!path.isAbsolute(given)) throw new PlatformError(400, 'folder_absolute');
+    const p = path.resolve(given);
+    if (!fs.existsSync(p)) throw new PlatformError(400, 'folder_missing');
+    if (!isProject(p)) return void res.json(await addScratch(path.basename(p).slice(0, 80) || p, p));
     home.update((d) => {
       if (!d.projects.some((x) => projectId(x.path) === projectId(p))) d.projects.push({ path: p });
     });
@@ -530,23 +537,29 @@ export function createPlatform({
   });
   /**
    * Add a project from a .zip (D108): an export of FrescoKit (its three folders are joined again) or a
-   * plain zip of a project. Unpacked into the projects folder under its name, then installed, as a job.
+   * plain zip of a project. Unpacked into the projects folder under its name, then installed, as a job. One
+   * without the template's fingerprint is kept as it is, for Sinopis, and nothing is installed (D178).
    */
   api.post('/projects/upload', express.raw({ type: () => true, limit: '300mb' }), (req, res) => {
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || !body.length) throw new PlatformError(400, 'upload_empty');
     let joined: ReturnType<typeof joinProject>;
+    let template: boolean;
     try {
-      joined = joinProject(unzip(body));
+      const entries = unzip(body);
+      joined = joinProject(entries);
+      template = joined.files.some((f) => f.name === 'core/manifest.json');
+      // its own backend/ and frontend/ are not an export's: nothing is moved
+      if (!template) joined = unwrapped(entries);
     } catch (e) {
       if (e instanceof ZipError || e instanceof RangeError || (e as NodeJS.ErrnoException).code?.startsWith('Z_'))
         throw new PlatformError(400, 'upload_not_zip');
       throw e;
     }
-    if (!joined.files.some((f) => f.name === 'core/manifest.json')) throw new PlatformError(400, 'not_a_project');
+    if (!joined.files.length) throw new PlatformError(400, 'upload_empty');
     const fromFile = String(req.query.name ?? '').replace(/\.zip$/i, '');
-    const name = projectName(joined.name || fromFile || 'project');
-    const folder = path.join(home.read().projectsDir, name);
+    const called = joined.name || fromFile || 'project';
+    const folder = path.join(home.read().projectsDir, projectName(called));
     if (fs.existsSync(folder) && fs.readdirSync(folder).length)
       throw new PlatformError(400, 'folder_exists', { folder });
     const install = req.query.install !== '0';
@@ -566,10 +579,11 @@ export function createPlatform({
       }
       log(`${joined.files.length} files.`);
       home.update((d) => {
-        if (!d.projects.some((x) => projectId(x.path) === projectId(folder))) d.projects.push({ path: folder });
+        if (d.projects.some((x) => projectId(x.path) === projectId(folder))) return;
+        d.projects.push({ path: folder, ...(template ? {} : { kind: 'scratch' as const, name: called.slice(0, 80) }) });
       });
-      if (install) await installs.start(projectId(folder), folder, log);
-      return { id: projectId(folder), path: folder };
+      if (install && template) await installs.start(projectId(folder), folder, log);
+      return { id: projectId(folder), path: folder, kind: template ? 'template' : 'scratch' };
     });
     res.json({ job: job.id, folder });
   });
@@ -600,11 +614,12 @@ export function createPlatform({
           .replace(/[^\p{L}\p{N}-]+/gu, '-')
           .replace(/^-+|-+$/g, '') || 'project';
   api.post('/projects/scratch', async (req, res) => {
-    const name = String(req.body?.name ?? '').trim();
+    res.json(await addScratch(String(req.body?.name ?? '').trim(), String(req.body?.path ?? '').trim()));
+  });
+  async function addScratch(name: string, given: string) {
     if (!name || name.length > 80 || [...name].some((ch) => ch < ' ' || ch === '\x7f'))
       throw new PlatformError(400, 'scratch_name');
     const d = home.read();
-    const given = req.body?.path === undefined || req.body?.path === null ? '' : String(req.body.path).trim();
     // compared as Windows does, without letter case
     const norm = (x: string) => {
       const r = path.resolve(x);
@@ -649,8 +664,8 @@ export function createPlatform({
     if (d.projects.some((x) => norm(x.path) === norm(folder))) throw new PlatformError(400, 'project_exists');
     const added = { path: folder, kind: 'scratch' as const, name };
     home.update((x) => void x.projects.push(added));
-    res.json(await summarize(added));
-  });
+    return summarize(added);
+  }
   /** Take a project off the list; its folder stays as it is. */
   api.delete('/projects/:id', (req, res) => {
     entry(req.params.id!);

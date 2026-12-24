@@ -104,17 +104,21 @@ export function splitProject(root: string, name: string): Entry[] {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The entries as they are, out of the one folder around everything, if there is one: the project's name. */
+export function unwrapped(entries: Entry[]): { name: string | null; files: Entry[] } {
+  const tops = new Set(entries.map((e) => e.name.split('/')[0]));
+  const wrapped = tops.size === 1 && entries.every((e) => e.name.includes('/'));
+  const name = wrapped ? [...tops][0]! : null;
+  return { name, files: entries.map((e) => ({ ...e, name: wrapped ? e.name.slice(name!.length + 1) : e.name })) };
+}
+
 /**
  * Entries of an uploaded zip turned back into one project's files, relative to its folder (D108):
  * an export's three folders joined (the back office back in core/vendor, its links undone), or a
  * plain zip of a project, with or without one folder around it.
  */
 export function joinProject(entries: Entry[]): { name: string | null; files: Entry[] } {
-  // one folder around everything: that is the project's name
-  const tops = new Set(entries.map((e) => e.name.split('/')[0]));
-  const wrapped = tops.size === 1 && entries.every((e) => e.name.includes('/'));
-  const name = wrapped ? [...tops][0]! : null;
-  const inner = entries.map((e) => ({ ...e, name: wrapped ? e.name.slice(name!.length + 1) : e.name }));
+  const { name, files: inner } = unwrapped(entries);
   if (!inner.some((e) => e.name.startsWith('backend/'))) return { name, files: inner };
 
   const admin = inner.map((e) => /^backoffice\/(frescokit-admin-[\w.-]+\.tgz)$/.exec(e.name)?.[1]).find(Boolean);

@@ -1778,3 +1778,11 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Alternatives:** two columns with separate jobs, as Slack (worth it from about five places; the platform has two); only cleaning up the second column (still two sidebars).
 - **Known limit:** on the Sinopis side, the way to a project's page is its menu or the breadcrumb, one step more than before. beUI's Chat App shell is no longer used by the platform.
 - **Decided by:** Luzi, among three proposals.
+
+## D178. Any existing project can be imported, and the template's fingerprint decides how it is treated
+
+- **What:** New project offers a third way, Import an existing project, which opens the same window as the projects page's button. It takes a folder or a .zip. With the template's fingerprint (`core/manifest.json`) it is a template project, as before; without it, it is added at once as a project only Sinopis works on (D126) and opens there. Its files are not touched, and nothing is installed. Browse works in a browser too. Such projects read Sinopis on their card, in place of From scratch, since many were not.
+- **Guards:** a folder that does not exist is refused, not made (the From scratch form still makes one). A .zip without the fingerprint is unpacked as it is: its own `backend/` and `frontend/` are not taken for a FrescoKit export's. The folders refused for a project from scratch (a drive, the home folder, one that holds the platform or a template project) still are.
+- **Why:** it took Add, an error, then a second button; and a .zip without the template was refused.
+- **Known limit:** a template project whose `core/manifest.json` was lost is imported as any other, without the core's protection.
+- **Decided by:** Luzi.
