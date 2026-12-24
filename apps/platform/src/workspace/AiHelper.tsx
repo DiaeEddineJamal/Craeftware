@@ -113,6 +113,8 @@ type Conversation = {
 };
 
 const LIST_KEY = 'fk-platform-ai-list';
+/** The narrowest the conversation gets beside the browser (D175). */
+const CONVERSATION_MIN = 360;
 
 /** The run's id, from its first activity line (`run <id>`), for Stop. */
 export const runOf = (lines: string[]) => lines.find((l) => l.startsWith('run '))?.slice(4) ?? null;
@@ -213,7 +215,17 @@ export function AiPage() {
   const [fold, setFold] = useState(0);
   const [contextOpen, setContextOpen] = useState(false);
   const listWidth = useStoredWidth('fk-atelier-list-width', 256, 208, 360);
-  const panel = useStoredWidth('fk-atelier-browser-width', 520, 380, 1200);
+  const panel = useStoredWidth('fk-atelier-browser-width', 520, 380, 4000);
+  // the browser and the terminal take all the row but what the conversation needs to stay usable (D175)
+  const [row, setRow] = useState(0);
+  const watchRow = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const seen = new ResizeObserver(() => setRow(el.clientWidth));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  const panelMax = Math.max(panel.min, (row || window.innerWidth) - CONVERSATION_MIN);
+  const panelWidth = Math.min(panel.width, panelMax);
   // the terminal and the browser (D115): their state is kept for next time
   const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
   const [browserOpen, setBrowserOpen] = useState(() => localStorage.getItem('fk-atelier-browser') === 'open');
@@ -362,7 +374,7 @@ export function AiPage() {
           <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
           {clis.ready.length ? (
             <AttachmentsProvider draft={draftKey(p.id, cid)}>
-              <div className="flex min-h-0 flex-1">
+              <div ref={watchRow} className="flex min-h-0 flex-1">
                 {browserOpen && browserWide ? null : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     {/* a new key for each conversation: its thread, its job and its composer start afresh */}
@@ -393,18 +405,14 @@ export function AiPage() {
                       'relative flex min-h-0 min-w-0 flex-col border-s',
                       browserOpen && browserWide ? 'flex-1' : 'shrink-0',
                     )}
-                    style={
-                      browserOpen && browserWide
-                        ? undefined
-                        : { width: Math.max(panel.min, Math.min(panel.width, window.innerWidth - 700)) }
-                    }
+                    style={browserOpen && browserWide ? undefined : { width: panelWidth }}
                   >
                     {browserOpen && browserWide ? null : (
                       <ResizeHandle
                         edge="start"
-                        width={panel.width}
+                        width={panelWidth}
                         min={panel.min}
-                        max={panel.max}
+                        max={panelMax}
                         onResize={panel.setWidth}
                         onReset={panel.reset}
                         label={t('br_resize')}
@@ -1358,7 +1366,7 @@ export function Session({
             cli={cli}
             last={[...(c?.turns ?? [])].reverse().find((x) => x.cli === cli && x.usage)?.usage}
             // the picked model's window first
-            models={(models.data?.[cli] ?? []).filter((m) => !choice.model || m.id === choice.model)}
+            models={(models.data?.[cli] ?? []).filter((m) => !choice.model || [m.id, m.alias].includes(choice.model))}
             compacted={c?.compactedAt}
           />
         </div>

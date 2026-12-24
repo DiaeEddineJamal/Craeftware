@@ -1754,3 +1754,11 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **A sent message** is in the thread, and its attachments leave the box, before the platform answers. When it is refused, both go back in the box.
 - **Alternatives:** a terminal library for the sign-in (a native module, which D115 avoids); fetching each service's icon from the web (tells others which connectors a person has).
 - **Decided by:** Luzi asked for the four; the ways are Claude's, open to review.
+
+## D175. Exact Claude versions, files both AIs can open, a wider browser
+
+- **Models:** the menu lists Claude's exact versions, each family's newest first, then the older ones. The aliases (Fable, Opus, Sonnet, Haiku) are no longer listed beside them, as each repeated its newest version (this changes D119); one shows only when Claude Code has cached no version of its family. A pick saved by its alias before still works and means the newest version. A version Claude Code lists as disabled, because it needs an update, is left out. A reply's header names the model the same way.
+- **Files of a conversation:** the last eight files sent by the person or pictures made by an AI are put in the `.atelier/` folder of every working copy, and an AI is told, once, where each is and who it came from. Before, the other AI only read that a picture had been made.
+- **The browser and the terminal** can take the whole row but 360 px for the conversation, measured on the row itself. Before, 700 px of the window were kept, and the handle did nothing for the first part of a drag when the kept width was larger than what fitted.
+- **Alternatives:** an alias labelled with its version (it would keep the pick on the newest, but the label is a guess about what the CLI resolves); giving the pictures to Codex with `-i` each time (their cost, whether or not the request is about them).
+- **Decided by:** Luzi asked for the three; the ways are Claude's, open to review.
