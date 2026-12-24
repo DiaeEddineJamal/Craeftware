@@ -107,7 +107,7 @@ async function home(
   if (repo.ssh && repo.host !== 'github.com') repo.host = (await sshHost(repo.host)) ?? repo.host;
   return { top, prefix, remote, repo, branch };
 }
-const sshHost = (alias: string) =>
+export const sshHost = (alias: string) =>
   new Promise<string | null>((resolve) => {
     const child = spawn('ssh', ['-G', '--', alias], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
@@ -137,7 +137,8 @@ const signedIn = (a: Access, url: string) => ({
 
 /**
  * git reaching the network, as an account or, without one, as the computer has it: what it prints comes back line
- * by line, and whole at the end, without the token.
+ * by line, and whole at the end, without the token. `silence`: it is ended after ten minutes without a word, instead
+ * of ten minutes in all.
  */
 export function reach(
   top: string,
@@ -145,6 +146,7 @@ export function reach(
   url: string,
   args: string[],
   log?: Log,
+  silence = false,
 ): Promise<{ ok: boolean; out: string; code: number | null }> {
   const as = a ? signedIn(a, url) : { args: [], env: { GCM_INTERACTIVE: 'never' } };
   const token = a?.token ?? '';
@@ -167,6 +169,7 @@ export function reach(
       let rest = '';
       return {
         take: (d: string) => {
+          if (silence) timer.refresh();
           const lines = (rest + d).split(/\r?\n|\r/);
           rest = lines.pop()!;
           lines.forEach(say);

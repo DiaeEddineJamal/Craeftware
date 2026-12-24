@@ -359,7 +359,7 @@ export function AttachmentUpload({
           <span className="text-sm font-medium tracking-[-0.01em] text-foreground">
             {maxReached ? t('limitTitle') : (title ?? t('title'))}
           </span>
-          <span className="mt-1 text-xs leading-5 text-muted-foreground">
+          <span className="px-4 text-pretty mt-1 text-xs leading-5 text-muted-foreground">
             {maxReached
               ? t('limitDescription', { count: items.length, max: maxFiles })
               : (description ?? t('description', { size: formatMaxSize(maxFileSize, locale) }))}

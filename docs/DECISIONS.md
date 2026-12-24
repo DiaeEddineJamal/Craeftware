@@ -1815,6 +1815,7 @@ In Codex's "after" run, its first answer said it had made the change without mak
 
 - **What:** the import window takes a GitHub link as well as a folder, in one field, beside the .zip. The repository is cloned into the projects folder, then treated as any imported project (D178): with the template's fingerprint it is installed as a template project, without it it opens in Sinopis. A page of the repository, its git address, a copied `git clone` line or `owner/name` all work.
 - **How:** over HTTPS, as the first `gh` account that sees the repository; when none does, as the computer's own git would, so public repositories and other hosts work too. The link is rebuilt from its parts, so a password left in it is not kept. Closing the window does not stop it; a failed clone leaves nothing behind.
+- **Safe beside other work:** it is cloned in a folder of its own and moved into place at the end, so nothing put there meanwhile is ever replaced or removed. A clone is given up after ten minutes of silence, not after a time.
 - **Known limits:** the default branch is the one opened, even from a link to another; submodules are not fetched. As with a .zip, a template project's packages are installed, which runs their install scripts.
 - **Alternatives:** two fields (one more thing to read; a link and a path cannot be confused); `gh repo clone` (follows the person's address rules and leaves no progress to show).
 - **Decided by:** Luzi.

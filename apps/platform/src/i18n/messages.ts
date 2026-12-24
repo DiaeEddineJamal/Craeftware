@@ -2918,6 +2918,11 @@ export const messages = {
     en: 'The repository did not answer. Check your connection, then try again.',
     ar: 'لم يستجب المستودع. تحقق من اتصالك ثم أعد المحاولة.',
   },
+  error_clone_files: {
+    fr: 'Ce dépôt contient des fichiers que cet ordinateur ne peut pas écrire (nom interdit ou trop long).',
+    en: 'This repository holds files this computer cannot write (a name that is not allowed, or too long).',
+    ar: 'يحتوي هذا المستودع على ملفات لا يستطيع هذا الحاسوب كتابتها (اسم غير مسموح أو طويل جدًا).',
+  },
   error_clone_failed: {
     fr: 'Le dépôt n’a pas pu être copié. Vérifiez que git est installé et qu’il reste de la place.',
     en: 'The repository could not be cloned. Check that git is installed and that there is room left.',

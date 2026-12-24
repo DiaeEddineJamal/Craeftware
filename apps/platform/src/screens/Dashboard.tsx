@@ -585,6 +585,8 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
     onError: (e) => setCloneError(errorKey(e)),
   });
   const busy = clone.isPending || cloning.running;
+  // what git said was wrong, in its words
+  const why = cloning.lines.filter((l) => /^(fatal|error):/i.test(l)).slice(-2);
   const add = useMutation({
     mutationFn: () => api<ProjectSummary>('/api/projects', { body: { path } }),
     onSuccess: (p) => {
@@ -685,6 +687,11 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
                 </Button>
               </div>
             </div>
+            {cloneError && why.length ? (
+              <p className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]" dir="ltr">
+                {why.join('\n')}
+              </p>
+            ) : null}
             {busy ? (
               <div role="status" className="grid min-w-0 gap-1 text-sm">
                 <span className="flex items-center gap-2">

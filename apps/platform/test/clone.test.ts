@@ -33,7 +33,7 @@ beforeAll(async () => {
   fs.writeFileSync(path.join(work, 'core', 'manifest.json'), '{}');
   git('add', '-A');
   git('-c', 'user.name=T', '-c', 'user.email=t@t.test', 'commit', '-qm', 'core');
-  git('clone', '-q', '--bare', work, path.join(dir, 'hub', 'client.git'));
+  for (const name of ['client', 'later']) git('clone', '-q', '--bare', work, path.join(dir, 'hub', `${name}.git`));
   const accounts = { work: { active: true }, home: { sees: true } };
   fs.writeFileSync(state, JSON.stringify({ hub, repo: 'Acme/site', accounts }));
   const fake = fileURLToPath(new URL('./fake-cli/gh.mjs', import.meta.url));
@@ -72,6 +72,48 @@ it('leaves nothing behind when it cannot, and refuses what is no link', async ()
     expect(await clone(url)).toBe('clone_link');
 });
 
+it('never touches what was put at its place meanwhile, and leaves only that', async () => {
+  const job = (await p.api('/projects/clone', { url: 'Acme/later', install: false })).body.job;
+  const mine = path.join(projects, 'later');
+  fs.mkdirSync(mine, { recursive: true });
+  fs.writeFileSync(path.join(mine, 'my-work.txt'), 'x');
+  expect(JSON.stringify(await p.app.jobs.wait(job).catch((e) => String(e?.message ?? e)))).toContain('folder_exists');
+  expect(fs.readdirSync(mine)).toEqual(['my-work.txt']);
+  expect(fs.readdirSync(projects).filter((f) => f.startsWith('.import'))).toEqual([]);
+});
+
+it('takes the place of a listed project of the other kind whose folder had gone', async () => {
+  fs.rmSync(path.join(projects, 'client'), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, 'hub', 'client.git'), { recursive: true, force: true });
+  fs.cpSync(hub, path.join(dir, 'hub', 'client.git'), { recursive: true });
+  await clone('Acme/client');
+  const list = (await p.api('/projects')).body as { path: string; kind: string; found: boolean }[];
+  expect(list.filter((x) => path.basename(x.path) === 'client')).toMatchObject([{ kind: 'scratch', found: true }]);
+});
+
+it('says a repository’s files cannot be written, whatever git’s counters show', async () => {
+  // a name Windows keeps for itself, put in a commit without a file
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: path.join(dir, 'hub', 'odd.git'), encoding: 'utf8', input: 'x\n' }).trim();
+  fs.cpSync(hub, path.join(dir, 'hub', 'odd.git'), { recursive: true });
+  const blob = git('hash-object', '-w', '--stdin');
+  const index = {
+    cwd: path.join(dir, 'hub', 'odd.git'),
+    env: { ...process.env, GIT_INDEX_FILE: path.join(dir, 'odd.index') },
+  };
+  execFileSync(
+    'git',
+    ['-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},aux.txt`],
+    index,
+  );
+  const tree = execFileSync('git', ['write-tree'], { ...index, encoding: 'utf8' }).trim();
+  const made = git('-c', 'user.name=T', '-c', 'user.email=t@t.test', 'commit-tree', tree, '-m', 'odd');
+  git('update-ref', 'refs/heads/main', made);
+  const end = JSON.stringify(await clone('Acme/odd').catch((e) => String(e?.message ?? e)));
+  if (process.platform === 'win32') expect(end).toContain('clone_files');
+  else expect(fs.existsSync(path.join(projects, 'odd', 'aux.txt'))).toBe(true);
+});
+
 it('reads the repository out of whatever is pasted, without a password left in it', () => {
   const site = { host: 'github.com', owner: 'Acme', name: 'my.site' };
   for (const url of [
@@ -84,6 +126,15 @@ it('reads the repository out of whatever is pasted, without a password left in i
     'git clone https://github.com/Acme/my.site.git',
     'Acme/my.site',
   ])
-    expect(repoOf(url)).toEqual(site);
+    expect(repoOf(url)).toEqual(url.startsWith('git@') ? { ...site, ssh: true } : site);
+  // another host: its pages, but not a group in a group taken for a repository
+  expect(repoOf('https://gitlab.com/acme/site/-/tree/main')).toEqual({
+    ...site,
+    host: 'gitlab.com',
+    owner: 'acme',
+    name: 'site',
+  });
+  expect(repoOf('https://gitlab.com/group/sub/project.git')).toBeNull();
+  expect(repoOf('git@github-work:Acme/my.site.git')).toEqual({ ...site, host: 'github-work', ssh: true });
   expect(repoOf('https://github.com/Acme')).toBeNull();
 });

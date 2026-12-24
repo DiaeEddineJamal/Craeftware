@@ -546,6 +546,17 @@ export function createPlatform({
     res.json(await summarize({ path: p }));
   });
   /**
+   * Puts what was just imported on the list. A project listed there before, whose folder had gone, keeps its
+   * settings when it is of the same kind; of the other, it is another project.
+   */
+  const listed = (folder: string, template: boolean, name: string) =>
+    home.update((d) => {
+      const now = { path: folder, ...(template ? {} : { kind: 'scratch' as const, name: name.slice(0, 80) }) };
+      const i = d.projects.findIndex((x) => projectId(x.path) === projectId(folder));
+      if (i < 0) d.projects.push(now);
+      else d.projects[i] = (d.projects[i]!.kind === 'scratch') === !template ? { ...d.projects[i]!, ...now } : now;
+    });
+  /**
    * Add a project from a .zip (D108): an export of FrescoKit (its three folders are joined again) or a
    * plain zip of a project. Unpacked into the projects folder under its name, then installed, as a job. One
    * without the template's fingerprint is kept as it is, for Sinopis, and nothing is installed (D178).
@@ -588,10 +599,7 @@ export function createPlatform({
         throw e;
       }
       log(`${joined.files.length} files.`);
-      home.update((d) => {
-        if (d.projects.some((x) => projectId(x.path) === projectId(folder))) return;
-        d.projects.push({ path: folder, ...(template ? {} : { kind: 'scratch' as const, name: called.slice(0, 80) }) });
-      });
+      listed(folder, template, called);
       if (install && template) await installs.start(projectId(folder), folder, log);
       return { id: projectId(folder), path: folder, kind: template ? 'template' : 'scratch' };
     });
@@ -615,13 +623,7 @@ export function createPlatform({
         log(`Cloning ${repo.owner}/${repo.name} into ${folder}`);
         await cloneRepo(github, repo, folder, log);
         const template = isProject(folder);
-        home.update((d) => {
-          if (d.projects.some((x) => projectId(x.path) === key)) return;
-          d.projects.push({
-            path: folder,
-            ...(template ? {} : { kind: 'scratch' as const, name: repo.name.slice(0, 80) }),
-          });
-        });
+        listed(folder, template, repo.name);
         if (template && req.body?.install !== false) await installs.start(key, folder, log);
         return { id: key, path: folder, kind: template ? 'template' : 'scratch', name: repo.name };
       } finally {
