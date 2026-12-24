@@ -552,7 +552,9 @@ export function createPreviews() {
       }
       const upstream = http.request(
         {
-          host: '127.0.0.1',
+          // by its name, so both of its addresses are tried: Vite listens on [::1] alone when Windows gives that one
+          // first (D184)
+          host: 'localhost',
           port: target,
           method: req.method,
           path: req.url,
@@ -585,6 +587,8 @@ export function createPreviews() {
         },
       );
       upstream.on('error', () => {
+        // stopped in the middle of its answer: nothing can be added to it
+        if (res.headersSent) return void res.destroy();
         res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
         res.end(`Nothing answers at localhost:${target} yet.`);
       });
@@ -592,7 +596,7 @@ export function createPreviews() {
     });
     // live reload: WebSockets go straight through
     server.on('upgrade', (req, socket, head) => {
-      const up = net.connect(target, '127.0.0.1', () => {
+      const up = net.connect(target, 'localhost', () => {
         up.write(
           `${req.method} ${req.url} HTTP/1.1\r\n` +
             Object.entries(forSite(req.headers, target))
