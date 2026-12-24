@@ -11,7 +11,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asConversation } from '../server/ai-import.js';
 import { createPlatform } from '../server/app.js';
-import { contextFor, createConversations, titleFrom, type Turn } from '../server/conversations.js';
+import { contextFor, createConversations, filesOf, titleFrom, type Turn } from '../server/conversations.js';
 import { createHome } from '../server/home.js';
 
 const turn = (over: Partial<Turn>): Turn => ({
@@ -25,6 +25,19 @@ const turn = (over: Partial<Turn>): Turn => ({
   files: [],
   outcome: 'applied',
   ...over,
+});
+
+it('the files of a conversation say who sent or made them, each once (D175)', () => {
+  const plan = { upload: 'aaaaaaaa-plan.png', name: 'plan.png', size: 1 };
+  expect(
+    filesOf([
+      turn({ prompt: 'look', attached: [plan], steered: ['and', { text: 'this', attached: [plan] }] }),
+      turn({ cli: 'codex', prompt: 'draw', images: ['bbbbbbbb-hero.png'] }),
+    ]),
+  ).toEqual([
+    { upload: 'aaaaaaaa-plan.png', from: 'sent by the person with "look"' },
+    { upload: 'bbbbbbbb-hero.png', from: 'picture made by Codex CLI for "draw"' },
+  ]);
 });
 
 describe('the conversation so far', () => {

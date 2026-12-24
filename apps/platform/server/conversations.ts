@@ -191,11 +191,32 @@ function fate(t: Turn): string {
 /** What an AI was told of each turn (D141): when this changes, it is told again. */
 const fateKey = (t: Turn) =>
   t.outcome === 'working' ? 'pending' : [t.outcome, t.kept ? 'kept' : '', fate(t)].join('|');
-/** The turns as an AI knows them once it is given the next request: all of them, and the one it takes. */
+/**
+ * The files of a conversation, oldest first (D175): those the person sent and the pictures an AI made, by
+ * their upload, with where each came from in words for an AI.
+ */
+export function filesOf(turns: Turn[]): { upload: string; from: string }[] {
+  const files = turns.flatMap((t) => {
+    const about = `"${titleFrom(t.prompt)}"`;
+    return [
+      ...[...(t.attached ?? []), ...(t.steered ?? []).flatMap((s) => (typeof s === 'string' ? [] : s.attached))].map(
+        (a) => ({ upload: a.upload, from: `sent by the person with ${about}` }),
+      ),
+      ...(t.images ?? []).map((upload) => ({ upload, from: `picture made by ${LABEL[t.cli]} for ${about}` })),
+    ];
+  });
+  return files.filter((f, i) => files.findIndex((x) => x.upload === f.upload) === i);
+}
+
+/**
+ * The turns as an AI knows them once it is given the next request: all of them, and the one it takes; and the
+ * files it was told of.
+ */
 export const toldOf = (turns: Turn[]): Record<string, string> =>
-  Object.fromEntries(
-    turns.map((t) => [t.id, t.outcome === 'working' ? fateKey({ ...t, outcome: 'pending' }) : fateKey(t)]),
-  );
+  Object.fromEntries([
+    ...turns.map((t) => [t.id, t.outcome === 'working' ? fateKey({ ...t, outcome: 'pending' }) : fateKey(t)]),
+    ...filesOf(turns).map((f) => [f.upload, 'file']),
+  ]);
 
 /**
  * What an AI that resumes its own session has not seen (D141): the turns the other AI took since, and what

@@ -84,6 +84,31 @@ afterAll(async () => {
 // each test starts several programs, slow on a busy computer
 vi.setConfig({ testTimeout: 120_000 });
 
+it('gives an AI the picture the other one made, and a file sent to it, once (D175)', async () => {
+  const cid = await conversation();
+  await turn(cid, 'claude', 'hello');
+  // the picture Codex saves in its own folder while it works
+  const made = path.join(dir, 'codex-home', 'generated_images', 's1');
+  fs.mkdirSync(made, { recursive: true });
+  fs.writeFileSync(path.join(made, 'camel.png'), 'a camel');
+  const soon = new Date(Date.now() + 20_000);
+  fs.utimesSync(path.join(made, 'camel.png'), soon, soon);
+  expect((await turn(cid, 'codex', 'draw a camel')).images).toHaveLength(1);
+  fs.rmSync(made, { recursive: true });
+
+  await turn(cid, 'claude', 'what do you think of it');
+  const sent = last(cid, 'claude');
+  expect(sent).toContain('- .atelier/camel.png (picture made by Codex CLI for "draw a camel")');
+  const copy = sessions(cid, 'claude').at(-1)!.cwd;
+  expect(fs.readFileSync(path.join(copy, '.atelier', 'camel.png'), 'utf8')).toBe('a camel');
+  await turn(cid, 'claude', 'thanks');
+  expect(last(cid, 'claude')).toBe('thanks');
+  // still there in a fresh copy, where it knows it to be
+  await api(at(cid, '/discard'), {});
+  await turn(cid, 'claude', 'again');
+  expect(fs.existsSync(path.join(copy, '.atelier', 'camel.png'))).toBe(true);
+});
+
 describe.each(['claude', 'codex'] as Cli[])('a follow-up to %s', (cli) => {
   it('sends the new request and nothing else', async () => {
     const cid = await conversation();

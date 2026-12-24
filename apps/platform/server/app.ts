@@ -30,6 +30,7 @@ import { BRAND_ASSET_PATHS, BRAND_ASSETS, brandProblem, checkBrandAsset, type Br
 import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type CliName, type LimitHit } from './ai.js';
 import {
   contextFor,
+  filesOf,
   contextOf,
   ConversationError,
   createConversations,
@@ -197,6 +198,8 @@ const fail404 = (): never => {
 const LATE = 15 * 60_000;
 /** The most of a turn's own diff that is kept (D158), in characters. */
 const MAX_DIFF = 2_000_000;
+/** The files of a conversation an AI is given again, the newest: they are copied into each working copy (D175). */
+const MAX_SHARED = 8;
 
 export function createPlatform({
   home,
@@ -1671,6 +1674,12 @@ export function createPlatform({
           ? (prior.rules ? memory.newsFor(pid, prior) : memory.contextFor(pid)) + newsFor(now.turns, prior.told)
           : '';
         const told = { ...memory.known(pid), told: toldOf(now.turns) };
+        // the last files sent or made before this request, so either AI can open what the other was given or made (D175)
+        const shared = filesOf(now.turns.filter((t) => t.outcome !== 'working'))
+          .slice(-MAX_SHARED)
+          .flatMap(({ upload, from }) =>
+            uploads.pick(pid, [upload]).map((f) => ({ ...f, from, told: !!prior && upload in prior.told })),
+          );
         const lines: string[] = [];
         let noted = Date.now();
         const tee = (l: string) => {
@@ -1706,6 +1715,7 @@ export function createPlatform({
             asking: () => bridge.asking(pid, cid),
             live: log.live,
             files: step.files ?? [],
+            shared,
             lane: `${pid}:${cid}`,
             halt: live.halt.signal,
             folder: cid,

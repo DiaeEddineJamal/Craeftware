@@ -230,14 +230,25 @@ function browserConnector(
  */
 function attachFiles(copy: string, files: { path: string; name: string; image: boolean }[]) {
   if (!files.length) return { text: '', images: [] as string[] };
+  const names = putFiles(copy, files);
+  return {
+    text: `The person attached these files to the request (read them): ${names.join(', ')}.\n\n`,
+    images: names.filter((_, i) => files[i]!.image),
+  };
+}
+
+/** Copies files in the copy's .atelier/; their paths there. */
+function putFiles(copy: string, files: { path: string; name: string }[]): string[] {
   const dir = path.join(copy, '.atelier');
   fs.mkdirSync(dir, { recursive: true });
+  const exclude = path.join(copy, '.git', 'info', 'exclude');
   try {
-    fs.appendFileSync(path.join(copy, '.git', 'info', 'exclude'), '\n.atelier/\n');
+    if (!/^\.atelier\/$/m.test(fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : ''))
+      fs.appendFileSync(exclude, '\n.atelier/\n');
   } catch {
     /* not a git copy: nothing to keep out */
   }
-  const names = files.map((f) => {
+  return files.map((f) => {
     // two files of the same name (every pasted image is image.png) are both kept (D140)
     const bytes = fs.readFileSync(f.path);
     const at = (name: string) => path.join(dir, name);
@@ -246,9 +257,19 @@ function attachFiles(copy: string, files: { path: string; name: string; image: b
     fs.writeFileSync(at(name), bytes);
     return `.atelier/${name}`;
   });
-  return {
-    text: `The person attached these files to the request (read them): ${names.join(', ')}.\n\n`,
-    images: names.filter((_, i) => files[i]!.image),
+}
+
+/** A file from earlier in the conversation (D175): who it came from, and whether this AI's session knows of it. */
+export type SharedFile = { path: string; name: string; from: string; told: boolean };
+
+/** Those files, in the copy whatever happened to it since, and the words that tell of all or only the new ones. */
+function shareFiles(copy: string, files: SharedFile[]) {
+  const names = files.length ? putFiles(copy, files) : [];
+  return (all: boolean) => {
+    const lines = files.flatMap((f, i) => (all || !f.told ? [`- ${names[i]} (${f.from})`] : []));
+    return lines.length
+      ? `Files from earlier in this conversation, in your folder. When the request is about one, open it and look at it (images included) before you answer:\n${lines.join('\n')}\n\n`
+      : '';
   };
 }
 
@@ -1673,6 +1694,8 @@ export function createAi(
         folder?: string;
         /** Files attached to the message (D116): put in the copy's .atelier/, never part of its changes. */
         files?: { path: string; name: string; image: boolean }[];
+        /** Files sent or made earlier in the conversation, by either AI (D175). */
+        shared?: SharedFile[];
         /** The project's list of what stays out of its working copies (D135), checked by forge-settings.ts. */
         exclude?: string[];
         /** The project's setup command, run in a new working copy before the AI starts (D135). */
@@ -1737,6 +1760,7 @@ export function createAi(
         saveRun(run, { working: true });
         log(`run ${run.id}`);
         const attached = attachFiles(run.copy, opts.files ?? []);
+        const shared = shareFiles(run.copy, opts.shared ?? []);
         const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
         mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
@@ -1753,11 +1777,12 @@ export function createAi(
         const resumable = prior && (cli === 'codex' || same(prior.folder)) ? prior : undefined;
         /** The message: everything, for a new session; for a resumed one, only what it has not seen. */
         const messageFor = (resumed?: SessionState) => {
-          if (!resumed) return `${rules}${opts.context ?? ''}${attached.text}The request:\n${prompt}`;
+          if (!resumed) return `${rules}${opts.context ?? ''}${shared(true)}${attached.text}The request:\n${prompt}`;
           const news =
             (resumed.rules === hash(rules) ? '' : `These rules replace the ones you were given before.\n${rules}`) +
             (resumed.run === run.id ? '' : FRESH_COPY) +
             opts.session!.news +
+            shared(false) +
             attached.text;
           return news ? `${news}The request:\n${prompt}` : prompt;
         };
