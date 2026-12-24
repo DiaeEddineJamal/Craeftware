@@ -1762,3 +1762,10 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **The browser and the terminal** can take the whole row but 360 px for the conversation, measured on the row itself. Before, 700 px of the window were kept, and the handle did nothing for the first part of a drag when the kept width was larger than what fitted.
 - **Alternatives:** an alias labelled with its version (it would keep the pick on the newest, but the label is a guess about what the CLI resolves); giving the pictures to Codex with `-i` each time (their cost, whether or not the request is about them).
 - **Decided by:** Luzi asked for the three; the ways are Claude's, open to review.
+
+## D176. A new model shows as soon as it is out
+
+- **What:** the model menu reads Claude Code's own list again each time it opens. A model that needs a newer Claude Code than the one here (listed there as disabled, with the version it needs) shows first, with an Update button: it runs `claude update`, reads the list again and picks the model. It never reaches a command line before that. Once the Claude Code here is new enough, the model is offered even while its cached list still says otherwise. A new model whose id says no version is offered by the name Claude Code gives it. This changes D175, which left them out.
+- **Why:** Opus 5.6 was out, and nothing in FrescoKit said so, nor why.
+- **Alternatives:** updating Claude Code by itself (it is the person's program, used outside FrescoKit, and they may have turned its updates off); a list of models kept in FrescoKit (out of date with each release).
+- **Decided by:** Luzi asked for it; the way is Claude's, open to review.

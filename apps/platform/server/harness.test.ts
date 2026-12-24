@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { aiModels, aiSkills, checkedChoice, claudeModelLabel, handoffsIn } from './harness.js';
+import { aiModels, aiSkills, checkedChoice, claudeModelLabel, handoffsIn, noteClaudeVersion } from './harness.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-harness-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -112,7 +112,13 @@ describe('the Atelier’s choices', () => {
         },
         additionalModelOptionsCache: [
           { value: 'claude-sonnet-5-6', label: 'Sonnet 5.6' },
-          { value: 'cc-update-required-1', label: 'Opus 5.6 (disabled)', disabled: true },
+          {
+            value: 'cc-update-required-1',
+            label: 'Opus 5.6 (disabled)',
+            description: 'Update to 2.1.354+ to use Opus 5.6',
+            disabled: true,
+          },
+          { value: 'claude-orchid', label: 'Orchid' },
         ],
         modelAccessCache: [{ model: 'claude-secret-9', allowed: false }],
         oauthAccount: { emailAddress: 'never read' },
@@ -128,11 +134,23 @@ describe('the Atelier’s choices', () => {
       'Opus 4.5',
       'Sonnet 5.5',
       'Haiku 4.5',
+      // a new one whose id says no version, by its name
+      'Orchid',
+      // out, but for a newer Claude Code: shown last, with what it needs (D176)
+      'Opus 5.6',
     ]);
+    expect(claude.at(-1)).toMatchObject({ id: 'claude-opus-5-6', needs: '2.1.354' });
     // a pick saved by its alias is the family's newest version
     expect(checkedChoice('claude', 'opus', undefined, env)).toEqual({ model: 'claude-opus-5-5' });
-    // one that needs a newer Claude Code is not offered
+    // one that needs a newer Claude Code never runs, until the one here is that new
     expect(checkedChoice('claude', 'claude-opus-5-6', undefined, env)).toEqual({});
+    noteClaudeVersion(env, '2.1.353');
+    expect(checkedChoice('claude', 'claude-opus-5-6', undefined, env)).toEqual({});
+    noteClaudeVersion(env, '2.2.0');
+    expect(checkedChoice('claude', 'claude-opus-5-6', undefined, env)).toEqual({ model: 'claude-opus-5-6' });
+    expect(checkedChoice('claude', 'opus', undefined, env)).toEqual({ model: 'claude-opus-5-6' });
+    expect(aiModels(env).claude.some((m) => m.needs)).toBe(false);
+    noteClaudeVersion(env, '2.1.353');
     expect(claude.find((m) => m.id === 'claude-opus-5-5')).toEqual({
       id: 'claude-opus-5-5',
       label: 'Opus 5.5',

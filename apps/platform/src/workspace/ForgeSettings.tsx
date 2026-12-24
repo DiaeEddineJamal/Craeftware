@@ -498,7 +498,7 @@ function CliDefaults({
 }) {
   const { t } = useI18n();
   const models = useModels();
-  const list = (models.data?.[cli] ?? []).filter((m) => m.id !== 'default');
+  const list = (models.data?.[cli] ?? []).filter((m) => m.id !== 'default' && !m.needs);
   const model = values[`${cli}Model`];
   const current = modelIn(list, model);
   const efforts = current ? current.efforts : EFFORTS[cli];

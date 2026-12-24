@@ -292,6 +292,27 @@ describe('a run', () => {
     }
   });
 
+  it('shows a model that needs a newer Claude Code, and offers it once updated (D176)', async () => {
+    const state = path.join(dir, 'claude-home', '.claude.json');
+    const option = {
+      ...{ value: 'cc-update-required-1', label: 'Opus 5.6 (disabled)', disabled: true },
+      description: 'Update to 9.9.10+ to use Opus 5.6',
+    };
+    fs.writeFileSync(state, JSON.stringify({ additionalModelOptionsCache: [option] }));
+    const opus = async () =>
+      (await p.api('/api/ai/models')).body.claude.find((m: any) => m.id === 'claude-opus-5-6') as { needs?: string };
+    try {
+      expect(await opus()).toMatchObject({ label: 'Opus 5.6', needs: '9.9.10' });
+      const r = await p.api('/api/ai/claude/update', { method: 'POST', body: {} });
+      expect((await p.follow(r.body.job)).at(-1)).toMatchObject({ type: 'done', result: { version: '9.9.10' } });
+      const now = await opus();
+      expect(now).toMatchObject({ label: 'Opus 5.6', alias: 'opus' });
+      expect(now.needs).toBeUndefined();
+    } finally {
+      fs.rmSync(state, { force: true });
+    }
+  });
+
   it('passes the model, effort and skill picked, and only those the CLI offers (D115)', async () => {
     const r = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',

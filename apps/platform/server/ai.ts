@@ -4,7 +4,7 @@
  * or sees a key). A run works in a throwaway copy of the project; its changes come back with their
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
-import { type Choice, codexImagesDir } from './harness.js';
+import { type Choice, codexImagesDir, noteClaudeVersion } from './harness.js';
 import { aiEnvironment } from './forge-env.js';
 import { type ForgeGlobal, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
 import { hash, MEMORY_RULE } from './memory.js';
@@ -505,6 +505,28 @@ export function createAi(
     });
   }
 
+  /** Runs a CLI's own command to its end, within five minutes, its output in the log; its exit code. */
+  function followed(exec: Exec, args: string[], log: Log): Promise<number | null> {
+    return new Promise((resolve) => {
+      const child = start(exec, args);
+      const out = (d: Buffer) =>
+        d
+          .toString('utf8')
+          .split(/\r?\n/)
+          .filter((l) => l.trim())
+          .forEach((l) => log(l.trim()));
+      child.stdout?.on('data', out);
+      child.stderr?.on('data', out);
+      child.stdin?.end();
+      const timer = setTimeout(() => kill(child), 5 * 60_000);
+      child.on('error', () => resolve(null));
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+  }
+
   async function detectOne(name: CliName): Promise<CliInfo | null> {
     const exec = which(name);
     if (!exec) return null;
@@ -512,6 +534,7 @@ export function createAi(
     if (v.code !== 0) return null;
     const version = (/\d+\.\d+\.\d+\S*/.exec(v.out) ?? [v.out.split(/\s+/)[0] ?? ''])[0]!;
     if (name === 'claude') {
+      noteClaudeVersion(envNow(), version);
       const s = await quick(exec, ['auth', 'status', '--json']);
       let status: { loggedIn?: boolean; authMethod?: string } = {};
       try {
@@ -2094,26 +2117,19 @@ export function createAi(
           throw new AiError(400, 'ai_not_installed');
         })();
       const args = cli === 'claude' ? ['auth', 'login', '--claudeai'] : ['login'];
-      await new Promise<void>((resolve) => {
-        const child = start(exec, args);
-        const out = (d: Buffer) =>
-          d
-            .toString('utf8')
-            .split(/\r?\n/)
-            .filter((l) => l.trim())
-            .forEach((l) => log(l.trim()));
-        child.stdout?.on('data', out);
-        child.stderr?.on('data', out);
-        child.stdin?.end();
-        const timer = setTimeout(() => kill(child), 5 * 60_000);
-        child.on('error', () => resolve());
-        child.on('close', () => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
+      await followed(exec, args, log);
       const info = (await detect(true)).find((c) => c.name === cli);
       return { signedIn: !!info?.signedIn };
+    },
+
+    /** Update Claude Code with its own command (D176), as the person asked for a model that needs it. */
+    async updateClaude(log: Log): Promise<{ version: string }> {
+      const exec = which('claude');
+      if (!exec) throw new AiError(400, 'ai_not_installed');
+      const code = await followed(exec, ['update'], log);
+      const info = (await detect(true)).find((c) => c.name === 'claude');
+      if (code !== 0 || !info) throw new AiError(502, 'ai_update_failed');
+      return { version: info.version };
     },
 
     /** Stop a run that is still working. */

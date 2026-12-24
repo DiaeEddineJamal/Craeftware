@@ -17,6 +17,8 @@ export type ModelChoice = {
   fast?: boolean;
   /** Claude Code's alias for it, on its family's newest version: a pick saved as "opus" is this one (D175). */
   alias?: string;
+  /** Out, but for a newer Claude Code than the one here: the version it needs (D176). Shown, never run. */
+  needs?: string;
 };
 export type Skill = { name: string; description: string };
 
@@ -48,6 +50,17 @@ export function claudeModelLabel(id: string): string | null {
   return `${family[0]!.toUpperCase()}${family.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`;
 }
 
+/** The Claude Code found here, by its state file: what it lists as needing an update may be fine since. */
+const claudeInstalled = new Map<string, string>();
+export const noteClaudeVersion = (env: NodeJS.ProcessEnv, version: string) =>
+  void claudeInstalled.set(claudeJson(env), version);
+/** Whether version `a` is `b` or later. */
+const atLeast = (a: string, b: string) => {
+  const [x, y] = [a, b].map((v) => v.split('.').map((n) => parseInt(n, 10) || 0));
+  for (let i = 0; i < 3; i++) if (x![i] !== y![i]) return (x![i] ?? 0) > (y![i] ?? 0);
+  return true;
+};
+
 /** Whether Claude Code's access cache says the account cannot use this model (unknown means it can). */
 function deniedIn(access: unknown, id: string): boolean {
   const no = (v: unknown) =>
@@ -64,7 +77,8 @@ function deniedIn(access: unknown, id: string): boolean {
 /**
  * Claude's versions as Claude Code caches them in ~/.claude.json (D119): the ids of its price table
  * (additionalModelCostsCache) and of its extra model options, minus those its access cache denies and those
- * it lists as disabled (they need a newer Claude Code: "Opus 5.6 (disabled)", under an id of no model).
+ * it lists as disabled. Those need a newer Claude Code ("Opus 5.6 (disabled)", "Update to 2.1.354+ …", under
+ * an id of no model): they come last, with the version they need, until the one here is that new (D176).
  * Grouped by family in the aliases' order, newest first; Fast where the price table has a fast tier.
  */
 function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
@@ -78,12 +92,33 @@ function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
   const options = Array.isArray(state.additionalModelOptionsCache) ? state.additionalModelOptionsCache : [];
   const ids = new Set(Object.keys(costs && typeof costs === 'object' ? costs : {}));
   const disabled = new Set<string>();
+  const waiting: ModelChoice[] = [];
+  /** Options whose id says no version, by the name Claude Code gives them. */
+  const named: ModelChoice[] = [];
+  const installed = claudeInstalled.get(claudeJson(env));
   for (const o of options) {
     if (!o || typeof o !== 'object' || typeof o.value !== 'string') continue;
-    if (o.disabled !== true) ids.add(o.value);
-    else
-      for (const name of [claudeModelLabel(o.value), /^[A-Z][a-z]+ [\d.]+/.exec(String(o.label))?.[0]])
-        if (name) disabled.add(name);
+    if (o.disabled !== true) {
+      ids.add(o.value);
+      if (
+        SAFE.test(o.value) &&
+        !claudeModelLabel(o.value) &&
+        !CLAUDE_FAMILIES.includes(o.value) &&
+        typeof o.label === 'string'
+      )
+        named.push({ id: o.value, label: o.label.slice(0, 60), efforts: CLAUDE_EFFORTS, defaultEffort: null });
+      continue;
+    }
+    const m = /^([A-Z][a-z]+) (\d{1,2})(?:\.(\d{1,2}))?(?= |$)/.exec(String(o.label));
+    if (!m) continue;
+    const id = `claude-${m[1]!.toLowerCase()}-${m[2]}${m[3] ? `-${m[3]}` : ''}`;
+    const needs = /\b(\d+\.\d+\.\d+)\+/.exec(String(o.description))?.[1];
+    if (needs && installed && atLeast(installed, needs)) {
+      ids.add(id);
+      continue;
+    }
+    disabled.add(m[0]);
+    if (needs) waiting.push({ id, label: m[0], efforts: [], defaultEffort: null, needs });
   }
   const rank = (family: string) => {
     const i = CLAUDE_FAMILIES.indexOf(family);
@@ -120,7 +155,7 @@ function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
       ...(cost && typeof cost === 'object' && cost.fast ? { fast: true } : {}),
     });
   }
-  return out;
+  return [...out, ...named.filter((n) => !deniedIn(state.modelAccessCache, n.id)), ...waiting];
 }
 
 /**
@@ -128,12 +163,13 @@ function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
  * names; the alias alone for a family Claude Code has cached no version of.
  */
 function claudeModels(env: NodeJS.ProcessEnv): ModelChoice[] {
-  const versions = claudeVersions(env);
+  const all = claudeVersions(env);
+  const versions = all.filter((v) => !v.needs);
   const newest = CLAUDE_MODELS.map((a) => {
     const v = versions.find((x) => x.id.startsWith(`claude-${a.id}-`));
     return v ? { ...v, alias: a.id } : a;
   });
-  return [...newest, ...versions.filter((v) => !newest.some((n) => n.id === v.id))];
+  return [...newest, ...versions.filter((v) => !newest.some((n) => n.id === v.id)), ...all.filter((v) => v.needs)];
 }
 
 /** Codex's own model list, as it cached it (the models it shows, with their reasoning levels). */
@@ -202,7 +238,7 @@ export function checkedChoice(
   env: NodeJS.ProcessEnv = process.env,
   extra: { speed?: unknown; permission?: unknown; ultracode?: unknown } = {},
 ): Choice {
-  const list = aiModels(env)[cli];
+  const list = aiModels(env)[cli].filter((x) => !x.needs);
   const m =
     typeof model === 'string'
       ? list.find((x) => (x.id === model || x.alias === model) && x.id !== 'default')

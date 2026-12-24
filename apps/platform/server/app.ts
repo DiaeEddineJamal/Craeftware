@@ -1219,7 +1219,9 @@ export function createPlatform({
     res.json({ summary, summaryUpTo: c.turns.length });
   });
   /** Each CLI's models with their effort levels (D115). */
-  api.get('/ai/models', (_req, res) => {
+  api.get('/ai/models', async (_req, res) => {
+    // Claude Code's version says which of its new models can run here (D176)
+    await ai.detect();
     res.json(aiModels(harnessEnv()));
   });
   /** The skills each CLI can use for this project, offered from / (D115). */
@@ -1228,6 +1230,10 @@ export function createPlatform({
   });
   api.get('/ai', async (req, res) => {
     res.json(await ai.detect(req.query.refresh === '1'));
+  });
+  /** Update Claude Code, for a model that needs a newer one (D176), as a job. */
+  api.post('/ai/claude/update', (_req, res) => {
+    res.json({ job: jobs.start('ai-update', (log) => ai.updateClaude(log)).id });
   });
   /** Sign a CLI in (D108), as a job: its browser login, then detection again. */
   api.post('/ai/:cli/login', (req, res) => {

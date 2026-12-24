@@ -58,8 +58,13 @@ const write = async (text, { every = 20, whole = true } = {}) => {
       message: { content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 5 } },
     });
 };
-if (args[0] === '--version') {
-  console.log('9.9.9 (Claude Code)');
+// `update` makes it 9.9.10 (D176)
+const updated = path.join(import.meta.dirname, 'updated.txt');
+if (args[0] === 'update') {
+  fs.writeFileSync(updated, '');
+  console.log('Successfully updated from 9.9.9 to version 9.9.10');
+} else if (args[0] === '--version') {
+  console.log(`${fs.existsSync(updated) ? '9.9.10' : '9.9.9'} (Claude Code)`);
 } else if (args[0] === 'auth' && args[1] === 'status') {
   console.log(JSON.stringify({ loggedIn: !process.env.FAKE_AI_SIGNED_OUT, authMethod: 'claude.ai' }));
 } else if (args[0] === '-p') {

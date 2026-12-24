@@ -1232,6 +1232,26 @@ export const messages = {
   ai_in_use: { fr: 'Utilisé pour ce message', en: 'In use for this message', ar: 'مستخدم لهذه الرسالة' },
   ai_effort_auto: { fr: 'Auto', en: 'Auto', ar: 'تلقائي' },
   ai_search_models: { fr: 'Rechercher un modèle', en: 'Search models', ar: 'ابحث عن نموذج' },
+  ai_model_needs: {
+    fr: 'Demande Claude Code {version}',
+    en: 'Needs Claude Code {version}',
+    ar: 'يتطلب Claude Code {version}',
+  },
+  ai_model_update: {
+    fr: 'Mettre à jour Claude Code pour {name}',
+    en: 'Update Claude Code for {name}',
+    ar: 'تحديث Claude Code من أجل {name}',
+  },
+  ai_model_updating: {
+    fr: 'Mise à jour de Claude Code…',
+    en: 'Updating Claude Code…',
+    ar: 'جارٍ تحديث Claude Code…',
+  },
+  ai_model_ready: {
+    fr: '{name} est prêt et choisi',
+    en: '{name} is ready and picked',
+    ar: '{name} جاهز وتم اختياره',
+  },
   ai_models_none: { fr: 'Aucun modèle trouvé', en: 'No model found', ar: 'لا يوجد نموذج' },
   ai_reasoning: { fr: 'Réflexion', en: 'Reasoning', ar: 'التفكير' },
   ai_ultracode: { fr: 'Ultracode', en: 'Ultracode', ar: 'Ultracode' },
@@ -2668,6 +2688,11 @@ export const messages = {
     fr: 'Connecteur invalide : un nom simple (lettres, chiffres, tirets), une commande et des arguments sans espaces ni guillemets, ou une adresse https.',
     en: 'Invalid connector: a simple name (letters, digits, dashes), a command and arguments without spaces or quotes, or an https address.',
     ar: 'موصل غير صالح: اسم بسيط (حروف وأرقام وشرطات)، وأمر ووسائط بلا مسافات أو علامات اقتباس، أو عنوان https.',
+  },
+  error_ai_update_failed: {
+    fr: 'Claude Code n’a pas pu être mis à jour. Lancez claude update dans un terminal pour voir pourquoi.',
+    en: 'Claude Code could not be updated. Run claude update in a terminal to see why.',
+    ar: 'تعذّر تحديث Claude Code. شغّل claude update في طرفية لمعرفة السبب.',
   },
   error_connector_unknown: {
     fr: 'Ce connecteur n’est plus là. Vérifiez à nouveau la liste.',

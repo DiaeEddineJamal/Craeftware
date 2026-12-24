@@ -19,7 +19,7 @@ import {
   UsersThree,
   X,
 } from '@phosphor-icons/react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import {
   DropdownMenu,
@@ -33,9 +33,12 @@ import {
 import { cn } from '@frescokit/ui/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { Switch } from '@frescokit/ui/switch';
-import { api } from '@/api';
+import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { messages, type MessageKey } from '@/i18n/messages';
+import { useJob } from '@/jobs';
+import { Spinner } from '@frescokit/ui/loader';
+import { toast } from '@frescokit/ui/toast';
 import type { useMentions } from './Mentions';
 import { ProviderIcon } from './ProviderIcons';
 import { useForgeSettings, useSaveForgeSettings, type ForgeEffective, type Permission } from './forge-settings';
@@ -49,10 +52,12 @@ export type ModelChoice = {
   contextWindow?: number;
   fast?: boolean;
   alias?: string;
+  /** Out, but for a newer Claude Code: the version it needs (D176). */
+  needs?: string;
 };
 /** The model picked, by its id or by the alias it was saved under before (D175). */
 export const modelIn = (models: ModelChoice[], id?: string) =>
-  id ? models.find((m) => m.id === id || m.alias === id) : undefined;
+  id ? models.find((m) => !m.needs && (m.id === id || m.alias === id)) : undefined;
 
 /** A model's name in a reply's header: "claude-opus-5-5" is Opus 5.5, as in the menu (D175). */
 export const modelName = (id: string) =>
@@ -169,7 +174,7 @@ export function ChoiceMenu({
         >
           <DropdownMenuRadioItem value="">{t('ai_model_default')}</DropdownMenuRadioItem>
           {models
-            .filter((m) => m.id !== 'default')
+            .filter((m) => m.id !== 'default' && !m.needs)
             .map((m) => (
               <DropdownMenuRadioItem key={m.id} value={m.id}>
                 {m.label}
@@ -337,10 +342,43 @@ export function AgentMenu({
     .join(' · ');
   const tabChoice = choices.all[shownTab] ?? {};
   const tabModel = modelOf(shownTab);
+  const asked = (m: ModelChoice) => m.label.toLowerCase().includes(query.trim().toLowerCase());
   const list = [
     { id: '', label: t('ai_model_default') } as ModelChoice,
-    ...(models[shownTab] ?? []).filter((m) => m.id !== 'default'),
-  ].filter((m) => m.label.toLowerCase().includes(query.trim().toLowerCase()));
+    ...(models[shownTab] ?? []).filter((m) => m.id !== 'default' && !m.needs),
+  ].filter(asked);
+  // new models that need a newer Claude Code (D176): one click updates it, then picks the model
+  const newer = (models[shownTab] ?? []).filter((m) => m.needs).filter(asked);
+  const qc = useQueryClient();
+  const [wanted, setWanted] = useState<ModelChoice | null>(null);
+  const updating = useJob((e) => {
+    const m = wanted;
+    setWanted(null);
+    if (e.type === 'failed') return void toast.error(t(errorKey(new PlatformError(0, e.error))));
+    void qc.invalidateQueries({ queryKey: ['ai'] });
+    void qc.refetchQueries({ queryKey: ['ai-models'] }).then(() => {
+      const now = qc.getQueryData<Record<CliName, ModelChoice[]>>(['ai-models'])?.claude ?? [];
+      const ready = m && modelIn(now, m.id);
+      if (!ready) return void toast.error(t('error_ai_update_failed'));
+      const effort = choices.all.claude?.effort;
+      choices.set('claude', {
+        ...choices.all.claude,
+        model: ready.id,
+        effort: effort && ready.efforts.includes(effort) ? effort : undefined,
+      });
+      if (cli !== 'claude') onCli('claude');
+      toast.success(t('ai_model_ready', { name: ready.label }));
+    });
+  });
+  const update = (m: ModelChoice) => {
+    setWanted(m);
+    void api<{ job: string }>('/api/ai/claude/update', { body: {} })
+      .then((r) => updating.follow(r.job))
+      .catch((e) => {
+        setWanted(null);
+        toast.error(t(errorKey(e)));
+      });
+  };
   const pickModel = (id: string) => {
     const next = (models[shownTab] ?? []).find((x) => x.id === id);
     const keep = tabChoice.effort;
@@ -361,6 +399,8 @@ export function AgentMenu({
         if (o) {
           setTab(cli);
           setQuery('');
+          // a model that came out since is there at once
+          void qc.invalidateQueries({ queryKey: ['ai-models'] });
         }
       }}
     >
@@ -446,7 +486,28 @@ export function AgentMenu({
               />
             </label>
             <div role="radiogroup" aria-label={t('ai_model_section')} className="h-64 overflow-y-auto p-1.5">
-              {list.length ? (
+              {newer.map((m) => (
+                <div key={m.id} className="flex min-h-9 items-center gap-2.5 rounded-md py-1 ps-2.5 pe-1 text-sm">
+                  <ProviderIcon cli={shownTab} aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="grid min-w-0 flex-1">
+                    <span className="truncate">{m.label}</span>
+                    <span className="text-xs text-pretty text-muted-foreground">
+                      {t(wanted ? 'ai_model_updating' : 'ai_model_needs', { version: m.needs! })}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!!wanted}
+                    aria-label={t('ai_model_update', { name: m.label })}
+                    onClick={() => update(m)}
+                    className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-accent disabled:opacity-60"
+                  >
+                    {wanted?.id === m.id ? <Spinner size={12} /> : null}
+                    {t('setup_update')}
+                  </button>
+                </div>
+              ))}
+              {list.length || newer.length ? (
                 list.map((m, i) => {
                   const picked = shownTab === cli && (modelOf(cli)?.id ?? '') === m.id;
                   return (

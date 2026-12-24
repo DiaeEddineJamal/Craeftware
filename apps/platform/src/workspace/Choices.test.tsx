@@ -78,7 +78,10 @@ describe('ultracode in the model picker (D120)', () => {
         cli="claude"
         onCli={() => {}}
         models={{
-          claude: [{ id: 'opus', label: 'Opus 5.5', efforts: ['low', 'medium', 'high'], defaultEffort: null }],
+          claude: [
+            { id: 'opus', label: 'Opus 5.5', efforts: ['low', 'medium', 'high'], defaultEffort: null },
+            { id: 'claude-opus-5-6', label: 'Opus 5.6', efforts: [], defaultEffort: null, needs: '2.1.354' },
+          ],
           codex: [],
         }}
         choices={choices}
@@ -128,6 +131,10 @@ describe('ultracode in the model picker (D120)', () => {
     expect(screen.queryByLabelText('Ultracode')).toBeNull();
     fireEvent.click(pill);
     expect(screen.getByText('Agents work in parallel at the selected effort')).toBeTruthy();
+    // a new model that needs a newer Claude Code: said, with its update, never a choice (D176)
+    expect(screen.getByText('Needs Claude Code 2.1.354')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Update Claude Code for Opus 5.6' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /Opus 5\.6/ })).toBeNull();
     const toggle = screen.getByRole('switch', { name: 'Ultracode' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(toggle);
