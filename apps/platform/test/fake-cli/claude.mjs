@@ -191,6 +191,16 @@ if (args[0] === 'update') {
         },
       });
     }
+    // the clashes of a pull request (D183)
+    const clashes = [...prompt.matchAll(/^- (\.atelier\/merge\/.+)$/gm)].map((m) => m[1]);
+    for (const f of request.includes('half') ? clashes.slice(0, -1) : clashes) {
+      const at = path.join(process.cwd(), f);
+      fs.writeFileSync(at, fs.readFileSync(at, 'utf8').replace(/^(<{7}|={7}|>{7}).*\n/gm, ''));
+    }
+    if (clashes.length) {
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Both sides are kept.' }] } });
+      return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
     // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own
     if (!fs.existsSync(path.join(process.cwd(), 'core', 'manifest.json'))) {
       if (!history.includes('You are working on the project in this folder')) process.exit(3);

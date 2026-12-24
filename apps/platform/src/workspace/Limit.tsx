@@ -28,6 +28,7 @@ export function LimitCard({
   clis,
   onStarted,
   onChanged,
+  busy: elsewhere = false,
 }: {
   projectId: string;
   cid: string;
@@ -36,10 +37,13 @@ export function LimitCard({
   /** The request went on: its job. */
   onStarted(job: string, cli: CliName): void;
   onChanged(): void;
+  /** Another request is about to leave. */
+  busy?: boolean;
 }) {
   const { t, locale } = useI18n();
   const [now, setNow] = useState(() => Date.now());
-  const [busy, setBusy] = useState(false);
+  const [acting, setBusy] = useState(false);
+  const busy = acting || elsewhere;
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(id);

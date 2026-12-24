@@ -9,6 +9,9 @@ import fs from 'node:fs';
 const file = process.argv[2];
 const args = process.argv.slice(3);
 const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+// a test that needs it to be at work: it says it was asked, and answers once let go
+if (fs.existsSync(`${file}.hold`)) fs.writeFileSync(`${file}.asked`, '');
+while (fs.existsSync(`${file}.hold`)) await new Promise((r) => setTimeout(r, 50));
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
 const after = (name) => args[args.indexOf(name) + 1];
 /** A pull request as GitHub tells it: its last commit is its branch's, now. */
@@ -41,6 +44,49 @@ else if (args[0] === 'api') {
   if (state.offline) {
     process.stderr.write('error connecting to api.github.com\n');
     process.exit(1);
+  }
+  if (who?.sees && !who.out && path === 'graphql') {
+    // what GitHub says of a pull request (D183): the test's own checks and reviews, the rest as it is
+    const pull = state.pulls.find((p) => p.number === body.variables.number);
+    const p = pull && shown(pull);
+    const list = (x) => ({ nodes: x ?? [] });
+    const f = state.follow ?? {};
+    const git = (...a) => spawnSync('git', a, { cwd: state.hub });
+    // a hundred at a time, as GitHub does
+    const page = (from) => ({
+      ...list((f.checks ?? []).slice(from, from + 100)),
+      pageInfo: { hasNextPage: (f.checks ?? []).length > from + 100, endCursor: String(from + 100) },
+    });
+    if (body.variables.after) {
+      const more = { object: { statusCheckRollup: { contexts: page(Number(body.variables.after)) } } };
+      process.stdout.write(JSON.stringify({ data: { repository: more } }));
+      process.exit(0);
+    }
+    const clash = p && git('merge-tree', '--write-tree', p.base.ref, p.head.ref).status === 1;
+    const known = p && {
+      ...{ number: p.number, url: p.html_url, isDraft: !!p.draft, headRefName: p.head.ref, baseRefName: p.base.ref },
+      state: p.merged_at ? 'MERGED' : p.state.toUpperCase(),
+      ...{
+        headRefOid: p.head.sha,
+        mergeable: clash ? 'CONFLICTING' : 'MERGEABLE',
+        mergeStateStatus: f.status ?? 'CLEAN',
+      },
+      reviewDecision: f.review ?? null,
+      commits: list([{ commit: { statusCheckRollup: { contexts: page(0) } } }]),
+      ...{ reviewThreads: list(f.threads), reviews: list(f.reviews), comments: list(f.comments) },
+    };
+    process.stdout.write(JSON.stringify({ data: { repository: { pullRequest: known ?? null } } }));
+    process.exit(0);
+  }
+  const log = /actions\/jobs\/(\d+)\/logs$/.exec(args.at(-1))?.[1];
+  if (log && who?.sees) {
+    // the real one keeps colours to itself unless told
+    if (!args.includes('--allow-escape-sequences')) {
+      process.stderr.write('the response contains terminal escape sequences\n');
+      process.exit(1);
+    }
+    process.stdout.write(state.logs?.[log] ?? '');
+    process.exit(state.logs?.[log] ? 0 : 1);
   }
   const [, owner, name, rest = ''] = /^repos\/([^/]+)\/([^/?]+)\/?(.*)$/.exec(path) ?? [];
   if (who?.out) refuse(401, 'Bad credentials');

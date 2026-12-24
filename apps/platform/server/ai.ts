@@ -237,9 +237,12 @@ function attachFiles(copy: string, files: { path: string; name: string; image: b
   };
 }
 
-/** Copies files in the copy's .atelier/; their paths there. */
-function putFiles(copy: string, files: { path: string; name: string }[]): string[] {
+/** The copy's .atelier/, kept out of its changes. */
+function ownFolder(copy: string): string {
   const dir = path.join(copy, '.atelier');
+  // a link there would have files written and removed where it leads
+  const is = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (is && !is.isDirectory()) fs.unlinkSync(dir);
   fs.mkdirSync(dir, { recursive: true });
   const exclude = path.join(copy, '.git', 'info', 'exclude');
   try {
@@ -248,6 +251,23 @@ function putFiles(copy: string, files: { path: string; name: string }[]): string
   } catch {
     /* not a git copy: nothing to keep out */
   }
+  return dir;
+}
+
+/** A pull request's clashes (D183), at their own paths in a fresh .atelier/merge/. */
+function putMerge(copy: string, files: { path: string; text: Buffer }[]) {
+  const dir = path.join(ownFolder(copy), 'merge');
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const f of files) {
+    const to = path.join(dir, inside(dir, f.path));
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, f.text);
+  }
+}
+
+/** Copies files in the copy's .atelier/; their paths there. */
+function putFiles(copy: string, files: { path: string; name: string }[]): string[] {
+  const dir = ownFolder(copy);
   return files.map((f) => {
     // two files of the same name (every pasted image is image.png) are both kept (D140)
     const bytes = fs.readFileSync(f.path);
@@ -1733,6 +1753,8 @@ export function createAi(
         files?: { path: string; name: string; image: boolean }[];
         /** Files sent or made earlier in the conversation, by either AI (D175). */
         shared?: SharedFile[];
+        /** The clashes of the pull request, to solve in .atelier/merge/ (D183). */
+        merge?: { path: string; text: Buffer }[];
         /** The project's list of what stays out of its working copies (D135), checked by forge-settings.ts. */
         exclude?: string[];
         /** The project's setup command, run in a new working copy before the AI starts (D135). */
@@ -1798,6 +1820,7 @@ export function createAi(
         log(`run ${run.id}`);
         const attached = attachFiles(run.copy, opts.files ?? []);
         const shared = shareFiles(run.copy, opts.shared ?? []);
+        if (opts.merge) putMerge(run.copy, opts.merge);
         const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
         mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
@@ -2354,6 +2377,16 @@ export function createAi(
         ),
         changed: run.changes.map((c) => c.path),
       };
+    },
+
+    /** What the AI left of the clashes it was given (D183); a file it removed, or made a link of, is not there. */
+    mergeOf(id: string, files: string[]): { path: string; text: Buffer }[] {
+      const copy = runOf(id)?.copy;
+      if (!copy) return [];
+      return files.flatMap((f) => {
+        const at = path.join('.atelier', 'merge', f);
+        return linked(copy, at) ? [] : [{ path: f, text: fs.readFileSync(path.join(copy, at)) }];
+      });
     },
 
     /** Whether an Apply can still be undone. */

@@ -6,6 +6,7 @@
  */
 import { spawn } from 'node:child_process';
 import { AiError } from './ai.js';
+import { CHECKS_QUERY, FOLLOW_QUERY, readChecks, readFollow, type Follow } from './pull-follow.js';
 
 /** `ssh`: written as an SSH address, whose host can be a name of the person's ~/.ssh/config. */
 export type Repo = { host: string; owner: string; name: string; ssh?: boolean };
@@ -29,6 +30,8 @@ export type PullState = {
   base: string;
   /** Its last commit. */
   sha: string;
+  /** Once merged, the commit that put it on its base. */
+  merged?: string;
 };
 
 const NAME = /^[\w.-]+$/;
@@ -51,6 +54,9 @@ export function parseRemote(url: string): Repo | null {
 const addressOf = (r: Repo) => `https://${r.host}/${r.owner}/${r.name}.git`;
 /** The `gh` program with its first arguments, and where repositories are: tests give a pretend GitHub. */
 export type GithubOptions = { command?: string[]; address?(r: Repo): string };
+
+/** How long an account found for a repository is used again to follow a pull request, without asking each time. */
+const REMEMBER = 5 * 60_000;
 
 /** Takes a token out of what a program printed. */
 export const without = (text: string, token: string) => (token ? text.split(token).join('***') : text);
@@ -199,6 +205,8 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
     branch: String(d.head?.ref ?? ''),
     base: String(d.base?.ref ?? ''),
     sha: String(d.head?.sha ?? ''),
+    // of an open one, it is a merge GitHub only tried
+    ...((d.merged_at || d.merged) && d.merge_commit_sha ? { merged: String(d.merge_commit_sha) } : {}),
   });
   const at = (a: Access) => `repos/${a.repo.owner}/${a.repo.name}`;
   const who = (a: Access) => ({ host: a.repo.host, token: a.token });
@@ -224,9 +232,67 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
     return null;
   }
 
+  const lately = new Map<string, { a: Access; until: number }>();
+  /** The account for a repository, as found a moment ago when it was: for what is asked again and again. */
+  async function again(repo: Repo): Promise<Access> {
+    const key = `${repo.host}/${repo.owner}/${repo.name}`.toLowerCase();
+    const had = lately.get(key);
+    if (had && had.until > Date.now()) return had.a;
+    lately.delete(key);
+    const a = await access(repo);
+    lately.set(key, { a, until: Date.now() + REMEMBER });
+    return a;
+  }
+
   return {
     access,
     reader,
+    /** A pull request with its checks, reviews and clashes (D183); null when it is not there any more. */
+    async follow(repo: Repo, number: number): Promise<Follow | null> {
+      const a = await again(repo);
+      const variables = { owner: a.repo.owner, name: a.repo.name, number };
+      const r = await call(who(a), 'POST', 'graphql', { query: FOLLOW_QUERY, variables });
+      // some of it can be refused to a token, the rest is still an answer
+      const found = readFollow(r.data?.data);
+      if (found) {
+        let page = r.data.data.repository.pullRequest.commits?.nodes?.at(-1)?.commit?.statusCheckRollup?.contexts;
+        for (let n = 0; n < 9 && page?.pageInfo?.hasNextPage; n++) {
+          const { number: _number, ...where } = variables;
+          const more = { ...where, sha: found.pull.sha, after: page.pageInfo.endCursor };
+          const next = await call(who(a), 'POST', 'graphql', { query: CHECKS_QUERY, variables: more });
+          const got = next.data?.data?.repository?.object?.statusCheckRollup?.contexts;
+          if (!got) break;
+          page = got;
+          found.checks.push(...readChecks(page));
+          found.partial = page.pageInfo?.hasNextPage === true;
+        }
+        return found;
+      }
+      const missing = r.data?.errors?.some?.((e: any) => e?.type === 'NOT_FOUND');
+      if (missing || (r.ok && r.data?.data)) return null;
+      lately.clear();
+      throw new AiError(502, 'pr_offline', { output: r.why });
+    },
+    /** What a check says of its failure: its log when GitHub Actions ran it, the lines it marked otherwise. */
+    async checkLog(repo: Repo, id: number, actions: boolean): Promise<string | null> {
+      const a = await again(repo);
+      if (actions) {
+        const ask = (more: string[]) =>
+          run(['api', '--hostname', a.repo.host, ...more, `${at(a)}/actions/jobs/${id}/logs`], a.token, a.repo.host);
+        // a log has colours, which gh keeps to itself unless told; an older one does not know the word
+        const first = await ask(['--allow-escape-sequences']);
+        const r = first.code !== 0 && /unknown flag/i.test(first.err) ? await ask([]) : first;
+        return r.code === 0 && r.out.trim() ? without(r.out, a.token) : null;
+      }
+      const r = await call(who(a), 'GET', `${at(a)}/check-runs/${id}/annotations?per_page=50`);
+      if (!r.ok || !Array.isArray(r.data) || !r.data.length) return null;
+      return r.data
+        .map(
+          (x: any) =>
+            `${x.path}:${x.start_line} ${x.annotation_level}: ${[x.title, x.message].filter(Boolean).join(': ')}`,
+        )
+        .join('\n');
+    },
     address,
     ofBranch,
     /** A pull request as it stands; null when it is not there any more. */

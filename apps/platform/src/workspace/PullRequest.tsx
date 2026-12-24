@@ -1,10 +1,10 @@
 /*
  * The conversation's pull request (DECISIONS.md D179): a button in the review and after Apply, the window that
- * says where it goes and as whom, with a title and a text to edit, and the card of the one that is open. Nothing
- * reaches GitHub before the person presses the window's button.
+ * says where it goes and as whom, with a title and a text to edit. Nothing reaches GitHub before the person
+ * presses the window's button.
  */
 import { ArrowSquareOut, GitPullRequest, WarningCircle } from '@phosphor-icons/react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, buttonClass, type ButtonProps } from '@frescokit/ui/button';
 import { Checkbox } from '@frescokit/ui/checkbox';
@@ -35,6 +35,8 @@ export type Pull = {
   fullName: string;
   branch: string;
   base: string;
+  /** What the AI made of its clashes (D183), until it is sent; `done`: no mark is left. */
+  solved?: { done: boolean; files: string[] };
 };
 type Plan = {
   repo: string;
@@ -73,6 +75,7 @@ export function PullButton({
   ...button
 }: Of & { pull?: Pull | null; onDone(): void } & Pick<ButtonProps, 'size' | 'variant' | 'disabled'>) {
   const { t } = useI18n();
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -89,6 +92,8 @@ export function PullButton({
       action: { label: t('pr_open'), onClick: () => window.open(url, '_blank', 'noopener,noreferrer') },
     });
     setOpen(false);
+    // its checks start again
+    void qc.invalidateQueries({ queryKey: ['pull-follow', projectId, cid] });
     onDone();
   });
   const said = (l: string) => !l.startsWith('step ');
@@ -136,26 +141,6 @@ export function PullButton({
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-/** The pull request a conversation has, with the way to it. */
-export function PullCard({ pull }: { pull: Pull }) {
-  const { t } = useI18n();
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
-      <GitPullRequest aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <p className="min-w-0 flex-1 text-sm">
-        {t('pr_number', { n: pull.number })}
-        <span className="block truncate font-mono text-xs text-muted-foreground" dir="ltr">
-          {pull.fullName} · {pull.branch}
-        </span>
-      </p>
-      <a href={pull.url} target="_blank" rel="noreferrer noopener" className={buttonClass('outline', 'sm')}>
-        {t('pr_open')}
-        <ArrowSquareOut />
-      </a>
-    </div>
   );
 }
 

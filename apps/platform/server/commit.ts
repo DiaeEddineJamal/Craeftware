@@ -82,8 +82,11 @@ export function contents(out: Buffer): Map<string, Buffer> {
   return found;
 }
 
-/** `mine` brought from `base` onto `now`, line by line; null when they overlap, or are not text. */
-export async function merged(now: Buffer, base: Buffer, mine: Buffer): Promise<Buffer | null> {
+/**
+ * `mine` brought from `base` onto `now`, line by line; null when they overlap, or are not text. With `--ours`,
+ * `now` wins where they overlap.
+ */
+export async function merged(now: Buffer, base: Buffer, mine: Buffer, ...how: string[]): Promise<Buffer | null> {
   if (now.equals(base) || now.equals(mine)) return mine;
   if (base.equals(mine)) return now;
   if ([now, base, mine].some((b) => b.includes(0))) return null;
@@ -94,7 +97,7 @@ export async function merged(now: Buffer, base: Buffer, mine: Buffer): Promise<B
       fs.writeFileSync(f, b);
       return f;
     });
-    const r = await gitIn(dir)(['merge-file', '-p', ...files]);
+    const r = await gitIn(dir)(['merge-file', '-p', ...how, ...files]);
     return r.ok ? r.bytes : null;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

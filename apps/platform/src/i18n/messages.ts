@@ -2353,6 +2353,221 @@ export const messages = {
     en: 'You can close this window: it goes on.',
     ar: 'يمكنك إغلاق هذه النافذة: يستمر الإرسال.',
   },
+  pf_partial: {
+    fr: 'd’autres sont sur GitHub',
+    en: 'more on GitHub',
+    ar: 'المزيد على GitHub',
+  },
+  pf_whole_text: {
+    fr: 'Tout lire',
+    en: 'Read it all',
+    ar: 'قراءة الكل',
+  },
+  pf_refresh: {
+    fr: 'Relire sur GitHub',
+    en: 'Read GitHub again',
+    ar: 'إعادة القراءة من GitHub',
+  },
+  pf_merged: {
+    fr: 'fusionnée',
+    en: 'merged',
+    ar: 'مدموج',
+  },
+  pf_closed: {
+    fr: 'fermée',
+    en: 'closed',
+    ar: 'مغلق',
+  },
+  pf_approved: {
+    fr: 'approuvée',
+    en: 'approved',
+    ar: 'تمت الموافقة',
+  },
+  pf_changes: {
+    fr: 'des changements sont demandés',
+    en: 'changes requested',
+    ar: 'طُلبت تغييرات',
+  },
+  pf_failed: {
+    fr: '{n, plural, one {# vérification a échoué} other {# vérifications ont échoué}}',
+    en: '{n, plural, one {# check failed} other {# checks failed}}',
+    ar: 'فحوص فشلت: {n}',
+  },
+  pf_running: {
+    fr: '{n, plural, one {# en cours} other {# en cours}}',
+    en: '{n, plural, one {# running} other {# running}}',
+    ar: 'قيد التشغيل: {n}',
+  },
+  pf_passed: {
+    fr: '{n, plural, one {# réussie} other {# réussies}}',
+    en: '{n, plural, one {# passed} other {# passed}}',
+    ar: 'نجحت: {n}',
+  },
+  pf_fix: {
+    fr: 'Corriger',
+    en: 'Fix it',
+    ar: 'إصلاح',
+  },
+  pf_remarks: {
+    fr: '{n, plural, one {# commentaire} other {# commentaires}}',
+    en: '{n, plural, one {# comment} other {# comments}}',
+    ar: 'التعليقات: {n}',
+  },
+  pf_answer: {
+    fr: '{n, plural, one {Traiter # commentaire} other {Traiter # commentaires}}',
+    en: '{n, plural, one {Address # comment} other {Address # comments}}',
+    ar: 'معالجة التعليقات ({n})',
+  },
+  pf_pick: {
+    fr: 'Confier à l’IA le commentaire de {name}',
+    en: 'Hand {name}’s comment to the AI',
+    ar: 'تسليم تعليق {name} إلى الذكاء الاصطناعي',
+  },
+  pf_see: {
+    fr: 'Voir le commentaire de {name} sur GitHub',
+    en: 'See {name}’s comment on GitHub',
+    ar: 'عرض تعليق {name} على GitHub',
+  },
+  pf_whole: {
+    fr: 'Sur l’ensemble',
+    en: 'On the whole',
+    ar: 'على المجمل',
+  },
+  pf_outdated: {
+    fr: 'le code a changé depuis',
+    en: 'the code changed since',
+    ar: 'تغيّرت الشيفرة منذئذ',
+  },
+  pf_given: {
+    fr: 'déjà confié à l’IA',
+    en: 'already handed to the AI',
+    ar: 'سُلّم إلى الذكاء الاصطناعي',
+  },
+  pf_outsider: {
+    fr: 'n’est pas membre du dépôt',
+    en: 'not a member of the repository',
+    ar: 'ليس عضوًا في المستودع',
+  },
+  pf_conflict: {
+    fr: 'Elle entre en conflit avec {base} : elle ne peut pas être fusionnée.',
+    en: 'It clashes with {base}: it cannot be merged.',
+    ar: 'يتعارض مع {base}: لا يمكن دمجه.',
+  },
+  pf_behind: {
+    fr: '{base} a avancé : le dépôt demande de l’intégrer d’abord.',
+    en: '{base} moved on: the repository wants it brought in first.',
+    ar: 'تقدّم {base}: يطلب المستودع إدراجه أولًا.',
+  },
+  pf_solve: {
+    fr: 'Résoudre',
+    en: 'Solve it',
+    ar: 'حلّ التعارض',
+  },
+  pf_solve_again: {
+    fr: 'Reprendre',
+    en: 'Solve it again',
+    ar: 'إعادة الحل',
+  },
+  pf_solved: {
+    fr: 'Le conflit avec {base} est résolu dans {n, plural, one {# fichier} other {# fichiers}}.',
+    en: 'The clash with {base} is settled in {n, plural, one {# file} other {# files}}.',
+    ar: 'حُلّ التعارض مع {base} في {n} من الملفات.',
+  },
+  pf_unsolved: {
+    fr: 'Il reste des conflits avec {base} dans les fichiers.',
+    en: 'Some of the clashes with {base} are still in the files.',
+    ar: 'ما زالت بعض التعارضات مع {base} في الملفات.',
+  },
+  pf_look: {
+    fr: 'Voir le résultat',
+    en: 'See the result',
+    ar: 'عرض النتيجة',
+  },
+  pf_bring: {
+    fr: 'Intégrer {base}',
+    en: 'Bring in {base}',
+    ar: 'إدراج {base}',
+  },
+  pf_merge_title: {
+    fr: 'Intégrer {base} à la pull request {n}',
+    en: 'Bring {base} into pull request {n}',
+    ar: 'إدراج {base} في طلب الدمج {n}',
+  },
+  pf_merge_lead: {
+    fr: 'Ce que l’IA a retenu là où les deux côtés avaient changé, comparé à la pull request. Rien n’est envoyé à {repo} avant votre clic, et votre dossier ne change pas.',
+    en: 'What the AI settled on where both sides had changed, against the pull request as it is. Nothing is sent to {repo} before you click, and your folder does not change.',
+    ar: 'ما استقر عليه الذكاء الاصطناعي حيث تغيّر الجانبان، مقارنةً بطلب الدمج. لا يُرسل شيء إلى {repo} قبل نقرك، ولا يتغير مجلدك.',
+  },
+  pf_merge_clean: {
+    fr: 'Git sait le faire seul : aucun conflit. Rien n’est envoyé à {repo} avant votre clic, et votre dossier ne change pas.',
+    en: 'Git can do it alone: nothing clashes. Nothing is sent to {repo} before you click, and your folder does not change.',
+    ar: 'يستطيع git القيام بذلك وحده: لا تعارض. لا يُرسل شيء إلى {repo} قبل نقرك، ولا يتغير مجلدك.',
+  },
+  pf_same: {
+    fr: 'reste comme dans la pull request',
+    en: 'stays as the pull request has it',
+    ar: 'يبقى كما في طلب الدمج',
+  },
+  pf_send: {
+    fr: 'Envoyer à la pull request',
+    en: 'Send to the pull request',
+    ar: 'إرسال إلى طلب الدمج',
+  },
+  pf_sent: {
+    fr: '{base} est intégrée à la pull request {n}',
+    en: '{base} is in pull request {n}',
+    ar: 'أُدرج {base} في طلب الدمج {n}',
+  },
+  pf_ask_checks: {
+    fr: 'Corrige les vérifications qui échouent sur la pull request {n}',
+    en: 'Fix the failing checks of pull request {n}',
+    ar: 'أصلح الفحوص الفاشلة في طلب الدمج {n}',
+  },
+  pf_ask_remarks: {
+    fr: 'Traite les commentaires reçus sur la pull request {n}',
+    en: 'Address the review comments on pull request {n}',
+    ar: 'عالج تعليقات المراجعة على طلب الدمج {n}',
+  },
+  pf_ask_merge: {
+    fr: 'Résous les conflits de la pull request {n} avec {base}',
+    en: 'Solve the clashes of pull request {n} with {base}',
+    ar: 'حلّ تعارضات طلب الدمج {n} مع {base}',
+  },
+  error_pr_gone: {
+    fr: 'Cette pull request n’est plus ouverte sur GitHub.',
+    en: 'This pull request is no longer open on GitHub.',
+    ar: 'لم يعد طلب الدمج هذا مفتوحًا على GitHub.',
+  },
+  error_pr_hand_none: {
+    fr: 'Il n’y a plus rien à confier : relisez la pull request.',
+    en: 'There is nothing left to hand over: read the pull request again.',
+    ar: 'لم يبقَ ما يُسلَّم: أعد قراءة طلب الدمج.',
+  },
+  error_pr_merge_git: {
+    fr: 'Git n’a pas pu préparer la fusion. Il faut git 2.38 ou plus récent.',
+    en: 'Git could not prepare the merge. Git 2.38 or later is needed.',
+    ar: 'لم يستطع git تحضير الدمج. يلزم git 2.38 أو أحدث.',
+  },
+  error_pr_merge_hard: {
+    fr: 'Ces fichiers sont à résoudre sur GitHub ou dans git : supprimés d’un côté, ou pas du texte.',
+    en: 'These files have to be settled on GitHub or in git: deleted on one side, or not text.',
+    ar: 'يجب حل هذه الملفات على GitHub أو في git: محذوفة من جانب أو ليست نصًا.',
+  },
+  error_pr_merge_none: {
+    fr: 'Il n’y a plus de conflit.',
+    en: 'There is no clash any more.',
+    ar: 'لم يعد هناك تعارض.',
+  },
+  error_pr_merge_moved: {
+    fr: 'L’une des deux branches a changé depuis : il faut résoudre à nouveau.',
+    en: 'One of the two branches changed since: it has to be solved again.',
+    ar: 'تغيّر أحد الفرعين منذئذ: يجب الحل من جديد.',
+  },
+  error_pr_merge_unsolved: {
+    fr: 'Il reste des marques de conflit dans les fichiers.',
+    en: 'There are still conflict marks in the files.',
+    ar: 'ما زالت علامات التعارض في الملفات.',
+  },
   pr_ahead: {
     fr: 'Votre branche a {n} commit(s) absents de {base} sur GitHub. Si ces changements en dépendent, envoyez-les d’abord.',
     en: 'Your branch has {n} commit(s) that {base} on GitHub does not. If these changes need them, push them first.',
@@ -2872,14 +3087,20 @@ export const messages = {
   },
   // errors from the server
   upload_project: {
-    fr: 'Déposez le .zip du projet ou parcourez',
-    en: 'Drop the project’s .zip or browse',
-    ar: 'أفلت ملف .zip للمشروع أو تصفّح',
+    fr: 'Choisir le dossier du projet',
+    en: 'Choose the project’s folder',
+    ar: 'اختر مجلد المشروع',
   },
   upload_project_lead: {
-    fr: 'Jusqu’à 300 Mo, décompressé dans votre dossier de projets. Un projet du modèle est ensuite installé.',
-    en: 'Up to 300 MB, unpacked into your projects folder. A template project is then installed.',
-    ar: 'حتى 300 ميغابايت، يُفكّ في مجلد مشاريعك. ثم يُثبَّت مشروع القالب.',
+    fr: 'Ou déposez ici son .zip, jusqu’à 300 Mo : il est décompressé dans votre dossier de projets.',
+    en: 'Or drop its .zip here, up to 300 MB: it is unpacked into your projects folder.',
+    ar: 'أو أفلت ملف .zip الخاص به هنا، حتى 300 ميغابايت: يُفكّ في مجلد مشاريعك.',
+  },
+  upload_zip: { fr: 'Choisir un .zip', en: 'Choose a .zip', ar: 'اختر ملف .zip' },
+  upload_not_zip: {
+    fr: 'Déposez un .zip. Pour un dossier, cliquez et choisissez-le.',
+    en: 'Drop a .zip. For a folder, click and choose it.',
+    ar: 'أفلت ملف .zip. لاختيار مجلد، انقر ثم اختره.',
   },
   upload_failed: { fr: 'L’ajout a échoué.', en: 'Adding it failed.', ar: 'فشلت الإضافة.' },
   upload_too_large: {

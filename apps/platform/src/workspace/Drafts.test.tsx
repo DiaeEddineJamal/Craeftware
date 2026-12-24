@@ -162,4 +162,51 @@ describe('a message sent while the AI works', () => {
     await waitFor(async () => expect((await box()).value).toBe('this shade'));
     expect(await card('shade.pdf')).toBeTruthy();
   });
+
+  it('stays in the box when the pull request’s card asks the AI for something, and Stop ends that in time', async () => {
+    const failing = { id: 'r1', name: 'test', state: 'failed', url: null };
+    const follow = {
+      pull: { state: 'open', base: 'main' },
+      merge: 'clean',
+      checks: [failing],
+      partial: false,
+      remarks: [],
+    };
+    let read = () => {};
+    const { calls, conversations } = fakeServer((c) => {
+      if (c.url.endsWith('/pull/follow')) return follow;
+      if (c.url.endsWith('/pull/hand'))
+        return new Promise(
+          (r) => (read = () => r({ note: 'from GitHub', files: [{ name: 'check-1.txt', text: 'x' }] })),
+        );
+      return c.url.endsWith('/turns') ? { job: 'j1' } : uploads(c);
+    });
+    const names = { fullName: 'a/b', branch: 'x', base: 'main' };
+    conversations[A].pull = { number: 7, url: 'https://github.com/a/b/pull/7', state: 'open', ...names };
+    openSinopis(A);
+    await type('use this logo');
+    await attach('logo.pdf');
+    await card('logo.pdf');
+    const sent = () => calls.filter((c) => c.url.endsWith('/turns'));
+    const asked = () => calls.filter((c) => c.url.endsWith('/pull/hand'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix it' }));
+    await waitFor(() => expect(asked()).toHaveLength(1));
+    // Stop before it left
+    await type('');
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    await act(async () => read());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fix it' })).toHaveProperty('disabled', false));
+    expect(sent()).toHaveLength(0);
+    await type('use this logo');
+    fireEvent.click(screen.getByRole('button', { name: 'Fix it' }));
+    await waitFor(() => expect(asked()).toHaveLength(2));
+    await act(async () => read());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const { body } = sent()[0]!;
+    expect(body).toMatchObject({ prompt: 'Fix the failing checks of pull request 7', alone: true });
+    expect(body.note).toContain('from GitHub');
+    expect(body.attachments.map((x: any) => x.name)).toEqual(['check-1.txt']);
+    expect((await box()).value).toBe('use this logo');
+    await card('logo.pdf');
+  });
 });

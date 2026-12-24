@@ -71,6 +71,8 @@ import { commitApplied, commitMessage, commitPlan } from './commit.js';
 import { createApplied, type Applied } from './applied.js';
 import { cloneRepo, repoOf } from './clone.js';
 import { createGithub, type GithubOptions } from './github.js';
+import { checksFor, remarksFor, trimLog } from './pull-follow.js';
+import { clashesOf, mergeNote, mergePlan, sendMerge, unsolved, type Answer, type Clash } from './pull-merge.js';
 import { pullPlan, pullRequest, type PrRequest, type SavedPull, type Work } from './pull-request.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
@@ -261,7 +263,13 @@ export function createPlatform({
     note?: string;
     files?: ReturnType<typeof uploads.pick>;
     attached?: NonNullable<Turn['attached']>;
+    /** The pull request's clashes, to solve in this step (D183). */
+    merge?: Clash[];
   };
+  const solving = (number: number, run: string, files: Clash[]) => ({
+    ...{ number, run, done: false, kept: null },
+    files: files.map(({ path: p, of, marks }) => ({ path: p, of, marks })),
+  });
   type Running = {
     steps: Step[];
     cli: CliName;
@@ -1450,7 +1458,16 @@ export function createPlatform({
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     const changes = c.run && settled ? ai.changesOf(c.run) : null;
     const live = running.get(`${pid}:${c.id}`);
-    const { sessions: _sessions, limited, pull, pulling: _pulling, applies: _applies, ...shown } = c;
+    const {
+      sessions: _sessions,
+      limited,
+      pull,
+      merge,
+      pulling: _pulling,
+      applies: _applies,
+      given: _given,
+      ...shown
+    } = c;
     return {
       ...shown,
       ...(pull
@@ -1458,6 +1475,10 @@ export function createPlatform({
             pull: {
               ...{ number: pull.number, url: pull.url, state: pull.state },
               ...{ fullName: pull.fullName, branch: pull.branch, base: pull.base },
+              // the AI's answer to its clashes, when it is this one's (D183)
+              ...(merge?.number === pull.number && pull.state === 'open'
+                ? { solved: { done: merge.done, files: merge.files.map((f) => f.path) } }
+                : {}),
             },
           }
         : {}),
@@ -1576,6 +1597,8 @@ export function createPlatform({
     projectRoot(req.params.id!);
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     if (live) stopTurn(live);
+    const soon = reading.get(`${req.params.id!}:${req.params.cid!}`);
+    if (soon) soon.stopped = true;
     res.json({ ok: true });
   });
   api.delete('/projects/:id/conversations/:cid', async (req, res) => {
@@ -1630,9 +1653,13 @@ export function createPlatform({
     if (!fs.existsSync(file)) fail404();
     res.json({ diff: fs.readFileSync(file, 'utf8') });
   });
+  /** Conversations whose clashes are being read from GitHub, before their request starts (D183). */
+  const reading = new Map<string, { stopped: boolean }>();
   /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
   const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false) => {
     const root = projectRoot(pid);
+    const key = `${pid}:${cid}`;
+    if (reading.has(key)) throw new AiError(409, 'ai_busy');
     const cli = String(body?.cli ?? '');
     const prompt = String(body?.prompt ?? '');
     // what the AI reads before the request but the person's bubble does not show: what was pointed at in
@@ -1662,7 +1689,7 @@ export function createPlatform({
       use: accountAll.filter((f) => f.state === 'connected' && accountAsked.includes(f.name)).map((f) => f.name),
       others: accountAll.filter((f) => !accountAsked.includes(f.name)).map((f) => f.name),
     };
-    const before = conversations.get(pid, cid);
+    let before = conversations.get(pid, cid);
     // @Claude and @Codex in the message (D116, D121): the AI addressed answers first, the one the
     // message opens with ("@Claude add …"), else the one picked ("give @Codex a prompt …"); an AI can
     // hand work over with a HANDOFF line. The others mentioned wait for its reply: one it hands over
@@ -1678,6 +1705,24 @@ export function createPlatform({
       ? undefined
       : (/^\s*@(claude|codex)\b(?![./\\-]\w)/i.exec(prompt)?.[1]?.toLowerCase() as CliName | undefined);
     const first = (lead ?? cli) as CliName;
+    // the clashes are read before anything starts, so what stops them is said at once (D183)
+    let clashes: Clash[] | undefined;
+    if (body?.merge === true) {
+      if (!before.pull) throw new AiError(409, 'pr_gone');
+      await ai.check(root, first, prompt, key);
+      const mine = { stopped: false };
+      reading.set(key, mine);
+      try {
+        clashes = await clashesOf(github, root, before.pull);
+      } finally {
+        reading.delete(key);
+      }
+      if (mine.stopped) throw new AiError(409, 'ai_stopped');
+      // it took a while: the conversation as it is now
+      const { number } = before.pull;
+      before = conversations.get(pid, cid);
+      if (before.pull?.number !== number) throw new AiError(409, 'pr_gone');
+    }
     // one run per conversation (D130): others on the same project go side by side
     if (preface.length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
     await ai.check(root, first, prompt, `${pid}:${cid}`);
@@ -1694,7 +1739,10 @@ export function createPlatform({
             permission: body?.permission,
             ultracode: picks[name]?.ultracode,
           });
-    const steps: Step[] = [{ cli: first, prompt, note: preface, ...attachmentsOf(pid, body) }];
+    const merging = clashes ? `${mergeNote(before.pull!.number, clashes)}\n\n` : '';
+    const steps: Step[] = [
+      { cli: first, prompt, note: merging + preface, merge: clashes, ...attachmentsOf(pid, body) },
+    ];
     const waiting = mentioned.filter((name) => name !== first);
     const record = (change: (c: Conversation) => void) => {
       try {
@@ -1779,7 +1827,11 @@ export function createPlatform({
           if (l.startsWith('run ')) {
             live.runId = l.slice(4);
             // the conversation refers to its copy from the start, so a restart finds it (D138)
-            note((c) => void (c.run = live.runId));
+            note((c) => {
+              c.run = live.runId;
+              // what its folder gets, so a later turn that ends the work is known for it (D183)
+              if (step.merge && c.pull) c.merge = solving(c.pull.number, live.runId!, step.merge);
+            });
           } else if (Date.now() - noted > 2000) {
             // and what it said so far is kept as it goes
             noted = Date.now();
@@ -1808,6 +1860,7 @@ export function createPlatform({
             live: log.live,
             files: step.files ?? [],
             shared,
+            merge: step.merge,
             lane: `${pid}:${cid}`,
             halt: live.halt.signal,
             folder: cid,
@@ -1850,6 +1903,22 @@ export function createPlatform({
             }
             c.run = r.run;
           });
+          // the clashes it was given, or goes on with in the same copy (D183)
+          const had = conversations.get(pid, cid);
+          if (had.merge?.run === r.run && had.merge.number === had.pull?.number) {
+            const { files, number } = had.merge;
+            const left = ai.mergeOf(
+              r.run,
+              files.map((f) => f.path),
+            );
+            const kept = `${turn.id}aa`;
+            applied.add(
+              ...([pid, cid, kept] as const),
+              left.map((f) => ({ path: f.path, before: null, after: f.text })),
+            );
+            const done = left.length === files.length && !left.some((f, i) => unsolved(f.text, files[i]!.marks));
+            record((c) => void (c.merge = { number, run: r.run, done, files, kept }));
+          }
           // a hand-over to the other AI: it takes the next turn
           const given = new Set<CliName>();
           for (const h of split.said.flatMap((said) => handoffsIn(said, step.cli))) {
@@ -1888,6 +1957,8 @@ export function createPlatform({
                         note: step.note ?? '',
                         files: (step.files ?? []).map((f) => path.basename(f.path)),
                         attachments: step.attached ?? [],
+                        // the clashes were for the first step, which is done
+                        merge: undefined,
                       },
                       alone: true,
                     }),
@@ -1904,6 +1975,8 @@ export function createPlatform({
             // stopped by a limit is sound, and going on in it costs less (D154)
             if (t?.outcome === 'failed' && !limit) delete c.sessions?.[step.cli];
             c.run = kept;
+            // nothing of its answer to the clashes is left
+            if (c.merge && !c.merge.kept && c.merge.run !== kept) delete c.merge;
           });
           running.delete(`${pid}:${cid}`);
           versions.resume(`${pid}:${cid}`);
@@ -1920,7 +1993,9 @@ export function createPlatform({
     return { job: job.id, turn: firstTurn.id };
   };
   api.post('/projects/:id/conversations/:cid/turns', async (req, res) => {
-    res.json(await startTurn(req.params.id!, req.params.cid!, req.body, req.socket.localPort!));
+    res.json(
+      await startTurn(req.params.id!, req.params.cid!, req.body, req.socket.localPort!, req.body?.alone === true),
+    );
   });
 
   /**
@@ -2159,6 +2234,7 @@ export function createPlatform({
     if (conversations.has(pid, cid))
       conversations.amend(pid, cid, (x) => {
         x.pull = pull;
+        if (x.merge?.number !== pull.number) delete x.merge;
         delete x.pulling;
       });
   };
@@ -2205,9 +2281,112 @@ export function createPlatform({
       });
       note((x) => {
         x.pull = saved;
+        if (x.merge?.number !== saved.number) delete x.merge;
         delete x.pulling;
       });
       return { number: saved.number, url: saved.url };
+    });
+    res.json({ job: job.id });
+  });
+  const pullOf = (pid: string, cid: string): SavedPull => {
+    projectRoot(pid);
+    const { pull } = conversations.get(pid, cid);
+    if (!pull) throw new AiError(404, 'pr_gone');
+    return pull;
+  };
+  /** Its pull request as GitHub has it now (D183): checks, reviews, clashes; read, nothing sent. */
+  api.get('/projects/:id/conversations/:cid/pull/follow', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const pull = pullOf(pid, cid);
+    const now = await github.follow(pull.repo, pull.number);
+    if (!now) throw new AiError(404, 'pr_gone');
+    // merged, closed or sent to another branch on GitHub: the conversation knows it from then on
+    if ((now.pull.state !== pull.state || now.pull.base !== pull.base) && conversations.has(pid, cid))
+      conversations.amend(pid, cid, (x) => {
+        if (x.pull?.number === now.pull.number)
+          x.pull = { ...x.pull, state: now.pull.state, draft: now.pull.draft, base: now.pull.base };
+      });
+    const given = new Set(conversations.get(pid, cid).given);
+    res.json({ ...now, remarks: now.remarks.map((r) => ({ ...r, given: given.has(r.key) })) });
+  });
+  /** What the AI needs to fix failing checks or answer reviews (D183): files to attach, and a word on them. */
+  api.post('/projects/:id/conversations/:cid/pull/hand', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const pull = pullOf(pid, cid);
+    const now = await github.follow(pull.repo, pull.number);
+    if (!now) throw new AiError(404, 'pr_gone');
+    const ids = new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String));
+    if (req.body?.what === 'checks') {
+      const all = now.checks.filter((c) => c.state === 'failed' && ids.has(c.id));
+      const failed = all.slice(0, 8);
+      if (!failed.length) throw new AiError(409, 'pr_hand_none');
+      const read = failed.map(async (c) => {
+        const log = c.run ? await github.checkLog(pull.repo, c.run, c.actions).catch(() => null) : null;
+        return { name: c.name, says: c.says, log: log && trimLog(log) };
+      });
+      return void res.json(checksFor(pull.number, await Promise.all(read), all.length - failed.length));
+    }
+    const remarks = now.remarks.filter((r) => ids.has(r.key));
+    if (!remarks.length) throw new AiError(409, 'pr_hand_none');
+    res.json(remarksFor(pull.number, remarks));
+  });
+  /** The reviews the AI was given, once its request started: the page tells them from the new ones. */
+  api.post('/projects/:id/conversations/:cid/pull/given', (req, res) => {
+    const pid = req.params.id!;
+    pullOf(pid, req.params.cid!);
+    const keys = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x: unknown) => String(x).slice(0, 200));
+    conversations.amend(pid, req.params.cid!, (x) => {
+      x.given = [...new Set([...(x.given ?? []), ...keys])].slice(-500);
+    });
+    res.json({ ok: true });
+  });
+  /** The AI's answers to the clashes; none when git alone can merge. */
+  const answersOf = (pid: string, cid: string): Answer[] => {
+    const { merge, pull } = conversations.get(pid, cid);
+    if (!merge || merge.number !== pull?.number) return [];
+    const kept = (merge.kept && applied.read(pid, cid, merge.kept)) || [];
+    return merge.files.flatMap((f) => {
+      const text = kept.find((k) => k.path === f.path)?.after;
+      return text ? [{ ...f, text }] : [];
+    });
+  };
+  /** The merge that would be sent to the pull request (D183): what it changes in the files that clashed. */
+  api.get('/projects/:id/conversations/:cid/pull/merge', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const pull = pullOf(pid, cid);
+    idle(pid, cid);
+    const plan = await mergePlan(github, projectRoot(pid), pull, answersOf(pid, cid)).catch((e) => {
+      // settled elsewhere: its answer is for nothing any more
+      if (e instanceof AiError && e.code === 'pr_merge_none' && conversations.has(pid, cid))
+        conversations.amend(pid, cid, (x) => void delete x.merge);
+      throw e;
+    });
+    res.json(plan);
+  });
+  /** Sends it: only from this request, the person's click. */
+  api.post('/projects/:id/conversations/:cid/pull/merge', (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const pull = pullOf(pid, cid);
+    idle(pid, cid);
+    const answers = answersOf(pid, cid);
+    const print = String(req.body?.print ?? '');
+    const job = jobs.start('pull', async (log) => {
+      const now = await sendMerge(github, projectRoot(pid), pull, answers, print, log).catch((e) => {
+        const said = e instanceof AiError ? (e.details as { output?: string }).output : undefined;
+        if (said && e.code !== 'pr_push_failed') log(said);
+        throw e;
+      });
+      if (conversations.has(pid, cid))
+        conversations.amend(pid, cid, (x) => {
+          // an update sent meanwhile knows better
+          if (x.pull?.number === now.number) x.pull = { ...x.pull, head: now.head, sha: now.sha };
+          delete x.merge;
+        });
+      return { number: now.number, url: now.url };
     });
     res.json({ job: job.id });
   });

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
@@ -134,4 +134,172 @@ it('holds every Apply of the conversation, sent or not, and not one that was und
   expect(fs.existsSync(kept)).toBe(true);
   await p.api(c.at(), undefined, 'DELETE');
   expect(fs.existsSync(kept)).toBe(false);
+});
+
+describe('following it (D183)', () => {
+  const world = (change: object) =>
+    fs.writeFileSync(state, JSON.stringify({ ...JSON.parse(fs.readFileSync(state, 'utf8')), ...change }));
+  const hubGit = (...args: string[]) => at(hub, ...args);
+  /** A conversation with a pull request that changes the shared file, and main changed since in the same place. */
+  const clashing = async (names: string[]) => {
+    const base = path.join(dir, `other-${names[0]}`);
+    at(dir, 'clone', '-q', hub, base);
+    const push = (line: string) => {
+      for (const n of names) fs.writeFileSync(path.join(base, n), `top\n${line}\nend\n`);
+      at(base, 'add', '-A');
+      at(base, '-c', 'user.name=O', '-c', 'user.email=o@o.test', 'commit', '-qm', line);
+      at(base, 'push', '-q', 'origin', 'HEAD:main');
+    };
+    push('line');
+    git('fetch', '-q', hub, 'main');
+    git('reset', '-q', '--hard', 'FETCH_HEAD');
+    const c = await p.conversation(pid);
+    await c.ask('write slowly'); // a copy to work in
+    const copy = path.join(p.home.dir, 'worktrees', c.cid);
+    for (const n of names) fs.writeFileSync(path.join(copy, n), 'top\nours\nend\n');
+    await c.ask('show copy');
+    const plan = (await p.api(c.at('/pull/plan'), { files: names })).body;
+    const shown = { base: plan.base, print: plan.print };
+    const sent = await p.api(c.at('/pull'), { title: 'T', body: '', files: names, shown });
+    await p.app.jobs.wait(sent.body.job);
+    push('theirs');
+    return { c, pull: (await c.read()).pull, push };
+  };
+
+  it('hands the AI a clash, shows what it made of it, and sends that alone; the project stays as it was', async () => {
+    const { c, pull } = await clashing(['shared.txt']);
+    expect((await p.api(c.at('/pull/follow'))).body).toMatchObject({ merge: 'conflict', pull: { state: 'open' } });
+    const before = [git('rev-parse', 'HEAD'), git('status', '--porcelain'), git('for-each-ref', 'refs/heads')];
+    const tip = hubGit('rev-parse', pull.branch);
+    expect((await p.api(c.at('/pull/merge'))).body.error).toBe('pr_merge_moved');
+    await c.ask('solve it', { merge: true });
+    const now = await c.read();
+    expect(now.pull.solved).toEqual({ done: true, files: ['shared.txt'] });
+    // no part of the changes to review
+    expect(JSON.stringify(now.review)).not.toContain('.atelier');
+    expect(JSON.stringify(now.review)).not.toContain('theirs');
+    const plan = (await p.api(c.at('/pull/merge'))).body;
+    expect(plan.files[0].diff).toContain('+theirs');
+    expect(hubGit('rev-parse', pull.branch)).toBe(tip);
+    const job = await p.api(c.at('/pull/merge'), { print: plan.print });
+    await p.app.jobs.wait(job.body.job);
+    expect(hubGit('show', `${pull.branch}:shared.txt`)).toBe('top\nours\ntheirs\nend');
+    expect(hubGit('log', '-1', '--format=%P', pull.branch)).toBe(`${tip} ${hubGit('rev-parse', 'main')}`);
+    expect([git('rev-parse', 'HEAD'), git('status', '--porcelain'), git('for-each-ref', 'refs/heads')]).toEqual(before);
+    const end = await c.read();
+    expect(end.pull.solved).toBeUndefined();
+    expect((await p.api(c.at('/pull/follow'))).body.merge).toBe('clean');
+    // and the conversation's next change still goes to it
+    expect((await p.api(c.at('/pull/plan'), { files: ['shared.txt'] })).body).toMatchObject({
+      update: { number: pull.number },
+      files: [],
+      left: [],
+    });
+  });
+
+  it('does not send a clash half solved, nor one solved against what changed since', async () => {
+    const { c, push } = await clashing(['one.txt', 'two.txt']);
+    await c.ask('solve half of it', { merge: true });
+    expect((await c.read()).pull.solved).toMatchObject({ done: false });
+    expect((await p.api(c.at('/pull/merge'))).body.error).toBe('pr_merge_unsolved');
+    await c.ask('solve it', { merge: true });
+    const { print } = (await p.api(c.at('/pull/merge'))).body;
+    expect(print).toMatch(/^[0-9a-f]{64}$/);
+    push('theirs again');
+    expect((await p.api(c.at('/pull/merge'))).body.error).toBe('pr_merge_moved');
+    const { job } = (await p.api(c.at('/pull/merge'), { print })).body;
+    expect(JSON.stringify(await p.app.jobs.wait(job).catch((e) => String(e?.message ?? e)))).toContain(
+      'pr_merge_moved',
+    );
+  });
+
+  it('keeps a clash’s answer through a stop, a limit and a later message, and drops it once settled elsewhere', async () => {
+    const { c } = await clashing(['flow.txt']);
+    const mine = path.join(p.home.dir, 'worktrees', c.cid, '.atelier', 'merge', 'flow.txt');
+    // stopped while GitHub is read: nothing starts, and nothing else can meanwhile
+    const turns = (await c.read()).turns.length;
+    fs.writeFileSync(`${state}.hold`, '');
+    const started = c.start('solve it', { merge: true });
+    await vi.waitFor(() => expect(fs.existsSync(`${state}.asked`)).toBe(true), 30_000);
+    expect((await c.start('something else')).body.error).toBe('ai_busy');
+    await p.api(c.at('/stop'), {});
+    fs.rmSync(`${state}.hold`);
+    expect((await started).body.error).toBe('ai_stopped');
+    expect((await c.read()).turns).toHaveLength(turns);
+    // cut short by a limit, then ended by an ordinary message in the same copy
+    expect(await c.ask('hit the limit for 1 second', { merge: true })).toMatchObject({ error: 'ai_limit' });
+    expect((await c.read()).pull.solved).toEqual({ done: false, files: ['flow.txt'] });
+    fs.writeFileSync(mine, 'top\nours and theirs\nend\n');
+    await c.ask('go on');
+    expect((await c.read()).pull.solved).toEqual({ done: true, files: ['flow.txt'] });
+    // the other AI's step stops at its limit after this one solved it: going on does not start it over
+    expect(await c.ask('solve it @Codex, codex is at its limit', { merge: true })).toMatchObject({ error: 'ai_limit' });
+    const solved = fs.readFileSync(mine, 'utf8');
+    expect(solved).toBe('top\nours\ntheirs\nend\n');
+    const again = await p.api(c.at('/continue'), { cli: 'claude' });
+    await p.app.jobs.wait(again.body.job);
+    expect(fs.readFileSync(mine, 'utf8')).toBe(solved);
+    expect((await c.read()).pull.solved.done).toBe(true);
+    // settled by someone on GitHub
+    const { branch } = (await c.read()).pull;
+    const other = path.join(dir, 'other-flow.txt');
+    at(other, 'fetch', '-q');
+    at(other, 'checkout', '-q', branch);
+    const who = ['-c', 'user.name=O', '-c', 'user.email=o@o.test'];
+    at(other, ...who, 'merge', '-q', '-X', 'ours', 'origin/main');
+    at(other, 'push', '-q', 'origin', 'HEAD');
+    expect((await p.api(c.at('/pull/merge'))).body.error).toBe('pr_merge_none');
+    expect((await c.read()).pull.solved).toBeUndefined();
+  });
+
+  it('asks the AI picked alone, whatever a branch or a check is called', async () => {
+    const c = await p.conversation(pid);
+    await c.ask('look at @codex review', { alone: true });
+    expect((await c.read()).turns.map((t: any) => t.cli)).toEqual(['claude']);
+  });
+
+  it('hands over the failing checks chosen, with their logs, and the reviews chosen, remembered once given', async () => {
+    const c = await p.conversation(pid);
+    await c.ask('write into followed.txt please');
+    const plan = (await p.api(c.at('/pull/plan'), { files: ['followed.txt'] })).body;
+    const sent = await p.api(c.at('/pull'), {
+      title: 'T',
+      body: '',
+      files: ['followed.txt'],
+      shown: { base: plan.base, print: plan.print },
+    });
+    await p.app.jobs.wait(sent.body.job);
+    const check = (databaseId: number, conclusion: string) => ({
+      ...{ __typename: 'CheckRun', databaseId, name: `check ${databaseId}`, status: 'COMPLETED', conclusion },
+      checkSuite: { app: { slug: 'github-actions' } },
+    });
+    const said = { totalCount: 1, nodes: [{ author: { login: 'ana' }, authorAssociation: 'OWNER', body: 'Shorter' }] };
+    world({
+      follow: {
+        // the last one is on GitHub's second page
+        checks: [
+          ...[check(1, 'FAILURE'), check(2, 'SUCCESS'), check(3, 'FAILURE')],
+          ...[...Array(110).keys()].map((n) => check(100 + n, n === 109 ? 'FAILURE' : 'SUCCESS')),
+        ],
+        threads: [{ id: 'T', path: 'a', line: 1, comments: said }],
+      },
+      logs: { 1: '\u001b[31mExpected 3, got 4\u001b[0m\n##[error]Process completed' },
+    });
+    const now = (await p.api(c.at('/pull/follow'))).body;
+    expect(now.checks.filter((x: any) => x.state === 'failed').map((x: any) => x.id)).toEqual(['r1', 'r3', 'r209']);
+    expect(now.partial).toBe(false);
+    const hand = (await p.api(c.at('/pull/hand'), { what: 'checks', ids: ['r1', 'r2'] })).body;
+    expect(hand.files).toHaveLength(1);
+    expect(hand.files[0].text).toContain('Expected 3, got 4');
+    expect((await p.api(c.at('/pull/hand'), { what: 'checks', ids: ['r2'] })).body.error).toBe('pr_hand_none');
+    const ids = [now.remarks[0].key];
+    expect((await p.api(c.at('/pull/hand'), { what: 'remarks', ids })).body.files[0].text).toContain('> Shorter');
+    await p.api(c.at('/pull/given'), { ids });
+    expect((await p.api(c.at('/pull/follow'))).body.remarks[0].given).toBe(true);
+    // merged on GitHub: the conversation knows
+    const w = JSON.parse(fs.readFileSync(state, 'utf8'));
+    world({ pulls: w.pulls.map((x: any) => ({ ...x, state: 'closed', merged_at: 'x' })) });
+    await p.api(c.at('/pull/follow'));
+    expect((await c.read()).pull.state).toBe('merged');
+  });
 });

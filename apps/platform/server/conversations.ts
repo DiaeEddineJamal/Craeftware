@@ -11,6 +11,7 @@ import path from 'node:path';
 import type { Change, CliName, SessionState } from './ai.js';
 import { replaceFile } from './replace.js';
 import { nextIn, type Next } from './harness.js';
+import type { Solved } from './pull-merge.js';
 import type { SavedPull, TriedPull } from './pull-request.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
@@ -103,6 +104,10 @@ export type Conversation = {
   applies?: { id: string; files: string[]; commit?: { hash: string; files: string[] } }[];
   /** Its pull request (D179), as last seen. */
   pull?: SavedPull;
+  /** What was handed to the AI of its reviews (D183), by their keys. */
+  given?: string[];
+  /** The AI's answer to its clashes, until it is sent (D183): the files are kept by applied.ts. */
+  merge?: Solved & { kept: string | null };
   /** A push for one under way, or whose end no one knows: found again by the next try. */
   pulling?: TriedPull;
   /** After Compact (D116): the summary of the turns before summaryUpTo, which later requests carry instead. */

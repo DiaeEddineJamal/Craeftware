@@ -81,7 +81,8 @@ import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { NextStep } from './NextStep';
-import { PullButton, PullCard, type Pull } from './PullRequest';
+import { PullCard, type HandOff } from './PullFollow';
+import { PullButton, type Pull } from './PullRequest';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
 import { LimitCard, type Limited } from '@/workspace/Limit';
@@ -679,6 +680,7 @@ export function Session({
   // a request on its way, before its run exists (D133): nothing else is sent until it starts or fails, so a
   // message typed meanwhile waits in the box instead of being refused as a second request
   const [sending, setSending] = useState(false);
+  const preparing = useRef(false);
   // a conversation at work, opened again after a reload or from another one: its job is followed, so its
   // words, Stop and steering are all there (D139)
   const followed = useRef<string | null>(null);
@@ -730,9 +732,16 @@ export function Session({
    * The request, with the attachments waiting in the composer and any given here (an image's marks, D123).
    * `from.viewer`: sent from the image viewer, which keeps its marks and words and shows the error itself
    * when this fails, so the composer is left alone and the error is thrown back (review fix D128).
+   * `from.alone`: a request of the pull request's card, for the AI picked and without what waits in the composer.
    */
-  const send = async (text: string, extra: NewAttachment[] = [], from: { note?: string; viewer?: boolean } = {}) => {
-    const waiting = attachments?.items ?? [];
+  const send = async (
+    text: string,
+    extra: NewAttachment[] = [],
+    from: { note?: string; viewer?: boolean; merge?: boolean; alone?: boolean } = {},
+  ) => {
+    // GitHub is being read for the pull request's card, whose request goes next
+    if (preparing.current && !from.alone) throw new PlatformError(0, 'ai_busy');
+    const waiting = from.alone ? [] : (attachments?.items ?? []);
     const items = [...waiting, ...extra];
     const failed = (e: unknown) => {
       if (from.viewer) {
@@ -799,6 +808,9 @@ export function Session({
           cli,
           prompt: asked,
           ...(note ? { note } : {}),
+          // with the files of its pull request that clash (D183)
+          ...(from.merge ? { merge: true } : {}),
+          ...(from.alone ? { alone: true } : {}),
           model: choice.model,
           effort: choice.effort,
           speed: choice.speed,
@@ -849,7 +861,26 @@ export function Session({
       throw e;
     }
   };
+  // what its pull request needs, handed to the AI (D183): files that say where they come from, or its clashes
+  const askForPull = async (text: string, more: (() => Promise<HandOff>) | 'merge') => {
+    if (job.running || sending) throw new PlatformError(0, 'ai_busy');
+    if (more === 'merge') return send(text, [], { merge: true, viewer: true, alone: true });
+    // nothing else leaves while GitHub is read; Stop ends it there
+    setSending(true);
+    preparing.current = true;
+    try {
+      const { files, note } = await more();
+      const list = files.map((f) => new File([f.text], f.name, { type: 'text/plain' }));
+      const added = await uploadAttachments(projectId, list);
+      if (!preparing.current) throw new PlatformError(0, 'ai_stopped');
+      await send(text, added, { note, viewer: true, alone: true });
+    } finally {
+      preparing.current = false;
+      setSending(false);
+    }
+  };
   const stop = () => {
+    preparing.current = false;
     // by its conversation: a request that waits for its turn has no run yet
     if (cid) void api(`/api/projects/${projectId}/conversations/${cid}/stop`, { body: {} });
   };
@@ -1174,6 +1205,7 @@ export function Session({
         <Asks projectId={projectId} asks={asks} onDone={(id) => onAsked?.(id)} />
         {c?.limited && cid && !live ? (
           <LimitCard
+            busy={sending}
             projectId={projectId}
             cid={cid}
             limited={c.limited}
@@ -1210,7 +1242,9 @@ export function Session({
           </div>
         ) : null}
         {/* its pull request (D179), with the way to it */}
-        {c?.pull && !live ? <PullCard pull={c.pull} /> : null}
+        {c?.pull && cid && !live ? (
+          <PullCard projectId={projectId} cid={cid} pull={c.pull} onAsk={askForPull} onChanged={refresh} />
+        ) : null}
         {/* the last Apply can be undone while nothing changed its files since (D129) */}
         {c?.undo && cid && !review && !live ? (
           <AppliedCard
