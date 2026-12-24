@@ -7,6 +7,7 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 **State on 2026-12-24, newer than §5 to §8:** Luzi is testing the 0.9.0 batch and what they find is fixed as it comes (D173 to D182: the folder, connectors, exact models, shared pictures, one sidebar, importing any project, also from its GitHub link, pull requests, what comes next, past conversations from the settings). All of it is committed on `main` and **not pushed**: Luzi said to wait until they have tested. No release either.
 
 - **GitHub in Sinopis** is approved by Luzi in three steps. Step 1, the pull request, is done (D179). Left: step 2, following its checks, comments and conflicts, with a way to hand them to the AI; step 3, merging, cleaning up, and starting from an issue or a pull request. Sinopis pushes only when the person clicks, never by itself.
+- **The full gate passed on 2026-12-24** (types, lint, format, every test, 30 end-to-end), on the commit before this line.
 - **Not tried for real:** a push and a pull request on the real GitHub (only a pretend one; reading from the real one works), Codex's connector sign-in, connector sign-in outside Windows.
 - **The name:** Luzi wants a better one than Sinopis, and keeps it for now. Officina, Opificio and Intonaco were free on 2026-12-24; Maestro, Ensemble and Bottega are tools that run Claude Code.
 

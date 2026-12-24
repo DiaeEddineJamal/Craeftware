@@ -23,7 +23,15 @@ const remember = (message) => {
   // whole, then in place: a test may be reading it
   const part = path.join(import.meta.dirname, `${session.id}.part`);
   fs.writeFileSync(part, JSON.stringify(session));
-  fs.renameSync(part, sessionFile(session.id));
+  // Windows refuses while the test reads it: a moment later it can
+  for (let n = 0; ; n++)
+    try {
+      fs.renameSync(part, sessionFile(session.id));
+      break;
+    } catch (e) {
+      if (n === 100) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
   return session.messages.join('\n');
 };
 /** Calls a tool of the atelier-browser server it was given (D139), through that server, as the real one does. */

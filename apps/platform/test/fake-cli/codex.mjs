@@ -61,7 +61,15 @@ if (args[0] === '--version') {
       fs.mkdirSync(path.dirname(file(session.id)), { recursive: true });
       const part = path.join(import.meta.dirname, `${session.id}.part`);
       fs.writeFileSync(part, JSON.stringify(session));
-      fs.renameSync(part, file(session.id));
+      // Windows refuses while the test reads it: a moment later it can
+      for (let n = 0; ; n++)
+        try {
+          fs.renameSync(part, file(session.id));
+          break;
+        } catch (e) {
+          if (n === 100) throw e;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+        }
     }
     say({ type: 'thread.started', thread_id: session.id });
     if (sandbox === 'read-only') {
