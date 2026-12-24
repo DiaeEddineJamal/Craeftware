@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
+import { Spinner } from '@frescokit/ui/loader';
 import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
 import { Switch } from '@frescokit/ui/switch';
 import { toast } from '@frescokit/ui/toast';
@@ -297,23 +298,104 @@ export function StorageGroup() {
   );
 }
 
-/** The import of earlier Claude Code and Codex conversations (D127), for one project, from its settings. */
+type HistoryFolder = {
+  path: string;
+  name: string;
+  claude: number;
+  codex: number;
+  desktop: number;
+  at: string;
+  project: string | null;
+};
+
+/**
+ * The import of earlier Claude Code and Codex conversations, their desktop apps' included, from the settings:
+ * one project's (D127), or every folder of this computer that has some (D181), added as a project on the way
+ * when it is not one yet.
+ */
 export function HistoryGroup({ projectId }: { projectId: string | null }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const { t, locale } = useI18n();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const folders = useQuery({
+    queryKey: ['history-folders'],
+    queryFn: () => api<HistoryFolder[]>('/api/history/folders'),
+    enabled: !projectId,
+    staleTime: 60_000,
+  });
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+  const start = async (f: HistoryFolder) => {
+    if (f.project) return setOpen(f.project);
+    setAdding(f.path);
+    try {
+      const p = await api<{ id: string }>('/api/projects', { body: { path: f.path } });
+      for (const k of ['projects', 'history-folders']) void qc.invalidateQueries({ queryKey: [k] });
+      setOpen(p.id);
+    } catch (e) {
+      toast.error(t(errorKey(e)));
+    } finally {
+      setAdding(null);
+    }
+  };
+  const list = Array.isArray(folders.data) ? folders.data : [];
+  const shown = all ? list : list.slice(0, 6);
   return (
     <SettingsGroup title={t('forge_history')}>
       {projectId ? (
         <SettingsRow label={t('forge_history_import')} description={t('forge_history_lead')}>
-          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Button variant="outline" size="sm" onClick={() => setOpen(projectId)}>
             <ClockCounterClockwise />
             {t('forge_history_open')}
           </Button>
-          <ImportHistoryDialog projectId={projectId} open={open} onClose={() => setOpen(false)} />
         </SettingsRow>
       ) : (
-        <SettingsRow label={t('forge_history_import')} description={t('forge_history_per_project')} />
+        <>
+          <SettingsRow
+            label={t('forge_history_import')}
+            description={t(
+              folders.isPending ? 'forge_history_reading' : list.length ? 'forge_history_all' : 'forge_history_none',
+            )}
+          />
+          {shown.map((f) => (
+            <SettingsRow
+              key={f.path}
+              label={f.name}
+              description={
+                <>
+                  <bdi dir="ltr" className="font-mono text-[11px]">
+                    {f.path}
+                  </bdi>
+                  <span className="block">
+                    {[
+                      f.claude ? t('forge_history_claude', { n: f.claude }) : '',
+                      f.codex ? t('forge_history_codex', { n: f.codex }) : '',
+                      f.desktop ? t('forge_history_desktop', { n: f.desktop }) : '',
+                      day.format(new Date(f.at)),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </>
+              }
+            >
+              <Button variant="outline" size="sm" disabled={!!adding} onClick={() => void start(f)}>
+                {adding === f.path ? <Spinner size={14} /> : <ClockCounterClockwise />}
+                {t(f.project ? 'forge_history_open' : 'forge_history_add')}
+              </Button>
+            </SettingsRow>
+          ))}
+          {list.length > shown.length ? (
+            <div className="px-4 py-2">
+              <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
+                {t('forge_history_more', { n: list.length - shown.length })}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
+      {open ? <ImportHistoryDialog projectId={open} open onClose={() => setOpen(null)} /> : null}
     </SettingsGroup>
   );
 }

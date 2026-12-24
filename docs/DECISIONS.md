@@ -1786,3 +1786,26 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Why:** it took Add, an error, then a second button; and a .zip without the template was refused.
 - **Known limit:** a template project whose `core/manifest.json` was lost is imported as any other, without the core's protection.
 - **Decided by:** Luzi.
+
+## D179. A conversation's work as a pull request, sent only when asked
+
+- **What:** Create pull request, in the review and after Apply. A window says the repository, whether it is public, the account, the branch, the files, what is left out and why, with a title and a text to edit; the button pushes a branch of its own and opens the pull request. Later changes in the conversation go to the same one, over what others pushed to it. This changes D148's "never a push": Sinopis pushes when the person presses that button, and at no other time; the AIs still cannot.
+- **How:** the commit is made of git objects on top of what GitHub has, each change brought there line by line as Commit does. The person's folder, index, branch and local commits are not touched, so each conversation can have its own. Nothing is forced. GitHub is reached through the `gh` signed in on the computer; among several accounts, the first that can push to the repository is used, and named. Its token goes to `gh` and git in their environment only.
+- **Known limits:** the project's pre-commit and commit-msg hooks do not run (no file is written); its pre-push hook does. Files the AI deleted are left out, as in Apply. A new module has to be applied first. A fork's pull request goes to the fork itself.
+- **Next (approved by Luzi as steps 2 and 3):** following checks, comments and conflicts; merging and cleaning up; starting from an issue or a pull request.
+- **Alternatives:** switching the project to a new branch (one conversation at a time, and the person's work moves with it); a token of FrescoKit's own (one more secret to keep).
+- **Decided by:** Luzi (the steps, and that a push needs a click); details by Claude, open to review.
+
+## D180. What comes next, as two answers
+
+- **What:** when an AI changed something or laid out ways forward, its reply ends with a question and the two answers the person would most likely give, shown as a card with two buttons under the conversation. A click sends the answer to that AI. Both Claude Code and Codex do it, in the person's language. The card goes when the conversation moves on, and is not shown after a stop, a failure or a usage limit.
+- **How:** a line the AI writes itself (`NEXT: question | answer | answer`), taken out of the reply like its memory notes, so it costs no other request. It is told not to propose what the page has buttons for (review, apply, commit, push).
+- **Alternatives:** asking a small model after each reply (slower, billed, and it knows less than the AI that did the work).
+- **Decided by:** Luzi asked for it, as in Claude's app; the way is Claude's, open to review.
+
+## D181. Earlier conversations imported from Sinopis's settings, for the whole computer
+
+- **What:** Settings → Sinopis → History, for all projects, lists the folders of this computer with Claude Code or Codex sessions, how many, and how many were held in a desktop app; each opens the import of D127, a folder that is no project yet being added first (D178). Claude Desktop's Code tab and the Codex app of ChatGPT keep their sessions in the same place as the command lines, so they are included.
+- **Not covered:** ordinary chats of claude.ai and ChatGPT are online, not on the computer. Folders that no longer exist are left out.
+- **Also:** the settings window keeps its title and close button above what scrolls, and a long path no longer pushes a group past its border.
+- **Decided by:** Luzi.

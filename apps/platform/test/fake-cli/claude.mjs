@@ -374,6 +374,14 @@ if (args[0] === 'update') {
       say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Started on the hooks.' }] } });
       await new Promise((r) => setTimeout(r, 60_000));
     }
+    // a choice at the end of its reply (D180)
+    if (request.includes('offer a choice'))
+      say({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'text', text: 'Two ways are open.\nNEXT: Which one? | The short one | The long one' }],
+        },
+      });
     // its words as it writes them (D149): two texts, or one cut short by Stop
     if (request.includes('write slowly')) {
       await write('First, the **plaster** goes on the wall while it is still wet.\nMEMORY: The walls are lime.', {

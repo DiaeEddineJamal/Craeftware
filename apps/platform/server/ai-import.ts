@@ -26,6 +26,8 @@ export type FoundSession = {
   size: number;
   /** Started in a Claude desktop-app worktree of the project (<root>/.claude/worktrees/*). */
   worktree: boolean;
+  /** Held in the CLI's desktop app (Claude Desktop, Codex's in ChatGPT's), which keeps it in the same place. */
+  desktop: boolean;
   /** False when this Node cannot decode it (a Codex .zst before Node 22.15). */
   readable: boolean;
   /** Its log on disk: kept on the server, never sent to the page. */
@@ -155,6 +157,9 @@ const plainCodex = (r: any): string | null =>
     ? codexUserText(r.payload.content)
     : null;
 
+const claudeDesktop = (records: any[]) => records.some((r) => r?.entrypoint === 'claude-desktop');
+const codexDesktop = (meta: any) => /desktop|chatgpt/i.test(String(meta?.originator ?? ''));
+
 const stamp = (file: string) => {
   const s = fs.statSync(file);
   return { at: s.mtime.toISOString(), size: s.size };
@@ -212,6 +217,7 @@ export async function claudeSessionsFor(root: string, env: NodeJS.ProcessEnv = p
           title: mask(title.trim() || titleFrom(first)).slice(0, 120),
           ...stamp(file),
           worktree: isWorktree(root, cwd),
+          desktop: claudeDesktop(records),
           readable: true,
           file,
         });
@@ -223,9 +229,8 @@ export async function claudeSessionsFor(root: string, env: NodeJS.ProcessEnv = p
   return out;
 }
 
-/** The project's Codex sessions: those whose first line says they ran in the folder or inside it. */
-export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = process.env): Promise<FoundSession[]> {
-  const home = codexHome(env);
+/** Codex's session files. */
+function codexFiles(home: string): string[] {
   const files: string[] = [];
   const walk = (d: string, left: number) => {
     let entries: fs.Dirent[] = [];
@@ -241,6 +246,13 @@ export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = pr
     }
   };
   walk(path.join(home, 'sessions'), 4);
+  return files;
+}
+
+/** The project's Codex sessions: those whose first line says they ran in the folder or inside it. */
+export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = process.env): Promise<FoundSession[]> {
+  const home = codexHome(env);
+  const files = codexFiles(home);
   if (!files.length) return [];
   // titles Codex keeps for its threads
   const names = new Map<string, string>();
@@ -281,6 +293,7 @@ export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = pr
         title: mask(names.get(id)?.trim() || titleFrom(first)).slice(0, 120),
         ...stamp(file),
         worktree: false,
+        desktop: codexDesktop(meta),
         readable: true,
         file,
       });
@@ -289,6 +302,72 @@ export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = pr
     }
   }
   return out;
+}
+
+/** A folder with sessions (D181): how many each AI has there, how many of them its desktop app held. */
+export type HistoryFolder = { path: string; claude: number; codex: number; desktop: number; at: string };
+
+/**
+ * The folders of this computer that have sessions, the latest first. One that is gone, or inside `skip`, is
+ * left out; a worktree the desktop app made counts for its project.
+ */
+export async function historyFolders(
+  env: NodeJS.ProcessEnv = process.env,
+  skip: string[] = [],
+): Promise<HistoryFolder[]> {
+  const win = process.platform === 'win32';
+  const found = new Map<string, HistoryFolder>();
+  const add = (cwd: unknown, cli: CliName, desktop: boolean, file: string) => {
+    if (typeof cwd !== 'string') return;
+    const root = cwd.replace(/^\\\\\?\\/, '').replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, '');
+    if (!samePlace(root, root) || skip.some((s) => samePlace(s, root))) return;
+    const key = norm(root, win);
+    let f = found.get(key);
+    if (!f) {
+      try {
+        if (!fs.statSync(root).isDirectory()) return;
+      } catch {
+        return;
+      }
+      found.set(key, (f = { path: path.resolve(root), claude: 0, codex: 0, desktop: 0, at: '' }));
+    }
+    f[cli]++;
+    if (desktop) f.desktop++;
+    const { at } = stamp(file);
+    if (at > f.at) f.at = at;
+  };
+  /** A few files at a time; one that is broken or locked is passed over. */
+  const read = async (files: string[], one: (file: string) => Promise<void>) => {
+    for (let i = 0; i < files.length; i += 8)
+      await Promise.all(files.slice(i, i + 8).map((f) => one(f).catch(() => {})));
+  };
+  const dir = path.join(claudeHome(env), 'projects');
+  const list = (d: string) => {
+    try {
+      return fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  };
+  const claude = list(dir)
+    .filter((d) => d.isDirectory())
+    .flatMap((d) => list(path.join(dir, d.name)).map((f) => path.join(dir, d.name, f.name)))
+    .filter((f) => /[\\/][\w-]+\.jsonl$/.test(f));
+  await read(claude, async (file) => {
+    // where it ran, and that something was asked in it
+    const records = await head(file, HEAD, (rs) => !!plainClaude(rs.at(-1)));
+    if (records.some((r) => plainClaude(r)))
+      add(records.find((r) => typeof r?.cwd === 'string')?.cwd, 'claude', claudeDesktop(records), file);
+  });
+  await read(
+    codexFiles(codexHome(env)).filter((f) => zstd || !f.endsWith('.zst')),
+    async (file) => {
+      const records = await head(file, 1024 * 1024, (rs) => !!plainCodex(rs.at(-1)));
+      const meta = records.find((r) => r?.type === 'session_meta')?.payload;
+      if (records.some((r) => plainCodex(r))) add(meta?.cwd, 'codex', codexDesktop(meta), file);
+    },
+  );
+  return [...found.values()].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** Every session found for the folder, newest first. */

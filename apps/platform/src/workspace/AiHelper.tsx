@@ -80,6 +80,7 @@ import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
+import { NextStep } from './NextStep';
 import { PullButton, PullCard, type Pull } from './PullRequest';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
@@ -1089,6 +1090,10 @@ export function Session({
   // until its run starts, a request has said nothing: what is there is the last run's
   const lines = sending ? [] : failed ? job.lines.slice(0, -1) : job.lines;
   const empty = !saved.length && !live;
+  const last = c?.turns.at(-1);
+  // a stopped or failed turn asks nothing any more, and one waiting on a limit has its own card
+  const next =
+    last && ['pending', 'applied', 'discarded'].includes(last.outcome) && !c?.limited ? last.next : undefined;
 
   return (
     // files can be dropped anywhere on the conversation (D116)
@@ -1215,6 +1220,17 @@ export function Session({
             pull={c.pull}
             onUndo={undo}
             onCommitted={committed}
+          />
+        ) : null}
+        {/* what comes next, as the AI that answered last sees it (D180) */}
+        {next && !live && !sending ? (
+          <NextStep
+            next={next}
+            cli={last!.cli}
+            quiet={!!review?.changes.length}
+            onAnswer={(answer) =>
+              void send(answer, [], { note: `(You asked: "${next.ask}" This is the person's answer.)\n\n` })
+            }
           />
         ) : null}
         <div ref={bottom} />

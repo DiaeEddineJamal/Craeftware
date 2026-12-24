@@ -3,11 +3,44 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { aiModels, aiSkills, checkedChoice, claudeModelLabel, handoffsIn, noteClaudeVersion } from './harness.js';
+import {
+  aiModels,
+  aiSkills,
+  checkedChoice,
+  claudeModelLabel,
+  handoffsIn,
+  nextIn,
+  noteClaudeVersion,
+} from './harness.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-harness-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 const env = { ...process.env, CLAUDE_CONFIG_DIR: path.join(dir, 'claude'), CODEX_HOME: path.join(dir, 'codex') };
+
+describe('the choice a reply ends with (D180)', () => {
+  it('is taken out of the reply, with its question and two answers', () => {
+    expect(nextIn('Done.\n\nNEXT: Which page first? | The contact page | The menu')).toEqual({
+      rest: 'Done.',
+      next: { ask: 'Which page first?', answers: ['The contact page', 'The menu'] },
+    });
+    // markdown around it, and another language
+    expect(nextIn('**NEXT:** ماذا بعد؟ | **القائمة** | "الصفحة"').next).toEqual({
+      ...{ ask: 'ماذا بعد؟', answers: ['القائمة', 'الصفحة'] },
+    });
+  });
+  it('is dropped, line included, when it is not a whole one', () => {
+    for (const l of [
+      'NEXT: Go on?',
+      'NEXT: Go on? | Yes',
+      'NEXT: | a | b',
+      'NEXT: x? | same | same',
+      `NEXT: x? | ${'y'.repeat(61)} | b`,
+      'NEXT: x? | a | b | c',
+    ])
+      expect(nextIn(`Done.\n${l}`)).toEqual({ rest: 'Done.' });
+    expect(nextIn('What NEXT: is not a line of its own')).toEqual({ rest: 'What NEXT: is not a line of its own' });
+  });
+});
 
 describe('the Atelier’s choices', () => {
   it('offers Codex’s own models with their efforts, and checks what is picked', () => {

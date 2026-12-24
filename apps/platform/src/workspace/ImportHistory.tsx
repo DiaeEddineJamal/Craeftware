@@ -34,6 +34,8 @@ export type ImportScan = {
     at: string;
     size: number;
     worktree: boolean;
+    /** Held in the CLI's desktop app (D181). */
+    desktop?: boolean;
     readable: boolean;
     imported: boolean;
   }[];
@@ -246,6 +248,7 @@ export function ImportStep({
                         }
                       />
                     </div>
+                    {s.desktop ? <Badge variant="outline">{t('ai_import_desktop')}</Badge> : null}
                     {s.worktree ? (
                       <Badge variant="secondary" className="shrink-0">
                         {t('ai_import_worktree')}

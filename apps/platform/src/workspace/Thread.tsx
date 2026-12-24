@@ -38,6 +38,7 @@ import { useI18n } from '@/i18n/i18n';
 import { SentFiles, type SentFile } from './Attachments';
 import { modelName, type CliName } from './Choices';
 import { ImageViewer, type ViewedImage } from './ImageViewer';
+import type { Next } from './NextStep';
 import { AI_MENTION } from './Mentions';
 import { TurnChanges, type Changed } from './TurnChanges';
 import { ProviderIcon } from './ProviderIcons';
@@ -45,7 +46,12 @@ import { ProviderIcon } from './ProviderIcons';
 type ChangeKind = 'added' | 'changed' | 'deleted';
 /** 'imported': done outside Forge, in a CLI session brought in (D127); no Apply or Discard. */
 export type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
+/** Lines of a reply that are not part of it: a note for the memory (D115), the choice it ends with (D180). */
+const ASIDE = /^[ \t>*_`-]*(MEMORY|NEXT)[*_`]*:/;
+
 export type Turn = {
+  /** The choice it ended with (D180). */
+  next?: Next;
   id: string;
   at: string;
   cli: CliName;
@@ -169,7 +175,7 @@ export function readActivity(lines: string[]): Activity {
       // memory lines are saved, not shown (D115)
       const text = line
         .split(/\r?\n/)
-        .filter((l) => !/^\s*MEMORY:/.test(l))
+        .filter((l) => !ASIDE.test(l))
         .join('\n')
         .trim();
       if (text) said.push(text);
@@ -902,13 +908,14 @@ function WorkStatus({
   );
 }
 
-/** The words being written (D149), without a note for the memory, even one that has only begun. */
+/** The words being written (D149), without a note for the memory or the choice it ends with, even begun. */
 export const shownLive = (text: string) =>
   text
     .split(/\r?\n/)
     .filter((l, i, all) => {
       const line = l.trimStart();
-      return !line.startsWith('MEMORY:') && !(line && i === all.length - 1 && 'MEMORY:'.startsWith(line));
+      const begun = i === all.length - 1 && !!line && ['MEMORY:', 'NEXT:'].some((m) => m.startsWith(line));
+      return !ASIDE.test(line) && !begun;
     })
     .join('\n')
     .trim();

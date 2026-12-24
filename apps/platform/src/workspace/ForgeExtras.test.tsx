@@ -152,9 +152,9 @@ describe('Settings → Sinopis, D136', () => {
     );
   });
 
-  it('opens the import of earlier conversations from a project, and says it is per project otherwise', async () => {
+  it('opens the import of earlier conversations from a project, and says when this computer has none', async () => {
     page();
-    expect(await screen.findByText('Per project: choose a project above.')).toBeTruthy();
+    expect(await screen.findByText('No Claude Code or Codex conversation on this computer.')).toBeTruthy();
     cleanup();
     page('p1');
     fireEvent.click(await screen.findByRole('button', { name: 'Import…' }));

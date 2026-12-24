@@ -415,6 +415,21 @@ describe("the Atelier's instructions and memory (D115)", () => {
     p = await platform(fakeAiEnv().env);
   });
 
+  it('keeps the choice a reply ends with, apart from its words (D180)', async () => {
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const at = `/api/projects/${p.id}/conversations/${c.id}`;
+    const ask = async (prompt: string) => {
+      const r = await p.api(`${at}/turns`, { method: 'POST', body: { cli: 'claude', prompt: `${prompt}, read only` } });
+      await p.follow(r.body.job);
+      return (await p.api(at)).body.turns.at(-1);
+    };
+    const turn = await ask('offer a choice');
+    expect(turn.said.join('\n')).toContain('Two ways are open.');
+    expect(turn.said.join('\n')).not.toContain('NEXT:');
+    // said before more work, it is no longer the question
+    expect([undefined, 'Which one?']).toContain(turn.next?.ask);
+  });
+
   it('saves what the AI chose to remember, and gives it and the instructions to every later request', async () => {
     const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
     const first = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {

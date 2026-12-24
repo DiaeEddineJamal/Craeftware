@@ -11,6 +11,7 @@ import {
   asConversation,
   claudeFolderName,
   claudeSessionsFor,
+  historyFolders,
   codexSessionsFor,
   importedId,
   instructionFiles,
@@ -320,5 +321,39 @@ describe('the rest of what is brought in', () => {
     const home = path.join(dir, 'apps-home');
     fs.mkdirSync(path.join(home, '.codeium', 'windsurf'), { recursive: true });
     expect(otherApps({ HOME: home, APPDATA: path.join(home, 'nothing') })).toEqual({ cursor: false, windsurf: true });
+  });
+});
+
+describe('the folders with sessions (D181)', () => {
+  it('lists each once with what it holds, its worktrees counted in, what is gone or ours left out', async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-folders-'));
+    const own = { CLAUDE_CONFIG_DIR: path.join(base, 'claude'), CODEX_HOME: path.join(base, 'codex') };
+    const [shop, ours] = [path.join(base, 'shop'), path.join(base, 'platform', 'worktrees', 'c1')];
+    for (const d of [shop, ours]) fs.mkdirSync(d, { recursive: true });
+    const claude = (cwd: string, id: string, more: object, text = 'Do it') => {
+      const d = path.join(own.CLAUDE_CONFIG_DIR, 'projects', claudeFolderName(cwd));
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, `${id}.jsonl`), JSON.stringify({ ...user(cwd, text), ...more }) + '\n');
+    };
+    claude(shop, 'a', { entrypoint: 'claude-desktop' });
+    claude(path.join(shop, '.claude', 'worktrees', 'brave-fox'), 'b', { entrypoint: 'cli' });
+    claude(shop, 'c', {}, '<command-name>/clear</command-name>'); // nothing asked
+    claude(path.join(base, 'gone'), 'd', {});
+    claude(ours, 'e', { entrypoint: 'sdk-cli' });
+    const day = path.join(own.CODEX_HOME, 'sessions', '2026', '12', '02');
+    fs.mkdirSync(day, { recursive: true });
+    const meta = { type: 'session_meta', payload: { id: 'x', cwd: shop, originator: 'Codex Desktop' } };
+    fs.writeFileSync(
+      path.join(day, 'rollout-x.jsonl'),
+      [meta, codexUser('Go')].map((r) => JSON.stringify(r)).join('\n'),
+    );
+    fs.writeFileSync(path.join(day, 'rollout-y.jsonl'), 'broken {');
+    expect(await historyFolders(own, [path.join(base, 'platform')])).toEqual([
+      { path: shop, claude: 2, codex: 1, desktop: 2, at: expect.any(String) },
+    ]);
+    expect(
+      await historyFolders({ CLAUDE_CONFIG_DIR: path.join(base, 'none'), CODEX_HOME: path.join(base, 'none') }),
+    ).toEqual([]);
+    fs.rmSync(base, { recursive: true, force: true });
   });
 });

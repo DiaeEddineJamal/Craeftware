@@ -341,6 +341,30 @@ export const codexImagesDir = (env: NodeJS.ProcessEnv = process.env) => path.joi
 export const HANDOFF_RULE =
   'Claude Code and Codex share this conversation and its working copy; the person may address either with @Claude or @Codex. To hand part of the work to the other, end your reply with "HANDOFF @Codex: <what to do>" (or @Claude), as plain text at the start of a line; everything after it in that message, over as many lines as needed, is what the other receives. Hand over only what the other should do next.\n\n';
 
+/** The question an AI ends its reply with, and the two answers the page offers as buttons (D180). */
+export type Next = { ask: string; answers: [string, string] };
+export const NEXT_RULE =
+  'Whenever you changed files, found a problem or laid out ways forward, end your last message with one last line, in exactly this form: "NEXT: <one short question> | <answer> | <answer>". It offers the person the most useful next step you see in this work: something you left out, a limit you just mentioned, the natural continuation, or a choice only they can make. The two answers are what they would most likely tell you, specific to this conversation, in the language they write in, at most five words each, the one you recommend first; the page shows them as buttons, so do not repeat them in the text. Never propose to review, apply, commit or push the changes: the page has its own buttons for that. Leave the line out only when you just answered a question or talked, when you hand over, or when truly nothing useful is left.\n\n';
+const NEXT_MARK = /^[ \t>*_`-]*NEXT[*_`]*:[*_` \t]*(.*)$/;
+
+/** A reply without its NEXT line, and the choice in it when it is a whole one. */
+export function nextIn(text: string): { rest: string; next?: Next } {
+  let next: Next | undefined;
+  const rest = text
+    .split(/\r?\n/)
+    .filter((line) => {
+      const m = NEXT_MARK.exec(line);
+      if (!m) return true;
+      const [ask, ...answers] = m[1]!.split('|').map((x) => x.replace(/^[\s*_`"“«]+|[\s*_`"”»]+$/g, ''));
+      const whole = !!ask && ask.length <= 240 && answers.length === 2 && answers[0] !== answers[1];
+      if (whole && answers.every((a) => a && a.length <= 60)) next = { ask, answers: answers as [string, string] };
+      return false;
+    })
+    .join('\n')
+    .trim();
+  return { rest, ...(next ? { next } : {}) };
+}
+
 // a HANDOFF marker at the start of a line, tolerating markdown around it: "**HANDOFF @Codex:**", "`HANDOFF @Codex`:", "> - HANDOFF @codex:"
 const HANDOFF_MARK = /^[ \t>*_`~#-]*HANDOFF[*_`\s]*@(claude|codex)\b[*_`\s]*:[*_` \t]*/gim;
 const FENCE = /^\s*(`{3,}|~{3,})[\w-]*\s*$/;

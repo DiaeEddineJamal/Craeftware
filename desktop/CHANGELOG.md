@@ -16,6 +16,10 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Search inside past conversations:** Search in Sinopis and Ctrl+K now look in the messages too, and open the conversation at the one you pick.
 - **Name a file with @:** type @ and a few letters to pick one of the project's files, beside @Claude and @Codex. Files with secrets are not offered.
 - **Open any connector:** click one, in Settings or in the + of the message box, to see where it stands, disconnect it or use another account. Those of your Claude account are changed on claude.ai, a click away. Each now has its service's own logo, or its initial.
+- **Pull requests from Sinopis:** send a conversation's changes to GitHub as a pull request, from the review or after Apply. You see the repository, the account and the files first, and nothing is sent until you press the button. Later changes go to the same pull request. Your folder and branch are not touched. It needs GitHub's `gh` tool, signed in.
+- **What comes next:** when an AI is done, it can offer the next step with two answers that fit your conversation. One click sends your answer.
+- **Import past conversations from Sinopis settings:** Claude Code and Codex ones, those held in Claude Desktop and ChatGPT's Codex app included, found folder by folder on your computer.
+- **Fixed in Settings:** long paths no longer push a box past its border, and nothing slides under the close button.
 - **Import any project you already work on:** from New project, pick its folder or .zip. One made from the FrescoKit template keeps all its tools; any other opens in Sinopis, its files untouched.
 - **One sidebar instead of two:** switch between Projects and Sinopis at its top. Each side opens where you left it, and more of the window goes to the conversation.
 - **Exact Claude versions:** the model menu names each one (Opus 5.5, Sonnet 5.5) and lists it once.

@@ -48,6 +48,8 @@ import {
   otherApps,
   projectSkills,
   readSession,
+  historyFolders,
+  samePlace,
   sessionsFor,
   SUMMARY_PROMPT,
 } from './ai-import.js';
@@ -90,6 +92,7 @@ import {
   claudeHome,
   codexHome,
   HANDOFF_RULE,
+  NEXT_RULE,
   handoffsIn,
 } from './harness.js';
 import { createUsage } from './usage.js';
@@ -939,6 +942,21 @@ export function createPlatform({
    * folder on this computer, its instruction files, its own skills, and the apps that cannot be read.
    * Session files stay on the server: the page names them by id only.
    */
+  /**
+   * Every folder of this computer with Claude Code or Codex sessions (D181), their desktop apps' included, for
+   * the settings to import from: a project here already, or one to add. Sinopis's own copies are left out.
+   */
+  api.get('/history/folders', async (_req, res) => {
+    const known = home.read().projects.map((p) => ({ id: projectId(p.path), path: p.path }));
+    const folders = await historyFolders(harnessEnv(), [home.dir, os.tmpdir()]);
+    res.json(
+      folders.map((f) => {
+        // the deepest project that holds it
+        const own = known.filter((p) => samePlace(p.path, f.path)).sort((a, b) => b.path.length - a.path.length)[0];
+        return { ...f, name: path.basename(f.path) || f.path, project: own?.id ?? null };
+      }),
+    );
+  });
   api.get('/projects/:id/atelier/import', async (req, res) => {
     const pid = req.params.id!;
     const root = projectRoot(pid);
@@ -1726,7 +1744,7 @@ export function createPlatform({
           const r = await ai.run(root, step.cli, (step.note ?? '') + step.prompt, tee, {
             web,
             context,
-            rules: HANDOFF_RULE,
+            rules: HANDOFF_RULE + NEXT_RULE,
             session: {
               resume: prior,
               news,

@@ -3071,6 +3071,16 @@ export const messages = {
     ar: 'تصبح كل واحدة محادثة في سينوبيس يمكن لأي من الأداتين متابعتها.',
   },
   ai_import_session_meta: { fr: '{date} · {size}', en: '{date} · {size}', ar: '{date} · {size}' },
+  ai_import_desktop: {
+    fr: 'Application de bureau',
+    en: 'Desktop app',
+    ar: 'تطبيق سطح المكتب',
+  },
+  next_label: {
+    fr: 'La suite, selon {name}',
+    en: 'What comes next, from {name}',
+    ar: 'الخطوة التالية حسب {name}',
+  },
   ai_import_worktree: { fr: 'Worktree', en: 'Worktree', ar: 'شجرة عمل' },
   ai_import_already: { fr: 'Déjà dans Sinopis', en: 'Already in Sinopis', ar: 'موجودة في سينوبيس' },
   ai_import_unreadable_session: { fr: 'Illisible', en: 'Could not be read', ar: 'تعذّرت قراءتها' },
@@ -3647,12 +3657,47 @@ export const messages = {
     en: 'Those held in this project’s folder, on this computer.',
     ar: 'تلك التي جرت في مجلد هذا المشروع، على هذا الحاسوب.',
   },
-  forge_history_open: { fr: 'Importer…', en: 'Import…', ar: 'استيراد…' },
-  forge_history_per_project: {
-    fr: 'Par projet : choisissez un projet ci-dessus.',
-    en: 'Per project: choose a project above.',
-    ar: 'لكل مشروع: اختر مشروعًا أعلاه.',
+  forge_history_all: {
+    fr: 'De Claude Code et Codex, y compris les conversations de code tenues dans Claude Desktop et l’application Codex de ChatGPT, par dossier de cet ordinateur. Rien n’est supprimé là-bas.',
+    en: 'From Claude Code and Codex, coding conversations held in Claude Desktop and ChatGPT’s Codex app included, by folder on this computer. Nothing is removed there.',
+    ar: 'من Claude Code وCodex، بما فيها محادثات البرمجة في Claude Desktop وتطبيق Codex من ChatGPT، حسب المجلد على هذا الحاسوب. لا يُحذف شيء هناك.',
   },
+  forge_history_reading: {
+    fr: 'Recherche des conversations sur cet ordinateur…',
+    en: 'Looking for conversations on this computer…',
+    ar: 'البحث عن المحادثات على هذا الحاسوب…',
+  },
+  forge_history_none: {
+    fr: 'Aucune conversation Claude Code ou Codex sur cet ordinateur.',
+    en: 'No Claude Code or Codex conversation on this computer.',
+    ar: 'لا توجد محادثات Claude Code أو Codex على هذا الحاسوب.',
+  },
+  forge_history_claude: {
+    fr: '{n} avec Claude',
+    en: '{n} with Claude',
+    ar: '{n} مع Claude',
+  },
+  forge_history_codex: {
+    fr: '{n} avec Codex',
+    en: '{n} with Codex',
+    ar: '{n} مع Codex',
+  },
+  forge_history_desktop: {
+    fr: 'dont {n} dans l’application de bureau',
+    en: '{n} of them in the desktop app',
+    ar: 'منها {n} في تطبيق سطح المكتب',
+  },
+  forge_history_add: {
+    fr: 'Ajouter et importer…',
+    en: 'Add and import…',
+    ar: 'إضافة واستيراد…',
+  },
+  forge_history_more: {
+    fr: 'Afficher les {n} autres',
+    en: 'Show {n} more',
+    ar: 'عرض {n} أخرى',
+  },
+  forge_history_open: { fr: 'Importer…', en: 'Import…', ar: 'استيراد…' },
   error_forge_env_name: {
     fr: 'Un nom en majuscules, chiffres et _, sans chiffre au début.',
     en: 'A name of capitals, digits and _, not starting with a digit.',

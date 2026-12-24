@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName, SessionState } from './ai.js';
 import { replaceFile } from './replace.js';
+import { nextIn, type Next } from './harness.js';
 import type { SavedPull } from './pull-request.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
@@ -36,6 +37,8 @@ export type Turn = {
   usage?: { input: number; output: number; cost?: number; model?: string; window?: number; context?: number };
   /** What the AI saved to memory in this turn (D115). */
   memory?: string[];
+  /** The choice it ended with (D180), shown while it is the last turn. */
+  next?: Next;
   /** Images it generated, kept by the Atelier until saved (D116). */
   images?: string[];
   /** Its to-do list as it last stood (D116). */
@@ -525,12 +528,14 @@ export function createConversations(homeDir: string) {
       actions: string[];
       usage?: Turn['usage'];
       memory?: string[];
+      next?: Next;
       todos?: Turn['todos'];
       tools?: Turn['tools'];
     } {
       const said: string[] = [];
       const actions: string[] = [];
       const memory: string[] = [];
+      let next: Next | undefined;
       let usage: Turn['usage'];
       let context: number | undefined;
       let todos: Turn['todos'];
@@ -573,8 +578,11 @@ export function createConversations(homeDir: string) {
         // memory lines are saved, not shown as part of the answer
         const { notes, rest } = memoryLines(raw);
         memory.push(...notes);
-        if (!rest) continue;
-        const l = rest;
+        // and so is the choice it ends with; one said before more work is no longer the question
+        const asked = nextIn(rest);
+        next = asked.next;
+        if (!asked.rest) continue;
+        const l = asked.rest;
         if (TOOL.test(l) || l.startsWith('$ ')) actions.push(l);
         else said.push(l);
       }
@@ -583,6 +591,7 @@ export function createConversations(homeDir: string) {
         actions: actions.slice(-MAX_ACTIONS),
         ...(usage ? { usage: { ...usage, ...(context !== undefined ? { context } : {}) } } : {}),
         ...(memory.length ? { memory } : {}),
+        ...(next ? { next } : {}),
         ...(todos ? { todos } : {}),
         ...(tools.length ? { tools: tools.slice(-20) } : {}),
       };
