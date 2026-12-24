@@ -33,7 +33,7 @@ import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
-import { api, errorKey, projectHome, upload, useProjects, type ProjectSummary } from '@/api';
+import { api, errorKey, PlatformError, projectHome, upload, useProjects, type ProjectSummary } from '@/api';
 import { useJob } from '@/jobs';
 import { browseFolder } from '@/desktop';
 import { Spinner } from '@frescokit/ui/loader';
@@ -43,6 +43,7 @@ import { Monogram, pigmentOf } from '@/Monogram';
 import { Folder } from '@frescokit/ui/rare/folder';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
+import type { MessageKey } from '@/i18n/messages';
 import { foundAnything, ImportStep, scanImport, type ImportScan } from '@/workspace/ImportHistory';
 
 type View = 'cards' | 'list';
@@ -562,6 +563,28 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
       .then((r) => job.follow(r.job))
       .catch((e) => mark('failed', t(errorKey(e))));
   };
+  // a GitHub link (D182): cloned into the projects folder, as a job that goes on when the window closes
+  const isFolder = /^([a-z]:[\\/]|[\\/]|~)/i.test(path.trim());
+  const [cloneError, setCloneError] = useState<MessageKey | null>(null);
+  const cloning = useJob((e) => {
+    void qc.invalidateQueries({ queryKey: ['projects'] });
+    if (e.type === 'failed') {
+      const key = errorKey(new PlatformError(0, e.error));
+      setCloneError(key);
+      if (!open) toast.error(t(key));
+      return;
+    }
+    const r = e.result as Pick<ProjectSummary, 'id' | 'kind' | 'name'>;
+    toast.success(t(r.kind === 'scratch' ? 'scratch_created' : 'project_added', { name: r.name }));
+    setPath('');
+    if (open) finish(projectHome(r));
+  });
+  const clone = useMutation({
+    mutationFn: () => api<{ job: string }>('/api/projects/clone', { body: { url: path.trim() } }),
+    onSuccess: (r) => cloning.follow(r.job),
+    onError: (e) => setCloneError(errorKey(e)),
+  });
+  const busy = clone.isPending || cloning.running;
   const add = useMutation({
     mutationFn: () => api<ProjectSummary>('/api/projects', { body: { path } }),
     onSuccess: (p) => {
@@ -582,7 +605,10 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
             className="grid gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              add.mutate();
+              if (busy) return;
+              setCloneError(null);
+              if (isFolder) add.mutate();
+              else clone.mutate();
             }}
           >
             <DialogHeader>
@@ -604,7 +630,7 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
               onFilesRejected={(_files, reason) =>
                 toast.error(t(reason === 'too-large' ? 'upload_too_large' : 'upload_one'))
               }
-              disabled={job.running}
+              disabled={job.running || busy}
             />
             {job.running ? (
               <p className="truncate font-mono text-xs text-muted-foreground" dir="ltr" role="status">
@@ -617,18 +643,22 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
               <span className="h-px flex-1 bg-border" />
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="project-path">{t('folder')}</Label>
+              <Label htmlFor="project-path">{t('import_where')}</Label>
               <div className="flex items-start gap-2">
                 <Input
                   id="project-path"
                   dir="ltr"
                   className="flex-1"
                   value={path}
+                  placeholder="https://github.com/…"
+                  spellCheck={false}
+                  disabled={busy}
                   onChange={(e) => {
                     setPath(e.target.value);
+                    setCloneError(null);
                     add.reset();
                   }}
-                  error={add.error ? t(errorKey(add.error)) : undefined}
+                  error={cloneError ? t(cloneError) : add.error ? t(errorKey(add.error)) : undefined}
                 />
                 {/* the system's own folder picker, in the desktop app and in a browser (D111, D114) */}
                 <Button
@@ -636,13 +666,14 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
                   variant="outline"
                   size="sm"
                   className="h-8"
-                  disabled={browsing}
+                  disabled={browsing || busy}
                   onClick={() => {
                     setBrowsing(true);
                     browseFolder(t('add_project'), path.trim() || undefined)
                       .then((f) => {
                         if (!f) return;
                         setPath(f);
+                        setCloneError(null);
                         add.reset();
                       })
                       .catch((e) => toast.error(t(errorKey(e))))
@@ -654,8 +685,19 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
                 </Button>
               </div>
             </div>
+            {busy ? (
+              <div role="status" className="grid min-w-0 gap-1 text-sm">
+                <span className="flex items-center gap-2">
+                  <Spinner size={14} />
+                  {t('import_cloning')}
+                </span>
+                <span className="truncate font-mono text-xs text-muted-foreground" dir="ltr">
+                  {cloning.lines.at(-1) ?? ''}
+                </span>
+              </div>
+            ) : null}
             <DialogFooter>
-              <Button type="submit" disabled={add.isPending || !path.trim()}>
+              <Button type="submit" disabled={add.isPending || busy || !path.trim()}>
                 {t('import')}
               </Button>
             </DialogFooter>

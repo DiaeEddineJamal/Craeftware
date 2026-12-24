@@ -135,15 +135,19 @@ const signedIn = (a: Access, url: string) => ({
   env: { SINOPIS_GH_HOST: a.repo.host, SINOPIS_GH_USER: a.account, GCM_INTERACTIVE: 'never' },
 });
 
-/** git reaching the network: what it prints comes back line by line, and whole at the end, without the token. */
-function reach(
+/**
+ * git reaching the network, as an account or, without one, as the computer has it: what it prints comes back line
+ * by line, and whole at the end, without the token.
+ */
+export function reach(
   top: string,
-  a: Access,
+  a: Access | null,
   url: string,
   args: string[],
   log?: Log,
 ): Promise<{ ok: boolean; out: string; code: number | null }> {
-  const as = signedIn(a, url);
+  const as = a ? signedIn(a, url) : { args: [], env: { GCM_INTERACTIVE: 'never' } };
+  const token = a?.token ?? '';
   return new Promise((resolve) => {
     const child = spawn('git', [...as.args, ...args], {
       cwd: top,
@@ -154,7 +158,7 @@ function reach(
     let out = '';
     const say = (line: string) => {
       // whole lines only: a token cut in two would pass unseen
-      const l = without(line, a.token).trimEnd();
+      const l = without(line, token).trimEnd();
       if (!l.trim()) return;
       out = `${out}${l}\n`.slice(-20_000);
       log?.(l);
@@ -180,7 +184,7 @@ function reach(
       clearTimeout(timer);
       stdout.end();
       stderr.end();
-      resolve({ ok: code === 0, out: without(out, a.token).trim(), code });
+      resolve({ ok: code === 0, out: without(out, token).trim(), code });
     });
   });
 }

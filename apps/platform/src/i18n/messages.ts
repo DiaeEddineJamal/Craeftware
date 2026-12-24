@@ -2889,9 +2889,39 @@ export const messages = {
   },
   upload_one: { fr: 'Un seul fichier .zip.', en: 'One .zip file only.', ar: 'ملف .zip واحد فقط.' },
   or_by_path: {
-    fr: 'ou son dossier sur cet ordinateur',
-    en: 'or its folder on this computer',
-    ar: 'أو مجلده على هذا الحاسوب',
+    fr: 'ou',
+    en: 'or',
+    ar: 'أو',
+  },
+  import_where: {
+    fr: 'Lien GitHub ou dossier de cet ordinateur',
+    en: 'GitHub link, or folder on this computer',
+    ar: 'رابط GitHub أو مجلد على هذا الحاسوب',
+  },
+  import_cloning: {
+    fr: 'Copie depuis GitHub… Vous pouvez fermer cette fenêtre : elle continue.',
+    en: 'Cloning… You can close this window: it goes on.',
+    ar: 'جارٍ النسخ من GitHub… يمكنك إغلاق هذه النافذة: يستمر النسخ.',
+  },
+  error_clone_link: {
+    fr: 'Ce n’est ni un lien GitHub, ni l’adresse complète d’un dossier.',
+    en: 'This is neither a GitHub link nor the full path of a folder.',
+    ar: 'هذا ليس رابط GitHub ولا مسارًا كاملًا لمجلد.',
+  },
+  error_clone_hidden: {
+    fr: 'Ce dépôt n’existe pas, ou aucun de vos comptes GitHub ne le voit. Vérifiez le lien, ou connectez le bon compte avec « gh auth login ».',
+    en: 'This repository does not exist, or none of your GitHub accounts can see it. Check the link, or sign in to the right account with “gh auth login”.',
+    ar: 'هذا المستودع غير موجود أو لا يراه أي من حساباتك على GitHub. تحقق من الرابط أو سجّل الدخول بالحساب الصحيح عبر «gh auth login».',
+  },
+  error_clone_offline: {
+    fr: 'Le dépôt n’a pas répondu. Vérifiez votre connexion, puis réessayez.',
+    en: 'The repository did not answer. Check your connection, then try again.',
+    ar: 'لم يستجب المستودع. تحقق من اتصالك ثم أعد المحاولة.',
+  },
+  error_clone_failed: {
+    fr: 'Le dépôt n’a pas pu être copié. Vérifiez que git est installé et qu’il reste de la place.',
+    en: 'The repository could not be cloned. Check that git is installed and that there is room left.',
+    ar: 'تعذّر نسخ المستودع. تحقق من تثبيت git ومن وجود مساحة كافية.',
   },
   error_upload_empty: { fr: 'Aucun fichier reçu.', en: 'No file was received.', ar: 'لم يُستلم أي ملف.' },
   error_upload_not_zip: {
@@ -3008,9 +3038,9 @@ export const messages = {
     ar: 'النواة ولوحة الإدارة والواجهة والوحدات، جاهزة للاستخدام.',
   },
   new_import_lead: {
-    fr: 'Un dossier ou un .zip que vous avez déjà. Sans le modèle FrescoKit, il s’ouvre dans Sinopis.',
-    en: 'A folder or a .zip you already have. Without the FrescoKit template, it opens in Sinopis.',
-    ar: 'مجلد أو ملف .zip لديك بالفعل. دون قالب FrescoKit يُفتح في سينوبيس.',
+    fr: 'Depuis un lien GitHub, un .zip ou un dossier. Sans le modèle FrescoKit, il s’ouvre dans Sinopis.',
+    en: 'From a GitHub link, a .zip or a folder. Without the FrescoKit template, it opens in Sinopis.',
+    ar: 'من رابط GitHub أو ملف .zip أو مجلد. دون قالب FrescoKit يُفتح في سينوبيس.',
   },
   new_from_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
   new_from_scratch_lead: {

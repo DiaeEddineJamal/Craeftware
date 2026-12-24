@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
+import { FakeSource } from '@/test/sinopis';
 import type { ProjectSummary } from '@/api';
 import { Dashboard } from './Dashboard';
 
@@ -113,7 +114,7 @@ describe('the home dashboard', () => {
       },
     });
     fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
-    const folder = await screen.findByLabelText('Folder');
+    const folder = await screen.findByLabelText('GitHub link, or folder on this computer');
     fireEvent.change(folder, { target: { value: '/tmp/nothing' } });
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByText('This folder does not exist. Check its path.')).toBeTruthy();
@@ -160,10 +161,39 @@ describe('the home dashboard', () => {
       'POST /api/projects': () => [200, project({ id: 's2', kind: 'scratch', name: 'my-repo', path: '/work/my-repo' })],
     });
     fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
-    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/work/my-repo' } });
+    fireEvent.change(await screen.findByLabelText('GitHub link, or folder on this computer'), {
+      target: { value: '/work/my-repo' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByText('my-repo is ready in Sinopis')).toBeTruthy();
     expect(calls).not.toContain('POST /api/projects/scratch');
+  });
+
+  it('clones a GitHub link, says why when it cannot, and opens what was cloned (D182)', async () => {
+    vi.stubGlobal('EventSource', FakeSource);
+    const calls = mount({
+      'GET /api/projects': () => [200, []],
+      'POST /api/projects/clone': (b) => (b.url === 'nothing' ? [400, { error: 'clone_link' }] : [200, { job: 'j1' }]),
+    });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
+    const field = await screen.findByLabelText('GitHub link, or folder on this computer');
+    const go = (value: string) => {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    };
+    go('nothing');
+    expect(await screen.findByText('This is neither a GitHub link nor the full path of a folder.')).toBeTruthy();
+    go('https://github.com/acme/shop');
+    expect(await screen.findByText(/^Cloning…/)).toBeTruthy();
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
+    FakeSource.at('/api/jobs/j1/events').send({ type: 'failed', error: 'clone_hidden' });
+    expect(await screen.findByText(/none of your GitHub accounts can see it/)).toBeTruthy();
+    FakeSource.all = [];
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
+    FakeSource.at('/api/jobs/j1/events').send({ type: 'done', result: { id: 's3', kind: 'scratch', name: 'shop' } });
+    expect(await screen.findByText('shop is ready in Sinopis')).toBeTruthy();
+    expect(calls).not.toContain('POST /api/projects');
   });
 
   it('offers the folder’s earlier AI work after adding it, when some is found (D127)', async () => {
@@ -193,7 +223,9 @@ describe('the home dashboard', () => {
       ],
     });
     fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
-    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
+    fireEvent.change(await screen.findByLabelText('GitHub link, or folder on this computer'), {
+      target: { value: '/clients/acme' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByText('Bring in what the AIs know')).toBeTruthy();
     expect(screen.getByText('Login page')).toBeTruthy();
@@ -210,11 +242,13 @@ describe('the home dashboard', () => {
       'GET /api/projects/a1/atelier/import': () => new Promise((r) => (answer = r)),
     });
     fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
-    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
+    fireEvent.change(await screen.findByLabelText('GitHub link, or folder on this computer'), {
+      target: { value: '/clients/acme' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(calls).toContain('GET /api/projects/a1/atelier/import'));
-    fireEvent.keyDown(screen.getByLabelText('Folder'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByLabelText('Folder')).toBeNull());
+    fireEvent.keyDown(screen.getByLabelText('GitHub link, or folder on this computer'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByLabelText('GitHub link, or folder on this computer')).toBeNull());
     answer([
       200,
       {
@@ -238,7 +272,7 @@ describe('the home dashboard', () => {
     ]);
     await new Promise((r) => setTimeout(r, 20));
     fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
-    expect(await screen.findByLabelText('Folder')).toBeTruthy();
+    expect(await screen.findByLabelText('GitHub link, or folder on this computer')).toBeTruthy();
     expect(screen.queryByText('Bring in what the AIs know')).toBeNull();
   });
 
@@ -258,10 +292,12 @@ describe('the home dashboard', () => {
       ],
     });
     fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
-    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: '/clients/acme' } });
+    fireEvent.change(await screen.findByLabelText('GitHub link, or folder on this computer'), {
+      target: { value: '/clients/acme' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(calls).toContain('GET /api/projects/a1/atelier/import'));
-    await waitFor(() => expect(screen.queryByLabelText('Folder')).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText('GitHub link, or folder on this computer')).toBeNull());
     expect(screen.queryByText('Bring in what the AIs know')).toBeNull();
   });
 });

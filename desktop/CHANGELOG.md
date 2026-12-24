@@ -20,7 +20,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **What comes next:** when an AI is done, it can offer the next step with two answers that fit your conversation. One click sends your answer.
 - **Import past conversations from Sinopis settings:** Claude Code and Codex ones, those held in Claude Desktop and ChatGPT's Codex app included, found folder by folder on your computer.
 - **Fixed in Settings:** long paths no longer push a box past its border, and nothing slides under the close button.
-- **Import any project you already work on:** from New project, pick its folder or .zip. One made from the FrescoKit template keeps all its tools; any other opens in Sinopis, its files untouched.
+- **Import any project you already work on:** from New project, paste its GitHub link, or pick its folder or .zip. One made from the FrescoKit template keeps all its tools; any other opens in Sinopis, its files untouched.
 - **One sidebar instead of two:** switch between Projects and Sinopis at its top. Each side opens where you left it, and more of the window goes to the conversation.
 - **Exact Claude versions:** the model menu names each one (Opus 5.5, Sonnet 5.5) and lists it once.
 - **New Claude models appear by themselves:** one that needs a newer Claude Code shows with an Update button, which updates it and picks the model.

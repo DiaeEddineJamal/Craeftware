@@ -68,6 +68,7 @@ import {
 import { createInstalls } from './installs.js';
 import { createJobs, run } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan } from './commit.js';
+import { cloneRepo, repoOf } from './clone.js';
 import { createGithub, type GithubOptions } from './github.js';
 import { pullPlan, pullRequest, type PrRequest, type Work } from './pull-request.js';
 import { spawn, spawnSync } from 'node:child_process';
@@ -593,6 +594,39 @@ export function createPlatform({
       });
       if (install && template) await installs.start(projectId(folder), folder, log);
       return { id: projectId(folder), path: folder, kind: template ? 'template' : 'scratch' };
+    });
+    res.json({ job: job.id, folder });
+  });
+  /**
+   * Import a project from its GitHub link (D182): cloned into the projects folder as a job, then treated as any
+   * imported folder: with the template's fingerprint installed as a template project, without it Sinopis's.
+   */
+  const cloning = new Set<string>();
+  api.post('/projects/clone', (req, res) => {
+    const repo = repoOf(String(req.body?.url ?? ''));
+    if (!repo) throw new PlatformError(400, 'clone_link');
+    const folder = path.join(home.read().projectsDir, projectName(repo.name));
+    const key = projectId(folder);
+    if (cloning.has(key) || (fs.existsSync(folder) && fs.readdirSync(folder).length))
+      throw new PlatformError(400, 'folder_exists', { folder });
+    cloning.add(key);
+    const job = jobs.start('clone', async (log) => {
+      try {
+        log(`Cloning ${repo.owner}/${repo.name} into ${folder}`);
+        await cloneRepo(github, repo, folder, log);
+        const template = isProject(folder);
+        home.update((d) => {
+          if (d.projects.some((x) => projectId(x.path) === key)) return;
+          d.projects.push({
+            path: folder,
+            ...(template ? {} : { kind: 'scratch' as const, name: repo.name.slice(0, 80) }),
+          });
+        });
+        if (template && req.body?.install !== false) await installs.start(key, folder, log);
+        return { id: key, path: folder, kind: template ? 'template' : 'scratch', name: repo.name };
+      } finally {
+        cloning.delete(key);
+      }
     });
     res.json({ job: job.id, folder });
   });

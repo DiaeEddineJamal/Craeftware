@@ -169,20 +169,21 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
       seen = true;
       if (r.data?.archived) throw new AiError(409, 'pr_archived');
       if (r.data?.permissions?.push !== true) continue;
-      return {
-        // a repository that was renamed answers under its new name
-        repo: { ...repo, ...ownerAndName(r.data.full_name, repo) },
-        id: Number(r.data.id) || 0,
-        fullName: String(r.data.full_name ?? `${repo.owner}/${repo.name}`),
-        account: login,
-        token,
-        private: r.data.private === true,
-        defaultBranch: String(r.data.default_branch ?? 'main'),
-      };
+      return accessOf(repo, login, token, r.data);
     }
     if (offline && !seen) throw new AiError(502, 'pr_offline', { output: offline });
     throw new AiError(409, seen ? 'pr_no_push' : out === list.length ? 'pr_signed_out' : 'pr_repo_missing');
   }
+  const accessOf = (repo: Repo, account: string, token: string, d: any): Access => ({
+    // a repository that was renamed answers under its new name
+    repo: { ...repo, ...ownerAndName(d.full_name, repo) },
+    id: Number(d.id) || 0,
+    fullName: String(d.full_name ?? `${repo.owner}/${repo.name}`),
+    account,
+    token,
+    private: d.private === true,
+    defaultBranch: String(d.default_branch ?? 'main'),
+  });
   const ownerAndName = (full: unknown, repo: Repo) => {
     const [owner, name] = String(full ?? '').split('/');
     return owner && name && NAME.test(owner) && NAME.test(name)
@@ -210,8 +211,21 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
     return r.data.map(pull).find((p) => p.branch === branch && p.sha === sha) ?? null;
   }
 
+  /** The first account that sees a repository, whether it can push or not; null when none does. */
+  async function reader(repo: Repo): Promise<Access | null> {
+    for (const { login, active } of await accounts(repo.host)) {
+      const token = await tokenOf(repo.host, login, active);
+      const r = token
+        ? await call({ host: repo.host, token }, 'GET', `repos/${repo.owner}/${repo.name}`)
+        : { ok: false, data: null };
+      if (r.ok) return accessOf(repo, login, token, r.data);
+    }
+    return null;
+  }
+
   return {
     access,
+    reader,
     address,
     find,
     /** A pull request as it stands; null when it is not there any more. */
