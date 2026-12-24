@@ -63,9 +63,10 @@ export function SettingsDialog({
               }))}
             />
           </nav>
-          <section className="min-h-0 overflow-y-auto px-6 pb-6 pt-5" aria-label={shown?.label}>
-            <h3 className="mb-4 pe-10 text-base font-medium">{shown?.label}</h3>
-            {shown?.content}
+          <section className="flex min-h-0 min-w-0 flex-col" aria-label={shown?.label}>
+            {/* the title and the close cross stay above what scrolls, so nothing passes under the cross */}
+            <h3 className="shrink-0 px-6 pe-16 pt-5 pb-4 text-base font-medium">{shown?.label}</h3>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-px pb-6">{shown?.content}</div>
           </section>
         </div>
       </DialogContent>
@@ -98,11 +99,12 @@ export function SettingsRow({
 }) {
   return (
     <div className={cn('flex gap-4 px-4 py-3.5', stacked ? 'flex-col' : 'items-center justify-between')}>
-      <div className="min-w-0">
+      {/* a long path or address breaks anywhere, so it never pushes the control past the group's border */}
+      <div className="min-w-0 [overflow-wrap:anywhere]">
         <div className="text-sm">{label}</div>
         {description ? <div className="mt-0.5 text-xs text-muted-foreground">{description}</div> : null}
       </div>
-      {children ? <div className={cn('shrink-0', stacked && 'w-full')}>{children}</div> : null}
+      {children ? <div className={cn('max-w-full shrink-0', stacked && 'w-full')}>{children}</div> : null}
     </div>
   );
 }

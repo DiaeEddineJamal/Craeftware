@@ -665,7 +665,7 @@ function AisSettings() {
         const home = settings.data?.homes[c.name] ?? '';
         const onPath = settings.data?.found[c.name];
         return (
-          <div key={c.name} className="grid" data-cli={c.name}>
+          <div key={c.name} className="grid grid-cols-1" data-cli={c.name}>
             <SettingsRow
               label={
                 <span className="flex items-center gap-2 font-medium">
@@ -773,7 +773,7 @@ function PathRow({
   return (
     <SettingsRow
       label={<span className="ps-6">{shownLabel}</span>}
-      description={<span className="ps-6 block break-words">{description}</span>}
+      description={<span className="ps-6 block">{description}</span>}
     >
       <Input
         data-setting={k}

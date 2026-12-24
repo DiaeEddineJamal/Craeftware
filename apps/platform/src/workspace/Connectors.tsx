@@ -345,11 +345,11 @@ export function ConnectorsSettings() {
     !q || label.toLowerCase().includes(q) || lead.toLowerCase().includes(q);
   const shown = CATALOG.filter((c) => (category === 'all' || c.category === category) && matches(c.label, t(c.lead)));
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-6">
+      <div className="grid grid-cols-1 gap-3">
         <p className="text-sm text-pretty text-muted-foreground">{t('conn_lead')}</p>
-        <div className="flex items-center gap-2">
-          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex h-9 min-w-0 flex-[1_1_12rem] items-center gap-2 rounded-lg border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
             <MagnifyingGlass aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <input
               value={query}
@@ -401,7 +401,7 @@ export function ConnectorsSettings() {
       ) : null}
 
       <section className="grid gap-2" aria-labelledby="conn-found">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="conn-found" className="text-xs font-medium text-muted-foreground">
             {t('cat_found')}
           </h3>
