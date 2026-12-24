@@ -275,7 +275,7 @@ describe('a run', () => {
     fs.writeFileSync(state, JSON.stringify({ additionalModelCostsCache: { 'claude-opus-5-5': { inputTokens: 5 } } }));
     try {
       const models = (await p.api('/api/ai/models')).body;
-      expect(models.claude.map((m: any) => m.label)).toEqual(['Fable', 'Opus', 'Sonnet', 'Haiku', 'Opus 5.5']);
+      expect(models.claude.map((m: any) => m.label)).toEqual(['Fable', 'Opus 5.5', 'Sonnet', 'Haiku']);
       const run = async (model: string) => {
         const r = await p.api(`/api/projects/${p.id}/ai`, {
           method: 'POST',
@@ -969,7 +969,10 @@ describe('worktrees and several runs at once (D130)', () => {
 describe("Forge's settings (D134)", () => {
   let p: Awaited<ReturnType<typeof platform>>;
   beforeAll(async () => {
-    p = await platform(fakeAiEnv().env);
+    // no model cached: this computer's own Claude Code must not decide what the tests see
+    const claudeDir = path.join(dir, 'settings-claude-home');
+    fs.mkdirSync(claudeDir, { recursive: true });
+    p = await platform({ ...fakeAiEnv().env, CLAUDE_CONFIG_DIR: claudeDir });
   });
   const put = (scope: string, values: Record<string, unknown>) =>
     p.api('/api/forge/settings', { method: 'PUT', body: { scope, values } });

@@ -15,11 +15,13 @@ export type ModelChoice = {
   contextWindow?: number;
   /** Has a fast tier (Claude's fast mode, Codex's priority tier). */
   fast?: boolean;
+  /** Claude Code's alias for it, on its family's newest version: a pick saved as "opus" is this one (D175). */
+  alias?: string;
 };
 export type Skill = { name: string; description: string };
 
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-/** Claude Code's aliases always mean its latest models (`claude --help`). */
+/** Claude Code's aliases always mean its latest models (`claude --help`); offered only without versions (D175). */
 const CLAUDE_MODELS: ModelChoice[] = [
   { id: 'fable', label: 'Fable', efforts: CLAUDE_EFFORTS, defaultEffort: null, fast: true },
   { id: 'opus', label: 'Opus', efforts: CLAUDE_EFFORTS, defaultEffort: null, fast: true },
@@ -61,7 +63,8 @@ function deniedIn(access: unknown, id: string): boolean {
 
 /**
  * Claude's versions as Claude Code caches them in ~/.claude.json (D119): the ids of its price table
- * (additionalModelCostsCache) and of its extra model options, minus those its access cache denies.
+ * (additionalModelCostsCache) and of its extra model options, minus those its access cache denies and those
+ * it lists as disabled (they need a newer Claude Code: "Opus 5.6 (disabled)", under an id of no model).
  * Grouped by family in the aliases' order, newest first; Fast where the price table has a fast tier.
  */
 function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
@@ -74,7 +77,14 @@ function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
   const costs = (state.additionalModelCostsCache ?? {}) as Record<string, unknown>;
   const options = Array.isArray(state.additionalModelOptionsCache) ? state.additionalModelOptionsCache : [];
   const ids = new Set(Object.keys(costs && typeof costs === 'object' ? costs : {}));
-  for (const o of options) if (o && typeof o === 'object' && typeof o.value === 'string') ids.add(o.value);
+  const disabled = new Set<string>();
+  for (const o of options) {
+    if (!o || typeof o !== 'object' || typeof o.value !== 'string') continue;
+    if (o.disabled !== true) ids.add(o.value);
+    else
+      for (const name of [claudeModelLabel(o.value), /^[A-Z][a-z]+ [\d.]+/.exec(String(o.label))?.[0]])
+        if (name) disabled.add(name);
+  }
   const rank = (family: string) => {
     const i = CLAUDE_FAMILIES.indexOf(family);
     return i < 0 ? CLAUDE_FAMILIES.length : i;
@@ -99,7 +109,7 @@ function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
   for (const m of parsed) {
     const label = claudeModelLabel(m.id)!;
     // the same version under a dated and an undated id: offer it once, undated first
-    if (seen.has(label)) continue;
+    if (seen.has(label) || disabled.has(label)) continue;
     seen.add(label);
     const cost = costs[m.id] as { fast?: unknown } | undefined;
     out.push({
@@ -111,6 +121,19 @@ function claudeVersions(env: NodeJS.ProcessEnv): ModelChoice[] {
     });
   }
   return out;
+}
+
+/**
+ * Claude's models as offered (D175): each family's newest version first, then the older ones, by their exact
+ * names; the alias alone for a family Claude Code has cached no version of.
+ */
+function claudeModels(env: NodeJS.ProcessEnv): ModelChoice[] {
+  const versions = claudeVersions(env);
+  const newest = CLAUDE_MODELS.map((a) => {
+    const v = versions.find((x) => x.id.startsWith(`claude-${a.id}-`));
+    return v ? { ...v, alias: a.id } : a;
+  });
+  return [...newest, ...versions.filter((v) => !newest.some((n) => n.id === v.id))];
 }
 
 /** Codex's own model list, as it cached it (the models it shows, with their reasoning levels). */
@@ -148,8 +171,7 @@ const SAFE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 export function aiModels(env: NodeJS.ProcessEnv = process.env) {
   const codex = codexModels(env);
   return {
-    // the aliases (always the latest), then the versions Claude Code knows (D119)
-    claude: [...CLAUDE_MODELS, ...claudeVersions(env)],
+    claude: claudeModels(env),
     codex: codex.length
       ? codex
       : [{ id: 'default', label: 'Default', efforts: CODEX_EFFORTS, defaultEffort: null } as ModelChoice],
@@ -181,7 +203,10 @@ export function checkedChoice(
   extra: { speed?: unknown; permission?: unknown; ultracode?: unknown } = {},
 ): Choice {
   const list = aiModels(env)[cli];
-  const m = typeof model === 'string' ? list.find((x) => x.id === model && x.id !== 'default') : undefined;
+  const m =
+    typeof model === 'string'
+      ? list.find((x) => (x.id === model || x.alias === model) && x.id !== 'default')
+      : undefined;
   const efforts = m?.efforts ?? (cli === 'claude' ? CLAUDE_EFFORTS : CODEX_EFFORTS);
   const e = typeof effort === 'string' && efforts.includes(effort) && SAFE.test(effort) ? effort : undefined;
   const permission = PERMISSIONS.find((p) => p === extra.permission && p !== 'edit');

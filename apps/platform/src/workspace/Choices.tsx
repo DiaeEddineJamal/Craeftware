@@ -48,7 +48,19 @@ export type ModelChoice = {
   defaultEffort: string | null;
   contextWindow?: number;
   fast?: boolean;
+  alias?: string;
 };
+/** The model picked, by its id or by the alias it was saved under before (D175). */
+export const modelIn = (models: ModelChoice[], id?: string) =>
+  id ? models.find((m) => m.id === id || m.alias === id) : undefined;
+
+/** A model's name in a reply's header: "claude-opus-5-5" is Opus 5.5, as in the menu (D175). */
+export const modelName = (id: string) =>
+  id.replace(
+    /^claude-([a-z])([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/,
+    (_, a: string, b: string, major: string, minor?: string) =>
+      `${a.toUpperCase()}${b} ${major}${minor ? `.${minor}` : ''}`,
+  );
 export type Skill = { name: string; description: string };
 /** Ultracode (D120): agents in parallel at the effort picked, independent of it. */
 type Choice = { model?: string; effort?: string; speed?: 'fast'; ultracode?: boolean };
@@ -125,7 +137,7 @@ export function ChoiceMenu({
   onChange(next: { model?: string; effort?: string }): void;
 }) {
   const { t } = useI18n();
-  const current = models.find((m) => m.id === value.model);
+  const current = modelIn(models, value.model);
   const efforts = current ? current.efforts : fallbackEfforts;
   const effortLabel = (e: string) => effortName(t, e);
   const label = [
@@ -145,7 +157,7 @@ export function ChoiceMenu({
       <DropdownMenuContent align="start">
         <DropdownMenuLabel>{t('ai_model_section')}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
-          value={value.model ?? ''}
+          value={current?.id ?? value.model ?? ''}
           onValueChange={(v: string) => {
             const next = models.find((m) => m.id === v);
             // an effort the new model does not have goes back to the default
@@ -305,7 +317,7 @@ export function AgentMenu({
   const [query, setQuery] = useState('');
   const [permsOpen, setPermsOpen] = useState(false);
   const shownTab = open ? tab : cli;
-  const modelOf = (name: CliName) => (models[name] ?? []).find((m) => m.id === choices.all[name]?.model);
+  const modelOf = (name: CliName) => modelIn(models[name] ?? [], choices.all[name]?.model);
   const effortsOf = (name: CliName) => {
     const m = modelOf(name);
     return m
@@ -436,7 +448,7 @@ export function AgentMenu({
             <div role="radiogroup" aria-label={t('ai_model_section')} className="h-64 overflow-y-auto p-1.5">
               {list.length ? (
                 list.map((m, i) => {
-                  const picked = shownTab === cli && (choices.all[cli]?.model ?? '') === m.id;
+                  const picked = shownTab === cli && (modelOf(cli)?.id ?? '') === m.id;
                   return (
                     <button
                       key={m.id || 'default'}

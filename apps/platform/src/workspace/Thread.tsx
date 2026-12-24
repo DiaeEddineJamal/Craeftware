@@ -36,7 +36,7 @@ import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { SentFiles, type SentFile } from './Attachments';
-import type { CliName } from './Choices';
+import { modelName, type CliName } from './Choices';
 import { ImageViewer, type ViewedImage } from './ImageViewer';
 import { AI_MENTION } from './Mentions';
 import { TurnChanges, type Changed } from './TurnChanges';
@@ -686,7 +686,7 @@ function Answer({
       <MessageContent data-slot="message-column" className="gap-3 [&>*]:max-w-full">
         <MessageHeader className="min-h-7 flex-wrap">
           <span className="font-medium text-foreground">{CLI_LABEL[cli]}</span>
-          {model ? <span className="font-mono">{model}</span> : null}
+          {model ? <span className="font-mono">{modelName(model)}</span> : null}
           {at ? (
             <>
               <span aria-hidden>·</span>

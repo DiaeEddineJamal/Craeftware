@@ -92,7 +92,7 @@ describe('the Atelier’s choices', () => {
     expect(claudeModelLabel('claude-opus-5-5; rm')).toBeNull();
   });
 
-  it('offers the aliases, then the versions Claude Code caches, and accepts only those (D119)', () => {
+  it('offers the versions Claude Code caches, each family’s newest first, and accepts only those (D119, D175)', () => {
     const cost = { inputTokens: 5, outputTokens: 25 };
     fs.mkdirSync(env.CLAUDE_CONFIG_DIR, { recursive: true });
     fs.writeFileSync(
@@ -102,6 +102,7 @@ describe('the Atelier’s choices', () => {
           'claude-sonnet-5-5': cost,
           'claude-haiku-4-5-20251001': cost,
           'claude-opus-4-5-20251101': cost,
+          'claude-opus-5-6': cost,
           'claude-opus-5-5': { ...cost, fast: cost },
           'claude-fable-5-2': { ...cost, fast: cost },
           'claude-fable-5': cost,
@@ -109,32 +110,36 @@ describe('the Atelier’s choices', () => {
           'claude-secret-9': cost,
           'not-a-claude-id': cost,
         },
-        additionalModelOptionsCache: [{ value: 'claude-sonnet-5-6', label: 'Sonnet 5.6' }],
+        additionalModelOptionsCache: [
+          { value: 'claude-sonnet-5-6', label: 'Sonnet 5.6' },
+          { value: 'cc-update-required-1', label: 'Opus 5.6 (disabled)', disabled: true },
+        ],
         modelAccessCache: [{ model: 'claude-secret-9', allowed: false }],
         oauthAccount: { emailAddress: 'never read' },
       }),
     );
     const claude = aiModels(env).claude;
     expect(claude.map((m) => m.label)).toEqual([
-      'Fable',
-      'Opus',
-      'Sonnet',
-      'Haiku',
       'Fable 5.2',
-      'Fable 5',
       'Opus 5.5',
-      'Opus 4.5',
       'Sonnet 5.6',
-      'Sonnet 5.5',
       'Haiku 5.5',
+      'Fable 5',
+      'Opus 4.5',
+      'Sonnet 5.5',
       'Haiku 4.5',
     ]);
+    // a pick saved by its alias is the family's newest version
+    expect(checkedChoice('claude', 'opus', undefined, env)).toEqual({ model: 'claude-opus-5-5' });
+    // one that needs a newer Claude Code is not offered
+    expect(checkedChoice('claude', 'claude-opus-5-6', undefined, env)).toEqual({});
     expect(claude.find((m) => m.id === 'claude-opus-5-5')).toEqual({
       id: 'claude-opus-5-5',
       label: 'Opus 5.5',
       efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
       defaultEffort: null,
       fast: true,
+      alias: 'opus',
     });
     expect(claude.find((m) => m.id === 'claude-haiku-5-5')?.efforts).toEqual([]);
     expect(checkedChoice('claude', 'claude-opus-5-5', 'max', env, { speed: 'fast' })).toEqual({

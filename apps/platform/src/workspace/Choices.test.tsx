@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n/i18n';
-import { AgentMenu, effortName, useAtelierChoice, useAtelierPermission } from './Choices';
+import { AgentMenu, effortName, modelIn, modelName, useAtelierChoice, useAtelierPermission } from './Choices';
 import { FORGE_DEFAULTS } from './forge-settings';
 import { LimitRows } from './Usage';
 
@@ -19,6 +19,16 @@ describe('the model picker’s texts', () => {
     expect(effortName(t as never, 'ultra')).toBe('[ai_effort_ultra]');
     expect(effortName(t as never, 'persistent')).toBe('Persistent');
     expect(effortName(t as never, 'extra_deep')).toBe('Extra deep');
+  });
+
+  it('names a model exactly, and finds one saved by its alias (D175)', () => {
+    expect(modelName('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(modelName('claude-haiku-4-5-20251001')).toBe('Haiku 4.5');
+    expect(modelName('gpt-6.2-sol')).toBe('gpt-6.2-sol');
+    const opus = { id: 'claude-opus-5-5', label: 'Opus 5.5', efforts: [], defaultEffort: null, alias: 'opus' };
+    expect(modelIn([opus], 'opus')).toBe(opus);
+    expect(modelIn([opus], 'claude-opus-5-5')).toBe(opus);
+    expect(modelIn([opus], undefined)).toBeUndefined();
   });
 
   it('keeps each limit’s label and share on one line, the reset time on its own', () => {

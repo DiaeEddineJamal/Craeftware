@@ -242,8 +242,8 @@ async function checked(key: string, v: unknown, c: Check): Promise<unknown> {
     case 'codexModel': {
       if (v === '') return v;
       if (typeof v !== 'string') return bad(key);
-      // only a model the CLI offers here: never free text on a command line
-      return checkedChoice(cliOf(key), v, undefined, c.env).model === v ? v : bad(key);
+      // only a model the CLI offers here: never free text on a command line; an alias is kept as its version (D175)
+      return checkedChoice(cliOf(key), v, undefined, c.env).model ?? bad(key);
     }
     case 'claudeEffort':
     case 'codexEffort': {

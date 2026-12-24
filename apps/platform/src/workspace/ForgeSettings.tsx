@@ -19,7 +19,7 @@ import { api, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { SignInButton, type Cli } from './AiHelper';
-import { effortName, useModels, type CliName } from './Choices';
+import { effortName, modelIn, useModels, type CliName } from './Choices';
 import {
   useForgeSettings,
   useSaveForgeSettings,
@@ -500,7 +500,7 @@ function CliDefaults({
   const models = useModels();
   const list = (models.data?.[cli] ?? []).filter((m) => m.id !== 'default');
   const model = values[`${cli}Model`];
-  const current = list.find((m) => m.id === model);
+  const current = modelIn(list, model);
   const efforts = current ? current.efforts : EFFORTS[cli];
   const effort = values[`${cli}Effort`];
   const modelLabel = `${label} · ${t('ai_model_section')}`;
@@ -511,7 +511,7 @@ function CliDefaults({
     <SettingsGroup title={label}>
       <ScopedRow scoped={scoped} k={`${cli}Model`} label={t('ai_model_section')}>
         <Select
-          value={model || DEFAULT}
+          value={current?.id ?? (model || DEFAULT)}
           onValueChange={(v) => {
             const id = v === DEFAULT ? '' : v;
             const next = list.find((m) => m.id === id);
