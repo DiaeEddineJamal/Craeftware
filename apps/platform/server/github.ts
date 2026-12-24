@@ -7,9 +7,12 @@
 import { spawn } from 'node:child_process';
 import { AiError } from './ai.js';
 
-export type Repo = { host: string; owner: string; name: string };
+/** `ssh`: written as an SSH address, whose host can be a name of the person's ~/.ssh/config. */
+export type Repo = { host: string; owner: string; name: string; ssh?: boolean };
 export type Access = {
   repo: Repo;
+  /** GitHub's own number for the repository: the same after a rename or a move to another owner. */
+  id: number;
   /** As GitHub writes it: owner/name. */
   fullName: string;
   account: string;
@@ -24,6 +27,8 @@ export type PullState = {
   draft: boolean;
   branch: string;
   base: string;
+  /** Its last commit. */
+  sha: string;
 };
 
 const NAME = /^[\w.-]+$/;
@@ -38,18 +43,21 @@ export function parseRemote(url: string): Repo | null {
   if (!m || !NAME.test(m[2]!) || !NAME.test(m[3]!) || /^\.+$/.test(m[3]!)) return null;
   // GitHub's SSH over the HTTPS port
   const host = m[1]!.toLowerCase().replace(/^ssh\.github\.com$/, 'github.com');
-  return /^[\w.-]+$/.test(host) ? { host, owner: m[2]!, name: m[3]! } : null;
+  if (!/^[\w.-]+$/.test(host)) return null;
+  return { host, owner: m[2]!, name: m[3]!, ...(/^https?:/i.test(s) ? {} : { ssh: true }) };
 }
 
-/** The HTTPS address of a repository: pushed to and fetched from with the account's token, however the remote is. */
-export const addressOf = (r: Repo) => `https://${r.host}/${r.owner}/${r.name}.git`;
+/** The HTTPS address of a repository: pushed to and fetched from as the account, however the remote is written. */
+const addressOf = (r: Repo) => `https://${r.host}/${r.owner}/${r.name}.git`;
+/** The `gh` program with its first arguments, and where repositories are: tests give a pretend GitHub. */
+export type GithubOptions = { command?: string[]; address?(r: Repo): string };
 
 /** Takes a token out of what a program printed. */
 export const without = (text: string, token: string) => (token ? text.split(token).join('***') : text);
 
 type Said = { code: number | null; out: string; err: string; missing: boolean };
 
-export function createGithub(gh: string[] = ['gh']) {
+export function createGithub({ command: gh = ['gh'], address = addressOf }: GithubOptions = {}) {
   function run(args: string[], token = '', host = '', input?: string): Promise<Said> {
     return new Promise((resolve) => {
       const env: NodeJS.ProcessEnv = {
@@ -58,7 +66,8 @@ export function createGithub(gh: string[] = ['gh']) {
         NO_COLOR: '1',
         GH_NO_UPDATE_NOTIFIER: '1',
       };
-      delete env.GH_FORCE_TTY;
+      // either would colour gh's JSON, even into a pipe
+      for (const k of ['GH_FORCE_TTY', 'CLICOLOR_FORCE']) delete env[k];
       if (token) {
         // github.com and its data-residency hosts read one variable, GitHub Enterprise Server the other
         const cloud = host === 'github.com' || host.endsWith('.ghe.com');
@@ -81,11 +90,14 @@ export function createGithub(gh: string[] = ['gh']) {
     });
   }
 
-  /** The accounts signed in on a host, the active one first. */
+  /**
+   * The accounts of a host, the active one first. Whether each still works is for GitHub to say when it is
+   * used: `gh auth status` calls one signed out when the network is down too.
+   */
   async function accounts(host: string): Promise<{ login: string; active: boolean }[]> {
     const r = await run(['auth', 'status', '--hostname', host, '--json', 'hosts']);
     if (r.missing) throw new AiError(409, 'pr_no_gh');
-    let list: { login?: string; active?: boolean; state?: string }[] = [];
+    let list: { login?: string; active?: boolean }[] = [];
     try {
       list = JSON.parse(r.out).hosts?.[host] ?? [];
     } catch {
@@ -94,14 +106,16 @@ export function createGithub(gh: string[] = ['gh']) {
       if (me.code === 0 && me.out.trim()) list = [{ login: me.out.trim(), active: true }];
     }
     return list
-      .filter((a) => !!a.login && (a.state === undefined || a.state === 'success'))
+      .filter((a) => !!a.login)
       .map((a) => ({ login: a.login!, active: !!a.active }))
       .sort((a, b) => Number(b.active) - Number(a.active));
   }
 
-  async function tokenOf(host: string, login: string): Promise<string> {
+  async function tokenOf(host: string, login: string, isActive: boolean): Promise<string> {
     const r = await run(['auth', 'token', '--hostname', host, '--user', login]);
     if (r.code === 0 && r.out.trim()) return r.out.trim();
+    // an older gh, or a token of the environment: the active account's only, never another's under this name
+    if (!isActive) return '';
     const active = await run(['auth', 'token', '--hostname', host]);
     return active.code === 0 ? active.out.trim() : '';
   }
@@ -117,6 +131,8 @@ export function createGithub(gh: string[] = ['gh']) {
     } catch {
       // nothing, or not JSON
     }
+    // a success that is not JSON is no answer
+    if (r.code === 0 && data === null) return { ok: false, status: 0, data, why: without(r.out.trim(), a.token) };
     const status = r.code === 0 ? 200 : Number(/HTTP (\d{3})/.exec(r.err)?.[1] ?? data?.status ?? 0);
     // what GitHub says of a refusal: its message, then each error's
     const why = [
@@ -136,13 +152,18 @@ export function createGithub(gh: string[] = ['gh']) {
     const list = await accounts(repo.host);
     if (!list.length) throw new AiError(409, repo.host === 'github.com' ? 'pr_signed_out' : 'pr_not_github');
     let seen = false;
+    let out = 0;
     let offline = '';
-    for (const { login } of list) {
-      const token = await tokenOf(repo.host, login);
-      if (!token) continue;
+    for (const { login, active } of list) {
+      const token = await tokenOf(repo.host, login, active);
+      if (!token) {
+        out++;
+        continue;
+      }
       const r = await call({ host: repo.host, token }, 'GET', `repos/${repo.owner}/${repo.name}`);
       if (!r.ok) {
-        if (!r.status) offline = r.why;
+        if (r.status === 401) out++;
+        if (!r.status || r.status >= 500) offline = r.why || 'gh';
         continue;
       }
       seen = true;
@@ -151,6 +172,7 @@ export function createGithub(gh: string[] = ['gh']) {
       return {
         // a repository that was renamed answers under its new name
         repo: { ...repo, ...ownerAndName(r.data.full_name, repo) },
+        id: Number(r.data.id) || 0,
         fullName: String(r.data.full_name ?? `${repo.owner}/${repo.name}`),
         account: login,
         token,
@@ -159,7 +181,7 @@ export function createGithub(gh: string[] = ['gh']) {
       };
     }
     if (offline && !seen) throw new AiError(502, 'pr_offline', { output: offline });
-    throw new AiError(409, seen ? 'pr_no_push' : 'pr_repo_missing');
+    throw new AiError(409, seen ? 'pr_no_push' : out === list.length ? 'pr_signed_out' : 'pr_repo_missing');
   }
   const ownerAndName = (full: unknown, repo: Repo) => {
     const [owner, name] = String(full ?? '').split('/');
@@ -175,12 +197,23 @@ export function createGithub(gh: string[] = ['gh']) {
     draft: d.draft === true,
     branch: String(d.head?.ref ?? ''),
     base: String(d.base?.ref ?? ''),
+    sha: String(d.head?.sha ?? ''),
   });
   const at = (a: Access) => `repos/${a.repo.owner}/${a.repo.name}`;
   const who = (a: Access) => ({ host: a.repo.host, token: a.token });
 
+  /** The open pull request of a branch whose last commit is this one; null when there is none. */
+  async function find(a: Access, branch: string, sha: string): Promise<PullState | null> {
+    const head = encodeURIComponent(`${a.repo.owner}:${branch}`);
+    const r = await call(who(a), 'GET', `${at(a)}/pulls?state=open&head=${head}`);
+    if (!r.ok || !Array.isArray(r.data)) throw new AiError(502, 'pr_offline', { output: r.why });
+    return r.data.map(pull).find((p) => p.branch === branch && p.sha === sha) ?? null;
+  }
+
   return {
     access,
+    address,
+    find,
     /** A pull request as it stands; null when it is not there any more. */
     async read(a: Access, number: number): Promise<PullState | null> {
       const r = await call(who(a), 'GET', `${at(a)}/pulls/${number}`);
@@ -188,21 +221,24 @@ export function createGithub(gh: string[] = ['gh']) {
       if (r.status === 404) return null;
       throw new AiError(502, 'pr_offline', { output: r.why });
     },
-    /** Opens a pull request. When the answer got lost, the one made meanwhile is found by its branch. */
+    /**
+     * Opens a pull request. When GitHub did not say yes or no (a lost answer, an error of its own), the one made
+     * meanwhile is looked for; `pr_unsure` when even that cannot be told.
+     */
     async open(
       a: Access,
-      pr: { branch: string; base: string; title: string; body: string; draft: boolean },
+      pr: { branch: string; base: string; title: string; body: string; draft: boolean; sha: string },
     ): Promise<PullState> {
-      const { branch: head, ...rest } = pr;
+      const { branch: head, sha, ...rest } = pr;
       const r = await call(who(a), 'POST', `${at(a)}/pulls`, { head, ...rest });
       if (r.ok && r.data?.number) return pull(r.data);
-      const made = await call(
-        who(a),
-        'GET',
-        `${at(a)}/pulls?state=all&head=${encodeURIComponent(`${a.repo.owner}:${head}`)}`,
-      );
-      if (made.ok && Array.isArray(made.data) && made.data[0]?.number) return pull(made.data[0]);
-      throw new AiError(502, 'pr_refused', { output: r.why, unsure: !r.status || !made.ok });
+      if (r.status >= 400 && r.status < 500) throw new AiError(502, 'pr_refused', { output: r.why });
+      for (const wait of [0, 1500]) {
+        await new Promise((ok) => setTimeout(ok, wait));
+        const made = await find(a, head, sha).catch(() => null);
+        if (made) return made;
+      }
+      throw new AiError(502, 'pr_unsure', { output: r.why });
     },
   };
 }

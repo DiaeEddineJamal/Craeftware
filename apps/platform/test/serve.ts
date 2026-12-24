@@ -5,6 +5,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { createPlatform } from '../server/app.js';
+import type { GithubOptions } from '../server/github.js';
 import { createHome } from '../server/home.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
@@ -14,7 +15,7 @@ const TOKEN = crypto.randomBytes(16).toString('hex');
 export async function serve(
   dir: string,
   env: NodeJS.ProcessEnv = {},
-  options: { home?: string; limitMargin?: number; gh?: string[] } = {},
+  options: { home?: string; limitMargin?: number; gh?: GithubOptions } = {},
 ) {
   const { home: homeDir = fs.mkdtempSync(path.join(dir, 'home-')), ...rest } = options;
   const home = createHome(homeDir);

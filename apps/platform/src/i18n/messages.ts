@@ -2343,6 +2343,16 @@ export const messages = {
     en: 'Deleted by the AI: deletions are left for you to make.',
     ar: 'حذفه الذكاء الاصطناعي: يبقى الحذف لك.',
   },
+  pr_left_link: {
+    fr: 'Un lien vers un autre fichier : il n’est ni suivi ni envoyé.',
+    en: 'A link to another file: it is neither followed nor sent.',
+    ar: 'رابط إلى ملف آخر: لا يُتبع ولا يُرسل.',
+  },
+  pr_background: {
+    fr: 'Vous pouvez fermer cette fenêtre : l’envoi continue.',
+    en: 'You can close this window: it goes on.',
+    ar: 'يمكنك إغلاق هذه النافذة: يستمر الإرسال.',
+  },
   pr_ahead: {
     fr: 'Votre branche a {n} commit(s) absents de {base} sur GitHub. Si ces changements en dépendent, envoyez-les d’abord.',
     en: 'Your branch has {n} commit(s) that {base} on GitHub does not. If these changes need them, push them first.',
@@ -2452,6 +2462,21 @@ export const messages = {
     fr: 'GitHub a refusé la pull request :',
     en: 'GitHub refused the pull request:',
     ar: 'رفض GitHub طلب الدمج:',
+  },
+  error_pr_unsure: {
+    fr: 'GitHub n’a pas dit si la pull request est ouverte. Réessayez dans un instant : elle sera retrouvée si elle existe.',
+    en: 'GitHub did not say whether the pull request was opened. Try again in a moment: it will be found if it exists.',
+    ar: 'لم يؤكد GitHub فتح طلب الدمج. أعد المحاولة بعد لحظة: سيُعثر عليه إن وُجد.',
+  },
+  error_pr_address_rule: {
+    fr: 'Une règle de vos réglages git (insteadOf) envoie l’adresse de ce dépôt ailleurs. Retirez-la, puis réessayez.',
+    en: 'A rule in your git settings (insteadOf) sends this repository’s address elsewhere. Remove it, then try again.',
+    ar: 'قاعدة في إعدادات git لديك (insteadOf) ترسل عنوان هذا المستودع إلى مكان آخر. أزلها ثم أعد المحاولة.',
+  },
+  error_pr_busy: {
+    fr: 'Un envoi est déjà en cours pour ce projet.',
+    en: 'A push is already under way for this project.',
+    ar: 'هناك إرسال جارٍ بالفعل لهذا المشروع.',
   },
   error_pr_not_signed: {
     fr: 'Votre signature de commits n’a pas répondu. Vérifiez-la, puis réessayez.',
@@ -2756,6 +2781,11 @@ export const messages = {
     fr: 'Un nouveau fichier va dans custom/.',
     en: 'A new file goes in custom/.',
     ar: 'الملف الجديد يوضع في custom/.',
+  },
+  ai_reason_file_link: {
+    fr: 'Un lien vers un autre fichier : il n’est pas suivi.',
+    en: 'A link to another file: it is not followed.',
+    ar: 'رابط إلى ملف آخر: لا يُتبع.',
   },
   ai_reason_file_delete: {
     fr: 'Les suppressions ne sont pas appliquées.',

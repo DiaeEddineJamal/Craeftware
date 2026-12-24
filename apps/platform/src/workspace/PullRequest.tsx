@@ -5,7 +5,7 @@
  */
 import { ArrowSquareOut, GitPullRequest, WarningCircle } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Button, buttonClass, type ButtonProps } from '@frescokit/ui/button';
 import { Checkbox } from '@frescokit/ui/checkbox';
 import {
@@ -45,14 +45,24 @@ type Plan = {
   branch: string;
   update: { number: number; url: string } | null;
   files: { path: string; kind: 'added' | 'changed' | 'reverted' }[];
-  left: { path: string; reason: 'mixed' | 'missing' | 'changed' | 'ignored' | 'deleted' }[];
+  left: { path: string; reason: 'mixed' | 'missing' | 'changed' | 'ignored' | 'deleted' | 'link' }[];
   ahead: number;
+  /** All that would be sent and where, in one mark: sent back, so only what was seen goes. */
+  print: string;
   title: string;
   body: string;
 };
 
 /** `files`: those chosen in the review; none after an Apply, whose files are known. */
 type Of = { projectId: string; cid: string; files?: string[] };
+
+/** A push asked from the window: it goes on when the window closes, and says how it ended. */
+type Sending = {
+  busy: boolean;
+  step?: string;
+  error: { key: MessageKey; output: string[] } | null;
+  send(body: object, updating: boolean): void;
+};
 
 export function PullButton({
   projectId,
@@ -64,24 +74,57 @@ export function PullButton({
 }: Of & { pull?: Pull | null; onDone(): void } & Pick<ButtonProps, 'size' | 'variant' | 'disabled'>) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState<{ key: MessageKey; pushed: boolean } | null>(null);
+  const failed = (e: unknown, pushed: boolean) => {
+    setError({ key: errorKey(e), pushed });
+    // the window is closed: said where the person is
+    if (!open) toast.error(t(errorKey(e)));
+  };
+  const job = useJob((e) => {
+    if (e.type === 'failed') return failed(new PlatformError(0, e.error), true);
+    const { number, url } = e.result as { number: number; url: string };
+    toast.success(t(updating ? 'pr_updated' : 'pr_created', { n: number }), {
+      action: { label: t('pr_open'), onClick: () => window.open(url, '_blank', 'noopener,noreferrer') },
+    });
+    setOpen(false);
+    onDone();
+  });
+  const said = (l: string) => !l.startsWith('step ');
+  const sending: Sending = {
+    busy: starting || job.running,
+    step: job.lines.findLast((l) => !said(l))?.split(' ')[1],
+    // what git or GitHub printed, of the push that failed only; the last line is the error's own code
+    error: error && { key: error.key, output: error.pushed ? job.lines.filter(said).slice(0, -1) : [] },
+    send(body, isUpdate) {
+      setError(null);
+      setStarting(true);
+      setUpdating(isUpdate);
+      api<{ job: string }>(`/api/projects/${projectId}/conversations/${cid}/pull`, { body })
+        .then((r) => job.follow(r.job))
+        .catch((e) => failed(e, false))
+        .finally(() => setStarting(false));
+    },
+  };
   return (
     <>
-      <Button variant="outline" {...button} onClick={() => setOpen(true)}>
-        <GitPullRequest />
+      <Button
+        variant="outline"
+        {...button}
+        // a push under way can be looked at, whatever is chosen meanwhile
+        disabled={button.disabled && !sending.busy}
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        {sending.busy ? <Spinner size={14} /> : <GitPullRequest />}
         {t(pull?.state === 'open' ? 'pr_update' : 'pr_create')}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[38rem]">
-          <PullForm
-            projectId={projectId}
-            cid={cid}
-            files={files}
-            onClose={() => setOpen(false)}
-            onDone={() => {
-              setOpen(false);
-              onDone();
-            }}
-          />
+          <PullForm projectId={projectId} cid={cid} files={files} sending={sending} onClose={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
     </>
@@ -108,56 +151,41 @@ export function PullCard({ pull }: { pull: Pull }) {
   );
 }
 
-function PullForm({ projectId, cid, files, onClose, onDone }: Of & { onClose(): void; onDone(): void }) {
+function PullForm({ projectId, cid, files, sending, onClose }: Of & { sending: Sending; onClose(): void }) {
   const { t } = useI18n();
   const ids = { title: useId(), body: useId() };
-  const url = `/api/projects/${projectId}/conversations/${cid}/pull`;
+  const { busy, step, error } = sending;
   const [base, setBase] = useState('');
-  // read from GitHub each time it opens: the project and GitHub's side may have changed since
+  // read from GitHub each time it opens, and again after a failure: either side may have changed since; not while
+  // a push is under way, which changes it
   const plan = useQuery({
     queryKey: ['pull', projectId, cid, base, files],
-    queryFn: () => api<Plan>(`${url}/plan`, { body: { files, ...(base ? { base } : {}) } }),
+    queryFn: () =>
+      api<Plan>(`/api/projects/${projectId}/conversations/${cid}/pull/plan`, {
+        body: { files, ...(base ? { base } : {}) },
+      }),
+    enabled: !busy,
     gcTime: 0,
     retry: false,
   });
+  const { refetch } = plan;
+  const wrong = error?.key;
+  useEffect(() => {
+    if (wrong) void refetch();
+  }, [wrong, refetch]);
   const p = plan.data;
+  // a base picked that has nothing to take, or that cannot be read, leaves the way back to the others
+  const [bases, setBases] = useState<string[]>([]);
+  if (p && p.bases.some((b) => !bases.includes(b))) setBases([...new Set([...bases, ...p.bases])]);
+  const into = base || p?.base || '';
   const [title, setTitle] = useState<string | null>(null);
   const [body, setBody] = useState<string | null>(null);
   const [draft, setDraft] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<{ key: MessageKey; output?: string } | null>(null);
-  const failed = (e: unknown) => {
-    setError({ key: errorKey(e) });
-    void plan.refetch();
-  };
-  const updating = useRef(false);
-  const job = useJob((e) => {
-    if (e.type === 'failed') return failed(new PlatformError(0, e.error));
-    const { number, url: at } = e.result as { number: number; url: string };
-    toast.success(t(updating.current ? 'pr_updated' : 'pr_created', { n: number }), {
-      action: { label: t('pr_open'), onClick: () => window.open(at, '_blank', 'noopener,noreferrer') },
-    });
-    onDone();
-  });
-  const busy = starting || job.running;
   const words = { title: (title ?? p?.title ?? '').trim(), body: body ?? p?.body ?? '' };
   const submit = () => {
-    if (busy || !p?.files.length || !words.title) return;
-    setError(null);
-    setStarting(true);
-    updating.current = !!p.update;
-    const { repo, account, update } = p;
-    const shown = { repo, account, update, base: p.base, files: p.files.map((f) => f.path) };
-    api<{ job: string }>(url, { body: { ...words, draft, files, shown } })
-      .then((r) => job.follow(r.job))
-      .catch(failed)
-      .finally(() => setStarting(false));
+    if (busy || plan.isFetching || !p?.files.length || !words.title) return;
+    sending.send({ ...words, draft, files, shown: { base: p.base, print: p.print } }, !!p.update);
   };
-  const step = [...job.lines]
-    .reverse()
-    .find((l) => l.startsWith('step '))
-    ?.split(' ')[1];
-  const output = job.lines.filter((l) => !l.startsWith('step ')).slice(0, job.running ? undefined : -1);
   const problem = plan.error ? errorKey(plan.error) : p && !p.files.length ? 'error_pr_nothing' : null;
   const why = plan.error instanceof PlatformError ? (plan.error.details.output as string | undefined) : undefined;
   return (
@@ -177,7 +205,7 @@ function PullForm({ projectId, cid, files, onClose, onDone }: Of & { onClose(): 
           </DialogDescription>
         ) : null}
       </DialogHeader>
-      {plan.isPending ? (
+      {plan.isPending && !busy ? (
         <div className="grid justify-items-center gap-2 py-6 text-muted-foreground">
           <Loader />
           {t('pr_reading')}
@@ -185,32 +213,36 @@ function PullForm({ projectId, cid, files, onClose, onDone }: Of & { onClose(): 
       ) : null}
       {problem ? <p className="text-pretty">{t(problem)}</p> : null}
       {why ? <Output text={why} /> : null}
-      {p?.files.length ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      {bases.length && !p?.update && (p?.files.length || bases.length > 1) ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {p ? (
             <span className="min-w-0 truncate rounded-md border bg-muted/40 px-2 py-1 font-mono" dir="ltr">
               {p.branch}
             </span>
-            {t('pr_into')}
-            {p.bases.length > 1 ? (
-              <Select value={p.base} onValueChange={setBase}>
-                <SelectTrigger className="h-7 w-auto min-w-28 font-mono text-xs" aria-label={t('pr_base')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {p.bases.map((b) => (
-                    <SelectItem key={b} value={b}>
-                      {b}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <span className="rounded-md border bg-muted/40 px-2 py-1 font-mono" dir="ltr">
-                {p.base}
-              </span>
-            )}
-          </div>
+          ) : null}
+          {t('pr_into')}
+          {bases.length > 1 ? (
+            <Select value={into} onValueChange={setBase} disabled={busy}>
+              <SelectTrigger className="h-7 w-auto min-w-28 font-mono text-xs" aria-label={t('pr_base')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {bases.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {b}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <span className="rounded-md border bg-muted/40 px-2 py-1 font-mono" dir="ltr">
+              {into}
+            </span>
+          )}
+        </div>
+      ) : null}
+      {p?.files.length ? (
+        <>
           <div className="grid gap-1.5">
             <Label htmlFor={ids.title}>{t(p.update ? 'ai_commit_message' : 'pr_title')}</Label>
             <Input
@@ -273,13 +305,15 @@ function PullForm({ projectId, cid, files, onClose, onDone }: Of & { onClose(): 
             <WarningCircle aria-hidden weight="fill" className="mt-0.5 size-4 shrink-0" />
             {t(error.key)}
           </p>
-          {output.length ? <Output text={output.join('\n')} /> : null}
+          {error.output.length ? <Output text={error.output.join('\n')} /> : null}
         </div>
       ) : null}
       {busy ? (
         <p role="status" className="flex items-center gap-2 text-muted-foreground">
           <Spinner size={14} />
-          {t(step === 'push' ? 'pr_pushing' : step === 'open' ? 'pr_opening' : 'pr_preparing')}
+          <span>
+            {t(step === 'push' ? 'pr_pushing' : step === 'open' ? 'pr_opening' : 'pr_preparing')} {t('pr_background')}
+          </span>
         </p>
       ) : null}
       <DialogFooter className="items-center">
@@ -289,7 +323,8 @@ function PullForm({ projectId, cid, files, onClose, onDone }: Of & { onClose(): 
           </span>
         ) : null}
         <Button type="button" variant="outline" onClick={onClose}>
-          {t(p?.files.length ? 'cancel' : 'ai_img_view_close')}
+          {/* closing does not call a push back */}
+          {t(p?.files.length && !busy ? 'cancel' : 'ai_img_view_close')}
         </Button>
         {p?.files.length ? (
           <Button type="submit" disabled={busy || plan.isFetching || !words.title}>

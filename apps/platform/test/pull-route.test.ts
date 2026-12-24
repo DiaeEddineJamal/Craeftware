@@ -30,17 +30,16 @@ beforeAll(async () => {
   git('config', 'user.name', 'Test');
   git('config', 'user.email', 'test@example.test');
   git('config', 'core.autocrlf', 'false');
-  git('config', `url.${path.join(dir, 'hub').replace(/\\/g, '/')}/.insteadOf`, 'https://github.com/');
   git('add', '-A');
   git('commit', '-qm', 'start');
   git('remote', 'add', 'origin', 'https://github.com/Acme/app.git');
-  git('push', '-q', 'origin', 'main');
+  git('push', '-q', hub, 'main');
   fs.writeFileSync(
     state,
-    JSON.stringify({ repo: 'Acme/app', pulls: [], accounts: { home: { active: true, sees: true, push: true } } }),
+    JSON.stringify({ hub, repo: 'Acme/app', pulls: [], accounts: { home: { active: true, sees: true, push: true } } }),
   );
   const fake = fileURLToPath(new URL('./fake-cli/gh.mjs', import.meta.url));
-  p = await serve(dir, {}, { gh: [process.execPath, fake, state] });
+  p = await serve(dir, {}, { gh: { command: [process.execPath, fake, state], address: () => hub } });
   pid = await p.scratch(root);
 });
 afterAll(async () => {
@@ -55,7 +54,7 @@ it('opens one from the review, adds to it from there, and again after an Apply; 
   await c.ask('write into notes.txt please');
   const send = async (files?: string[]) => {
     const plan = (await p.api(c.at('/pull/plan'), { files })).body;
-    const shown = { ...plan, files: plan.files.map((f: any) => f.path) };
+    const shown = { base: plan.base, print: plan.print };
     const r = await p.api(c.at('/pull'), { title: plan.title, body: plan.body, files, shown });
     const job = await p.app.jobs.wait(r.body.job);
     return { plan, job, pull: (await c.read()).pull };
@@ -81,4 +80,36 @@ it('opens one from the review, adds to it from there, and again after an Apply; 
   expect(last.pull.number).toBe(7);
   expect(at(hub, 'show', `${first.pull.branch}:notes.txt`)).toBe('from the AI\nfirst\nsecond');
   expect(at(hub, 'rev-list', '--count', `main..${first.pull.branch}`)).toBe('3');
+});
+
+it('never follows a link out of the project: its content is not sent, nor applied', async () => {
+  const outside = path.join(dir, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'secret.txt'), 'SECRET\n');
+  const c = await p.conversation(pid);
+  await c.ask('write into linked.txt please');
+  const copy = path.join(p.home.dir, 'worktrees', c.cid);
+  fs.symlinkSync(outside, path.join(copy, 'shared'), 'junction');
+  let file = true;
+  try {
+    fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(copy, 'config.txt'), 'file');
+  } catch {
+    // Windows without the right to make file links: the folder's is enough
+    file = false;
+  }
+  await c.ask('append more to linked.txt');
+  const found = (await c.read()).review.changes as { path: string; allowed: boolean; reason?: string }[];
+  // the pretend AI writes a core file too
+  const own = ['core/x.ts', 'linked.txt'];
+  const links = found.filter((x) => !own.includes(x.path));
+  expect(links.length).toBeGreaterThan(0);
+  expect(links.every((x) => !x.allowed && x.reason === 'file_link')).toBe(true);
+  if (file) expect(links.map((x) => x.path)).toContain('config.txt');
+  const files = found.map((x) => x.path);
+  const plan = (await p.api(c.at('/pull/plan'), { files })).body;
+  expect(plan.files.map((x: any) => x.path)).toEqual(own);
+  expect(plan.left.map((x: any) => x.reason)).toEqual(links.map(() => 'link'));
+  const applied = (await p.api(c.at('/apply'), { files })).body.applied;
+  expect(applied.sort()).toEqual(own);
+  expect(fs.existsSync(path.join(root, 'shared'))).toBe(false);
 });

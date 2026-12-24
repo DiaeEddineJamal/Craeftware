@@ -1,6 +1,6 @@
 /*
  * A conversation's pull request (DECISIONS.md D179), against a pretend GitHub: a bare repository on this
- * computer behind GitHub's address (git's insteadOf), and test/fake-cli/gh.mjs for its API.
+ * computer, and test/fake-cli/gh.mjs for its API.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -14,6 +14,7 @@ import {
   pullPlan,
   pullRequest,
   type PrPlan,
+  type TriedPull,
   type PrRequest,
   type SavedPull,
   type Step,
@@ -34,7 +35,7 @@ const file = (name: string, text: string) => fs.writeFileSync(path.join(root, na
 const text = (over: Record<number, string> = {}) =>
   ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].map((l, i) => over[i] ?? l).join('\n') +
   '\n';
-const github = () => createGithub([process.execPath, FAKE, state]);
+const github = () => createGithub({ command: [process.execPath, FAKE, state], address: () => hub });
 const world = (change: object = {}) => {
   const now = { ...(fs.existsSync(state) ? JSON.parse(fs.readFileSync(state, 'utf8')) : {}), ...change };
   fs.writeFileSync(state, JSON.stringify(now));
@@ -52,8 +53,11 @@ const theirs = () => [
 
 const change = (p: string, ...steps: [string | null, string][]) => ({
   path: p,
+  copy: true,
   steps: steps.map(([b, a]): Step => ({ before: b === null ? null : Buffer.from(b), after: Buffer.from(a) })),
 });
+/** Changed by an Apply, alone or before the copy's own change. */
+const applied = (p: string, ...steps: [string | null, string][]) => ({ ...change(p, ...steps), copy: false });
 const request = (
   files: ReturnType<typeof change>[],
   more: Partial<PrRequest> & { run?: string | null } = {},
@@ -61,17 +65,18 @@ const request = (
   cid: 'c00000000001',
   title: 'Add a contact page',
   saved: null,
-  work: { files, skipped: [], run: more.run ?? 'r1', changed: files.map((f) => f.path) },
+  work: {
+    ...{ files, skipped: [], run: more.run === undefined ? 'r1' : more.run },
+    changed: files.filter((f) => f.copy || f.steps.length > 1).map((f) => f.path),
+  },
   ...(more.saved ? { saved: more.saved } : {}),
+  ...(more.tried ? { tried: more.tried } : {}),
 });
-const agreed = (p: PrPlan) => ({
-  ...{ repo: p.repo, account: p.account, base: p.base, update: p.update },
-  files: p.files.map((f) => f.path),
-});
+const agreed = ({ base, print }: PrPlan) => ({ base, print });
 async function open(req: PrRequest, more: { base?: string; draft?: boolean } = {}): Promise<SavedPull> {
   const plan = await pullPlan(github(), root, req, more.base);
   const words = { title: 'My title', body: 'My words', draft: more.draft ?? false };
-  return pullRequest(github(), root, req, { ...words, shown: agreed(plan) }, () => {});
+  return pullRequest(github(), root, req, { ...words, ...agreed(plan) }, () => {});
 }
 const code = (p: Promise<unknown>) =>
   p.then(
@@ -93,7 +98,6 @@ beforeEach(() => {
     ['user.email', 'test@example.test'],
     ['core.autocrlf', 'false'],
     ['commit.gpgsign', 'false'],
-    [`url.${path.join(dir, 'hub').replace(/\\/g, '/')}/.insteadOf`, 'https://github.com/'],
   ])
     git('config', k!, v!);
   file('a.txt', text());
@@ -101,8 +105,9 @@ beforeEach(() => {
   git('add', '-A');
   git('commit', '-qm', 'start');
   git('remote', 'add', 'origin', 'git@github.com:Acme/site.git');
-  at(root, 'push', '-q', 'https://github.com/Acme/site.git', 'main');
+  at(root, 'push', '-q', hub, 'main');
   world({
+    hub,
     repo: 'Acme/site',
     pulls: [],
     accounts: { work: { active: true, sees: false }, home: { sees: true, push: true } },
@@ -156,7 +161,7 @@ describe('opening a pull request', () => {
       change('b.txt', [text(), text({ 1: 'AI' })]),
       change('gone.txt', ['was\n', 'is\n']),
     ]);
-    req.work.skipped = ['old.txt'];
+    req.work.skipped = [{ path: 'old.txt', reason: 'deleted' }];
     const plan = await pullPlan(github(), root, req);
     expect(plan.files).toEqual([{ path: 'a.txt', kind: 'changed' }]);
     expect(plan.left).toEqual([
@@ -170,7 +175,7 @@ describe('opening a pull request', () => {
 
   it('takes a branch name of its own, the base picked, and a draft', async () => {
     git('branch', 'next');
-    git('push', '-q', 'https://github.com/Acme/site.git', 'next', 'main:refs/heads/sinopis/add-a-contact-page');
+    git('push', '-q', hub, 'next', 'main:refs/heads/sinopis/add-a-contact-page');
     const pull = await open(request([change('n.txt', [null, 'n\n'])]), { base: 'next', draft: true });
     expect(pull).toMatchObject({ branch: 'sinopis/add-a-contact-page-2', base: 'next', draft: true });
     expect(await code(pullPlan(github(), root, request([change('n.txt', [null, 'n\n'])]), 'nope'))).toBe('pr_no_base');
@@ -190,12 +195,12 @@ describe('opening a pull request', () => {
     file('app/c.txt', text());
     git('add', '-A');
     git('commit', '-qm', 'c');
-    git('push', '-q', 'https://github.com/Acme/site.git', 'main');
+    git('push', '-q', hub, 'main');
     const crlf = (s: string) => s.replace(/\n/g, '\r\n');
     const req = request([change('c.txt', [crlf(text()), crlf(text({ 2: 'THREE' }))])]);
     const plan = await pullPlan(github(), path.join(root, 'app'), req);
     const words = { title: 'T', body: '', draft: false };
-    const pull = await pullRequest(github(), path.join(root, 'app'), req, { ...words, shown: agreed(plan) }, () => {});
+    const pull = await pullRequest(github(), path.join(root, 'app'), req, { ...words, ...agreed(plan) }, () => {});
     expect(onHub('diff', '--name-only', 'main', pull.branch)).toBe('app/c.txt');
     expect(onHub('show', `${pull.branch}:app/c.txt`)).toBe(text({ 2: 'THREE' }).trimEnd());
   });
@@ -204,10 +209,14 @@ describe('opening a pull request', () => {
     const req = request([change('a.txt', [text(), text({ 0: 'AI' })])]);
     const plan = agreed(await pullPlan(github(), root, req));
     const words = { title: 'T', body: '', draft: false };
-    const send = (shown: typeof plan, w = words) => code(pullRequest(github(), root, req, { ...w, shown }, () => {}));
-    expect(await send({ ...plan, files: ['other.txt'] })).toBe('commit_changed');
-    expect(await send({ ...plan, repo: 'Acme/other' })).toBe('commit_changed');
-    expect(await send({ ...plan, account: 'work' })).toBe('commit_changed');
+    const send = (shown = plan, w = words) => code(pullRequest(github(), root, req, { ...w, ...shown }, () => {}));
+    expect(await send({ ...plan, print: 'other' })).toBe('commit_changed');
+    // the same file, changed again since: not what was seen
+    const more = request([change('a.txt', [text(), text({ 0: 'AI', 5: 'UNSEEN' })])]);
+    expect(await code(pullRequest(github(), root, more, { ...words, ...plan }, () => {}))).toBe('commit_changed');
+    // another account, or the repository made public
+    world({ accounts: { other: { active: true, sees: true, push: true } } });
+    expect(await send()).toBe('commit_changed');
     expect(await send(plan, { ...words, title: ' ' })).toBe('pr_text');
     expect(onHub('for-each-ref', '--format=%(refname:short)')).toBe('main');
     expect(world().pulls).toEqual([]);
@@ -219,7 +228,7 @@ describe('opening a pull request', () => {
     const req = request([change('a.txt', [text(), text({ 0: 'AI' })])]);
     const plan = await pullPlan(github(), root, req);
     const said = await pullRequest(
-      ...([github(), root, req, { title: 'T', body: '', draft: false, shown: agreed(plan) }, () => {}] as const),
+      ...([github(), root, req, { title: 'T', body: '', draft: false, ...agreed(plan) }, () => {}] as const),
     ).catch((e) => e);
     expect(said.code).toBe('pr_push_failed');
     expect(said.details.output).toContain('tests failed');
@@ -293,6 +302,158 @@ describe('adding to it', () => {
   });
 });
 
+describe('nothing of anyone’s is lost', () => {
+  const hubFile = (branch: string, f: string) => onHub('show', `${branch}:${f}`);
+  const review = (branch: string, f: string, content: string) => {
+    const other = fs.mkdtempSync(path.join(dir, 'review-'));
+    at(dir, 'clone', '-q', '-b', branch, hub, other);
+    fs.writeFileSync(path.join(other, f), content);
+    at(other, '-c', 'user.name=O', '-c', 'user.email=o@o.test', 'commit', '-qam', 'review');
+    at(other, 'push', '-q');
+  };
+
+  it('of an Apply already sent, when the next one starts after it', async () => {
+    const [a, b, c] = [text({ 0: 'FIRST' }), text({ 0: 'FIRST', 8: 'SECOND' }), text({ 0: 'FIRST', 8: 'THIRD' })];
+    let pull = await open(request([applied('a.txt', [text(), a])], { run: null }));
+    // committed, then changed and applied again: the new steps start from the first Apply
+    pull = await open(request([applied('a.txt', [a, b])], { saved: pull, run: null }));
+    expect(hubFile(pull.branch, 'a.txt')).toBe(b.trimEnd());
+    pull = await open(request([change('a.txt', [a, c])], { saved: pull, run: 'r2' }));
+    expect(hubFile(pull.branch, 'a.txt')).toBe(c.trimEnd());
+    // two Applies without a commit: the steps start from the beginning again, over the same lines
+    pull = await open(request([applied('b.txt', [text(), text({ 0: 'red' })])], { saved: pull, run: null }));
+    pull = await open(request([applied('b.txt', [text(), text({ 0: 'green' })])], { saved: pull, run: null }));
+    expect(hubFile(pull.branch, 'b.txt')).toBe(text({ 0: 'green' }).trimEnd());
+  });
+
+  it('of an Apply, when a working copy goes on beside it', async () => {
+    const files = [applied('a.txt', [text(), text({ 0: 'APPLIED' })]), change('n.txt', [null, 'n\n'])];
+    const pull = await open(request(files));
+    const again = await pullPlan(github(), root, request(files, { saved: pull }));
+    expect([again.files, again.left]).toEqual([[], []]);
+    // the Apply can no longer be undone, so it is not told of any more: it stays
+    const later = await open(request([change('n.txt', [null, 'm\n'])], { saved: pull }));
+    expect(hubFile(later.branch, 'a.txt')).toBe(text({ 0: 'APPLIED' }).trimEnd());
+  });
+
+  it('of a reviewer, in a file the conversation had not touched', async () => {
+    let pull = await open(request([change('a.txt', [text(), text({ 0: 'AI' })])]));
+    review(pull.branch, 'b.txt', text({ 8: 'REVIEW' }));
+    const b = (line: string) => [
+      change('a.txt', [text(), text({ 0: 'AI' })]),
+      change('b.txt', [text(), text({ 0: line })]),
+    ];
+    pull = await open(request(b('AI'), { saved: pull }));
+    expect(hubFile(pull.branch, 'b.txt')).toBe(text({ 0: 'AI', 8: 'REVIEW' }).trimEnd());
+    expect((await pullPlan(github(), root, request(b('AI'), { saved: pull }))).files).toEqual([]);
+    pull = await open(request(b('AI2'), { saved: pull }));
+    expect(hubFile(pull.branch, 'b.txt')).toBe(text({ 0: 'AI2', 8: 'REVIEW' }).trimEnd());
+    // the AI takes its change back: the reviewer's stays
+    pull = await open(request([change('a.txt', [text(), text({ 0: 'AI' })])], { saved: pull }));
+    expect(hubFile(pull.branch, 'b.txt')).toBe(text({ 8: 'REVIEW' }).trimEnd());
+  });
+
+  it('of what GitHub has where a new file’s folder would go', async () => {
+    const other = path.join(dir, 'other');
+    at(dir, 'clone', '-q', hub, other);
+    fs.writeFileSync(path.join(other, 'lib'), 'a file\n');
+    at(other, 'add', '-A');
+    at(other, '-c', 'user.name=O', '-c', 'user.email=o@o.test', 'commit', '-qm', 'lib');
+    at(other, 'push', '-q');
+    const plan = await pullPlan(github(), root, request([change('lib/x.txt', [null, 'x\n'])]));
+    expect([plan.files, plan.left]).toEqual([[], [{ path: 'lib/x.txt', reason: 'mixed' }]]);
+  });
+
+  it('of the person’s: no tag of theirs is sent, and no address rule of theirs is followed', async () => {
+    const elsewhere = path.join(dir, 'elsewhere.git');
+    fs.cpSync(hub, elsewhere, { recursive: true });
+    git('config', 'push.followTags', 'true');
+    git('tag', '-a', 'v9', '-m', 'v9');
+    git('config', `url.${path.dirname(elsewhere)}${path.sep}elsewhere.git.pushInsteadOf`, hub.slice(0, -1));
+    const pull = await open(request([change('a.txt', [text(), text({ 0: 'AI' })])]));
+    expect(onHub('tag')).toBe('');
+    expect(onHub('rev-parse', pull.branch)).toBe(pull.head);
+    expect(at(elsewhere, 'for-each-ref', '--format=%(refname:short)')).toBe('main');
+    git('config', `url.${elsewhere}.pushInsteadOf`, hub);
+    expect(await code(pullPlan(github(), root, request([change('b.txt', [text(), text({ 0: 'AI' })])])))).toBe(
+      'pr_address_rule',
+    );
+  });
+});
+
+describe('a lost answer', () => {
+  const req = () => request([change('a.txt', [text(), text({ 0: 'AI' })])]);
+  it('is found again by the next try, not opened twice', async () => {
+    let tried: TriedPull | null = null;
+    world({ lost: 'long' });
+    const plan = agreed(await pullPlan(github(), root, req()));
+    const words = { title: 'T', body: '', draft: false };
+    const first = pullRequest(
+      github(),
+      root,
+      req(),
+      { ...words, ...plan },
+      () => {},
+      (t) => (tried = t),
+    );
+    expect(await code(first)).toBe('pr_unsure');
+    world({ lost: false, offline: false });
+    const next = { ...req(), tried };
+    expect(await pullPlan(github(), root, next)).toMatchObject({ update: { number: 7 }, files: [] });
+    expect(world().pulls).toHaveLength(1);
+    // pushed, but GitHub never opened it: the same branch is used again
+    world({ pulls: [] });
+    expect(await pullPlan(github(), root, next)).toMatchObject({ update: null, branch: 'sinopis/add-a-contact-page' });
+    expect(await open(next)).toMatchObject({ number: 7, branch: 'sinopis/add-a-contact-page' });
+  });
+
+  it('is not taken for an older pull request of the same branch', async () => {
+    const pull = await open(req());
+    onHub('update-ref', '-d', `refs/heads/${pull.branch}`);
+    world({ pulls: [{ ...world().pulls[0], state: 'closed', merged_at: 'x' }], refuse: 'No' });
+    expect(await code(open({ ...req(), saved: pull }))).toBe('pr_refused');
+    expect(onHub('for-each-ref', '--format=%(refname:short)')).toBe('main');
+  });
+});
+
+it('follows a repository that was renamed, and not another one of the same name', async () => {
+  const req = (saved?: SavedPull) => request([change('a.txt', [text(), text({ 0: 'AI' })])], saved ? { saved } : {});
+  const pull = await open(req());
+  world({ renamed: 'Acme/website' });
+  expect((await pullPlan(github(), root, req(pull))).update).toEqual({ number: 7, url: pull.url });
+  world({ renamed: undefined, id: 2 });
+  expect((await pullPlan(github(), root, req(pull))).update).toBeNull();
+});
+
+it('takes a file GitHub keeps with Windows line endings, and hundreds of files at once', async () => {
+  const crlf = (s: string) => s.replace(/\n/g, '\r\n');
+  file('w.txt', crlf(text()));
+  git('add', 'w.txt');
+  git('commit', '-qm', 'w');
+  git('push', '-q', hub, 'main');
+  git('config', 'core.autocrlf', 'true');
+  const many = Array.from({ length: 700 }, (_, i) =>
+    change(`some/quite/long/folder/of/generated/things/number-${i}.txt`, [null, 'x\n']),
+  );
+  const one = await pullPlan(github(), root, request([change('w.txt', [crlf(text()), crlf(text({ 3: 'FOUR' }))])]));
+  expect([one.files, one.left]).toEqual([[{ path: 'w.txt', kind: 'changed' }], []]);
+  // read only: the names alone went over Windows' limit
+  expect((await pullPlan(github(), root, request(many.slice(0, 700)))).files).toHaveLength(700);
+}, 120_000);
+
+it('gives the project’s hook no token, and shows a line it cuts in two without one', async () => {
+  const hook = path.join(root, '.git', 'hooks', 'pre-push');
+  fs.writeFileSync(hook, '#!/bin/sh\nenv\nprintf "it is token-"\nsleep 1\necho of-home\nexit 1\n', { mode: 0o755 });
+  const req = request([change('a.txt', [text(), text({ 0: 'AI' })])]);
+  const lines: string[] = [];
+  const plan = agreed(await pullPlan(github(), root, req));
+  const words = { title: 'T', body: '', draft: false };
+  const e = await pullRequest(github(), root, req, { ...words, ...plan }, (l) => lines.push(l)).catch((x) => x);
+  expect(e.code).toBe('pr_push_failed');
+  expect(`${lines.join('\n')}${e.details.output}`).not.toContain('token-of-home');
+  expect(lines).toContain('it is ***');
+});
+
 describe('when it cannot', () => {
   const req = () => request([change('a.txt', [text(), text({ 0: 'AI' })])]);
   const why = () => code(pullPlan(github(), root, req()));
@@ -303,9 +464,11 @@ describe('when it cannot', () => {
     expect(await why()).toBe('pr_repo_missing');
     world({ accounts: {} });
     expect(await why()).toBe('pr_signed_out');
+    world({ accounts: { home: { active: true, out: true } } });
+    expect(await why()).toBe('pr_signed_out');
     world({ accounts: { home: { sees: true, push: true } }, offline: true });
     expect(await why()).toBe('pr_offline');
-    expect(await code(pullPlan(createGithub([path.join(dir, 'no-gh')]), root, req()))).toBe('pr_no_gh');
+    expect(await code(pullPlan(createGithub({ command: [path.join(dir, 'no-gh')] }), root, req()))).toBe('pr_no_gh');
     git('remote', 'set-url', 'origin', 'https://gitlab.example.com/acme/site.git');
     expect(await why()).toBe('pr_not_github');
     git('remote', 'remove', 'origin');
@@ -317,6 +480,7 @@ describe('when it cannot', () => {
 
 it('reads a remote’s address however it is written, and nothing that is not one', () => {
   const site = { host: 'github.com', owner: 'Acme', name: 'my.site' };
+  const ssh = { ...site, ssh: true };
   for (const url of [
     'https://github.com/Acme/my.site.git',
     'https://github.com/Acme/my.site/',
@@ -325,8 +489,8 @@ it('reads a remote’s address however it is written, and nothing that is not on
     'ssh://git@github.com/Acme/my.site.git',
     'ssh://git@ssh.github.com:443/Acme/my.site.git',
   ])
-    expect(parseRemote(url)).toEqual(site);
-  expect(parseRemote('github-home:Acme/my.site.git')).toEqual({ ...site, host: 'github-home' });
+    expect(parseRemote(url)).toEqual(url.startsWith('https:') ? site : ssh);
+  expect(parseRemote('github-home:Acme/my.site.git')).toEqual({ ...ssh, host: 'github-home' });
   for (const url of [
     'C:/work/site.git',
     'C:\\work\\site',

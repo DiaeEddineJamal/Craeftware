@@ -13,7 +13,7 @@ const plan = {
   ...{ branch: 'sinopis/red-button', update: null as null | { number: number; url: string } },
   files: [{ path: 'src/a.ts', kind: 'changed' }],
   left: [{ path: 'src/b.ts', reason: 'mixed' }],
-  ...{ title: 'Add a red button', body: '- a red button' },
+  ...{ title: 'Add a red button', body: '- a red button', print: 'mark' },
 };
 let answer: () => Response;
 let sent: { url: string; body: any }[];
@@ -67,11 +67,11 @@ describe('the pull request window', () => {
     await waitFor(() => expect(requests()).toHaveLength(1));
     expect(requests()[0]!.body).toEqual({
       ...{ title: 'My title', body: '- a red button', draft: true, files: ['src/a.ts', 'src/b.ts'] },
-      shown: { repo: 'Acme/site', account: 'home', update: null, base: 'main', files: ['src/a.ts'] },
+      shown: { base: 'main', print: 'mark' },
     });
     await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
     FakeSource.at('/api/jobs/j1/events').send({ type: 'line', text: 'step push sinopis/red-button' });
-    expect(await dialog.findByText('Pushing to GitHub…')).toBeTruthy();
+    expect(await dialog.findByText(/Pushing to GitHub….*You can close this window/)).toBeTruthy();
     FakeSource.at('/api/jobs/j1/events').send({ type: 'done', result: { number: 7, url: pull.url } });
     expect(await screen.findByText('Pull request 7 opened')).toBeTruthy();
     expect(onDone).toHaveBeenCalled();
@@ -107,6 +107,44 @@ describe('the pull request window', () => {
     expect(await dialog.findByText(/You are not signed in to GitHub/)).toBeTruthy();
     expect(dialog.queryByRole('button', { name: 'Create pull request' })).toBeNull();
   });
+});
+
+describe('a push under way', () => {
+  const start = async () => {
+    const o = await open();
+    await o.dialog.findByLabelText('Title');
+    fireEvent.submit(document.querySelector('form')!);
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
+    return { ...o, job: FakeSource.at('/api/jobs/j1/events') };
+  };
+  it('goes on when the window closes, is there when it opens again, and says when it failed', async () => {
+    const { dialog, job, onDone } = await start();
+    job.send({ type: 'line', text: 'step push x' });
+    expect(dialog.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    // the cross and the button
+    fireEvent.click(dialog.getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Create pull request' }));
+    expect(await within(await screen.findByRole('dialog')).findByText(/Pushing to GitHub…/)).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    job.send({ type: 'failed', error: 'pr_moved' });
+    expect(await screen.findByText('The branch changed on GitHub in the meantime. Try again.')).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+it('a destination with nothing to take leaves the way back, and the words typed', async () => {
+  const { dialog } = await open();
+  fireEvent.change(await dialog.findByLabelText('Title'), { target: { value: 'Kept' } });
+  answer = () => json({ ...plan, base: 'next', files: [] });
+  fireEvent.click(dialog.getByRole('button', { name: 'Destination branch' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'next' }));
+  expect(await dialog.findByText('There is nothing new to send.')).toBeTruthy();
+  answer = () => json(plan);
+  fireEvent.click(dialog.getByRole('button', { name: 'Destination branch' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'main' }));
+  expect(((await dialog.findByLabelText('Title')) as HTMLInputElement).value).toBe('Kept');
 });
 
 it('the card leads to it', () => {

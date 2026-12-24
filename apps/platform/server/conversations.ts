@@ -11,7 +11,7 @@ import path from 'node:path';
 import type { Change, CliName, SessionState } from './ai.js';
 import { replaceFile } from './replace.js';
 import { nextIn, type Next } from './harness.js';
-import type { SavedPull } from './pull-request.js';
+import type { SavedPull, TriedPull } from './pull-request.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
@@ -101,6 +101,8 @@ export type Conversation = {
   } | null;
   /** Its pull request (D179), as last seen. */
   pull?: SavedPull;
+  /** A push for one under way, or whose end no one knows: found again by the next try. */
+  pulling?: TriedPull;
   /** After Compact (D116): the summary of the turns before summaryUpTo, which later requests carry instead. */
   summary?: string;
   summaryUpTo?: number;

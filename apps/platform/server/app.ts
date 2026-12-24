@@ -68,7 +68,7 @@ import {
 import { createInstalls } from './installs.js';
 import { createJobs, run } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan } from './commit.js';
-import { createGithub } from './github.js';
+import { createGithub, type GithubOptions } from './github.js';
 import { pullPlan, pullRequest, type PrRequest, type Work } from './pull-request.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
@@ -161,7 +161,7 @@ export type PlatformOptions = {
   /** What installs a project's packages (tests): `npm install` by default. */
   npmInstall?: string;
   /** The `gh` program and its first arguments (tests give a pretend one). */
-  gh?: string[];
+  gh?: GithubOptions;
 };
 
 /** An error the UI shows: a code it translates, and a status. */
@@ -1412,9 +1412,17 @@ export function createPlatform({
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     const changes = c.run && settled ? ai.changesOf(c.run) : null;
     const live = running.get(`${pid}:${c.id}`);
-    const { sessions: _sessions, limited, ...shown } = c;
+    const { sessions: _sessions, limited, pull, pulling: _pulling, ...shown } = c;
     return {
       ...shown,
+      ...(pull
+        ? {
+            pull: {
+              ...{ number: pull.number, url: pull.url, state: pull.state },
+              ...{ fullName: pull.fullName, branch: pull.branch, base: pull.base },
+            },
+          }
+        : {}),
       ...(limited
         ? {
             limited: {
@@ -2055,13 +2063,14 @@ export function createPlatform({
     const files = new Map<string, Work['files'][number]>();
     const applied = c.undo && ai.canUndo(c.undo.id) ? c.undo : null;
     for (const f of applied ? ai.appliedFiles(root, applied.id) : [])
-      files.set(f.path, { path: f.path, steps: [{ before: f.before, after: f.after }] });
+      files.set(f.path, { path: f.path, steps: [{ before: f.before, after: f.after }], copy: false });
     const mine = waiting ? ai.workOf(root, waiting, chosen) : null;
     for (const f of mine?.files ?? []) {
       const steps = files.get(f.path)?.steps ?? [];
       files.set(f.path, {
         path: f.path,
         steps: [...steps, { before: f.before, after: f.after }],
+        copy: !steps.length,
         executable: f.executable,
       });
     }
@@ -2073,6 +2082,7 @@ export function createPlatform({
         title: c.title,
         work: { files: [...files.values()], skipped: mine?.skipped ?? [], changed: mine?.changed ?? [], run: waiting },
         saved: c.pull ?? null,
+        tried: c.pulling ?? null,
       },
       message: commitMessage(c.title, turns),
     };
@@ -2093,6 +2103,10 @@ export function createPlatform({
     const root = projectRoot(pid);
     const { req: asked } = pullWork(pid, cid, req.body);
     const shown = req.body?.shown ?? {};
+    // a push can take minutes: the conversation may be gone
+    const note = (change: (c: Conversation) => void) => {
+      if (conversations.has(pid, cid)) conversations.amend(pid, cid, change);
+    };
     const job = jobs.start('pull', async (log) => {
       const saved = await pullRequest(
         github,
@@ -2102,23 +2116,21 @@ export function createPlatform({
           title: String(req.body?.title ?? ''),
           body: String(req.body?.body ?? ''),
           draft: req.body?.draft === true,
-          shown: {
-            repo: String(shown.repo ?? ''),
-            account: String(shown.account ?? ''),
-            base: String(shown.base ?? ''),
-            update: shown.update ?? null,
-            files: Array.isArray(shown.files) ? shown.files.map(String) : [],
-          },
+          base: String(shown.base ?? ''),
+          print: String(shown.print ?? ''),
         },
         log,
+        (tried) => note((x) => void (x.pulling = tried ?? undefined)),
       ).catch((e) => {
-        // a job's end carries the code alone: what git or GitHub said goes before it
+        // a job's end carries the code alone: what git or GitHub said goes before it, a push's is there already
         const said = e instanceof AiError ? (e.details as { output?: string }).output : undefined;
-        if (said) log(said);
+        if (said && e.code !== 'pr_push_failed') log(said);
         throw e;
       });
-      // a push can take minutes: the conversation may be gone
-      if (conversations.has(pid, cid)) conversations.amend(pid, cid, (x) => void (x.pull = saved));
+      note((x) => {
+        x.pull = saved;
+        delete x.pulling;
+      });
       return { number: saved.number, url: saved.url };
     });
     res.json({ job: job.id });

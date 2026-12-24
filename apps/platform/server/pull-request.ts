@@ -3,7 +3,10 @@
  * made of git objects alone, on top of what GitHub has: the person's folder, branch, index and local commits are
  * never touched, so several conversations can each have theirs. The AI's changes are brought onto that version
  * line by line, as Apply and Commit do; what cannot be is left out by name. Once open, the conversation's later
- * changes go to the same pull request, above whatever others pushed to it. Nothing is ever forced.
+ * changes go to the same pull request, above whatever others pushed to it.
+ *
+ * For that, the conversation keeps its own version of each file it changed (`Own`), apart from what others did
+ * there: an update is the difference between its version then and now, brought onto what the branch holds.
  */
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -13,36 +16,44 @@ import path from 'node:path';
 import { AiError } from './ai.js';
 import { killCommand } from './commands.js';
 import { contents, each, envOf, gitIn, merged, table } from './commit.js';
-import { addressOf, parseRemote, without, type Access, type Github, type PullState, type Repo } from './github.js';
+import { parseRemote, without, type Access, type Github, type PullState, type Repo } from './github.js';
 import type { Log } from './jobs.js';
 
 /** A file as the AI changed it, one step after the other (an Apply, then what came since). */
 export type Step = { before: Buffer | null; after: Buffer | null };
 export type Work = {
-  files: { path: string; steps: Step[]; executable?: boolean }[];
-  /** Changes the pull request does not take, by name (a file the AI deleted). */
-  skipped: string[];
-  /** The working copy it comes from, and every file changed there: one no longer changed went back. */
+  /** `copy`: changed in the waiting working copy alone, not by an Apply. */
+  files: { path: string; steps: Step[]; executable?: boolean; copy: boolean }[];
+  /** Changes the pull request does not take, by name. */
+  skipped: { path: string; reason: 'deleted' | 'link' }[];
+  /** The working copy that waits, and every file changed there: one it no longer changes went back. */
   run: string | null;
   changed: string[];
 };
-/** What the conversation keeps of its pull request. */
-export type SavedPull = PullState & {
+/**
+ * The conversation's version of a file, as git objects (null: no such file): what it holds, what its steps were
+ * brought onto, and where those steps started. Steps that start from the same place hold the earlier ones, so
+ * they are brought onto the same content again; others go on from the version there was.
+ */
+type Own = { blob: string | null; on: string | null; start: string | null; run: string | null };
+/** Its pull request once pushed: the commit, the base it started from, and its version of each file. */
+type Pushed = {
   repo: Repo;
+  repoId: number;
   fullName: string;
   account: string;
-  /** Our last commit on it, and the commit of the base it started from. */
+  branch: string;
+  base: string;
   head: string;
   from: string;
-  /**
-   * What this conversation last put in each file, as git stores it, apart from what others changed there: the
-   * next change is measured from it, so theirs is neither lost nor taken for a clash.
-   */
-  whole: Record<string, string>;
-  run: string | null;
+  own: Record<string, Own>;
 };
+/** What the conversation keeps of its pull request, and of a push whose end is not known yet. */
+export type SavedPull = PullState & Pushed;
+export type TriedPull = Pushed;
+
 export type PrFile = { path: string; kind: 'added' | 'changed' | 'reverted' };
-export type PrLeft = { path: string; reason: 'mixed' | 'missing' | 'changed' | 'ignored' | 'deleted' };
+export type PrLeft = { path: string; reason: 'mixed' | 'missing' | 'changed' | 'ignored' | 'deleted' | 'link' };
 export type PrPlan = {
   repo: string;
   private: boolean;
@@ -56,13 +67,15 @@ export type PrPlan = {
   left: PrLeft[];
   /** Commits of the person's branch that GitHub's does not have: the change may count on them. */
   ahead: number;
+  /** All that would be sent and where, in one mark: asked for again before anything is. */
+  print: string;
 };
 
 const MAX_TITLE = 250;
 const MAX_BODY = 60_000;
 /** A pre-push hook can run a project's tests. */
 const LIMIT = 10 * 60_000;
-const EMPTY = '0'.repeat(40);
+const NONE = '0'.repeat(40);
 
 type Git = ReturnType<typeof gitIn>;
 
@@ -90,44 +103,47 @@ async function home(
   ]);
   const repo = parseRemote(raw.text) ?? parseRemote(real.text);
   if (!repo) throw new AiError(409, 'pr_not_github');
-  // a name of ~/.ssh/config, as people with two accounts have
-  if (!repo.host.includes('.')) repo.host = (await sshHost(repo.host)) ?? repo.host;
+  // the host can be a name of ~/.ssh/config, as people with two accounts have
+  if (repo.ssh && repo.host !== 'github.com') repo.host = (await sshHost(repo.host)) ?? repo.host;
   return { top, prefix, remote, repo, branch };
 }
 const sshHost = (alias: string) =>
   new Promise<string | null>((resolve) => {
-    const child = spawn('ssh', ['-G', alias], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn('ssh', ['-G', '--', alias], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
     child.stdout.on('data', (d) => (out += d));
     child.on('error', () => resolve(null));
     child.on('close', () => {
-      const host = /^hostname (\S+)$/m.exec(out)?.[1]?.toLowerCase();
-      resolve(host && host !== alias ? host.replace(/^ssh\.github\.com$/, 'github.com') : null);
+      const host = /^hostname (\S+)\r?$/m.exec(out)?.[1]?.toLowerCase();
+      resolve(host ? host.replace(/^ssh\.github\.com$/, 'github.com') : null);
     });
   });
 
 /**
- * What lets git reach the repository as the account: a credential helper of its own for that host, which reads
- * the token from the environment, in place of any other the computer has.
+ * What lets git reach the repository as the account: a credential helper for that host alone, in place of any
+ * other the computer has, which asks `gh` for the token when git wants it. The token is in no argument, no
+ * setting and no environment, so the hooks a push runs do not get it. The address is pinned: the person's
+ * insteadOf rules would send it elsewhere, or as another account, than the window says.
  */
-const signedIn = (a: Access) => ({
+const signedIn = (a: Access, url: string) => ({
   args: [
+    ...['-c', `url.${url}.insteadOf=${url}`, '-c', `url.${url}.pushInsteadOf=${url}`],
+    ...['-c', `credential.https://${a.repo.host}.helper=`],
     '-c',
-    `credential.https://${a.repo.host}.helper=`,
-    '-c',
-    `credential.https://${a.repo.host}.helper=!f() { test "$1" = get && echo username=x-access-token && echo "password=$SINOPIS_GIT_TOKEN"; }; f`,
+    `credential.https://${a.repo.host}.helper=!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$(gh auth token --hostname "$SINOPIS_GH_HOST" --user "$SINOPIS_GH_USER" || gh auth token --hostname "$SINOPIS_GH_HOST")"; }; f`,
   ],
-  env: { SINOPIS_GIT_TOKEN: a.token, GCM_INTERACTIVE: 'never' },
+  env: { SINOPIS_GH_HOST: a.repo.host, SINOPIS_GH_USER: a.account, GCM_INTERACTIVE: 'never' },
 });
 
-/** git reaching the network: what it prints comes back, without the token. */
+/** git reaching the network: what it prints comes back line by line, and whole at the end, without the token. */
 function reach(
   top: string,
   a: Access,
+  url: string,
   args: string[],
   log?: Log,
 ): Promise<{ ok: boolean; out: string; code: number | null }> {
-  const as = signedIn(a);
+  const as = signedIn(a, url);
   return new Promise((resolve) => {
     const child = spawn('git', [...as.args, ...args], {
       cwd: top,
@@ -136,19 +152,35 @@ function reach(
       detached: process.platform !== 'win32',
     });
     let out = '';
-    const take = (d: string) => {
-      const said = without(d, a.token);
-      out = (out + said).slice(-20_000);
-      if (log) for (const l of said.split(/\r?\n|\r/)) if (l.trim()) log(l.trimEnd());
+    const say = (line: string) => {
+      // whole lines only: a token cut in two would pass unseen
+      const l = without(line, a.token).trimEnd();
+      if (!l.trim()) return;
+      out = `${out}${l}\n`.slice(-20_000);
+      log?.(l);
     };
-    child.stdout.setEncoding('utf8').on('data', take);
-    child.stderr.setEncoding('utf8').on('data', take);
+    const reader = () => {
+      let rest = '';
+      return {
+        take: (d: string) => {
+          const lines = (rest + d).split(/\r?\n|\r/);
+          rest = lines.pop()!;
+          lines.forEach(say);
+        },
+        end: () => say(rest),
+      };
+    };
+    const [stdout, stderr] = [reader(), reader()];
+    child.stdout.setEncoding('utf8').on('data', stdout.take);
+    child.stderr.setEncoding('utf8').on('data', stderr.take);
     child.stdin.end();
     const timer = setTimeout(() => killCommand(child), LIMIT);
     child.on('error', (e) => resolve({ ok: false, out: e.message, code: null }));
     child.on('close', (code) => {
       clearTimeout(timer);
-      resolve({ ok: code === 0, out: out.trim(), code });
+      stdout.end();
+      stderr.end();
+      resolve({ ok: code === 0, out: without(out, a.token).trim(), code });
     });
   });
 }
@@ -157,60 +189,69 @@ const validBranch = async (git: Git, name: string) =>
   !!name && !name.startsWith('-') && (await git(['check-ref-format', `refs/heads/${name}`])).ok;
 
 /** A branch as GitHub has it now, under the remote's own names here; null when it is not there. */
-async function fetchBranch(top: string, remote: string, a: Access, branch: string): Promise<string | null> {
+async function fetchBranch(
+  top: string,
+  remote: string,
+  a: Access,
+  url: string,
+  branch: string,
+): Promise<string | null> {
   const ref = `refs/remotes/${remote}/${branch}`;
   const git = gitIn(top);
-  const url = addressOf(a.repo);
-  const there = await reach(top, a, ['ls-remote', '--exit-code', url, `refs/heads/${branch}`]);
-  const id = /^([0-9a-f]{40,64})\s+refs\/heads\//m.exec(there.out)?.[1];
-  if (!id) {
+  const there = await reach(top, a, url, ['ls-remote', '--exit-code', url, `refs/heads/${branch}`]);
+  if (!/^[0-9a-f]{40,64}\s+refs\/heads\//m.test(there.out)) {
     // git ends with 2 for "not there"; anything else is a failure to reach it
     if (there.code !== 2) throw new AiError(502, 'pr_offline', { output: there.out });
     return null;
   }
-  const got = await reach(top, a, [
-    'fetch',
-    '--no-tags',
-    '--no-write-fetch-head',
-    '--quiet',
-    url,
-    `+refs/heads/${branch}:${ref}`,
-  ]);
+  const how = ['--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', '--quiet'];
+  const got = await reach(top, a, url, ['fetch', ...how, url, `+refs/heads/${branch}:${ref}`]);
   if (!got.ok) throw new AiError(502, 'pr_offline', { output: got.out });
   return (await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).text || null;
 }
 
 type Entry = { full: string; mode: string; blob: string };
-type Tree = { mode: string | null; was: Buffer | null; id: string | null };
+type At = { mode: string | null; id: string | null; was: Buffer | null };
 
-/** Files of a commit, read together. */
-async function filesAt(git: Git, commit: string, paths: string[]): Promise<Map<string, Tree>> {
-  const out = new Map<string, Tree>();
-  if (!paths.length) return out;
-  const listed = table((await git(['--literal-pathspecs', 'ls-tree', '-z', commit, '--', ...paths])).bytes);
-  const ids = [...listed.values()].filter((e) => e[1] === 'blob').map((e) => e[2]!);
-  const held = contents((await git(['cat-file', '--batch'], ids.map((id) => `${id}\n`).join(''))).bytes);
-  for (const p of paths) {
-    const e = listed.get(p);
-    out.set(p, { mode: e?.[0] ?? null, id: e?.[2] ?? null, was: e ? (held.get(e[2]!) ?? null) : null });
+/** Objects by their name, read together. */
+const objects = async (git: Git, ids: string[]) =>
+  contents((await git(['cat-file', '--batch'], ids.map((id) => `${id}\n`).join(''))).bytes);
+
+/** What a commit has under these names, asked a part at a time: Windows limits a command's length. */
+async function listAt(git: Git, commit: string, paths: string[]) {
+  const all = new Map<string, readonly string[]>();
+  for (let i = 0; i < paths.length;) {
+    const some: string[] = [];
+    for (let size = 0; i < paths.length && size < 16_000; i++) size += some[some.push(paths[i]!) - 1]!.length + 3;
+    const out = await git(['--literal-pathspecs', 'ls-tree', '-z', commit, '--', ...some]);
+    for (const [name, e] of table(out.bytes)) all.set(name, e);
   }
-  return out;
+  return all;
+}
+async function filesAt(git: Git, commit: string, paths: string[]): Promise<Map<string, At>> {
+  const listed = await listAt(git, commit, paths);
+  const held = await objects(
+    git,
+    [...listed.values()].filter((e) => e[1] === 'blob').map((e) => e[2]!),
+  );
+  return new Map(
+    paths.map((p) => {
+      const e = listed.get(p);
+      return [p, { mode: e?.[0] ?? null, id: e?.[2] ?? null, was: e ? (held.get(e[2]!) ?? null) : null }];
+    }),
+  );
 }
 const same = (a: Buffer | null, b: Buffer | null) => (a && b ? a.equals(b) : a === b);
 
-/** A change brought onto a content, step by step: the result, or why it cannot be. */
-async function bring(now: Buffer | null, steps: Step[]): Promise<Buffer | PrLeft['reason']> {
-  const last = steps.at(-1)!.after;
-  if (!last) return 'changed';
-  if (same(now, last)) return last;
-  let at = now;
+/** Steps brought onto a content, one after the other: the result, or why they cannot be. */
+async function bring(at: Buffer | null, steps: Step[]): Promise<Buffer | PrLeft['reason']> {
   // a step this content already holds, whole, is behind it
-  const done = steps.findLastIndex((s) => same(at, s.after));
+  const done = steps.findLastIndex((s) => !!s.after && same(at, s.after));
   for (const s of steps.slice(done + 1)) {
     if (!s.after) return 'changed';
     if (!s.before) {
-      // a new file: nothing may be there, unless it is the same
-      if (at && !at.equals(s.after)) return 'mixed';
+      // a new file: nothing may be there
+      if (at) return 'mixed';
       at = s.after;
     } else if (!at) return 'missing';
     else {
@@ -221,6 +262,63 @@ async function bring(now: Buffer | null, steps: Step[]): Promise<Buffer | PrLeft
   }
   return at ?? 'missing';
 }
+/** The difference between two versions of a file, brought onto what is there. */
+async function onto(there: Buffer | null, was: Buffer | null, now: Buffer): Promise<Buffer | PrLeft['reason']> {
+  if (same(there, was) || same(there, now)) return now;
+  if (!there) return 'missing';
+  return (was && (await merged(there, was, now))) || 'mixed';
+}
+
+/** How git keeps a file: as it is, with Unix line endings, those unless it has others already, or its own way. */
+type Kept = 'raw' | 'lf' | 'auto' | 'git';
+async function howKept(git: Git, names: string[]): Promise<Map<string, Kept>> {
+  const asked = ['text', 'eol', 'filter', 'ident', 'working-tree-encoding'];
+  const [said, crlf] = await Promise.all([
+    git(['check-attr', '-z', '--stdin', ...asked], names.join('\0')),
+    git(['config', '--get', 'core.autocrlf']),
+  ]);
+  const of = new Map<string, Record<string, string>>();
+  const parts = said.bytes.toString().split('\0');
+  for (let i = 0; i + 2 < parts.length; i += 3)
+    of.set(parts[i]!, { ...of.get(parts[i]!), [parts[i + 1]!]: parts[i + 2]! });
+  const set = (v?: string) => !!v && v !== 'unspecified' && v !== 'unset';
+  return new Map(
+    names.map((n): [string, Kept] => {
+      const a = of.get(n);
+      if (!a || set(a.filter) || set(a.ident) || set(a['working-tree-encoding'])) return [n, 'git'];
+      if (a.text === 'unset') return [n, 'raw'];
+      if (a.text === 'auto') return [n, 'auto'];
+      if (set(a.text) || set(a.eol)) return [n, 'lf'];
+      return [n, /^(true|input|yes|on|1)$/i.test(crlf.text) ? 'auto' : 'raw'];
+    }),
+  );
+}
+const unix = (b: Buffer) =>
+  b.includes('\r\n') ? Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1') : b;
+const windows = (b: Buffer) => Buffer.from(b.toString('latin1').replace(/\r?\n/g, '\r\n'), 'latin1');
+/** As git tells text from the rest, at the start of a file. */
+const binary = (b: Buffer) => b.subarray(0, 8000).includes(0);
+
+type Grafted = { entries: Entry[]; files: PrFile[]; left: PrLeft[]; own: Record<string, Own> };
+
+/** Writes objects with one git: their names, in order. */
+async function writeAll(git: Git, list: Buffer[]): Promise<string[]> {
+  if (!list.length) return [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-pr-'));
+  try {
+    const files = list.map((b, i) => {
+      const f = path.join(dir, String(i));
+      fs.writeFileSync(f, b);
+      return f;
+    });
+    const r = await git(['hash-object', '-w', '--no-filters', '--stdin-paths'], `${files.join('\n')}\n`);
+    const ids = r.text.split(/\r?\n/).filter(Boolean);
+    if (!r.ok || ids.length !== list.length) throw new AiError(500, 'pr_failed', { output: '' });
+    return ids;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /** The work on top of a commit: its new tree's entries, and what they are for the person. */
 async function graft(
@@ -228,89 +326,130 @@ async function graft(
   prefix: string,
   work: Work,
   target: string,
-  saved: SavedPull | null,
-): Promise<{ entries: Entry[]; files: PrFile[]; left: PrLeft[]; whole: Record<string, string> }> {
+  from: string,
+  saved: Pushed | null,
+): Promise<Grafted> {
   const entries: Entry[] = [];
   const files: PrFile[] = [];
-  const whole: Record<string, string> = {};
-  const left: PrLeft[] = work.skipped.map((p) => ({ path: p, reason: 'deleted' }));
-  // files the pull request changed that the same working copy no longer does: the AI took them back
-  const back =
-    saved && saved.run && saved.run === work.run
-      ? Object.keys(saved.whole).filter((p) => !work.changed.includes(p))
-      : [];
-  const paths = [...work.files.map((f) => prefix + f.path), ...back.map((p) => prefix + p)];
-  const [now, ours, from, skipped] = await Promise.all([
+  const own: Record<string, Own> = { ...saved?.own };
+  const left: PrLeft[] = [...work.skipped];
+  // files this same working copy had changed alone, and no longer does: the AI took them back
+  const back = Object.keys(own).filter(
+    (p) => !!work.run && own[p]!.run === work.run && !work.changed.includes(p) && !work.files.some((f) => f.path === p),
+  );
+  const full = (p: string) => prefix + p;
+  const paths = [...work.files.map((f) => f.path), ...back].map(full);
+  // a folder of a new file can be a file, a link or a submodule there: never replaced
+  const folders = new Set(
+    paths.flatMap((p) => p.split('/').flatMap((_, i, all) => (i ? [all.slice(0, i).join('/')] : []))),
+  );
+  const [now, start, above, ignoring, held] = await Promise.all([
     filesAt(git, target, paths),
-    // what is no longer there (git cleans up what no branch holds) is as if never known
-    saved
-      ? git(
-          ['cat-file', '--batch'],
-          Object.values(saved.whole)
-            .map((id) => `${id}\n`)
-            .join(''),
-        ).then((r) => contents(r.bytes))
-      : new Map<string, Buffer>(),
-    saved ? filesAt(git, saved.from, paths) : new Map<string, Tree>(),
+    from === target ? null : filesAt(git, from, paths),
+    listAt(git, target, [...folders]),
     git(['check-ignore', '-z', '--stdin'], paths.join('\0')),
+    objects(git, [...new Set(Object.values(own).flatMap((o) => [o.blob, o.on, o.start].filter((x) => x !== null)))]),
   ]);
-  const lately = (p: string) => ours.get(saved?.whole[p] ?? '') ?? null;
-  const ignored = new Set(skipped.bytes.toString().split('\0'));
-  /** As git stores it: line endings and filters, as for a commit. */
-  const store = async (full: string, b: Buffer) => {
-    const id = (await git(['hash-object', '-w', '--stdin', `--path=${full}`], b)).text;
-    const bytes = id ? contents((await git(['cat-file', '--batch'], `${id}\n`)).bytes).get(id) : undefined;
-    if (!bytes) throw new AiError(500, 'pr_failed', { output: '' });
-    return bytes;
+  const begun = start ?? now;
+  const taken = [...above].filter(([, e]) => e[0] !== '040000').map(([name]) => `${name}/`);
+  const ignored = new Set(ignoring.bytes.toString().split('\0'));
+  // objects are written together at the end: starting git for each would take minutes on Windows
+  const wanted: Buffer[] = [];
+  const write = (b: Buffer) => wanted.push(b) - 1;
+  const kept = await howKept(git, paths);
+  /** As git stores them: line endings and filters, as for a commit. */
+  const stored = async (name: string, steps: Step[], there: Buffer | null): Promise<Step[]> => {
+    const how = kept.get(name) ?? 'git';
+    // a file kept with Windows line endings stays so, unless .gitattributes says otherwise, as git does
+    const crlf = !!there && !binary(there) && there.includes('\r\n');
+    const one = async (b: Buffer | null) => {
+      if (!b || how === 'raw') return b;
+      if (how === 'auto') return binary(b) ? b : crlf ? windows(b) : unix(b);
+      if (how === 'lf') return unix(b);
+      const id = (await git(['hash-object', '-w', '--stdin', `--path=${name}`], b)).text;
+      const bytes = id ? (await objects(git, [id])).get(id) : undefined;
+      if (!bytes) throw new AiError(500, 'pr_failed', { output: '' });
+      return bytes;
+    };
+    const out: Step[] = [];
+    for (const s of steps) out.push({ before: await one(s.before), after: await one(s.after) });
+    return out;
   };
-  const write = async (b: Buffer) => {
-    const id = (await git(['hash-object', '-w', '--stdin', '--no-filters'], b)).text;
-    if (!id) throw new AiError(500, 'pr_failed', { output: '' });
-    return id;
-  };
+  const putting: { full: string; mode: string; blob: number | null }[] = [];
+  const keeping: [string, { blob: number; on: number | null; start: number | null; run: string | null }][] = [];
 
   await each(work.files, async (f) => {
-    const full = prefix + f.path;
-    const t = now.get(full)!;
-    if (t.mode && !t.mode.startsWith('100')) return void left.push({ path: f.path, reason: 'mixed' }); // a link, a submodule
-    if (!t.mode && ignored.has(full)) return void left.push({ path: f.path, reason: 'ignored' });
-    const steps: Step[] = [];
-    for (const s of f.steps)
-      steps.push({ before: s.before && (await store(full, s.before)), after: s.after && (await store(full, s.after)) });
-    let next: Buffer | PrLeft['reason'] | null = null;
-    if (saved) {
-      // what this conversation now holds, against what it last put there, onto what is there: so a second
-      // change to the same lines is not taken for a clash with the first
-      const all = await bring(from.get(full)!.was, steps);
-      const mine = lately(f.path);
-      if (typeof all !== 'string' && mine) {
-        next = t.was ? ((await merged(t.was, mine, all)) ?? 'mixed') : 'missing';
-        if (typeof next !== 'string') whole[f.path] = await write(all);
-      }
+    const name = full(f.path);
+    const t = now.get(name)!;
+    const leave = (reason: PrLeft['reason']) => void left.push({ path: f.path, reason });
+    // a link, a submodule or a folder, there or above it
+    if ((t.mode && !t.mode.startsWith('100')) || taken.some((d) => name.startsWith(d))) return leave('mixed');
+    if (!t.mode && ignored.has(name)) return leave('ignored');
+    const steps = await stored(name, f.steps, t.was ?? begun.get(name)!.was);
+    const first = steps[0]!.before;
+    const mine = own[f.path];
+    const read = (id: string | null) => (id ? (held.get(id) ?? null) : null);
+    // git may have cleaned up what no branch holds: then as if never known
+    const known = !!mine && [mine.blob, mine.on, mine.start].every((id) => id === null || held.has(id));
+    let was = known ? read(mine.blob) : begun.get(name)!.was;
+    // steps that start where the last ones did hold them: the same work, further on
+    let on = known ? (same(first, read(mine.start)) ? read(mine.on) : was) : was;
+    let next = await bring(on, steps);
+    if (typeof next === 'string' && !known) {
+      // it does not fit where the pull request started, but may where it is now
+      on = was = t.was;
+      next = await bring(on, steps);
     }
-    next ??= await bring(t.was, steps);
-    if (typeof next === 'string') return void left.push({ path: f.path, reason: next });
-    whole[f.path] ??= await write(next);
-    if (same(t.was, next)) return; // there already
-    entries.push({ full, mode: t.mode ?? (f.executable ? '100755' : '100644'), blob: await write(next) });
+    if (typeof next === 'string') return leave(next);
+    const put = await onto(t.was, was, next);
+    if (typeof put === 'string') return leave(put);
+    keeping.push([
+      f.path,
+      {
+        blob: write(next),
+        on: on && write(on),
+        start: first && write(first),
+        run: f.copy ? work.run : null,
+      },
+    ]);
+    if (same(t.was, put)) return; // there already
+    putting.push({ full: name, mode: t.mode ?? (f.executable ? '100755' : '100644'), blob: write(put) });
     files.push({ path: f.path, kind: t.was ? 'changed' : 'added' });
   });
   for (const p of back) {
-    const full = prefix + p;
-    const t = now.get(full)!;
-    const start = from.get(full)!;
-    if (same(t.was, start.was)) continue;
-    // someone else changed it there since: theirs stays
-    if (!t.was || !same(t.was, lately(p))) {
-      left.push({ path: p, reason: 'mixed' });
-      continue;
+    const name = full(p);
+    const t = now.get(name)!;
+    const mine = own[p]!;
+    const [was, on] = [mine.blob, mine.on].map((id) => (id ? (held.get(id) ?? null) : null)) as [
+      Buffer | null,
+      Buffer | null,
+    ];
+    /** What stays the conversation's: the version it had before this working copy, if any. */
+    const settle = () => {
+      if (mine.on) own[p] = { blob: mine.on, on: mine.on, start: mine.on, run: null };
+      else delete own[p];
+    };
+    if (same(t.was, on)) settle();
+    else if (!t.was || !was || (mine.on && !on)) left.push({ path: p, reason: 'mixed' });
+    else {
+      // back to what it was before this conversation, what others changed there kept
+      const put = on ? await onto(t.was, was, on) : same(t.was, was) ? null : 'mixed';
+      if (typeof put === 'string') left.push({ path: p, reason: put });
+      else {
+        putting.push(put ? { full: name, mode: t.mode!, blob: write(put) } : { full: name, mode: '0', blob: null });
+        files.push({ path: p, kind: 'reverted' });
+        settle();
+      }
     }
-    if (start.id) entries.push({ full, mode: start.mode!, blob: start.id });
-    else entries.push({ full, mode: '0', blob: EMPTY });
-    files.push({ path: p, kind: 'reverted' });
+  }
+  const ids = await writeAll(git, wanted);
+  for (const e of putting) entries.push({ ...e, blob: e.blob === null ? NONE : ids[e.blob]! });
+  for (const [p, o] of keeping) {
+    const id = (i: number | null) => (i === null ? null : ids[i]!);
+    own[p] = { blob: id(o.blob), on: id(o.on), start: id(o.start), run: o.run };
   }
   const order = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1);
-  return { entries, files: files.sort(order), left: left.sort(order), whole };
+  return { entries, files: files.sort(order), left: left.sort(order), own };
 }
 
 /** The commit, made of objects alone: no hook of a commit runs, no file is written in the folder. */
@@ -323,7 +462,11 @@ async function commitOn(git: Git, parent: string, entries: Entry[], message: str
       (await git(['read-tree', parent], undefined, own)).ok &&
       (await git(['update-index', '-z', '--index-info'], lines, own)).ok;
     const tree = ready ? (await git(['write-tree'], undefined, own)).text : '';
-    if (!tree) throw new AiError(500, 'pr_failed', { output: '' });
+    // nothing else than what was shown, whatever git made of it
+    const how = ['-r', '-z', '--no-renames', '--name-only'];
+    const changed = tree ? (await git(['diff-tree', ...how, parent, tree])).bytes.toString().split('\0') : [];
+    const names = new Set(entries.map((e) => e.full));
+    if (!tree || changed.some((f) => f && !names.has(f))) throw new AiError(500, 'pr_failed', { output: '' });
     // signed when the person's commits are
     const sign = (await git(['config', '--type=bool', '--get', 'commit.gpgsign'])).text === 'true' ? ['-S'] : [];
     const made = await git(['commit-tree', ...sign, tree, '-p', parent, '-F', '-'], `${message.trim()}\n`);
@@ -347,8 +490,8 @@ export function branchName(title: string, cid: string): string {
   return `sinopis/${slug.length > 2 ? slug : cid.slice(0, 8)}`;
 }
 
-async function freeBranch(top: string, a: Access, wanted: string): Promise<string> {
-  const r = await reach(top, a, ['ls-remote', addressOf(a.repo), `refs/heads/${wanted}`, `refs/heads/${wanted}-*`]);
+async function freeBranch(top: string, a: Access, url: string, wanted: string): Promise<string> {
+  const r = await reach(top, a, url, ['ls-remote', url, `refs/heads/${wanted}`, `refs/heads/${wanted}-*`]);
   if (!r.ok) throw new AiError(502, 'pr_offline', { output: r.out });
   const taken = new Set([...r.out.matchAll(/refs\/heads\/(\S+)/g)].map((m) => m[1]!));
   let name = wanted;
@@ -356,7 +499,14 @@ async function freeBranch(top: string, a: Access, wanted: string): Promise<strin
   return name;
 }
 
-export type PrRequest = { cid: string; title: string; work: Work; saved: SavedPull | null };
+export type PrRequest = {
+  cid: string;
+  title: string;
+  work: Work;
+  saved: SavedPull | null;
+  /** The push before, when no one knows how it ended. */
+  tried?: TriedPull | null;
+};
 
 /** Everything a pull request needs, read afresh from GitHub: the plan the person sees, and what makes it. */
 async function prepare(gh: Github, root: string, req: PrRequest, base?: string) {
@@ -368,52 +518,105 @@ async function prepare(gh: Github, root: string, req: PrRequest, base?: string) 
   ]);
   if (!author.ok || !committer.ok) throw new AiError(409, 'commit_no_identity');
   const a = await gh.access(at.repo);
-  // the one the conversation has, while it is open and in this repository
-  let saved = req.saved && req.saved.fullName.toLowerCase() === a.fullName.toLowerCase() ? req.saved : null;
-  const state = saved ? await gh.read(a, saved.number) : null;
+  const url = gh.address(a.repo);
+  // the pin gives way to a rule of the person's for this very address, which would send it elsewhere
+  const rules = await git(['config', '-z', '--get-regexp', '^url\\..*\\.(push)?insteadof$']);
+  if (
+    rules.bytes
+      .toString()
+      .split('\0')
+      .some((r) => r.slice(r.indexOf('\n') + 1) === url)
+  )
+    throw new AiError(409, 'pr_address_rule');
+  const branchAt = (name: string) => fetchBranch(at.top, at.remote, a, url, name);
+  const here = (p: Pushed) =>
+    p.repo.host === a.repo.host &&
+    (p.repoId && a.id ? p.repoId === a.id : p.fullName.toLowerCase() === a.fullName.toLowerCase());
+
+  // the one the conversation has, while it is open; or one a lost answer left unknown
+  let saved: SavedPull | null = null;
   let target: string | null = null;
-  if (saved && state?.state === 'open') {
-    target = await fetchBranch(at.top, at.remote, a, saved.branch);
+  /** A branch we pushed that has no pull request: used again. */
+  let orphan: { branch: string; head: string } | null = null;
+  if (req.saved && here(req.saved)) {
+    const state = await gh.read(a, req.saved.number);
+    if (state?.state === 'open' && state.branch === req.saved.branch) {
+      target = await branchAt(state.branch);
+      if (target) saved = { ...req.saved, ...state };
+    }
   }
-  if (!target) saved = null;
+  if (req.tried && here(req.tried)) {
+    const { branch, head } = req.tried;
+    if (saved?.branch === branch) {
+      // an update that may have arrived: when the branch holds it, it is ours
+      const got = (await git(['merge-base', '--is-ancestor', head, target!])).ok;
+      if (got) saved = { ...saved, ...req.tried };
+    } else if ((await branchAt(branch)) === head) {
+      const state = await gh.find(a, branch, head);
+      if (state) [saved, target] = [{ ...req.tried, ...state }, head];
+      else if (!saved) orphan = { branch, head };
+    }
+  }
 
   let into = saved?.base ?? base ?? '';
-  const bases = [...new Set([at.branch, a.defaultBranch].filter(Boolean))];
+  const bases = [...new Set([into, at.branch, a.defaultBranch].filter(Boolean))];
   let from = saved?.from ?? null;
   if (!saved) {
     if (into && !(await validBranch(git, into))) throw new AiError(400, 'pr_no_base');
     // the person's branch when GitHub has it, or the repository's own
     for (const b of into ? [into] : bases) {
-      from = await fetchBranch(at.top, at.remote, a, b);
+      from = await branchAt(b);
       into = b;
       if (from) break;
     }
     if (!from) throw new AiError(409, 'pr_no_base');
     target = from;
   }
-  const { entries, files, left, whole } = await graft(git, at.prefix, req.work, target!, saved);
+  const g = await graft(git, at.prefix, req.work, target!, from!, saved);
   const ahead = Number((await git(['rev-list', '--count', `${from}..HEAD`])).text) || 0;
-  return { at, git, a, saved, state, into, bases, from: from!, target: target!, entries, files, left, whole, ahead };
+  const branch = saved?.branch ?? orphan?.branch ?? (await freeBranch(at.top, a, url, branchName(req.title, req.cid)));
+  const sent = g.entries.map((e) => `${e.mode} ${e.blob} ${e.full}`).sort();
+  const where = [a.repo.host, a.fullName, a.private, a.account, into, saved?.number ?? 0];
+  const print = crypto
+    .createHash('sha256')
+    .update(JSON.stringify([where, sent]))
+    .digest('hex');
+  return {
+    at,
+    git,
+    a,
+    url,
+    saved,
+    orphan,
+    into,
+    bases,
+    from: from!,
+    target: target!,
+    branch,
+    ahead,
+    print,
+    branchAt,
+    ...g,
+  };
 }
 
 export async function pullPlan(gh: Github, root: string, req: PrRequest, base?: string): Promise<PrPlan> {
   const p = await prepare(gh, root, req, base);
   // the branches offered are those GitHub has
   const bases: string[] = [];
-  for (const b of p.saved ? [p.into] : p.bases)
-    if (b === p.into || (await fetchBranch(p.at.top, p.at.remote, p.a, b))) bases.push(b);
-  if (!bases.includes(p.into)) bases.unshift(p.into);
+  for (const b of p.saved ? [p.into] : p.bases) if (b === p.into || (await p.branchAt(b))) bases.push(b);
   return {
-    repo: p.a.fullName,
+    repo: p.a.repo.host === 'github.com' ? p.a.fullName : `${p.a.repo.host}/${p.a.fullName}`,
     private: p.a.private,
     account: p.a.account,
     base: p.into,
     bases,
-    branch: p.saved?.branch ?? (await freeBranch(p.at.top, p.a, branchName(req.title, req.cid))),
+    branch: p.branch,
     update: p.saved ? { number: p.saved.number, url: p.saved.url } : null,
     files: p.files,
     left: p.left,
     ahead: p.ahead,
+    print: p.print,
   };
 }
 
@@ -421,75 +624,61 @@ export async function pullPlan(gh: Github, root: string, req: PrRequest, base?: 
 const busy = new Set<string>();
 
 /**
- * Pushes the work and opens the pull request, or adds to the one that is open. `shown`: the plan the person
- * agreed to; refused when it is no longer that one (another repository, account, base or list of files).
+ * Pushes the work and opens the pull request, or adds to the one that is open. `base` and `print` are the
+ * plan's the person agreed to: refused when anything in it is no longer so. `keep` is told of the push before it
+ * leaves, so a lost answer is found again, and null when it is known not to have arrived.
  */
 export async function pullRequest(
   gh: Github,
   root: string,
   req: PrRequest,
-  asked: {
-    title: string;
-    body: string;
-    draft: boolean;
-    shown: Pick<PrPlan, 'repo' | 'account' | 'base' | 'update'> & { files: string[] };
-  },
+  asked: { title: string; body: string; draft: boolean; base: string; print: string },
   log: Log,
+  keep: (tried: TriedPull | null) => void = () => {},
 ): Promise<SavedPull> {
   const title = asked.title.trim();
   if (!title || title.length > MAX_TITLE || /[\r\n]/.test(title) || asked.body.length > MAX_BODY)
     throw new AiError(400, 'pr_text');
-  if (busy.has(root)) throw new AiError(409, 'commit_busy');
+  if (busy.has(root)) throw new AiError(409, 'pr_busy');
   busy.add(root);
   try {
     log('step prepare');
-    const p = await prepare(gh, root, req, asked.shown.base);
-    const names = p.files.map((f) => f.path);
-    const { shown } = asked;
-    const other =
-      p.a.fullName !== shown.repo ||
-      p.a.account !== shown.account ||
-      p.into !== shown.base ||
-      (p.saved?.number ?? 0) !== (shown.update?.number ?? 0) ||
-      names.length !== shown.files.length ||
-      names.some((f) => !shown.files.includes(f));
-    if (other) throw new AiError(409, 'commit_changed');
-    if (!names.length) throw new AiError(409, 'pr_nothing');
-    const hash = await commitOn(p.git, p.target, p.entries, p.saved ? title : `${title}\n\n${asked.body}`);
-    const branch = p.saved?.branch ?? (await freeBranch(p.at.top, p.a, branchName(req.title, req.cid)));
-    const url = addressOf(p.a.repo);
-    log(`step push ${branch}`);
-    // a lease on what was read: a new branch must not be there, an open one must not have moved. Never a force:
-    // the commit is on top of what is there
-    const lease = `--force-with-lease=refs/heads/${branch}:${p.saved ? p.target : ''}`;
-    const pushed = await reach(p.at.top, p.a, ['push', lease, url, `${hash}:refs/heads/${branch}`], log);
-    if (!pushed.ok) {
-      const moved = /stale info|fetch first|non-fast-forward/.test(pushed.out);
-      throw new AiError(409, moved ? 'pr_moved' : 'pr_push_failed', { output: pushed.out });
+    const p = await prepare(gh, root, req, asked.base || undefined);
+    if (p.print !== asked.print) throw new AiError(409, 'commit_changed');
+    if (!p.files.length) throw new AiError(409, 'pr_nothing');
+    const head = await commitOn(p.git, p.target, p.entries, p.saved ? title : `${title}\n\n${asked.body}`);
+    const pushed: Pushed = {
+      ...{ repo: p.a.repo, repoId: p.a.id, fullName: p.a.fullName, account: p.a.account },
+      ...{ branch: p.branch, base: p.into, head, from: p.from, own: p.own },
+    };
+    keep(pushed);
+    log(`step push ${p.branch}`);
+    const ref = `refs/heads/${p.branch}`;
+    // a lease on what was read: a new branch must not be there, an open one must not have moved since. What it
+    // replaces is only ever a commit of ours that no pull request has
+    const lease = (id: string) => `--force-with-lease=${ref}:${id}`;
+    const only = ['--no-follow-tags', '--recurse-submodules=no'];
+    const over = p.saved ? p.target : (p.orphan?.head ?? '');
+    const push = await reach(p.at.top, p.a, p.url, ['push', ...only, lease(over), p.url, `${head}:${ref}`], log);
+    if (!push.ok) {
+      const moved = /stale info|fetch first|non-fast-forward/.test(push.out);
+      // refused, by a hook or by GitHub, is not there; a connection cut midway is not known
+      if (moved || /\[(remote )?rejected\]|pre-push|hook/i.test(push.out)) keep(req.tried ?? null);
+      throw new AiError(409, moved ? 'pr_moved' : 'pr_push_failed', { output: push.out });
     }
-    await p.git(['update-ref', `refs/remotes/${p.at.remote}/${branch}`, hash]);
-    const keep = { repo: p.a.repo, fullName: p.a.fullName, account: p.a.account, head: hash, from: p.from };
-    if (p.saved)
-      return {
-        ...p.saved,
-        ...p.state!,
-        ...keep,
-        whole: { ...p.saved.whole, ...p.whole },
-        run: req.work.run,
-      };
+    await p.git(['update-ref', `refs/remotes/${p.at.remote}/${p.branch}`, head]);
+    if (p.saved) return { ...p.saved, ...pushed, sha: head };
     log('step open');
     try {
-      const made = await gh.open(p.a, { branch, base: p.into, title, body: asked.body, draft: asked.draft });
-      return { ...made, ...keep, whole: p.whole, run: req.work.run };
+      const words = { title, body: asked.body, draft: asked.draft };
+      const made = await gh.open(p.a, { ...words, branch: p.branch, base: p.into, sha: head });
+      return { ...made, ...pushed };
     } catch (e) {
-      // GitHub said no: the branch just made goes, while it is still ours. When no one knows, it stays
-      if (e instanceof AiError && e.code === 'pr_refused' && !(e.details as { unsure?: boolean }).unsure)
-        await reach(p.at.top, p.a, [
-          'push',
-          `--force-with-lease=refs/heads/${branch}:${hash}`,
-          url,
-          `:refs/heads/${branch}`,
-        ]);
+      // GitHub said no: the branch just made goes, while it is still ours
+      if (e instanceof AiError && e.code === 'pr_refused') {
+        const gone = await reach(p.at.top, p.a, p.url, ['push', ...only, lease(head), p.url, `:${ref}`]);
+        if (gone.ok) keep(null);
+      }
       throw e;
     }
   } finally {

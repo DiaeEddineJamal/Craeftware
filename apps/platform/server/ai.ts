@@ -36,7 +36,7 @@ export type Change = {
   kind: 'added' | 'changed' | 'deleted';
   /** Whether Apply may write it (the code tab's rules); else why not. */
   allowed: boolean;
-  reason?: 'file_core' | 'file_forbidden' | 'file_new_outside_custom' | 'file_delete';
+  reason?: 'file_core' | 'file_forbidden' | 'file_new_outside_custom' | 'file_delete' | 'file_link';
   diff: string;
 };
 
@@ -1283,6 +1283,18 @@ export function createAi(
     return { files: counted.length, added: sum(0), removed: sum(1), diff: out.slice(start) };
   }
 
+  /** Whether a file of a copy is not a plain one inside it: a link, or anything under a linked folder. */
+  const linked = (copy: string, file: string): boolean => {
+    try {
+      const at = path.join(copy, file);
+      if (!fs.lstatSync(at).isFile()) return true;
+      const rel = path.relative(fs.realpathSync.native(copy), fs.realpathSync.native(at));
+      return rel.startsWith('..') || path.isAbsolute(rel);
+    } catch {
+      return true;
+    }
+  };
+
   /** The content of a file in a copy, to tell whether it is as the setup command left it (D135). */
   const hashOf = (file: string): string | null => {
     try {
@@ -1322,6 +1334,8 @@ export function createAi(
       let reason: Change['reason'];
       if (kind === 'deleted') reason = 'file_delete';
       else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
+      // a link the AI made or changed, or a file behind one: reading it would take what is outside the project
+      else if (linked(copy, file)) reason = 'file_link';
       // the Atelier may change the whole project (D116); a core file is applied with a warning: an upgrade replaces it
       const core = isReadOnly(root, file);
       return {
@@ -2331,7 +2345,13 @@ export function createAi(
         });
       return {
         files,
-        skipped: run.changes.filter((c) => c.kind === 'deleted').map((c) => c.path),
+        skipped: run.changes.flatMap((c): { path: string; reason: 'deleted' | 'link' }[] =>
+          c.reason === 'file_delete'
+            ? [{ path: c.path, reason: 'deleted' }]
+            : c.reason === 'file_link'
+              ? [{ path: c.path, reason: 'link' }]
+              : [],
+        ),
         changed: run.changes.map((c) => c.path),
       };
     },
