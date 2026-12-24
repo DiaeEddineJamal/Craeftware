@@ -53,6 +53,10 @@ export interface AttachmentUploadProps {
   playingId?: string;
   /** Called with an audio item when its play or pause button is pressed. */
   onAudioToggle?: (item: AttachmentUploadItem) => void;
+  /** What a click on the dropzone does, in place of the file picker, which then has a button of its own. */
+  onBrowse?: () => void;
+  /** That button's words. */
+  fileLabel?: string;
   /** File types the picker allows, as in the input `accept` attribute. */
   accept?: string;
   /** Allows picking or dropping more than 1 file at a time. Default: true */
@@ -87,6 +91,8 @@ export function AttachmentUpload({
   onRetry,
   playingId,
   onAudioToggle,
+  onBrowse,
+  fileLabel,
   accept,
   multiple = true,
   maxFiles = 12,
@@ -303,7 +309,7 @@ export function AttachmentUpload({
           animate={reduce ? undefined : { scale: dragging ? 1.006 : 1 }}
           whileTap={reduce ? undefined : { scale: 0.995 }}
           transition={SPRING_PRESS}
-          onClick={() => inputRef.current?.click()}
+          onClick={() => (onBrowse ? onBrowse() : inputRef.current?.click())}
           onDragEnter={(event) => {
             if (disabled || maxReached) return;
             event.preventDefault();
@@ -365,6 +371,17 @@ export function AttachmentUpload({
               : (description ?? t('description', { size: formatMaxSize(maxFileSize, locale) }))}
           </span>
         </motion.button>
+
+        {onBrowse && fileLabel ? (
+          <button
+            type="button"
+            disabled={disabled || maxReached}
+            onClick={() => inputRef.current?.click()}
+            className="mx-auto mt-2 block rounded-sm text-xs text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-55"
+          >
+            {fileLabel}
+          </button>
+        ) : null}
 
         {items.length > 0 ? (
           <section className="mt-8" aria-labelledby={`${inputId}-attachments`}>

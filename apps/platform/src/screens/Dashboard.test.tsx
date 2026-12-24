@@ -169,6 +169,28 @@ describe('the home dashboard', () => {
     expect(calls).not.toContain('POST /api/projects/scratch');
   });
 
+  it('chooses a folder with the system’s own window from the big box; a .zip has its link, or is dropped', async () => {
+    const calls = mount({
+      'GET /api/projects': () => [200, []],
+      'POST /api/system/pick-folder': () => [200, { path: 'D:\\work\\shop' }],
+    });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Import an existing project' }))[0]!);
+    const box = await screen.findByRole('button', { name: /^Choose the project’s folder/ });
+    const files = vi.spyOn(HTMLInputElement.prototype, 'click');
+    fireEvent.click(box);
+    const field = screen.getByLabelText<HTMLInputElement>('GitHub link, or folder on this computer');
+    await waitFor(() => expect(field.value).toBe('D:\\work\\shop'));
+    // no file window, which can only go into folders
+    expect(files).not.toHaveBeenCalled();
+    await waitFor(() => expect(box).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a .zip' }));
+    expect(files).toHaveBeenCalledTimes(1);
+    files.mockRestore();
+    fireEvent.drop(box, { dataTransfer: { files: [new File([''], 'shop')] } });
+    expect(await screen.findByText('Drop a .zip. For a folder, click and choose it.')).toBeTruthy();
+    expect(calls.filter((c) => c.includes('upload'))).toEqual([]);
+  });
+
   it('clones a GitHub link, says why when it cannot, and opens what was cloned (D182)', async () => {
     vi.stubGlobal('EventSource', FakeSource);
     const calls = mount({

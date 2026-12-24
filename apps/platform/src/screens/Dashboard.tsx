@@ -3,7 +3,7 @@
  * its core and its health. Only what is real (DECISIONS.md D47): "last deploy" waits for the DevOps
  * hand-off (phase 9).
  */
-import { ArrowCircleUp, DotsThree, FolderOpen, FolderPlus, Globe, Plus, SquaresFour } from '@phosphor-icons/react';
+import { ArrowCircleUp, DotsThree, FolderPlus, Globe, Plus, SquaresFour } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { DistortionWave } from 'distortion-waves';
@@ -597,6 +597,18 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
       void offerImport(p.id, projectHome(p));
     },
   });
+  const browse = () => {
+    setBrowsing(true);
+    browseFolder(t('add_project'), isFolder ? path.trim() : undefined)
+      .then((f) => {
+        if (!f) return;
+        setPath(f);
+        setCloneError(null);
+        add.reset();
+      })
+      .catch((e) => toast.error(t(errorKey(e))))
+      .finally(() => setBrowsing(false));
+  };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className={importing ? 'sm:max-w-xl' : undefined}>
@@ -617,7 +629,8 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
               <DialogTitle>{t('add_project')}</DialogTitle>
               <DialogDescription>{t('add_project_lead')}</DialogDescription>
             </DialogHeader>
-            {/* beUI's attachment upload (D108): a project's .zip, an export of FrescoKit or a plain one */}
+            {/* beUI's attachment upload (D108): a click chooses the project's folder, with the system's own window
+                (D111, D114); a .zip is dropped, or chosen by the link under it */}
             <AttachmentUpload
               accept=".zip,application/zip,application/x-zip-compressed"
               multiple={false}
@@ -627,12 +640,20 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
               description={t('upload_project_lead')}
               value={items}
               onValueChange={setItems}
-              onFilesAdded={(_added, files) => files[0] && send(files[0])}
+              onBrowse={browse}
+              fileLabel={t('upload_zip')}
+              onFilesAdded={(_added, files) => {
+                if (!files[0]) return;
+                if (/\.zip$/i.test(files[0].name)) return send(files[0]);
+                // a folder dropped: a page is not told where it is
+                setItems([]);
+                toast.error(t('upload_not_zip'));
+              }}
               onRetry={(item) => item.file && send(item.file)}
               onFilesRejected={(_files, reason) =>
                 toast.error(t(reason === 'too-large' ? 'upload_too_large' : 'upload_one'))
               }
-              disabled={job.running || busy}
+              disabled={job.running || busy || browsing}
             />
             {job.running ? (
               <p className="truncate font-mono text-xs text-muted-foreground" dir="ltr" role="status">
@@ -646,11 +667,10 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="project-path">{t('import_where')}</Label>
-              <div className="flex items-start gap-2">
+              <div>
                 <Input
                   id="project-path"
                   dir="ltr"
-                  className="flex-1"
                   value={path}
                   placeholder="https://github.com/…"
                   spellCheck={false}
@@ -662,29 +682,6 @@ function AddProject({ open, onClose }: { open: boolean; onClose(): void }) {
                   }}
                   error={cloneError ? t(cloneError) : add.error ? t(errorKey(add.error)) : undefined}
                 />
-                {/* the system's own folder picker, in the desktop app and in a browser (D111, D114) */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8"
-                  disabled={browsing || busy}
-                  onClick={() => {
-                    setBrowsing(true);
-                    browseFolder(t('add_project'), path.trim() || undefined)
-                      .then((f) => {
-                        if (!f) return;
-                        setPath(f);
-                        setCloneError(null);
-                        add.reset();
-                      })
-                      .catch((e) => toast.error(t(errorKey(e))))
-                      .finally(() => setBrowsing(false));
-                  }}
-                >
-                  {browsing ? <Spinner size={14} /> : <FolderOpen />}
-                  {t('browse')}
-                </Button>
               </div>
             </div>
             {cloneError && why.length ? (

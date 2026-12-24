@@ -124,7 +124,7 @@ export function pickFolderHere(title: string, start?: string): Promise<string | 
     new Promise<string | null | undefined>((resolve) => {
       const child = spawn(cmd, args, { env, windowsHide: true });
       let out = '';
-      child.stdout.on('data', (d) => (out += d));
+      child.stdout.setEncoding('utf8').on('data', (d) => (out += d));
       child.on('error', () => resolve(undefined));
       child.on('close', (code) => resolve(code === 0 && out.trim() ? out.trim() : null));
     });
@@ -137,12 +137,34 @@ export function pickFolderHere(title: string, start?: string): Promise<string | 
         'Add-Type -AssemblyName System.Windows.Forms',
         // an owner on top, so the dialog opens in front of the browser
         '$owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false }',
-        '$d = New-Object System.Windows.Forms.FolderBrowserDialog',
-        '$d.Description = $env:FK_PICK_TITLE',
-        '$d.ShowNewFolderButton = $true',
-        'if ($env:FK_PICK_START -and (Test-Path $env:FK_PICK_START)) { $d.SelectedPath = $env:FK_PICK_START }',
-        'if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.SelectedPath) }',
-      ].join('; '),
+        '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false',
+        '$start = if ($env:FK_PICK_START -and (Test-Path -LiteralPath $env:FK_PICK_START)) { $env:FK_PICK_START } else { "" }',
+        // the window of File Explorer, whose button is "Select Folder": .NET Framework has it for files alone, and
+        // this one option makes it choose folders
+        'try {',
+        '$d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = $env:FK_PICK_TITLE; InitialDirectory = $start; CheckFileExists = $false; AddExtension = $false }',
+        '$any = [Reflection.BindingFlags]"Instance,Public,NonPublic"',
+        '$of = [System.Windows.Forms.FileDialog]',
+        '$native = $of.Assembly.GetType("System.Windows.Forms.FileDialogNative+IFileDialog")',
+        '$item = $of.Assembly.GetType("System.Windows.Forms.FileDialogNative+IShellItem")',
+        '$path = [Enum]::ToObject($of.Assembly.GetType("System.Windows.Forms.FileDialogNative+SIGDN"), [uint32]2147844096)',
+        '$w = $d.GetType().GetMethod("CreateVistaDialog", $any).Invoke($d, @())',
+        '[void]$of.GetMethod("OnBeforeVistaDialog", $any).Invoke($d, @($w))',
+        '$o = [uint32]$of.GetMethod("GetOptions", $any).Invoke($d, @()) -bor 0x60',
+        '$fos = $native.GetMethod("SetOptions").GetParameters()[0].ParameterType',
+        '[void]$native.GetMethod("SetOptions").Invoke($w, @([Enum]::ToObject($fos, $o)))',
+        '} catch { $w = $null }',
+        'if ($w) {',
+        'if ($native.GetMethod("Show").Invoke($w, @($owner.Handle)) -eq 0) {',
+        '$r = [object[]]@($null)',
+        '[void]$native.GetMethod("GetResult").Invoke($w, $r)',
+        '$n = [object[]]@($path, $null)',
+        '[void]$item.GetMethod("GetDisplayName").Invoke($r[0], $n)',
+        '[Console]::Out.Write($n[1]) }',
+        '} else {',
+        '$d = New-Object System.Windows.Forms.FolderBrowserDialog -Property @{ Description = $env:FK_PICK_TITLE; SelectedPath = $start }',
+        'if ($d.ShowDialog($owner) -eq "OK") { [Console]::Out.Write($d.SelectedPath) } }',
+      ].join('\n'),
     ]);
   if (process.platform === 'darwin')
     return run('osascript', ['-e', 'POSIX path of (choose folder with prompt (system attribute "FK_PICK_TITLE"))']);
