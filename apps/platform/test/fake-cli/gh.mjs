@@ -14,7 +14,7 @@ const after = (name) => args[args.indexOf(name) + 1];
 /** A pull request as GitHub tells it: its last commit is its branch's, now. */
 const shown = (p) => {
   const r = spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${p.head.ref}`], { cwd: state.hub });
-  return { ...p, head: { ...p.head, sha: String(r.stdout).trim() } };
+  return { ...p, head: { ...p.head, sha: p.head.sha ?? String(r.stdout).trim() } };
 };
 const refuse = (status, message, errors) => {
   process.stdout.write(JSON.stringify({ message, errors, status: String(status) }));
@@ -60,6 +60,12 @@ else if (args[0] === 'api') {
       permissions: { push: !!who.push },
     });
   else if (method === 'POST') {
+    if (state.first) {
+      // someone opened it just before
+      state.pulls.push({ ...state.first, head: { ref: body.head }, base: { ref: body.base } });
+      save();
+      refuse(422, 'Validation Failed', [{ message: 'A pull request already exists' }]);
+    }
     if (state.refuse) refuse(422, 'Validation Failed', [{ message: state.refuse }]);
     const pull = {
       number: state.pulls.length + 7,
@@ -81,7 +87,7 @@ else if (args[0] === 'api') {
     show(shown(pull));
   } else if (rest.startsWith('pulls?')) {
     const head = decodeURIComponent(/head=([^&]+)/.exec(rest)[1]).split(':')[1];
-    show(state.pulls.filter((p) => p.head.ref === head && p.state === 'open').map(shown));
+    show(state.pulls.filter((p) => p.head.ref === head).map(shown));
   } else {
     const pull = state.pulls.find((p) => p.number === Number(rest.split('/')[1]));
     if (pull) show(shown(pull));

@@ -2319,9 +2319,9 @@ export const messages = {
     ar: 'خارج طلب الدمج',
   },
   pr_left_mixed: {
-    fr: 'Modifié aussi sur GitHub, aux mêmes endroits.',
-    en: 'Also changed on GitHub, in the same places.',
-    ar: 'عُدّل أيضًا على GitHub في المواضع نفسها.',
+    fr: 'Ne s’accorde pas avec la version de GitHub : les mêmes lignes y ont changé, ou vous les avez modifiées sans les envoyer.',
+    en: 'Does not fit GitHub’s version: the same lines changed there, or you changed them and have not pushed them.',
+    ar: 'لا يتوافق مع نسخة GitHub: تغيّرت الأسطر نفسها هناك، أو عدّلتها دون إرسالها.',
   },
   pr_left_missing: {
     fr: 'Ce fichier n’est pas sur GitHub : envoyez d’abord vos commits.',

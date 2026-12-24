@@ -5,8 +5,10 @@
  * line by line, as Apply and Commit do; what cannot be is left out by name. Once open, the conversation's later
  * changes go to the same pull request, above whatever others pushed to it.
  *
- * For that, the conversation keeps its own version of each file it changed (`Own`), apart from what others did
- * there: an update is the difference between its version then and now, brought onto what the branch holds.
+ * What it should hold of a file is made again each time: the file as it was when the conversation first sent it,
+ * then every change of the AI that still stands, from its Applies and the copy that waits. An update is the
+ * difference between that and what was sent last, brought onto what the branch holds: so what the AI took back or
+ * the person undid goes, and what others put there stays.
  */
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -19,24 +21,24 @@ import { contents, each, envOf, gitIn, merged, table } from './commit.js';
 import { parseRemote, without, type Access, type Github, type PullState, type Repo } from './github.js';
 import type { Log } from './jobs.js';
 
-/** A file as the AI changed it, one step after the other (an Apply, then what came since). */
-export type Step = { before: Buffer | null; after: Buffer | null };
+/** One change of a file by the AI, from its working copy's start to what it left; `id`: the Apply it was in. */
+export type Step = { before: Buffer | null; after: Buffer | null; id?: string };
 export type Work = {
-  /** `copy`: changed in the waiting working copy alone, not by an Apply. */
-  files: { path: string; steps: Step[]; executable?: boolean; copy: boolean }[];
+  /** Every change of the conversation that stands, in order: its Applies, then the copy that waits. */
+  files: { path: string; steps: Step[]; executable?: boolean }[];
   /** Changes the pull request does not take, by name. */
-  skipped: { path: string; reason: 'deleted' | 'link' }[];
-  /** The working copy that waits, and every file changed there: one it no longer changes went back. */
-  run: string | null;
-  changed: string[];
+  skipped: { path: string; reason: 'deleted' | 'link' | 'changed' }[];
+  /** Files left as the pull request has them: changed in the copy and not chosen, or no longer known. */
+  held: string[];
+  /** The Applies that were committed: on GitHub already once their commit is. */
+  commits: { id: string; hash: string; files: string[] }[];
 };
 /**
- * The conversation's version of a file, as git objects (null: no such file): what it holds, what its steps were
- * brought onto, and where those steps started. Steps that start from the same place hold the earlier ones, so
- * they are brought onto the same content again; others go on from the version there was.
+ * The conversation's side of a file it sent, as git objects: what it last put there, the content its changes were
+ * brought onto the first time (null: no such file), and the Applies that content held already.
  */
-type Own = { blob: string | null; on: string | null; start: string | null; run: string | null };
-/** Its pull request once pushed: the commit, the base it started from, and its version of each file. */
+type Own = { blob: string; on: string | null; out: string[] };
+/** Its pull request once pushed: the commit, the base it started from, and its side of each file. */
 type Pushed = {
   repo: Repo;
   repoId: number;
@@ -128,7 +130,8 @@ export const sshHost = (alias: string) =>
 const signedIn = (a: Access, url: string) => ({
   args: [
     ...['-c', `url.${url}.insteadOf=${url}`, '-c', `url.${url}.pushInsteadOf=${url}`],
-    ...['-c', `credential.https://${a.repo.host}.helper=`],
+    // asked before anything else, so a .netrc of the computer does not answer for another account
+    ...['-c', 'http.proactiveAuth=basic', '-c', `credential.https://${a.repo.host}.helper=`],
     '-c',
     `credential.https://${a.repo.host}.helper=!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$(gh auth token --hostname "$SINOPIS_GH_HOST" --user "$SINOPIS_GH_USER" || gh auth token --hostname "$SINOPIS_GH_HOST")"; }; f`,
   ],
@@ -257,9 +260,9 @@ async function bring(at: Buffer | null, steps: Step[]): Promise<Buffer | PrLeft[
   for (const s of steps.slice(done + 1)) {
     if (!s.after) return 'changed';
     if (!s.before) {
-      // a new file: nothing may be there
-      if (at) return 'mixed';
-      at = s.after;
+      // a new file: nothing may be there, unless it was put there before and the AI went on from it
+      if (at && s === steps.at(-1)) return 'mixed';
+      at ??= s.after;
     } else if (!at) return 'missing';
     else {
       const next = await merged(at, s.before, s.after);
@@ -333,45 +336,50 @@ async function graft(
   prefix: string,
   work: Work,
   target: string,
-  from: string,
-  saved: Pushed | null,
+  sent: Record<string, Own>,
 ): Promise<Grafted> {
-  const entries: Entry[] = [];
+  const own = { ...sent };
   const files: PrFile[] = [];
-  const own: Record<string, Own> = { ...saved?.own };
   const left: PrLeft[] = [...work.skipped];
-  // files this same working copy had changed alone, and no longer does: the AI took them back
-  const back = Object.keys(own).filter(
-    (p) => !!work.run && own[p]!.run === work.run && !work.changed.includes(p) && !work.files.some((f) => f.path === p),
-  );
+  const held = new Set(work.held);
+  const list = [
+    ...work.files.filter((f) => !(held.has(f.path) && own[f.path])),
+    // sent before, and no change of it stands any more: taken back, or undone
+    ...Object.keys(own)
+      .filter((p) => !held.has(p) && !work.files.some((f) => f.path === p))
+      .map((p) => ({ path: p, steps: [] as Step[], executable: false })),
+  ];
   const full = (p: string) => prefix + p;
-  const paths = [...work.files.map((f) => f.path), ...back].map(full);
+  const paths = list.map((f) => full(f.path));
   // a folder of a new file can be a file, a link or a submodule there: never replaced
   const folders = new Set(
     paths.flatMap((p) => p.split('/').flatMap((_, i, all) => (i ? [all.slice(0, i).join('/')] : []))),
   );
-  const [now, start, above, ignoring, held] = await Promise.all([
+  const [now, above, ignoring, kept, objs, there] = await Promise.all([
     filesAt(git, target, paths),
-    from === target ? null : filesAt(git, from, paths),
     listAt(git, target, [...folders]),
     git(['check-ignore', '-z', '--stdin'], paths.join('\0')),
-    objects(git, [...new Set(Object.values(own).flatMap((o) => [o.blob, o.on, o.start].filter((x) => x !== null)))]),
+    howKept(git, paths),
+    objects(git, [...new Set(Object.values(own).flatMap((o) => [o.blob, o.on].filter((x) => x !== null)))]),
+    each(work.commits, async (c) => ((await git(['merge-base', '--is-ancestor', c.hash, target])).ok ? c : null)),
   ]);
-  const begun = start ?? now;
   const taken = [...above].filter(([, e]) => e[0] !== '040000').map(([name]) => `${name}/`);
   const ignored = new Set(ignoring.bytes.toString().split('\0'));
   // objects are written together at the end: starting git for each would take minutes on Windows
   const wanted: Buffer[] = [];
   const write = (b: Buffer) => wanted.push(b) - 1;
-  const kept = await howKept(git, paths);
   /** As git stores them: line endings and filters, as for a commit. */
-  const stored = async (name: string, steps: Step[], there: Buffer | null): Promise<Step[]> => {
+  const stored = async (name: string, steps: Step[], on: Buffer | null): Promise<Step[]> => {
     const how = kept.get(name) ?? 'git';
-    // a file kept with Windows line endings stays so, unless .gitattributes says otherwise, as git does
-    const crlf = !!there && !binary(there) && there.includes('\r\n');
+    const ends = (b: Buffer | null, x: string) => (b && !binary(b) ? b.toString('latin1').split(x).length - 1 : 0);
+    const crlf = ends(on, '\r\n');
+    // git leaves a file that already has Windows line endings as it is in the folder
+    if (how === 'raw' || (how === 'auto' && crlf && steps[0]?.before && same(on, steps[0].before))) return steps;
+    // brought onto one that has them from another start: the way most of its lines are
+    const mostly = crlf * 2 > ends(on, '\n');
     const one = async (b: Buffer | null) => {
-      if (!b || how === 'raw') return b;
-      if (how === 'auto') return binary(b) ? b : crlf ? windows(b) : unix(b);
+      if (!b) return b;
+      if (how === 'auto') return binary(b) ? b : mostly ? windows(b) : unix(b);
       if (how === 'lf') return unix(b);
       const id = (await git(['hash-object', '-w', '--stdin', `--path=${name}`], b)).text;
       const bytes = id ? (await objects(git, [id])).get(id) : undefined;
@@ -379,82 +387,48 @@ async function graft(
       return bytes;
     };
     const out: Step[] = [];
-    for (const s of steps) out.push({ before: await one(s.before), after: await one(s.after) });
+    for (const s of steps) out.push({ ...s, before: await one(s.before), after: await one(s.after) });
     return out;
   };
   const putting: { full: string; mode: string; blob: number | null }[] = [];
-  const keeping: [string, { blob: number; on: number | null; start: number | null; run: string | null }][] = [];
+  const keeping: { path: string; blob: number; on: number | null; out: string[] }[] = [];
 
-  await each(work.files, async (f) => {
+  await each(list, async (f) => {
     const name = full(f.path);
     const t = now.get(name)!;
     const leave = (reason: PrLeft['reason']) => void left.push({ path: f.path, reason });
     // a link, a submodule or a folder, there or above it
     if ((t.mode && !t.mode.startsWith('100')) || taken.some((d) => name.startsWith(d))) return leave('mixed');
     if (!t.mode && ignored.has(name)) return leave('ignored');
-    const steps = await stored(name, f.steps, t.was ?? begun.get(name)!.was);
-    const first = steps[0]!.before;
+    // git may have cleaned up what no branch holds: then as if never sent
     const mine = own[f.path];
-    const read = (id: string | null) => (id ? (held.get(id) ?? null) : null);
-    // git may have cleaned up what no branch holds: then as if never known
-    const known = !!mine && [mine.blob, mine.on, mine.start].every((id) => id === null || held.has(id));
-    let was = known ? read(mine.blob) : begun.get(name)!.was;
-    // steps that start where the last ones did hold them: the same work, further on
-    let on = known ? (same(first, read(mine.start)) ? read(mine.on) : was) : was;
-    let next = await bring(on, steps);
-    if (typeof next === 'string' && !known) {
-      // it does not fit where the pull request started, but may where it is now
-      on = was = t.was;
-      next = await bring(on, steps);
-    }
+    const known = mine && objs.has(mine.blob) && (!mine.on || objs.has(mine.on)) ? mine : null;
+    const on = known ? (known.on ? objs.get(known.on)! : null) : t.was;
+    const was = known ? objs.get(known.blob)! : t.was;
+    // Applies whose commit was on GitHub from the start are in that content already
+    const out = known?.out ?? there.flatMap((c) => (c?.files.includes(f.path) ? [c.id] : []));
+    const steps = await stored(
+      name,
+      f.steps.filter((x) => !x.id || !out.includes(x.id)),
+      on,
+    );
+    if (!steps.length && !known) return mine && leave('mixed');
+    // nothing of it stands any more: as it was before the conversation
+    const next = steps.length ? await bring(on, steps) : on;
     if (typeof next === 'string') return leave(next);
-    const put = await onto(t.was, was, next);
+    if (known && same(was, next)) return;
+    const put = next ? await onto(t.was, was, next) : same(t.was, was) || !t.was ? null : 'mixed';
     if (typeof put === 'string') return leave(put);
-    keeping.push([
-      f.path,
-      {
-        blob: write(next),
-        on: on && write(on),
-        start: first && write(first),
-        run: f.copy ? work.run : null,
-      },
-    ]);
+    if (steps.length) keeping.push({ path: f.path, blob: write(next!), on: on && write(on), out });
+    else delete own[f.path];
     if (same(t.was, put)) return; // there already
-    putting.push({ full: name, mode: t.mode ?? (f.executable ? '100755' : '100644'), blob: write(put) });
-    files.push({ path: f.path, kind: t.was ? 'changed' : 'added' });
+    const mode = t.mode ?? (f.executable ? '100755' : '100644');
+    putting.push(put ? { full: name, mode, blob: write(put) } : { full: name, mode: '0', blob: null });
+    files.push({ path: f.path, kind: !steps.length ? 'reverted' : t.was ? 'changed' : 'added' });
   });
-  for (const p of back) {
-    const name = full(p);
-    const t = now.get(name)!;
-    const mine = own[p]!;
-    const [was, on] = [mine.blob, mine.on].map((id) => (id ? (held.get(id) ?? null) : null)) as [
-      Buffer | null,
-      Buffer | null,
-    ];
-    /** What stays the conversation's: the version it had before this working copy, if any. */
-    const settle = () => {
-      if (mine.on) own[p] = { blob: mine.on, on: mine.on, start: mine.on, run: null };
-      else delete own[p];
-    };
-    if (same(t.was, on)) settle();
-    else if (!t.was || !was || (mine.on && !on)) left.push({ path: p, reason: 'mixed' });
-    else {
-      // back to what it was before this conversation, what others changed there kept
-      const put = on ? await onto(t.was, was, on) : same(t.was, was) ? null : 'mixed';
-      if (typeof put === 'string') left.push({ path: p, reason: put });
-      else {
-        putting.push(put ? { full: name, mode: t.mode!, blob: write(put) } : { full: name, mode: '0', blob: null });
-        files.push({ path: p, kind: 'reverted' });
-        settle();
-      }
-    }
-  }
   const ids = await writeAll(git, wanted);
-  for (const e of putting) entries.push({ ...e, blob: e.blob === null ? NONE : ids[e.blob]! });
-  for (const [p, o] of keeping) {
-    const id = (i: number | null) => (i === null ? null : ids[i]!);
-    own[p] = { blob: id(o.blob), on: id(o.on), start: id(o.start), run: o.run };
-  }
+  const entries = putting.map((e) => ({ ...e, blob: e.blob === null ? NONE : ids[e.blob]! }));
+  for (const k of keeping) own[k.path] = { blob: ids[k.blob]!, on: k.on === null ? null : ids[k.on]!, out: k.out };
   const order = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1);
   return { entries, files: files.sort(order), left: left.sort(order), own };
 }
@@ -515,8 +489,11 @@ export type PrRequest = {
   tried?: TriedPull | null;
 };
 
+/** Told of the pull request a lost answer left unknown, once it is found again. */
+type Found = (pull: SavedPull) => void;
+
 /** Everything a pull request needs, read afresh from GitHub: the plan the person sees, and what makes it. */
-async function prepare(gh: Github, root: string, req: PrRequest, base?: string) {
+async function prepare(gh: Github, root: string, req: PrRequest, found: Found, base?: string) {
   const at = await home(root);
   const git = gitIn(at.top);
   const [author, committer] = await Promise.all([
@@ -543,6 +520,8 @@ async function prepare(gh: Github, root: string, req: PrRequest, base?: string) 
   // the one the conversation has, while it is open; or one a lost answer left unknown
   let saved: SavedPull | null = null;
   let target: string | null = null;
+  /** One that was merged: the next goes on from it, into the same branch. */
+  let landed: SavedPull | null = null;
   /** A branch we pushed that has no pull request: used again. */
   let orphan: { branch: string; head: string } | null = null;
   if (req.saved && here(req.saved)) {
@@ -550,18 +529,27 @@ async function prepare(gh: Github, root: string, req: PrRequest, base?: string) 
     if (state?.state === 'open' && state.branch === req.saved.branch) {
       target = await branchAt(state.branch);
       if (target) saved = { ...req.saved, ...state };
-    }
+    } else if (state?.state === 'merged') landed = req.saved;
   }
   if (req.tried && here(req.tried)) {
     const { branch, head } = req.tried;
-    if (saved?.branch === branch) {
-      // an update that may have arrived: when the branch holds it, it is ours
-      const got = (await git(['merge-base', '--is-ancestor', head, target!])).ok;
-      if (got) saved = { ...saved, ...req.tried };
-    } else if ((await branchAt(branch)) === head) {
-      const state = await gh.find(a, branch, head);
-      if (state) [saved, target] = [{ ...req.tried, ...state }, head];
-      else if (!saved) orphan = { branch, head };
+    const tip = saved?.branch === branch ? target : await branchAt(branch);
+    // it arrived when the branch holds it, whatever others put on top since
+    if (tip && (await git(['merge-base', '--is-ancestor', head, tip])).ok) {
+      if (saved?.branch === branch) {
+        saved = { ...saved, ...req.tried };
+        found(saved);
+      } else if (!saved) {
+        const list = await gh.ofBranch(a, branch);
+        const one = list.find((p) => p.state === 'open') ?? list.find((p) => p.state === 'merged' && p.sha === tip);
+        if (one?.state === 'open') {
+          [saved, target] = [{ ...req.tried, ...one }, tip];
+          found(saved);
+        } else if (one) landed = { ...req.tried, ...one };
+        // our commit alone, which no pull request has or had: only then can it be replaced
+        else if (tip === head && req.saved?.branch !== branch && !list.some((p) => p.sha === tip))
+          orphan = { branch, head };
+      }
     }
   }
 
@@ -579,14 +567,15 @@ async function prepare(gh: Github, root: string, req: PrRequest, base?: string) 
     if (!from) throw new AiError(409, 'pr_no_base');
     target = from;
   }
-  const g = await graft(git, at.prefix, req.work, target!, from!, saved);
+  const sent = saved?.own ?? (landed?.base === into ? landed.own : {});
+  const g = await graft(git, at.prefix, req.work, target!, sent);
   const ahead = Number((await git(['rev-list', '--count', `${from}..HEAD`])).text) || 0;
   const branch = saved?.branch ?? orphan?.branch ?? (await freeBranch(at.top, a, url, branchName(req.title, req.cid)));
-  const sent = g.entries.map((e) => `${e.mode} ${e.blob} ${e.full}`).sort();
+  const all = g.entries.map((e) => `${e.mode} ${e.blob} ${e.full}`).sort();
   const where = [a.repo.host, a.fullName, a.private, a.account, into, saved?.number ?? 0];
   const print = crypto
     .createHash('sha256')
-    .update(JSON.stringify([where, sent]))
+    .update(JSON.stringify([where, all]))
     .digest('hex');
   return {
     at,
@@ -607,8 +596,14 @@ async function prepare(gh: Github, root: string, req: PrRequest, base?: string) 
   };
 }
 
-export async function pullPlan(gh: Github, root: string, req: PrRequest, base?: string): Promise<PrPlan> {
-  const p = await prepare(gh, root, req, base);
+export async function pullPlan(
+  gh: Github,
+  root: string,
+  req: PrRequest,
+  base?: string,
+  found: Found = () => {},
+): Promise<PrPlan> {
+  const p = await prepare(gh, root, req, found, base);
   // the branches offered are those GitHub has
   const bases: string[] = [];
   for (const b of p.saved ? [p.into] : p.bases) if (b === p.into || (await p.branchAt(b))) bases.push(b);
@@ -633,7 +628,7 @@ const busy = new Set<string>();
 /**
  * Pushes the work and opens the pull request, or adds to the one that is open. `base` and `print` are the
  * plan's the person agreed to: refused when anything in it is no longer so. `keep` is told of the push before it
- * leaves, so a lost answer is found again, and null when it is known not to have arrived.
+ * leaves, so a lost answer is found again, and null when it is known not to have arrived; `found`, of one that was.
  */
 export async function pullRequest(
   gh: Github,
@@ -642,6 +637,7 @@ export async function pullRequest(
   asked: { title: string; body: string; draft: boolean; base: string; print: string },
   log: Log,
   keep: (tried: TriedPull | null) => void = () => {},
+  found: Found = () => {},
 ): Promise<SavedPull> {
   const title = asked.title.trim();
   if (!title || title.length > MAX_TITLE || /[\r\n]/.test(title) || asked.body.length > MAX_BODY)
@@ -650,7 +646,7 @@ export async function pullRequest(
   busy.add(root);
   try {
     log('step prepare');
-    const p = await prepare(gh, root, req, asked.base || undefined);
+    const p = await prepare(gh, root, req, found, asked.base || undefined);
     if (p.print !== asked.print) throw new AiError(409, 'commit_changed');
     if (!p.files.length) throw new AiError(409, 'pr_nothing');
     const head = await commitOn(p.git, p.target, p.entries, p.saved ? title : `${title}\n\n${asked.body}`);
@@ -668,17 +664,20 @@ export async function pullRequest(
     const over = p.saved ? p.target : (p.orphan?.head ?? '');
     const push = await reach(p.at.top, p.a, p.url, ['push', ...only, lease(over), p.url, `${head}:${ref}`], log);
     if (!push.ok) {
-      const moved = /stale info|fetch first|non-fast-forward/.test(push.out);
-      // refused, by a hook or by GitHub, is not there; a connection cut midway is not known
-      if (moved || /\[(remote )?rejected\]|pre-push|hook/i.test(push.out)) keep(req.tried ?? null);
-      throw new AiError(409, moved ? 'pr_moved' : 'pr_push_failed', { output: push.out });
+      // whether it arrived is asked, not read from what was printed; when no one answers, it stays unknown
+      const tip = await p.branchAt(p.branch).catch(() => undefined);
+      if (tip !== undefined && tip !== head) keep(null);
+      if (tip !== head) {
+        const moved = /stale info|fetch first|non-fast-forward/.test(push.out);
+        throw new AiError(409, moved ? 'pr_moved' : 'pr_push_failed', { output: push.out });
+      }
     }
     await p.git(['update-ref', `refs/remotes/${p.at.remote}/${p.branch}`, head]);
     if (p.saved) return { ...p.saved, ...pushed, sha: head };
     log('step open');
     try {
       const words = { title, body: asked.body, draft: asked.draft };
-      const made = await gh.open(p.a, { ...words, branch: p.branch, base: p.into, sha: head });
+      const made = await gh.open(p.a, { ...words, branch: p.branch, base: p.into });
       return { ...made, ...pushed };
     } catch (e) {
       // GitHub said no: the branch just made goes, while it is still ours

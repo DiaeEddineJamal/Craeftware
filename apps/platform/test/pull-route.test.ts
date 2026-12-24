@@ -113,3 +113,25 @@ it('never follows a link out of the project: its content is not sent, nor applie
   expect(applied.sort()).toEqual(own);
   expect(fs.existsSync(path.join(root, 'shared'))).toBe(false);
 });
+
+it('holds every Apply of the conversation, sent or not, and not one that was undone', async () => {
+  const c = await p.conversation(pid);
+  const apply = async (prompt: string, file: string) => {
+    await c.ask(prompt);
+    await p.api(c.at('/apply'), { files: [file] });
+  };
+  const plan = async () => (await p.api(c.at('/pull/plan'), {})).body;
+  await apply('write into one.txt please', 'one.txt');
+  await apply('write into two.txt please', 'two.txt');
+  expect((await plan()).files.map((f: any) => f.path)).toEqual(['one.txt', 'two.txt']);
+  await p.api(c.at('/undo'), {});
+  const now = await plan();
+  expect(now.files.map((f: any) => f.path)).toEqual(['one.txt']);
+  // what it keeps for that never goes to the page
+  expect((await c.read()).applies).toBeUndefined();
+  // and goes with the conversation
+  const kept = path.join(p.home.dir, 'applies', pid, c.cid);
+  expect(fs.existsSync(kept)).toBe(true);
+  await p.api(c.at(), undefined, 'DELETE');
+  expect(fs.existsSync(kept)).toBe(false);
+});

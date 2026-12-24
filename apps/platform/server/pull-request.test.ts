@@ -15,6 +15,7 @@ import {
   pullRequest,
   type PrPlan,
   type TriedPull,
+  type Work,
   type PrRequest,
   type SavedPull,
   type Step,
@@ -51,26 +52,18 @@ const theirs = () => [
   git('for-each-ref', 'refs/heads'),
 ];
 
-const change = (p: string, ...steps: [string | null, string][]) => ({
+/** A file's changes, one after the other: before, after, and the Apply it was in. */
+const change = (p: string, ...steps: [string | null, string, string?][]) => ({
   path: p,
-  copy: true,
-  steps: steps.map(([b, a]): Step => ({ before: b === null ? null : Buffer.from(b), after: Buffer.from(a) })),
+  steps: steps.map(([b, a, id]): Step => ({ before: b === null ? null : Buffer.from(b), after: Buffer.from(a), id })),
 });
-/** Changed by an Apply, alone or before the copy's own change. */
-const applied = (p: string, ...steps: [string | null, string][]) => ({ ...change(p, ...steps), copy: false });
-const request = (
-  files: ReturnType<typeof change>[],
-  more: Partial<PrRequest> & { run?: string | null } = {},
-): PrRequest => ({
+/** Every change of the conversation that stands. */
+const request = (files: ReturnType<typeof change>[], more: Partial<PrRequest & Work> = {}): PrRequest => ({
   cid: 'c00000000001',
   title: 'Add a contact page',
-  saved: null,
-  work: {
-    ...{ files, skipped: [], run: more.run === undefined ? 'r1' : more.run },
-    changed: files.filter((f) => f.copy || f.steps.length > 1).map((f) => f.path),
-  },
-  ...(more.saved ? { saved: more.saved } : {}),
+  saved: more.saved ?? null,
   ...(more.tried ? { tried: more.tried } : {}),
+  work: { files, skipped: [], held: more.held ?? [], commits: more.commits ?? [] },
 });
 const agreed = ({ base, print }: PrPlan) => ({ base, print });
 async function open(req: PrRequest, more: { base?: string; draft?: boolean } = {}): Promise<SavedPull> {
@@ -280,10 +273,10 @@ describe('adding to it', () => {
     expect(await code(open({ ...next, saved: again }))).toBe('pr_nothing');
   });
 
-  it('goes on after an Apply, from another working copy, without taking back what it does not hold', async () => {
+  it('goes on from another working copy, and leaves alone what is changed there but not chosen', async () => {
     const pull = await open(request([change('a.txt', [text(), first]), change('n.txt', [null, 'n\n'])]));
-    const more = request([change('a.txt', [text(), first], [first, text({ 0: 'blue' })])], { saved: pull, run: 'r2' });
-    const again = await open(more);
+    const more = [change('a.txt', [text(), first], [first, text({ 0: 'blue' })])];
+    const again = await open(request(more, { saved: pull, held: ['n.txt'] }));
     expect(onHub('show', `${again.branch}:a.txt`)).toBe(text({ 0: 'blue' }).trimEnd());
     expect(onHub('show', `${again.branch}:n.txt`)).toBe('n');
   });
@@ -312,28 +305,73 @@ describe('nothing of anyone’s is lost', () => {
     at(other, 'push', '-q');
   };
 
-  it('of an Apply already sent, when the next one starts after it', async () => {
-    const [a, b, c] = [text({ 0: 'FIRST' }), text({ 0: 'FIRST', 8: 'SECOND' }), text({ 0: 'FIRST', 8: 'THIRD' })];
-    let pull = await open(request([applied('a.txt', [text(), a])], { run: null }));
-    // committed, then changed and applied again: the new steps start from the first Apply
-    pull = await open(request([applied('a.txt', [a, b])], { saved: pull, run: null }));
-    expect(hubFile(pull.branch, 'a.txt')).toBe(b.trimEnd());
-    pull = await open(request([change('a.txt', [a, c])], { saved: pull, run: 'r2' }));
-    expect(hubFile(pull.branch, 'a.txt')).toBe(c.trimEnd());
-    // two Applies without a commit: the steps start from the beginning again, over the same lines
-    pull = await open(request([applied('b.txt', [text(), text({ 0: 'red' })])], { saved: pull, run: null }));
-    pull = await open(request([applied('b.txt', [text(), text({ 0: 'green' })])], { saved: pull, run: null }));
-    expect(hubFile(pull.branch, 'b.txt')).toBe(text({ 0: 'green' }).trimEnd());
+  const file = (f: string, ...steps: Parameters<typeof change>[1][]) => change(f, ...steps);
+  it('of an Apply already sent, whatever the next one starts from', async () => {
+    const [red, both] = [text({ 0: 'red' }), text({ 0: 'red', 4: 'blue' })];
+    // one Apply, and a copy that goes on from it
+    let pull = await open(request([file('a.txt', [text(), red, 'r1'], [red, both, 'r2'])]));
+    // the copy puts its line back and changes another
+    const third = text({ 0: 'red', 8: 'END' });
+    pull = await open(request([file('a.txt', [text(), red, 'r1'], [red, third, 'r2'])], { saved: pull }));
+    expect(hubFile(pull.branch, 'a.txt')).toBe(third.trimEnd());
+    // the same line again, over what the person changed meanwhile and did not push
+    const mine = text({ 0: 'red', 6: 'PERSON', 8: 'END' });
+    const fourth = text({ 0: 'green', 6: 'PERSON', 8: 'END' });
+    const steps = [file('a.txt', [text(), red, 'r1'], [red, third, 'r2'], [mine, fourth, 'r3'])];
+    pull = await open(request(steps, { saved: pull }));
+    expect(hubFile(pull.branch, 'a.txt')).toBe(text({ 0: 'green', 8: 'END' }).trimEnd());
+    // the last two undone, then another change
+    const fifth = text({ 0: 'red', 2: 'NEW' });
+    pull = await open(request([file('a.txt', [text(), red, 'r1'], [red, fifth, 'r4'])], { saved: pull }));
+    expect(hubFile(pull.branch, 'a.txt')).toBe(fifth.trimEnd());
   });
 
-  it('of an Apply, when a working copy goes on beside it', async () => {
-    const files = [applied('a.txt', [text(), text({ 0: 'APPLIED' })]), change('n.txt', [null, 'n\n'])];
-    const pull = await open(request(files));
-    const again = await pullPlan(github(), root, request(files, { saved: pull }));
-    expect([again.files, again.left]).toEqual([[], []]);
-    // the Apply can no longer be undone, so it is not told of any more: it stays
-    const later = await open(request([change('n.txt', [null, 'm\n'])], { saved: pull }));
-    expect(hubFile(later.branch, 'a.txt')).toBe(text({ 0: 'APPLIED' }).trimEnd());
+  it('of the reviewers, when a change is taken back or undone', async () => {
+    let pull = await open(request([file('a.txt', [text(), text({ 0: 'AI' })]), file('n.txt', [null, 'n\n'])]));
+    review(pull.branch, 'a.txt', text({ 0: 'AI', 8: 'REVIEW' }));
+    const plan = await pullPlan(github(), root, request([], { saved: pull }));
+    expect(plan.files.map((f) => f.kind)).toEqual(['reverted', 'reverted']);
+    pull = await open(request([], { saved: pull }));
+    expect(hubFile(pull.branch, 'a.txt')).toBe(text({ 8: 'REVIEW' }).trimEnd());
+    expect(onHub('ls-tree', '--name-only', pull.branch)).toBe('a.txt\nb.txt');
+  });
+
+  it('once it is merged: the next one holds what is new alone', async () => {
+    const red = text({ 0: 'red' });
+    const steps = (...more: [string | null, string][]) => [
+      file('a.txt', [text(), red], ...more),
+      file('n.txt', [null, 'n\n']),
+    ];
+    const pull = await open(request(steps()));
+    review(pull.branch, 'n.txt', 'n\nREVIEW\n');
+    onHub('update-ref', 'refs/heads/main', onHub('rev-parse', pull.branch));
+    world({
+      pulls: [{ ...world().pulls[0], state: 'closed', merged_at: 'x', head: { ref: pull.branch, sha: pull.head } }],
+    });
+    expect((await pullPlan(github(), root, request(steps(), { saved: pull }))).files).toEqual([]);
+    const next = await open(request(steps([red, text({ 0: 'green' })]), { saved: pull }));
+    expect(next.number).toBe(8);
+    expect(onHub('diff', '--name-only', 'main', next.branch)).toBe('a.txt');
+    expect(hubFile(next.branch, 'a.txt')).toBe(text({ 0: 'green' }).trimEnd());
+    expect(hubFile(next.branch, 'n.txt')).toBe('n\nREVIEW');
+  });
+
+  it('in Applies the person committed and pushed before', async () => {
+    const red = text({ 0: 'red' });
+    fs.writeFileSync(path.join(root, 'a.txt'), red);
+    git('commit', '-qam', 'the first Apply');
+    const hash = git('rev-parse', 'HEAD');
+    // and someone changed the same line since
+    fs.writeFileSync(path.join(root, 'a.txt'), text({ 0: 'SINCE' }));
+    git('commit', '-qam', 'since');
+    git('push', '-q', hub, 'main');
+    const both = [text({ 0: 'SINCE' }), text({ 0: 'SINCE', 8: 'AI' })] as [string, string];
+    const req = request([file('a.txt', [text(), red, 'r1'], [...both, 'r2'])], {
+      commits: [{ id: 'r1', hash, files: ['a.txt'] }],
+    });
+    const pull = await open(req);
+    expect(hubFile(pull.branch, 'a.txt')).toBe(both[1].trimEnd());
+    expect((await pullPlan(github(), root, { ...req, saved: pull })).files).toEqual([]);
   });
 
   it('of a reviewer, in a file the conversation had not touched', async () => {
@@ -407,11 +445,59 @@ describe('a lost answer', () => {
     expect(await open(next)).toMatchObject({ number: 7, branch: 'sinopis/add-a-contact-page' });
   });
 
+  /** A first try whose answer is lost; what the conversation keeps of it. */
+  const lose = async () => {
+    let tried: TriedPull | null = null;
+    world({ lost: 'long' });
+    const plan = agreed(await pullPlan(github(), root, req()));
+    const words = { title: 'T', body: '', draft: false };
+    const keep = (t: TriedPull | null) => (tried = t);
+    expect(await code(pullRequest(github(), root, req(), { ...words, ...plan }, () => {}, keep))).toBe('pr_unsure');
+    world({ lost: false, offline: false });
+    return tried as unknown as TriedPull;
+  };
+  const someone = (branch: string) => {
+    const other = fs.mkdtempSync(path.join(dir, 'someone-'));
+    at(dir, 'clone', '-q', '-b', branch, hub, other);
+    fs.writeFileSync(path.join(other, 'b.txt'), text({ 8: 'REVIEW' }));
+    at(other, '-c', 'user.name=O', '-c', 'user.email=o@o.test', 'commit', '-qam', 'review');
+    at(other, 'push', '-q');
+  };
+
+  it('is found though others pushed to it since, and told to the conversation at once', async () => {
+    const tried = await lose();
+    someone(tried.branch);
+    let known: SavedPull | null = null;
+    const plan = await pullPlan(github(), root, { ...req(), tried }, undefined, (p) => (known = p));
+    expect(plan).toMatchObject({ update: { number: 7 }, files: [], left: [] });
+    expect(known).toMatchObject({ number: 7, branch: tried.branch });
+  });
+
+  it('never gives its branch to another when its pull request was closed meanwhile', async () => {
+    const tried = await lose();
+    const sha = onHub('rev-parse', tried.branch);
+    world({ pulls: [{ ...world().pulls[0], state: 'closed', head: { ref: tried.branch, sha } }] });
+    const next = await open({ ...req(), tried });
+    expect(next).toMatchObject({ number: 8, branch: `${tried.branch}-2` });
+    expect(onHub('rev-parse', tried.branch)).toBe(sha);
+  });
+
+  it('does not take away the branch of one that was opened just before', async () => {
+    world({ first: { number: 9, html_url: 'u', state: 'open' } });
+    const pull = await open(req());
+    expect(pull.number).toBe(9);
+    expect(onHub('rev-parse', pull.branch)).toBe(pull.head);
+  });
+
   it('is not taken for an older pull request of the same branch', async () => {
     const pull = await open(req());
     onHub('update-ref', '-d', `refs/heads/${pull.branch}`);
-    world({ pulls: [{ ...world().pulls[0], state: 'closed', merged_at: 'x' }], refuse: 'No' });
-    expect(await code(open({ ...req(), saved: pull }))).toBe('pr_refused');
+    world({
+      pulls: [{ ...world().pulls[0], state: 'closed', merged_at: 'x', head: { ref: pull.branch, sha: pull.head } }],
+      refuse: 'No',
+    });
+    const more = [change('a.txt', [text(), text({ 0: 'AI' })]), change('b.txt', [text(), text({ 0: 'AI' })])];
+    expect(await code(open(request(more, { saved: pull })))).toBe('pr_refused');
     expect(onHub('for-each-ref', '--format=%(refname:short)')).toBe('main');
   });
 });
@@ -423,6 +509,17 @@ it('follows a repository that was renamed, and not another one of the same name'
   expect((await pullPlan(github(), root, req(pull))).update).toEqual({ number: 7, url: pull.url });
   world({ renamed: undefined, id: 2 });
   expect((await pullPlan(github(), root, req(pull))).update).toBeNull();
+});
+
+it('takes a file GitHub keeps with both line endings, as git would', async () => {
+  const mixed = text().replace('two\n', 'two\r\n');
+  file('m.txt', mixed);
+  git('add', 'm.txt');
+  git('commit', '-qm', 'm');
+  git('push', '-q', hub, 'main');
+  git('config', 'core.autocrlf', 'true');
+  const pull = await open(request([change('m.txt', [mixed, mixed.replace('five', 'FIVE')])]));
+  expect(onHub('diff', '--numstat', 'main', pull.branch)).toBe('1\t1\tm.txt');
 });
 
 it('takes a file GitHub keeps with Windows line endings, and hundreds of files at once', async () => {
@@ -440,6 +537,34 @@ it('takes a file GitHub keeps with Windows line endings, and hundreds of files a
   // read only: the names alone went over Windows' limit
   expect((await pullPlan(github(), root, request(many.slice(0, 700)))).files).toHaveLength(700);
 }, 120_000);
+
+it('asks GitHub whether a push arrived, whatever git and a hook printed', async () => {
+  fs.writeFileSync(path.join(root, '.git', 'hooks', 'pre-push'), '#!/bin/sh\necho "pre-push hook: ok"\n', {
+    mode: 0o755,
+  });
+  // the branch gets there, then the connection ends badly
+  const wire = path.join(dir, 'wire.sh').replace(/\\/g, '/');
+  const end = 'case "$1" in *receive-pack) exit 1;; esac';
+  fs.writeFileSync(wire, `#!/bin/sh\n"$1" "${hub.replace(/\\/g, '/')}"\n${end}\n`, { mode: 0o755 });
+  git('config', 'protocol.ext.allow', 'always');
+  const cut = () => createGithub({ command: [process.execPath, FAKE, state], address: () => `ext::sh ${wire} %S` });
+  const kept: (TriedPull | null)[] = [];
+  const lines: string[] = [];
+  const req = request([change('a.txt', [text(), text({ 0: 'AI' })])]);
+  const plan = agreed(await pullPlan(cut(), root, req));
+  const words = { title: 'T', body: '', draft: false };
+  const pull = await pullRequest(
+    cut(),
+    root,
+    req,
+    { ...words, ...plan },
+    (l) => lines.push(l),
+    (t) => kept.push(t),
+  );
+  expect(lines.join('\n')).toMatch(/fatal|error/);
+  expect(pull).toMatchObject({ number: 7, head: onHub('rev-parse', pull.branch) });
+  expect(kept).toHaveLength(1);
+});
 
 it('gives the project’s hook no token, and shows a line it cuts in two without one', async () => {
   const hook = path.join(root, '.git', 'hooks', 'pre-push');

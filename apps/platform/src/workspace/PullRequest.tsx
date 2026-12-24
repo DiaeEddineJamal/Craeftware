@@ -5,7 +5,7 @@
  */
 import { ArrowSquareOut, GitPullRequest, WarningCircle } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button, buttonClass, type ButtonProps } from '@frescokit/ui/button';
 import { Checkbox } from '@frescokit/ui/checkbox';
 import {
@@ -124,7 +124,15 @@ export function PullButton({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[38rem]">
-          <PullForm projectId={projectId} cid={cid} files={files} sending={sending} onClose={() => setOpen(false)} />
+          <PullForm
+            projectId={projectId}
+            cid={cid}
+            files={files}
+            sending={sending}
+            known={pull?.state === 'open'}
+            onFound={onDone}
+            onClose={() => setOpen(false)}
+          />
         </DialogContent>
       </Dialog>
     </>
@@ -151,7 +159,21 @@ export function PullCard({ pull }: { pull: Pull }) {
   );
 }
 
-function PullForm({ projectId, cid, files, sending, onClose }: Of & { sending: Sending; onClose(): void }) {
+function PullForm({
+  projectId,
+  cid,
+  files,
+  sending,
+  known,
+  onFound,
+  onClose,
+}: Of & {
+  sending: Sending;
+  /** The page knows of its open pull request; `onFound`: one whose answer was lost turned up. */
+  known: boolean;
+  onFound(): void;
+  onClose(): void;
+}) {
   const { t } = useI18n();
   const ids = { title: useId(), body: useId() };
   const { busy, step, error } = sending;
@@ -174,6 +196,14 @@ function PullForm({ projectId, cid, files, sending, onClose }: Of & { sending: S
     if (wrong) void refetch();
   }, [wrong, refetch]);
   const p = plan.data;
+  const turnedUp = !!p?.update && !known;
+  const tell = useRef(onFound);
+  useEffect(() => {
+    tell.current = onFound;
+  });
+  useEffect(() => {
+    if (turnedUp) tell.current();
+  }, [turnedUp]);
   // a base picked that has nothing to take, or that cannot be read, leaves the way back to the others
   const [bases, setBases] = useState<string[]>([]);
   if (p && p.bases.some((b) => !bases.includes(b))) setBases([...new Set([...bases, ...p.bases])]);
@@ -212,6 +242,17 @@ function PullForm({ projectId, cid, files, sending, onClose }: Of & { sending: S
         </div>
       ) : null}
       {problem ? <p className="text-pretty">{t(problem)}</p> : null}
+      {problem && p?.update ? (
+        <a
+          href={p.update.url}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={buttonClass('outline', 'sm', 'justify-self-start')}
+        >
+          {t('pr_open')}
+          <ArrowSquareOut />
+        </a>
+      ) : null}
       {why ? <Output text={why} /> : null}
       {bases.length && !p?.update && (p?.files.length || bases.length > 1) ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

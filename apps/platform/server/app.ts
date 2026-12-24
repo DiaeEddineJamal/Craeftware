@@ -68,9 +68,10 @@ import {
 import { createInstalls } from './installs.js';
 import { createJobs, run } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan } from './commit.js';
+import { createApplied, type Applied } from './applied.js';
 import { cloneRepo, repoOf } from './clone.js';
 import { createGithub, type GithubOptions } from './github.js';
-import { pullPlan, pullRequest, type PrRequest, type Work } from './pull-request.js';
+import { pullPlan, pullRequest, type PrRequest, type SavedPull, type Work } from './pull-request.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { describeSite, hookNames, siteBrand } from './describe.js';
 import {
@@ -224,6 +225,7 @@ export function createPlatform({
   const app = express();
   const jobs = createJobs();
   const github = createGithub(gh);
+  const applied = createApplied(home.dir);
   // Forge's own settings (D134), read live from platform.json: the CLIs' programs, data folders and limits
   const forgeGlobal = () => home.read().forge ?? {};
   /** The environment the CLIs are looked up and run with, their data folders from the settings. */
@@ -1448,7 +1450,7 @@ export function createPlatform({
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     const changes = c.run && settled ? ai.changesOf(c.run) : null;
     const live = running.get(`${pid}:${c.id}`);
-    const { sessions: _sessions, limited, pull, pulling: _pulling, ...shown } = c;
+    const { sessions: _sessions, limited, pull, pulling: _pulling, applies: _applies, ...shown } = c;
     return {
       ...shown,
       ...(pull
@@ -1584,6 +1586,7 @@ export function createPlatform({
     const c = conversations.remove(req.params.id!, req.params.cid!);
     unschedule(req.params.id!, req.params.cid!);
     fs.rmSync(turnsDir(req.params.id!, c.id), { recursive: true, force: true });
+    applied.forget(req.params.id!, c.id);
     // one at work is stopped first; its copy goes once it has ended (the turns route)
     if (live) {
       live.steps.length = 0;
@@ -2008,6 +2011,8 @@ export function createPlatform({
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     // checks still at work in the copy stop: it is about to go (D135)
     checking.get(`${pid}:${c.id}`)?.();
+    // the AI's own changes, before the copy goes: a pull request is made of them
+    const taken: Applied[] = ai.workOf(root, c.run, files).files;
     const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
     // this Apply can be undone; an earlier one no longer can (D129)
     if (c.undo) ai.dropUndo(c.undo.id);
@@ -2025,13 +2030,24 @@ export function createPlatform({
       try {
         writeIndex(root);
         // the project does not build without it, so it is committed with them (D148)
-        if (!out.applied.includes('custom/modules/index.ts'))
-          ai.alsoWrote(out.undo, { path: 'custom/modules/index.ts', before, after: now() });
+        if (!out.applied.includes('custom/modules/index.ts')) {
+          const also = { path: 'custom/modules/index.ts', before, after: now() };
+          ai.alsoWrote(out.undo, also);
+          taken.push(also);
+        }
       } catch {
         // a module file that is not valid JSON: the files are in the project, and can be undone
         unread = true;
       }
     }
+    try {
+      applied.add(pid, c.id, out.undo, taken);
+    } catch {
+      // no room left: the Apply is done, and a pull request will say what it no longer knows
+    }
+    conversations.amend(pid, c.id, (x) => {
+      x.applies = [...(x.applies ?? []), { id: out.undo, files: taken.map((f) => f.path) }];
+    });
     res.json({ ...out, ...(unread ? { unread } : {}) });
   });
   /** Undo the conversation's last Apply (D129): its files back as they were, if nothing changed them since. */
@@ -2042,9 +2058,10 @@ export function createPlatform({
     idle(pid, c.id);
     if (!c.undo) throw new AiError(404, 'ai_undo_none');
     const out = ai.undo(root, c.undo.id);
-    const turns = c.undo.turns;
+    const { id: undone, turns } = c.undo;
     conversations.update(pid, c.id, (x) => {
       x.undo = null;
+      x.applies = x.applies?.filter((a) => a.id !== undone);
       for (const t of x.turns) if (turns.includes(t.id)) t.undone = true;
     });
     if (entry(pid).kind !== 'scratch' && out.restored.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
@@ -2080,6 +2097,8 @@ export function createPlatform({
     if (conversations.has(pid, cid))
       conversations.amend(pid, cid, (x) => {
         if (x.undo?.id === undo.id) x.undo.commit = commit;
+        const of = x.applies?.find((a) => a.id === undo.id);
+        if (of) of.commit = { hash: commit.hash, files: commit.files };
       });
     res.json(commit);
   });
@@ -2097,38 +2116,58 @@ export function createPlatform({
     if (entry(pid).kind !== 'scratch' && chosen.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
       throw new AiError(409, 'pr_apply_first');
     const files = new Map<string, Work['files'][number]>();
-    const applied = c.undo && ai.canUndo(c.undo.id) ? c.undo : null;
-    for (const f of applied ? ai.appliedFiles(root, applied.id) : [])
-      files.set(f.path, { path: f.path, steps: [{ before: f.before, after: f.after }], copy: false });
-    const mine = waiting ? ai.workOf(root, waiting, chosen) : null;
-    for (const f of mine?.files ?? []) {
+    const add = (f: Applied, id: string) => {
       const steps = files.get(f.path)?.steps ?? [];
-      files.set(f.path, {
-        path: f.path,
-        steps: [...steps, { before: f.before, after: f.after }],
-        copy: !steps.length,
-        executable: f.executable,
-      });
+      const step = { before: f.before, after: f.after, id };
+      files.set(f.path, { path: f.path, steps: [...steps, step], executable: f.executable });
+    };
+    const lost: string[] = [];
+    for (const a of c.applies ?? []) {
+      const kept = applied.read(pid, cid, a.id);
+      if (kept) for (const f of kept) add(f, a.id);
+      else lost.push(...a.files);
     }
-    if (!files.size) throw new AiError(409, 'pr_nothing');
-    const turns = c.turns.filter((t) => t.outcome === 'pending' || t.kept || applied?.turns.includes(t.id));
+    // applied before they were kept: the last one, as Undo and Commit know it
+    if (c.undo && ai.canUndo(c.undo.id) && !c.applies?.some((a) => a.id === c.undo!.id))
+      for (const f of ai.appliedFiles(root, c.undo.id)) add(f, c.undo.id);
+    const mine = waiting ? ai.workOf(root, waiting, chosen) : null;
+    for (const f of mine?.files ?? []) add(f, waiting!);
+    if (!files.size && !lost.length && !c.pull) throw new AiError(409, 'pr_nothing');
+    for (const p of lost) files.delete(p);
+    const unknown = [...new Set(lost)].map((p) => ({ path: p, reason: 'changed' as const }));
+    // an update tells of what is new; the first tells of everything applied and still there
+    const fresh = (t: Turn) => t.outcome === 'pending' || t.kept || !!c.undo?.turns.includes(t.id);
+    const turns = c.turns.filter((t) => fresh(t) || (!c.pull && !!t.applied?.length && !t.undone));
     return {
       req: {
         cid,
         title: c.title,
-        work: { files: [...files.values()], skipped: mine?.skipped ?? [], changed: mine?.changed ?? [], run: waiting },
+        work: {
+          files: [...files.values()],
+          skipped: [...(mine?.skipped ?? []), ...unknown],
+          held: [...lost, ...(mine?.changed ?? []).filter((p) => !mine!.files.some((f) => f.path === p))],
+          commits: (c.applies ?? []).flatMap((a) => (a.commit ? [{ id: a.id, ...a.commit }] : [])),
+        },
         saved: c.pull ?? null,
         tried: c.pulling ?? null,
       },
       message: commitMessage(c.title, turns),
     };
   };
+  /** A pull request whose answer was lost, found again: the conversation knows it from then on. */
+  const foundPull = (pid: string, cid: string) => (pull: SavedPull) => {
+    if (conversations.has(pid, cid))
+      conversations.amend(pid, cid, (x) => {
+        x.pull = pull;
+        delete x.pulling;
+      });
+  };
   /** What the pull request would hold, where it would go and as whom; read from GitHub, nothing sent to it. */
   api.post('/projects/:id/conversations/:cid/pull/plan', async (req, res) => {
     const pid = req.params.id!;
     const { req: asked, message } = pullWork(pid, req.params.cid!, req.body);
     const base = typeof req.body?.base === 'string' && req.body.base ? req.body.base : undefined;
-    const plan = await pullPlan(github, projectRoot(pid), asked, base);
+    const plan = await pullPlan(github, projectRoot(pid), asked, base, foundPull(pid, req.params.cid!));
     const [title = '', ...rest] = message.split('\n');
     res.json({ ...plan, title, body: rest.join('\n').trim() });
   });
@@ -2157,6 +2196,7 @@ export function createPlatform({
         },
         log,
         (tried) => note((x) => void (x.pulling = tried ?? undefined)),
+        foundPull(pid, cid),
       ).catch((e) => {
         // a job's end carries the code alone: what git or GitHub said goes before it, a push's is there already
         const said = e instanceof AiError ? (e.details as { output?: string }).output : undefined;

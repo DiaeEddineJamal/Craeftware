@@ -58,7 +58,7 @@ describe('the pull request window', () => {
   it('says where it goes and as whom, sends nothing before the click, then exactly what was shown', async () => {
     const { onDone, dialog } = await open();
     expect(await dialog.findByText(/To Acme\/site, a public repository, as home: anyone/)).toBeTruthy();
-    expect(dialog.getByText('Also changed on GitHub, in the same places.')).toBeTruthy();
+    expect(dialog.getByText(/^Does not fit GitHub’s version/)).toBeTruthy();
     expect(dialog.getByText(/Your branch has 2 commit/)).toBeTruthy();
     expect(requests()).toEqual([]);
     fireEvent.change(dialog.getByLabelText('Title'), { target: { value: 'My title' } });
@@ -99,6 +99,13 @@ describe('the pull request window', () => {
     expect(dialog.getByLabelText('Message')).toBeTruthy();
     expect(dialog.queryByLabelText('Description')).toBeNull();
     expect(dialog.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('leads to one whose answer was lost, once found again, with nothing more to send', async () => {
+    answer = () => json({ ...plan, update: { number: 7, url: pull.url }, files: [], left: [] });
+    const { dialog, onDone } = await open();
+    expect((await dialog.findByRole('link', { name: 'View on GitHub' })).getAttribute('href')).toBe(pull.url);
+    expect(onDone).toHaveBeenCalled();
   });
 
   it('says what to do when there can be none', async () => {

@@ -203,12 +203,13 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
   const at = (a: Access) => `repos/${a.repo.owner}/${a.repo.name}`;
   const who = (a: Access) => ({ host: a.repo.host, token: a.token });
 
-  /** The open pull request of a branch whose last commit is this one; null when there is none. */
-  async function find(a: Access, branch: string, sha: string): Promise<PullState | null> {
+  /** The pull requests a branch has or had, open ones first. */
+  async function ofBranch(a: Access, branch: string): Promise<PullState[]> {
     const head = encodeURIComponent(`${a.repo.owner}:${branch}`);
-    const r = await call(who(a), 'GET', `${at(a)}/pulls?state=open&head=${head}`);
+    const r = await call(who(a), 'GET', `${at(a)}/pulls?state=all&head=${head}`);
     if (!r.ok || !Array.isArray(r.data)) throw new AiError(502, 'pr_offline', { output: r.why });
-    return r.data.map(pull).find((p) => p.branch === branch && p.sha === sha) ?? null;
+    const list = r.data.map(pull).filter((p) => p.branch === branch);
+    return list.sort((x, y) => Number(y.state === 'open') - Number(x.state === 'open'));
   }
 
   /** The first account that sees a repository, whether it can push or not; null when none does. */
@@ -227,7 +228,7 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
     access,
     reader,
     address,
-    find,
+    ofBranch,
     /** A pull request as it stands; null when it is not there any more. */
     async read(a: Access, number: number): Promise<PullState | null> {
       const r = await call(who(a), 'GET', `${at(a)}/pulls/${number}`);
@@ -236,23 +237,24 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
       throw new AiError(502, 'pr_offline', { output: r.why });
     },
     /**
-     * Opens a pull request. When GitHub did not say yes or no (a lost answer, an error of its own), the one made
-     * meanwhile is looked for; `pr_unsure` when even that cannot be told.
+     * Opens a pull request for a branch just made. Unless GitHub says yes, one that is open for it already is
+     * looked for: its answer was lost, or it was there first. `pr_unsure` when even that cannot be told.
      */
     async open(
       a: Access,
-      pr: { branch: string; base: string; title: string; body: string; draft: boolean; sha: string },
+      pr: { branch: string; base: string; title: string; body: string; draft: boolean },
     ): Promise<PullState> {
-      const { branch: head, sha, ...rest } = pr;
+      const { branch: head, ...rest } = pr;
       const r = await call(who(a), 'POST', `${at(a)}/pulls`, { head, ...rest });
       if (r.ok && r.data?.number) return pull(r.data);
-      if (r.status >= 400 && r.status < 500) throw new AiError(502, 'pr_refused', { output: r.why });
-      for (const wait of [0, 1500]) {
+      const no = r.status >= 400 && r.status < 500;
+      for (const wait of no ? [0] : [0, 1500]) {
         await new Promise((ok) => setTimeout(ok, wait));
-        const made = await find(a, head, sha).catch(() => null);
-        if (made) return made;
+        const list = await ofBranch(a, head).catch(() => null);
+        if (list?.[0]?.state === 'open') return list[0];
+        if (!list && no) throw new AiError(502, 'pr_unsure', { output: r.why });
       }
-      throw new AiError(502, 'pr_unsure', { output: r.why });
+      throw new AiError(502, no ? 'pr_refused' : 'pr_unsure', { output: r.why });
     },
   };
 }

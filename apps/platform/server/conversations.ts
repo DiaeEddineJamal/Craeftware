@@ -99,6 +99,8 @@ export type Conversation = {
     /** Committed with the Commit button (D148). */
     commit?: { hash: string; branch: string; files: string[] };
   } | null;
+  /** Its Applies that stand, in order (D179): what each took is kept by applied.ts, for a pull request. */
+  applies?: { id: string; files: string[]; commit?: { hash: string; files: string[] } }[];
   /** Its pull request (D179), as last seen. */
   pull?: SavedPull;
   /** A push for one under way, or whose end no one knows: found again by the next try. */
