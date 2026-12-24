@@ -1,14 +1,15 @@
 /*
- * The Atelier's place in the platform (DECISIONS.md D115): its own entry in the sidebar. Opening it
- * goes back to the last project worked on, or asks which one; a switcher in its breadcrumb changes
- * project. A project's page has one way in, its Atelier button.
+ * Sinopis's place in the platform (DECISIONS.md D115, D177): one side of the sidebar's switch. Opening it
+ * goes back to the last project worked on, or asks which one; the conversations in the sidebar change
+ * project. A project's page has one way in, its Sinopis button.
  */
 import {
   BookmarkSimple,
-  CaretUpDown,
   ChatCircleDots,
+  ArrowSquareOut,
   CircleNotch,
   ClockCounterClockwise,
+  DotsThree,
   Folder,
   FolderPlus,
   FolderSimplePlus,
@@ -16,7 +17,7 @@ import {
   Hourglass,
   MagnifyingGlass,
   NotePencil,
-  PaintBrushBroad,
+  IntersectThree,
   PencilSimple,
   Plus,
   Trash,
@@ -32,7 +33,6 @@ import {
 import { ResourceMenuAction } from '@frescokit/ui/agents/ai-sidebar/resource-menu-action';
 import { ancestorIds, moveResource } from '@frescokit/ui/agents/ai-sidebar/tree';
 import {
-  AnimatedSidebar,
   AnimatedSidebarContent,
   AnimatedSidebarGroup,
   AnimatedSidebarGroupContent,
@@ -41,10 +41,8 @@ import {
   AnimatedSidebarMenu,
   AnimatedSidebarMenuButton,
   AnimatedSidebarMenuItem,
-  AnimatedSidebarRail,
   useAnimatedSidebar,
 } from '@frescokit/ui/motion/animated-sidebar';
-import { ResizeHandle, type useStoredWidth } from '@frescokit/ui/resize-handle';
 import { Input } from '@frescokit/ui/input';
 import { toast } from '@frescokit/ui/toast';
 import { Link, Navigate, useNavigate } from 'react-router';
@@ -53,7 +51,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { EmptyState } from '@frescokit/ui/empty-state';
 import { Loader } from '@frescokit/ui/loader';
 import { PageHeader } from '@frescokit/ui/page-header';
-import { api, errorKey, PlatformError, useProjects } from '@/api';
+import { api, errorKey, PlatformError, projectHome, useProjects, type ProjectSummary } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { draftKey, updateDraft } from './drafts';
@@ -71,34 +69,24 @@ const LAST = 'fk-atelier-project';
 /** The project worked on last in the Atelier, remembered for next time. */
 export const rememberAtelierProject = (id: string) => localStorage.setItem(LAST, id);
 
-/** The project in the Atelier's breadcrumb: its name, and a menu of the others. */
-export function ProjectSwitcher({ id, name }: { id: string; name: string }) {
+/** The project in Sinopis's breadcrumb: the way to its page, when it has one (D177). */
+export function ProjectCrumb({ project: p }: { project: ProjectSummary }) {
   const { t } = useI18n();
-  const navigate = useNavigate();
-  const projects = useProjects();
-  const others = (projects.data ?? []).filter((p) => p.found);
+  const name = (
+    <>
+      <Monogram name={p.name} />
+      {p.name}
+    </>
+  );
+  if (p.kind === 'scratch') return <span className="inline-flex items-center gap-1.5">{name}</span>;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger>
-        <button
-          type="button"
-          title={t('atelier_switch', { name })}
-          className="-mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <Monogram name={name} />
-          {name}
-          <CaretUpDown aria-hidden className="size-3.5 text-muted-foreground" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {others.map((p) => (
-          <DropdownMenuItem key={p.id} onSelect={() => navigate(`/atelier/${p.id}`)}>
-            <Monogram name={p.name} />
-            <span className={p.id === id ? 'font-medium' : undefined}>{p.name}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Link
+      to={projectHome(p)}
+      title={t('atelier_open_project')}
+      className="-mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {name}
+    </Link>
   );
 }
 
@@ -142,7 +130,7 @@ export function AtelierHome() {
           </div>
         ) : (
           <EmptyState
-            icon={<PaintBrushBroad />}
+            icon={<IntersectThree />}
             title={t('atelier_none_title')}
             description={t('atelier_none_lead')}
             action={
@@ -465,8 +453,8 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
 
   return (
     <AISidebar
-      // a new tree when the list or the search changes: the folder of the current project starts open
-      key={`${found.length}:${q}`}
+      // a new tree when the list, the search or the project changes: the folder of the current one starts open
+      key={`${found.length}:${q}:${projectId}`}
       items={items}
       activeId={cid ? `c:${projectId}:${cid}` : `p:${projectId}`}
       defaultExpandedIds={expanded}
@@ -553,12 +541,22 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
           controls.close();
           action();
         };
-        if (row.kind === 'p')
+        if (row.kind === 'p') {
+          const p = found.find((x) => x.id === row.pid);
           return (
-            <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, null))}>
-              {t('atelier_folder_new')}
-            </ResourceMenuAction>
+            <>
+              {/* its page, on the other side of the switch (D177); a project from scratch has none */}
+              {p && p.kind !== 'scratch' ? (
+                <ResourceMenuAction icon={ArrowSquareOut} onSelect={run(() => navigate(projectHome(p)))}>
+                  {t('atelier_open_project')}
+                </ResourceMenuAction>
+              ) : null}
+              <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, null))}>
+                {t('atelier_folder_new')}
+              </ResourceMenuAction>
+            </>
           );
+        }
         const c = convById.get(item.id);
         // a folder is deleted only empty (the server says so too); the data, not the rows a search left
         const empty =
@@ -624,19 +622,11 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
 }
 
 /**
- * Forge's column (D132), on beUI's Chat App: beUI's Animated Sidebar at the inline start, its menu with
- * New conversation, Search, Import history and Forge settings (D134), then the Projects group holding the full AI Sidebar. Folded,
- * it keeps the menu's icons as a rail. Dragged wider or narrower, the width kept (D115, D122).
+ * Sinopis's part of the platform's sidebar (D177; its own column before, D132): New conversation and Search,
+ * then the projects as folders with their conversations (beUI's AI Sidebar), the rest in a menu beside their
+ * heading. Folded, the two first stay as icons.
  */
-export function ForgeSidebar({
-  projectId,
-  cid,
-  width,
-}: {
-  projectId: string;
-  cid?: string;
-  width: ReturnType<typeof useStoredWidth>;
-}) {
+export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: string }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const sidebar = useAnimatedSidebar();
@@ -651,69 +641,55 @@ export function ForgeSidebar({
     requestAnimationFrame(() => searchRef.current?.focus());
   };
   return (
-    <AnimatedSidebar
-      side="start"
-      collapsible="icon"
-      ariaLabel={t('ai_page_title')}
-      className="h-full"
-      panelClassName="h-full bg-background-subtle"
-    >
-      <nav aria-label={t('ai_conversations')} className="flex h-full min-h-0 flex-col">
-        <AnimatedSidebarHeader className="pt-3">
-          <AnimatedSidebarMenu>
+    <nav aria-label={t('ai_conversations')} className="flex min-h-0 flex-1 flex-col">
+      <AnimatedSidebarHeader className="pt-0">
+        <AnimatedSidebarMenu>
+          {projectId ? (
             <AnimatedSidebarMenuItem>
               <AnimatedSidebarMenuButton
                 icon={<NotePencil />}
                 href={`/atelier/${projectId}`}
                 navigate={navigate}
-                isActive={!cid}
+                // in the rail, the highlight is the place's (D177)
+                isActive={!cid && !folded}
               >
                 {t('ai_conv_new')}
               </AnimatedSidebarMenuButton>
             </AnimatedSidebarMenuItem>
-            <AnimatedSidebarMenuItem>
-              <AnimatedSidebarMenuButton icon={<MagnifyingGlass />} onSelect={openSearch}>
-                {t('search')}
-              </AnimatedSidebarMenuButton>
-            </AnimatedSidebarMenuItem>
-            <AnimatedSidebarMenuItem>
-              <AnimatedSidebarMenuButton icon={<ClockCounterClockwise />} onSelect={() => setImporting(true)}>
-                {t('atelier_import')}
-              </AnimatedSidebarMenuButton>
-            </AnimatedSidebarMenuItem>
-            {/* Forge's own settings (D134), opened on this project's */}
-            <AnimatedSidebarMenuItem>
-              <AnimatedSidebarMenuButton icon={<GearSix />} onSelect={() => openSettingsAt('forge', projectId)}>
-                {t('forge_settings')}
-              </AnimatedSidebarMenuButton>
-            </AnimatedSidebarMenuItem>
-          </AnimatedSidebarMenu>
-          {/* the search filters the tree, as the list's box did (D116) */}
-          {(searching || query) && !folded ? (
-            <Input
-              ref={searchRef}
-              // focused as it appears (the column may unfold first); a later Search focuses it again
-              autoFocus
-              icon={<MagnifyingGlass />}
-              placeholder={t('ai_conv_search')}
-              aria-label={t('ai_conv_search')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onBlur={() => !query && setSearching(false)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Escape') return;
-                e.stopPropagation();
-                setQuery('');
-                setSearching(false);
-              }}
-              className="mt-1"
-            />
           ) : null}
-        </AnimatedSidebarHeader>
-        <AnimatedSidebarContent className="pb-3">
-          <AnimatedSidebarGroup className="group-data-[state=collapsed]/sidebar:hidden">
-            <AnimatedSidebarGroupLabel className="justify-between pe-0">
-              <span>{t('atelier_projects')}</span>
+          <AnimatedSidebarMenuItem>
+            <AnimatedSidebarMenuButton icon={<MagnifyingGlass />} onSelect={openSearch} closeOnSelect={false}>
+              {t('search')}
+            </AnimatedSidebarMenuButton>
+          </AnimatedSidebarMenuItem>
+        </AnimatedSidebarMenu>
+        {/* the search filters the tree, as the list's box did (D116) */}
+        {(searching || query) && !folded ? (
+          <Input
+            ref={searchRef}
+            // focused as it appears (the sidebar may unfold first); a later Search focuses it again
+            autoFocus
+            icon={<MagnifyingGlass />}
+            placeholder={t('ai_conv_search')}
+            aria-label={t('ai_conv_search')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onBlur={() => !query && setSearching(false)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.stopPropagation();
+              setQuery('');
+              setSearching(false);
+            }}
+            className="mt-1"
+          />
+        ) : null}
+      </AnimatedSidebarHeader>
+      <AnimatedSidebarContent className="pb-3">
+        <AnimatedSidebarGroup className="group-data-[state=collapsed]/sidebar:hidden">
+          <AnimatedSidebarGroupLabel className="justify-between pe-0">
+            <span>{t('atelier_projects')}</span>
+            <span className="flex">
               <Link
                 to="/new"
                 title={t('nav_new_client')}
@@ -722,38 +698,43 @@ export function ForgeSidebar({
               >
                 <FolderPlus />
               </Link>
-            </AnimatedSidebarGroupLabel>
-            <AnimatedSidebarGroupContent>
-              <ProjectTree projectId={projectId} cid={cid} query={query} />
-              {/* and what was said in them (D155) */}
-              {searching || query ? <MessageHits query={query} /> : null}
-            </AnimatedSidebarGroupContent>
-          </AnimatedSidebarGroup>
-        </AnimatedSidebarContent>
-      </nav>
-      <SidebarEdge width={width} />
-      <ImportHistoryDialog projectId={projectId} open={importing} onClose={() => setImporting(false)} />
-    </AnimatedSidebar>
-  );
-}
-
-/** The column's edge: drag to resize, click to fold (as the platform's own sidebar, D115); folded, beUI's rail. */
-function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
-  const { t } = useI18n();
-  const { state, isMobile, toggleSidebar } = useAnimatedSidebar();
-  if (isMobile) return null;
-  if (state === 'collapsed') return <AnimatedSidebarRail />;
-  return (
-    <ResizeHandle
-      width={width.width}
-      min={width.min}
-      max={width.max}
-      onResize={width.setWidth}
-      onReset={width.reset}
-      onClick={toggleSidebar}
-      label={t('ai_list_resize')}
-      title={t('ai_list_resize_hint')}
-      className="start-full hidden -translate-x-1/2 md:block rtl:translate-x-1/2"
-    />
+              <DropdownMenu>
+                <DropdownMenuTrigger>
+                  <button
+                    type="button"
+                    title={t('atelier_more')}
+                    aria-label={t('atelier_more')}
+                    className={buttonClass('ghost', 'icon-sm', 'text-muted-foreground')}
+                  >
+                    <DotsThree weight="bold" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {projectId ? (
+                    <DropdownMenuItem onSelect={() => setImporting(true)}>
+                      <ClockCounterClockwise />
+                      {t('atelier_import')}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {/* Sinopis's own settings (D134), opened on this project's */}
+                  <DropdownMenuItem onSelect={() => openSettingsAt('forge', projectId)}>
+                    <GearSix />
+                    {t('forge_settings')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </span>
+          </AnimatedSidebarGroupLabel>
+          <AnimatedSidebarGroupContent>
+            <ProjectTree projectId={projectId ?? ''} cid={cid} query={query} />
+            {/* and what was said in them (D155) */}
+            {searching || query ? <MessageHits query={query} /> : null}
+          </AnimatedSidebarGroupContent>
+        </AnimatedSidebarGroup>
+      </AnimatedSidebarContent>
+      {projectId ? (
+        <ImportHistoryDialog projectId={projectId} open={importing} onClose={() => setImporting(false)} />
+      ) : null}
+    </nav>
   );
 }

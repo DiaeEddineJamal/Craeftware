@@ -1,7 +1,7 @@
 /*
  * The frame around every screen (D96): beUI's animated sidebar with the logo and its collapse toggle
- * at the top (Linear), search as its first row, the clients and their projects, and Settings at the
- * bottom. Each screen draws its own PageHeader; there is no empty top bar.
+ * at the top (Linear), Usage and Settings at the bottom. Between them, one of the platform's two places,
+ * picked with the switch under the logo (D177): the projects, or Sinopis's conversations. Each screen draws its own PageHeader; there is no empty top bar.
  */
 import {
   ArrowsClockwise,
@@ -13,7 +13,7 @@ import {
   Info,
   Keyboard,
   MagnifyingGlass,
-  PaintBrushBroad,
+  IntersectThree,
   Palette,
   Graph,
   Cube,
@@ -29,7 +29,7 @@ import {
   Sun,
   Translate,
 } from '@phosphor-icons/react';
-import { useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type ReactNode, type CSSProperties } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import {
@@ -37,7 +37,6 @@ import {
   AnimatedSidebarContent,
   AnimatedSidebarFooter,
   AnimatedSidebarGroup,
-  AnimatedSidebarGroupLabel,
   AnimatedSidebarHeader,
   AnimatedSidebarInset,
   AnimatedSidebarMenu,
@@ -59,11 +58,14 @@ import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from 
 import { Kbd } from '@frescokit/ui/small';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, projectHome, useProjects, useSession } from '@/api';
+import { SoundProvider } from '@frescokit/ui/lib/sound';
+import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
+import { SinopisNav } from './workspace/Atelier';
 import { hitPath, useMessageSearch } from './workspace/Search';
 import { ConnectorsSettings } from './workspace/Connectors';
 import { ForgeSettings } from './workspace/ForgeSettings';
@@ -71,7 +73,6 @@ import { Monogram } from './Monogram';
 import { OPEN_SETTINGS } from './settings-link';
 import { UsageWindow } from './UsageWindow';
 
-/** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
 /** A project's sections, in the sidebar under the open project (D116). */
 const SECTIONS = [
   ['canvas', Graph, 'tab_canvas'],
@@ -83,6 +84,10 @@ const SECTIONS = [
   ['backoffice', Browsers, 'bo_button'],
 ] as const;
 
+/** Whether Sinopis's conversations were folded away last time (D108). */
+const LIST_KEY = 'fk-platform-ai-list';
+
+/** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
 function NavButton({
   to,
   ...rest
@@ -125,26 +130,53 @@ function SidebarTop() {
   );
 }
 
-/** The sidebar's edge: drag to resize, click to fold (D115); folded, the plain rail unfolds it. */
-/** Entering the Atelier folds the sidebar to its rail, for room (D116); it can be unfolded again. */
-function FoldInAtelier() {
-  const { pathname } = useLocation();
-  const { setOpen } = useAnimatedSidebar();
-  const inAtelier = pathname.startsWith('/atelier');
-  const was = useRef(inAtelier);
-  useEffect(() => {
-    if (inAtelier && !was.current) setOpen(false);
-    was.current = inAtelier;
-  }, [inAtelier, setOpen]);
-  // arriving straight in the Atelier folds it too
-  useEffect(() => {
-    if (inAtelier) setOpen(false);
-    // on first render only
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return null;
+/**
+ * Between the platform's two places (D177), each going back to where it was left. Folded, two entries of
+ * the rail.
+ */
+function PlaceSwitch({ inSinopis, projects, sinopis }: { inSinopis: boolean; projects: string; sinopis: string }) {
+  const { t } = useI18n();
+  const { state, isMobile, setOpenMobile } = useAnimatedSidebar();
+  const places = [
+    { to: projects, on: !inSinopis, label: t('nav_clients'), Icon: SquaresFour },
+    { to: sinopis, on: inSinopis, label: t('ai_page_title'), Icon: IntersectThree },
+  ];
+  if (state === 'collapsed' && !isMobile)
+    return (
+      <nav aria-label={t('nav_places')}>
+        <AnimatedSidebarMenu>
+          {places.map(({ to, on, label, Icon }) => (
+            <AnimatedSidebarMenuItem key={label}>
+              <NavButton to={to} isActive={on} icon={<Icon weight={on ? 'fill' : 'regular'} />}>
+                {label}
+              </NavButton>
+            </AnimatedSidebarMenuItem>
+          ))}
+        </AnimatedSidebarMenu>
+      </nav>
+    );
+  return (
+    <nav aria-label={t('nav_places')} className="mb-1 grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
+      {places.map(({ to, on, label, Icon }) => (
+        <Link
+          key={label}
+          to={to}
+          aria-current={on ? 'true' : undefined}
+          onClick={() => isMobile && setOpenMobile(false)}
+          className={cn(
+            'flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            on && 'bg-background text-foreground shadow-sm',
+          )}
+        >
+          <Icon aria-hidden weight={on ? 'fill' : 'regular'} className="size-4 shrink-0" />
+          <span className="truncate">{label}</span>
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
+/** The sidebar's edge: drag to resize, click to fold (D115); folded, the plain rail unfolds it. */
 function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
   const { t } = useI18n();
   const { state, toggleSidebar } = useAnimatedSidebar();
@@ -168,6 +200,19 @@ export function Shell() {
   const { t, locale, setLocale } = useI18n();
   const { mode, setMode } = useTheme();
   const { pathname, search } = useLocation();
+  // where each place was left, for the switch to go back to (D177)
+  const inSinopis = pathname === '/atelier' || pathname.startsWith('/atelier/');
+  const [left, setLeft] = useState({ projects: '/', sinopis: '/atelier' });
+  const here = inSinopis ? 'sinopis' : 'projects';
+  // a form being filled or a setup is not a place to go back to
+  const at = here === 'projects' && !/^\/(projects\/|$)/.test(pathname) ? '/' : pathname + search;
+  if (left[here] !== at) setLeft({ ...left, [here]: at });
+  // open or folded, each place its own; Sinopis's is kept for next time (D108)
+  const [open, setOpen] = useState(() => ({
+    projects: true,
+    sinopis: localStorage.getItem(LIST_KEY) !== 'closed',
+  }));
+  const [, , projectId, cid] = inSinopis ? pathname.split('/') : [];
   const projectSection = new URLSearchParams(search).get('tab');
   const navigate = useNavigate();
   const session = useSession();
@@ -314,96 +359,111 @@ export function Shell() {
 
   return (
     // the sidebar is dragged wider or narrower (D115); its width is kept for next time
-    <AnimatedSidebarProvider style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}>
+    <AnimatedSidebarProvider
+      open={open[here]}
+      onOpenChange={(o) => {
+        setOpen((all) => ({ ...all, [here]: o }));
+        if (here === 'sinopis') localStorage.setItem(LIST_KEY, o ? 'open' : 'closed');
+      }}
+      style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}
+    >
       <AnimatedSidebar collapsible="icon" ariaLabel={t('app_name')}>
         <AnimatedSidebarHeader>
           <SidebarTop />
-          <AnimatedSidebarMenu>
-            <AnimatedSidebarMenuItem>
-              <AnimatedSidebarMenuButton
-                onSelect={() => setPalette(true)}
-                icon={<MagnifyingGlass />}
-                badge={<Kbd className="h-[18px] px-1 text-[10px]">Ctrl K</Kbd>}
-              >
-                {t('search')}
-              </AnimatedSidebarMenuButton>
-            </AnimatedSidebarMenuItem>
-          </AnimatedSidebarMenu>
+          <PlaceSwitch
+            inSinopis={inSinopis}
+            // from a place, its own entry goes to its start
+            projects={inSinopis ? left.projects : '/'}
+            sinopis={inSinopis ? pathname : left.sinopis}
+          />
         </AnimatedSidebarHeader>
-        <AnimatedSidebarContent>
-          {/* the AI harness has its own place (D115), under its own heading like Projects (D116) */}
-          <AnimatedSidebarGroup>
-            <AnimatedSidebarGroupLabel>{t('nav_create')}</AnimatedSidebarGroupLabel>
-            <AnimatedSidebarMenu>
-              <AnimatedSidebarMenuItem>
-                <NavButton
-                  to="/atelier"
-                  isActive={pathname.startsWith('/atelier')}
-                  icon={<PaintBrushBroad weight={pathname.startsWith('/atelier') ? 'fill' : 'regular'} />}
-                >
-                  {t('ai_page_title')}
-                </NavButton>
-              </AnimatedSidebarMenuItem>
-            </AnimatedSidebarMenu>
-          </AnimatedSidebarGroup>
-          <AnimatedSidebarGroup>
-            <div className="flex items-center">
-              <AnimatedSidebarGroupLabel className="flex-1">{t('nav_clients')}</AnimatedSidebarGroupLabel>
-            </div>
-            <AnimatedSidebarMenu>
-              <AnimatedSidebarMenuItem>
-                <NavButton
-                  to="/"
-                  isActive={pathname === '/'}
-                  icon={<SquaresFour weight={pathname === '/' ? 'fill' : 'regular'} />}
-                >
-                  {t('nav_all_clients')}
-                </NavButton>
-              </AnimatedSidebarMenuItem>
-              {found.map((p) => {
-                const to = projectHome(p);
-                // a project from scratch opens in Forge, with none of the template's sections (D126)
-                if (p.kind === 'scratch')
-                  return (
-                    <AnimatedSidebarMenuItem key={p.id}>
-                      <NavButton to={to} isActive={pathname.startsWith(to)} icon={<Monogram name={p.name} />}>
-                        {p.name}
-                      </NavButton>
-                    </AnimatedSidebarMenuItem>
-                  );
-                return (
-                  <AnimatedSidebarMenuItem key={p.id}>
-                    <NavButton to={to} isActive={pathname === to && !projectSection} icon={<Monogram name={p.name} />}>
-                      {p.name}
+        {inSinopis ? (
+          // Chat App's sounds are Sinopis's only (D131)
+          <SoundProvider enabled>
+            <SinopisNav projectId={projectId} cid={cid} />
+          </SoundProvider>
+        ) : (
+          <nav aria-label={t('nav_clients')} className="flex min-h-0 flex-1 flex-col">
+            <AnimatedSidebarHeader className="pt-0">
+              <AnimatedSidebarMenu>
+                <AnimatedSidebarMenuItem>
+                  <AnimatedSidebarMenuButton
+                    onSelect={() => setPalette(true)}
+                    icon={<MagnifyingGlass />}
+                    badge={<Kbd className="h-[18px] px-1 text-[10px]">Ctrl K</Kbd>}
+                  >
+                    {t('search')}
+                  </AnimatedSidebarMenuButton>
+                </AnimatedSidebarMenuItem>
+              </AnimatedSidebarMenu>
+            </AnimatedSidebarHeader>
+            <AnimatedSidebarContent>
+              <AnimatedSidebarGroup>
+                <AnimatedSidebarMenu>
+                  <AnimatedSidebarMenuItem>
+                    <NavButton
+                      to="/"
+                      isActive={pathname === '/'}
+                      icon={<SquaresFour weight={pathname === '/' ? 'fill' : 'regular'} />}
+                    >
+                      {t('nav_all_clients')}
                     </NavButton>
-                    {/* the open project's sections, under it (D116): no tab strip on its page */}
-                    <AnimatedSidebarMenuSub open={pathname === to}>
-                      {SECTIONS.map(([key, Icon, label]) => (
-                        <AnimatedSidebarMenuSubItem key={key}>
-                          <AnimatedSidebarMenuSubButton
-                            icon={<Icon className="size-3.5" />}
-                            isActive={pathname === to && (projectSection ?? 'canvas') === key}
-                            onSelect={() => navigate(`${to}?tab=${key}`)}
-                          >
-                            {t(label)}
-                            {key === 'upgrades' && p.upgrade.available ? (
-                              <span aria-hidden className="ms-1.5 inline-block size-1.5 rounded-full bg-primary" />
-                            ) : null}
-                          </AnimatedSidebarMenuSubButton>
-                        </AnimatedSidebarMenuSubItem>
-                      ))}
-                    </AnimatedSidebarMenuSub>
                   </AnimatedSidebarMenuItem>
-                );
-              })}
-              <AnimatedSidebarMenuItem>
-                <NavButton to="/new" isActive={pathname.startsWith('/new')} icon={<Plus />}>
-                  {t('nav_new_client')}
-                </NavButton>
-              </AnimatedSidebarMenuItem>
-            </AnimatedSidebarMenu>
-          </AnimatedSidebarGroup>
-        </AnimatedSidebarContent>
+                  {found.map((p) => {
+                    const to = projectHome(p);
+                    // a project from scratch opens in Forge, with none of the template's sections (D126)
+                    if (p.kind === 'scratch')
+                      return (
+                        <AnimatedSidebarMenuItem key={p.id}>
+                          <NavButton
+                            to={to}
+                            icon={<Monogram name={p.name} />}
+                            // it has no page of its own: it opens in Sinopis, and says so
+                            badge={<IntersectThree role="img" aria-label={t('nav_in_sinopis')} className="size-3.5" />}
+                          >
+                            {p.name}
+                          </NavButton>
+                        </AnimatedSidebarMenuItem>
+                      );
+                    return (
+                      <AnimatedSidebarMenuItem key={p.id}>
+                        <NavButton
+                          to={to}
+                          isActive={pathname === to && !projectSection}
+                          icon={<Monogram name={p.name} />}
+                        >
+                          {p.name}
+                        </NavButton>
+                        {/* the open project's sections, under it (D116): no tab strip on its page */}
+                        <AnimatedSidebarMenuSub open={pathname === to}>
+                          {SECTIONS.map(([key, Icon, label]) => (
+                            <AnimatedSidebarMenuSubItem key={key}>
+                              <AnimatedSidebarMenuSubButton
+                                icon={<Icon className="size-3.5" />}
+                                isActive={pathname === to && (projectSection ?? 'canvas') === key}
+                                onSelect={() => navigate(`${to}?tab=${key}`)}
+                              >
+                                {t(label)}
+                                {key === 'upgrades' && p.upgrade.available ? (
+                                  <span aria-hidden className="ms-1.5 inline-block size-1.5 rounded-full bg-primary" />
+                                ) : null}
+                              </AnimatedSidebarMenuSubButton>
+                            </AnimatedSidebarMenuSubItem>
+                          ))}
+                        </AnimatedSidebarMenuSub>
+                      </AnimatedSidebarMenuItem>
+                    );
+                  })}
+                  <AnimatedSidebarMenuItem>
+                    <NavButton to="/new" isActive={pathname.startsWith('/new')} icon={<Plus />}>
+                      {t('nav_new_client')}
+                    </NavButton>
+                  </AnimatedSidebarMenuItem>
+                </AnimatedSidebarMenu>
+              </AnimatedSidebarGroup>
+            </AnimatedSidebarContent>
+          </nav>
+        )}
         <AnimatedSidebarFooter>
           <AnimatedSidebarMenu>
             {/* cost, tokens and limits of Claude Code and Codex on this computer (D116) */}
@@ -425,7 +485,6 @@ export function Shell() {
         </AnimatedSidebarFooter>
         <SidebarEdge width={sidebar} />
         <UsageWindow open={usage} onOpenChange={setUsage} />
-        <FoldInAtelier />
       </AnimatedSidebar>
       <AnimatedSidebarInset>
         <div className="flex min-h-svh flex-1 flex-col">
@@ -524,7 +583,7 @@ export function Shell() {
           {
             id: 'forge',
             label: t('settings_forge'),
-            icon: <PaintBrushBroad />,
+            icon: <IntersectThree />,
             // a new key for each project asked for: the picker starts there
             content: <ForgeSettings key={forgeScope ?? 'global'} initialScope={forgeScope} />,
           },

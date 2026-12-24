@@ -31,7 +31,8 @@ export const messages = {
   },
   // shell
   nav_clients: { fr: 'Projets', en: 'Projects', ar: 'المشاريع' },
-  nav_create: { fr: 'Créer', en: 'Create', ar: 'إبداع' },
+  nav_places: { fr: 'Projets ou Sinopis', en: 'Projects or Sinopis', ar: 'المشاريع أو سينوبيس' },
+  nav_in_sinopis: { fr: 'S’ouvre dans Sinopis', en: 'Opens in Sinopis', ar: 'يُفتح في سينوبيس' },
   toggle_sidebar: { fr: 'Afficher ou masquer le menu', en: 'Show or hide the menu', ar: 'إظهار القائمة أو إخفاؤها' },
   theme: { fr: 'Apparence', en: 'Appearance', ar: 'المظهر' },
   theme_system: { fr: 'Comme le système', en: 'Match the system', ar: 'حسب النظام' },
@@ -699,16 +700,6 @@ export const messages = {
     fr: 'Glisser pour redimensionner, cliquer pour replier, double-cliquer pour revenir à la largeur d’origine',
     en: 'Drag to resize, click to fold, double-click to reset',
     ar: 'اسحب لتغيير الحجم، انقر للطي، انقر مرتين للعودة إلى العرض الأصلي',
-  },
-  ai_list_resize: {
-    fr: 'Largeur de la liste des conversations',
-    en: 'Conversation list width',
-    ar: 'عرض قائمة المحادثات',
-  },
-  ai_list_resize_hint: {
-    fr: 'Glisser pour redimensionner, double-cliquer pour revenir à la largeur d’origine',
-    en: 'Drag to resize, double-click to reset',
-    ar: 'اسحب لتغيير الحجم، انقر مرتين للعودة إلى العرض الأصلي',
   },
   ai_model_default: { fr: 'Modèle par défaut', en: 'Default model', ar: 'النموذج الافتراضي' },
   ai_choose_model: { fr: 'Modèle : {name}', en: 'Model: {name}', ar: 'النموذج: {name}' },
@@ -1533,12 +1524,8 @@ export const messages = {
   atelier_conv_open: { fr: 'Ouvrir', en: 'Open', ar: 'فتح' },
   atelier_projects: { fr: 'Projets', en: 'Projects', ar: 'المشاريع' },
   // Sinopis's sidebar on beUI's Chat App and AI Sidebar (D132): folders, pins, moves within a project
-  atelier_sidebar_toggle: {
-    fr: 'Afficher ou masquer les conversations',
-    en: 'Show or hide the conversations',
-    ar: 'إظهار المحادثات أو إخفاؤها',
-  },
-  atelier_sidebar_close: { fr: 'Fermer les conversations', en: 'Close the conversations', ar: 'إغلاق المحادثات' },
+  atelier_open_project: { fr: 'Ouvrir la page du projet', en: 'Open the project page', ar: 'فتح صفحة المشروع' },
+  atelier_more: { fr: 'Plus d’options', en: 'More options', ar: 'خيارات أخرى' },
   atelier_import: { fr: 'Importer l’historique', en: 'Import history', ar: 'استيراد السجل' },
   atelier_folder_new: { fr: 'Nouveau dossier', en: 'New folder', ar: 'مجلد جديد' },
   atelier_pin: { fr: 'Épingler', en: 'Pin', ar: 'تثبيت' },
@@ -2059,7 +2046,6 @@ export const messages = {
     ar: 'يعمل الذكاء الاصطناعي على نسخة من المشروع باشتراكك الخاص. ترى كل تغيير قبل أن يصل إلى المشروع؛ وتغييرات النواة لا تصل إلا إذا حددتها.',
   },
   ai_page_title: { fr: 'Sinopis', en: 'Sinopis', ar: 'سينوبيس' },
-  atelier_switch: { fr: 'Changer de projet ({name})', en: 'Switch project ({name})', ar: 'تغيير المشروع ({name})' },
   atelier_pick_title: {
     fr: 'Sur quel projet travailler ?',
     en: 'Which project are you working on?',

@@ -1769,3 +1769,12 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Why:** Opus 5.6 was out, and nothing in FrescoKit said so, nor why.
 - **Alternatives:** updating Claude Code by itself (it is the person's program, used outside FrescoKit, and they may have turned its updates off); a list of models kept in FrescoKit (out of date with each release).
 - **Decided by:** Luzi asked for it; the way is Claude's, open to review.
+
+## D177. One sidebar, switched between Projects and Sinopis
+
+- **What:** Sinopis no longer has a column of its own beside the platform's sidebar. A switch under the logo, Projects or Sinopis, changes what that one sidebar holds: the projects and their sections, or New conversation, Search and the projects as folders of conversations. Usage and Settings stay at the bottom. Each side goes back to where it was left, and keeps its own folded or open state (Sinopis's between launches). Folded, there is one rail. This replaces the two columns of D115, D116, D122 and D132, and the folding on entering Sinopis.
+- **Also:** Import history and Sinopis settings are in a menu beside the Projects heading; the project menu of the breadcrumb is now a link to the project's page, also in each project's menu in the list; a project from scratch, which has no page, carries Sinopis's mark (three joined circles, Phosphor's IntersectThree: several AIs, one workshop; Luzi's choice, in place of the paint brush) in the projects list. The browser still folds the sidebar once when it opens.
+- **Why:** both columns folded left two rails of icons without labels side by side, projects shown up to three times, two searches and two fold buttons, and project letters that did different things. Apple's and GitLab's guidance is two levels at most in a sidebar; Nielsen Norman Group warns against icons without labels and the same navigation twice.
+- **Alternatives:** two columns with separate jobs, as Slack (worth it from about five places; the platform has two); only cleaning up the second column (still two sidebars).
+- **Known limit:** on the Sinopis side, the way to a project's page is its menu or the breadcrumb, one step more than before. beUI's Chat App shell is no longer used by the platform.
+- **Decided by:** Luzi, among three proposals.

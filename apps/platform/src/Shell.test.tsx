@@ -1,0 +1,90 @@
+/* The platform's one sidebar (D177): it switches between the projects and Sinopis's conversations, goes back
+ * to where each was left, and folds to a single rail. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { newQueryClient, Providers } from './App';
+import { Shell } from './Shell';
+
+const A = 'aaaaaaaaaaaa';
+const B = 'bbbbbbbbbbbb';
+const project = (id: string, name: string, kind: string) => ({
+  ...{ id, name, kind, path: `C:/${name}`, found: true },
+  upgrade: { available: false },
+});
+
+beforeEach(() => {
+  localStorage.setItem('fk-platform-locale', 'en');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const data =
+        url === '/api/projects'
+          ? [project(A, 'Alpha', 'template'), project(B, 'Beta', 'scratch')]
+          : url === `/api/projects/${A}/conversations`
+            ? [{ id: 'c1', title: 'Hero idea', updatedAt: '2026-12-24T10:00:00.000Z' }]
+            : /conversations$|folders$|connectors/.test(url)
+              ? []
+              : {};
+      return new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+function Where() {
+  const { pathname, search } = useLocation();
+  return <output aria-label="where">{pathname + search}</output>;
+}
+function open(path: string) {
+  const router = createMemoryRouter([{ element: <Shell />, children: [{ path: '*', element: <Where /> }] }], {
+    initialEntries: [path],
+  });
+  render(
+    <Providers client={newQueryClient()}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+}
+const places = () => within(screen.getByRole('navigation', { name: 'Projects or Sinopis' }));
+const where = () => screen.getByLabelText('where').textContent;
+
+describe('the sidebar', () => {
+  it('is one, and switches what it holds, each place going back to where it was left', async () => {
+    open(`/projects/${A}?tab=code`);
+    expect(document.querySelectorAll('aside')).toHaveLength(1);
+    expect(await screen.findByRole('link', { name: /Alpha/ })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Conversations' })).toBeNull();
+    // a project from scratch says it opens in Sinopis
+    expect(screen.getByRole('img', { name: 'Opens in Sinopis' })).toBeTruthy();
+
+    fireEvent.click(places().getByRole('link', { name: 'Sinopis' }));
+    expect(where()).toBe('/atelier');
+    expect(document.querySelectorAll('aside')).toHaveLength(1);
+    expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
+    fireEvent.click(within(await screen.findByRole('treeitem', { name: /Alpha/ })).getByText('Alpha'));
+    fireEvent.click(within(await screen.findByRole('treeitem', { name: /Hero idea/ })).getByText('Hero idea'));
+    await waitFor(() => expect(where()).toBe(`/atelier/${A}/c1`));
+
+    fireEvent.click(places().getByRole('link', { name: 'Projects' }));
+    expect(where()).toBe(`/projects/${A}?tab=code`);
+    fireEvent.click(places().getByRole('link', { name: 'Sinopis' }));
+    expect(where()).toBe(`/atelier/${A}/c1`);
+  });
+
+  it('folds to one rail, remembered for Sinopis alone', async () => {
+    open(`/atelier/${A}/c1`);
+    await screen.findByRole('treeitem', { name: /Hero idea/ });
+    fireEvent.click(screen.getByTitle(/^Show or hide the menu \(/));
+    const side = document.querySelector('aside')!;
+    expect(side.dataset.state).toBe('collapsed');
+    expect(localStorage.getItem('fk-platform-ai-list')).toBe('closed');
+    expect(within(side).getByRole('link', { name: 'New conversation' })).toBeTruthy();
+    fireEvent.click(places().getByRole('link', { name: 'Projects' }));
+    expect(side.dataset.state).toBe('expanded');
+  });
+});

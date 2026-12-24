@@ -4,6 +4,7 @@ import { act, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
+import { Shell } from '@/Shell';
 import { AiPage } from '@/workspace/AiHelper';
 
 export const P = 'aaaaaaaaaaaa';
@@ -80,9 +81,11 @@ export function fakeServer(answer: (c: Call) => unknown = () => undefined) {
 
 /** The page on a conversation (or a new one), with a way to go to another. */
 export function openSinopis(cid = '') {
-  const router = createMemoryRouter([{ path: '/atelier/:id/:cid?', element: <AiPage /> }], {
-    initialEntries: [`/atelier/${P}/${cid}`],
-  });
+  const router = createMemoryRouter(
+    // in the platform's frame, whose sidebar holds the conversations (D177)
+    [{ element: <Shell />, children: [{ path: '/atelier/:id/:cid?', element: <AiPage /> }] }],
+    { initialEntries: [`/atelier/${P}/${cid}`] },
+  );
   const view = render(
     <Providers client={newQueryClient()}>
       <RouterProvider router={router} />

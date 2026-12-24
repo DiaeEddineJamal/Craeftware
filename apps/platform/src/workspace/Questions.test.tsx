@@ -82,7 +82,7 @@ describe('a question', () => {
     conversations[B].asking = true;
     conversations[B].running = true;
     const page = openSinopis(A);
-    const tree = await screen.findByRole('navigation', { name: /projects|conversations/i });
+    const tree = await screen.findByRole('navigation', { name: /^conversations$/i });
     expect(await within(tree).findByRole('img', { name: 'Needs your answer' })).toBeTruthy();
     expect(await screen.findByText('“Fonts” needs your answer.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));

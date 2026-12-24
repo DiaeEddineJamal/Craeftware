@@ -198,9 +198,12 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await page.getByRole('main').getByRole('link', { name: 'Sinopis', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sinopis', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/atelier\//);
-  // entering the Atelier folds the sidebar (D116): its labels fade out before anything is measured
-  await page.locator('aside[data-slot="sidebar"][data-state="collapsed"]').waitFor();
-  await page.waitForTimeout(400);
+  // one sidebar (D177), on its Sinopis side: the conversations take the projects' place
+  await expect(page.locator('aside[data-slot="sidebar"]')).toHaveCount(1);
+  await expect(
+    page.getByRole('navigation', { name: 'Projets ou Sinopis' }).getByRole('link', { name: 'Sinopis' }),
+  ).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('navigation', { name: 'Conversations' })).toBeVisible();
   const sheet = page.getByRole('main').last();
   // Rare UI's AI kit (D104): the model picker and the prompt box
   await expect(sheet.getByRole('button', { name: /^Modèle par défaut/ })).toBeVisible();
@@ -279,7 +282,8 @@ test('makes a project from scratch and opens it in Sinopis, accessibly', async (
   await accessible(page);
   await page.getByRole('button', { name: 'Créer et ouvrir dans Sinopis' }).click();
   await page.waitForURL(/\/atelier\/[0-9a-f]{12}$/);
-  await expect(page.getByRole('link', { name: 'Bac à sable' }).first()).toBeVisible();
+  // named in the header; the sidebar is folded since the browser opened (D177)
+  await expect(page.getByRole('main').getByText(/Bac à sable$/).first()).toBeVisible();
   // none of the template's sections under it
   await expect(page.getByRole('button', { name: 'Carte', exact: true })).toHaveCount(0);
   await accessible(page);
