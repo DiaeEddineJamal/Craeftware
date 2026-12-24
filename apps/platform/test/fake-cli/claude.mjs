@@ -75,6 +75,8 @@ if (args[0] === 'update') {
   console.log(`${fs.existsSync(updated) ? '9.9.10' : '9.9.9'} (Claude Code)`);
 } else if (args[0] === 'auth' && args[1] === 'status') {
   console.log(JSON.stringify({ loggedIn: !process.env.FAKE_AI_SIGNED_OUT, authMethod: 'claude.ai' }));
+} else if (args[0] === 'mcp' && args[1] === 'list') {
+  console.log(process.env.FAKE_AI_CONNECTORS ?? '');
 } else if (args[0] === '-p') {
   const main = async (prompt) => {
     // the history import's summary (D127): facts, and which CLI's sessions it was given
@@ -191,6 +193,13 @@ if (args[0] === 'update') {
         },
       });
     }
+    // whose setup it loads, and the connectors it is told not to start (D184)
+    if (request.includes('show sources')) {
+      const file = args.includes('--settings') ? args[args.indexOf('--settings') + 1] : null;
+      const denied = file ? (JSON.parse(fs.readFileSync(file, 'utf8')).deniedMcpServers ?? []) : [];
+      const text = `sources: ${args[args.indexOf('--setting-sources') + 1]} | off: ${denied.map((d) => d.serverName).join(',') || 'none'}`;
+      say({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+    }
     // the clashes of a pull request (D183)
     const clashes = [...prompt.matchAll(/^- (\.atelier\/merge\/.+)$/gm)].map((m) => m[1]);
     for (const f of request.includes('half') ? clashes.slice(0, -1) : clashes) {
@@ -200,6 +209,12 @@ if (args[0] === 'update') {
     if (clashes.length) {
       say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Both sides are kept.' }] } });
       return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
+    // what it asks Sinopis to do for it (D184): "use project_pull"
+    const [, asked, settled] = /use (project_\w+)(?: settled (\S+))?/.exec(request) ?? [];
+    if (asked) {
+      const answer = await callTool(asked, settled ? { settled: [settled] } : {});
+      say({ type: 'assistant', message: { content: [{ type: 'text', text: `tool: ${answer}` }] } });
     }
     // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own
     if (!fs.existsSync(path.join(process.cwd(), 'core', 'manifest.json'))) {
@@ -255,7 +270,7 @@ if (args[0] === 'update') {
             content: [
               {
                 type: 'text',
-                text: `checks: ${/The project's checks: `([^`]+)`/.exec(prompt)?.[1] ?? 'none'} | dev: ${/The project's dev server is `([^`]+)`, at (\S+):/.exec(prompt)?.slice(1).join(' @ ') ?? 'none'} | start from Sinopis: ${prompt.includes('Run the project')}`,
+                text: `checks: ${/The project's checks: `([^`]+)`/.exec(prompt)?.[1] ?? 'none'} | dev: ${/The project's dev server is `([^`]+)`, at (\S+)\.\n/.exec(prompt)?.slice(1).join(' @ ') ?? 'none'} | start from Sinopis: ${prompt.includes('call project_run')}`,
               },
             ],
           },

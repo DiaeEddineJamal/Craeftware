@@ -99,6 +99,14 @@ describe('a reply in Markdown', () => {
     expect(screen.getByText(/Ask/).closest('blockquote')!.className).toContain('border-s-2');
   });
 
+  it('makes a link of an address written as code, and of nothing else in code', () => {
+    render(<ReplyMarkdown labels={labels} text={'At `http://localhost:8080/`, with `curl http://localhost:8080/`.'} />);
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['http://localhost:8080/']);
+    cleanup();
+    render(<ReplyMarkdown labels={labels} streaming text={'At `http://localhost:80'} />);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   it('while streaming, reads an open marker as closed and follows the last word with a dot', () => {
     const { container } = render(<ReplyMarkdown labels={labels} streaming text="It is **almost" />);
     expect(screen.getByText('almost').tagName).toBe('STRONG');

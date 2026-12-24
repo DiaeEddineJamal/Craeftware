@@ -86,7 +86,7 @@ import {
   saveIdentity,
 } from './identity.js';
 import { activityOf } from './activity.js';
-import { createRunner, track } from './runner.js';
+import { createRunner, track, type RunStatus } from './runner.js';
 import { CHECK_LIMIT, lacksDependencies, runCommand } from './commands.js';
 import {
   aiModels,
@@ -114,6 +114,7 @@ import { createFoundConnectors } from './connectors-found.js';
 import { createMemory, createUploads, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
 import { createForgeVars, ForgeEnvError } from './forge-env.js';
+import { guessDev, pullLatest } from './project-tools.js';
 import { matching } from './mentions.js';
 import { createSearch } from './search.js';
 import { createStorage } from './storage.js';
@@ -280,6 +281,9 @@ export function createPlatform({
     first: string;
     /** Stop, also while it waits for its turn to run. */
     halt: AbortController;
+    /** What the person lets it do (D116, D115), for what it asks Sinopis to do (D184). */
+    permission: string;
+    commands: boolean;
   };
   const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
@@ -292,6 +296,14 @@ export function createPlatform({
     // first: a dev server left in a working copy holds it open (D151)
     void versions.recover();
     installs.recover();
+    // Claude Code takes about eight seconds to name its connectors: asked now, not by the first message (D184)
+    const data = home.read();
+    if (
+      [data, ...data.projects].some(
+        (x) => x.forge && 'connectors' in x.forge && x.forge.connectors?.some((n) => n.startsWith('claude.ai:')),
+      )
+    )
+      found.known().catch(() => {});
     const { all, whole } = conversations.everything();
     const roots = new Map(home.read().projects.map((p) => [projectId(p.path), p.path]));
     const used = new Map(all.flatMap(({ project, c }) => (c.run ? [[c.run, roots.get(project) ?? '']] : [])));
@@ -781,9 +793,12 @@ export function createPlatform({
   /** The whole project as a .zip (D101): what builds it, without node_modules, builds, git or .env. */
   // running a project here, to open its back office (D109): status, start, stop
   // a project from scratch runs its own dev command here instead, once it has one (D135)
+  /** Started by an AI, its command not in the settings yet (D184): there to follow and to stop all the same. */
+  const going = (id: string, root: string) =>
+    ['starting', 'running'].includes(runner.status(id, path.basename(root)).state);
   api.get('/projects/:id/run', (req, res) => {
-    devFor(req.params.id!);
     const root = projectRoot(req.params.id!);
+    if (!going(req.params.id!, root)) devFor(req.params.id!);
     res.json(runner.status(req.params.id!, path.basename(root)));
   });
   api.post('/projects/:id/run', (req, res) => {
@@ -809,8 +824,8 @@ export function createPlatform({
     res.json(runner.status(req.params.id!, name));
   });
   api.post('/projects/:id/run/stop', (req, res) => {
-    devFor(req.params.id!);
     const root = projectRoot(req.params.id!);
+    if (!going(req.params.id!, root)) devFor(req.params.id!);
     runner.stop(req.params.id!);
     res.json(runner.status(req.params.id!, path.basename(root)));
   });
@@ -1186,6 +1201,100 @@ export function createPlatform({
     const copy = run ? ai.copyOf(run) : null;
     res.json(terminals.open(copy ?? root, copy ? 'copy' : 'project'));
   });
+  type Told = { ok: boolean; data?: unknown; error?: string };
+  /**
+   * The AI has Sinopis start the project (D184): in the project's folder, outside its sandbox and its request, so it
+   * goes on after the answer. A command nobody set yet is read from the project's own files and shown to the person
+   * first, then kept in the project's settings; never one the AI gives.
+   */
+  const runForAi = async (pid: string, cid: string | null, agent: string, left: AbortSignal): Promise<Told> => {
+    const live = running.get(`${pid}:${cid}`);
+    if (!live) return { ok: false, error: 'Only a conversation at work can run the project.' };
+    const gone = AbortSignal.any([left, live.halt.signal]);
+    const open = (target: string) => bridge.run(pid, 'open', { target }, agent, cid, gone);
+    const e = entry(pid);
+    const root = projectRoot(pid);
+    const name = path.basename(root);
+    const status = () => runner.status(pid, name);
+    const settled = async () => {
+      while (status().state === 'starting' && !gone.aborted) await new Promise((r) => setTimeout(r, 300));
+      return status();
+    };
+    const failed = (s: RunStatus) => ({
+      ok: false,
+      error: `The project did not start (${s.error ?? 'stopped'}):\n${s.log.slice(-15).join('\n')}${s.error === 'dev_no_answer' ? "\nIts address was not found: the person can set it in Sinopis's settings." : ''}`,
+    });
+    if (e.kind !== 'scratch') {
+      // the page starts it; a first start (install, build, database) outlasts a command to the page
+      const first = await open('backoffice');
+      if (first.ok || status().state !== 'starting') return first;
+      const s = await settled();
+      return s.state === 'running' ? open('backoffice') : failed(s);
+    }
+    if (!live.commands || live.permission === 'read')
+      return { ok: false, error: 'The person does not let you run commands here: they can run the project themself.' };
+    // each setting on its own: a command set without its address is still the person's
+    const { devCommand, devUrl } = effectiveFor(home.read(), e);
+    const guess = guessDev(root);
+    const command = devCommand || guess?.command;
+    // a server on old packages is started again; one can hold their files on Windows
+    if (status().state === 'running' && guess?.install) runner.stop(pid);
+    if (status().state === 'stopped' || status().state === 'failed') {
+      if (!command)
+        return {
+          ok: false,
+          error:
+            "Nothing says how this project starts (no dev or start script in its package.json). Ask the person to set its dev command in Sinopis's settings.",
+        };
+      if (!devCommand && live.permission !== 'full') {
+        const input = { command: [guess?.install, command].filter(Boolean).join('; ') };
+        const said = await bridge.run(pid, 'approve', { tool_name: 'Bash', input, run: true }, agent, cid, gone);
+        if (!said.ok || (said.data as { allow?: boolean })?.allow !== true)
+          return { ok: false, error: said.error ?? 'The person did not allow it.' };
+      }
+      if (gone.aborted) return { ok: false, error: 'The request ended.' };
+      // Stop ends the install and the start too; once it runs, it is the person's to stop
+      const stop = () => status().state === 'starting' && runner.stop(pid);
+      gone.addEventListener('abort', stop, { once: true });
+      await runner.startDev(pid, root, command, devUrl || null, process.env, guess?.install);
+      gone.removeEventListener('abort', stop);
+    }
+    const now = await settled();
+    if (gone.aborted) return { ok: false, error: 'The request ended.' };
+    if (now.state !== 'running' || !now.url) return failed(now);
+    if (command && (!devCommand || !devUrl)) {
+      const found = { ...(devCommand ? {} : { devCommand: command }), ...(devUrl ? {} : { devUrl: now.url }) };
+      const values = await checkedValues('project', found, forgeCheck()).catch(() => null);
+      if (values)
+        home.update((d) => {
+          const p = d.projects.find((x) => x.path === e.path);
+          if (p) p.forge = applyValues(p.forge, values);
+        });
+    }
+    const page = await open(now.url);
+    return {
+      ok: true,
+      data: `The project runs at ${now.url} and goes on after your answer.\n\n${page.ok ? String(page.data) : `Its page was not read: ${page.error}`}`,
+    };
+  };
+  /** The AI has Sinopis pull (D184): the project itself, then the copy it works in. */
+  const pullForAi = async (pid: string, cid: string | null, settled: string[]): Promise<Told> => {
+    const live = running.get(`${pid}:${cid}`);
+    if (!live) return { ok: false, error: 'Only a conversation at work can pull.' };
+    if (live.permission === 'read')
+      return { ok: false, error: 'The person lets you read only: they can pull themself.' };
+    const pulled = await pullLatest(github, projectRoot(pid), live.halt.signal);
+    if (!pulled.ok) return { ok: false, error: pulled.said };
+    const { exclude } = effectiveFor(home.read(), entry(pid));
+    const copy = live.runId ? await ai.follow(live.runId, exclude, settled) : { stuck: 'it is not there yet' };
+    const yours =
+      copy.stuck !== undefined
+        ? `Your working copy did not follow and is as it was: ${copy.stuck}.`
+        : copy.clashes.length
+          ? `Your working copy has it, but these files of yours clash with it and are as you had them: ${copy.clashes.join(', ')}. The new version is \`git show HEAD^:<file>\`: merge it into yours, then call project_pull with them in "settled".`
+          : 'Your working copy has it all.';
+    return { ok: true, data: `${pulled.said}\n${yours}` };
+  };
   /** The AI's commands for the Atelier's browser (D116): sent by atelier-browser, followed and answered by the panel. */
   api.post('/projects/:id/browser/command', async (req, res) => {
     const pid = req.params.id!;
@@ -1195,8 +1304,17 @@ export function createPlatform({
     // the AI's side went (stopped, or it gave up): the question goes too
     const gone = new AbortController();
     res.on('close', () => gone.abort());
-    const answer = bridge.run(pid, action, req.body?.args, String(req.body?.agent ?? ''), cid, gone.signal);
-    if (!forPerson(action)) return void res.json(await answer);
+    const agent = String(req.body?.agent ?? '');
+    const own =
+      action === 'project_run'
+        ? runForAi(pid, cid, agent, gone.signal)
+        : action === 'project_pull'
+          ? pullForAi(pid, cid, Array.isArray(req.body?.args?.settled) ? req.body.args.settled.map(String) : [])
+          : null;
+    const answer = own
+      ? own.catch((e): Told => ({ ok: false, error: String(e?.message ?? e) }))
+      : bridge.run(pid, action, req.body?.args, agent, cid, gone.signal);
+    if (!own && !forPerson(action)) return void res.json(await answer);
     // a person takes minutes, and the caller's fetch gives up after five without a word (D139): a space
     // now and then keeps it waiting, and JSON allows it before the answer
     res.setHeader('Content-Type', 'application/json');
@@ -1682,12 +1800,19 @@ export function createPlatform({
       .map(String)
       .filter((n: string) => n.startsWith('claude.ai:'))
       .map((n: string) => n.slice('claude.ai:'.length));
-    const accountAll = accountAsked.length
-      ? (await found.list()).filter((f) => f.source === 'claude-account').map((f) => f)
-      : [];
+    let accountAll = accountAsked.length ? await found.known() : [];
+    // one asked for that was not connected when last seen: looked at now, rather than left out without a word
+    const ready = (n: string) =>
+      accountAll.some((f) => f.source === 'claude-account' && f.name === n && f.state === 'connected');
+    if (!accountAsked.every(ready)) accountAll = await found.list();
+    const ofAccount = accountAll.filter((f) => f.source === 'claude-account');
     const account = {
-      use: accountAll.filter((f) => f.state === 'connected' && accountAsked.includes(f.name)).map((f) => f.name),
-      others: accountAll.filter((f) => !accountAsked.includes(f.name)).map((f) => f.name),
+      use: ofAccount.filter((f) => f.state === 'connected' && accountAsked.includes(f.name)).map((f) => f.name),
+      others: ofAccount.filter((f) => !accountAsked.includes(f.name)).map((f) => f.name),
+      // the ones of its own settings, unless Sinopis gives it one of that name
+      off: accountAll
+        .filter((f) => f.source === 'claude' && ![...conns.map((x) => x.name), 'atelier-browser'].includes(f.name))
+        .map((f) => f.name),
     };
     let before = conversations.get(pid, cid);
     // @Claude and @Codex in the message (D116, D121): the AI addressed answers first, the one the
@@ -1780,6 +1905,8 @@ export function createPlatform({
     const live: Running = {
       ...{ steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id },
       halt: new AbortController(),
+      permission: choice.permission ?? 'edit',
+      commands,
     };
     running.set(`${pid}:${cid}`, live);
     versions.pause(`${pid}:${cid}`);

@@ -148,6 +148,12 @@ export const withSkill = (cli: CliName, skill: string | undefined, prompt: strin
       ? `/${skill}\n\n${prompt}`
       : `Use the ${skill} skill for this request.\n\n${prompt}`;
 
+/**
+ * The person's claude.ai connectors (D116): those switched on for this conversation, and the others to keep off;
+ * `off`: the servers of Claude Code's own settings, by name.
+ */
+type Account = { use: string[]; others: string[]; off?: string[] };
+
 /** Images Codex generated during a run, in its own folder: shown in the conversation, saved only when asked (D116). */
 function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
   const dir = codexImagesDir(env);
@@ -169,20 +175,33 @@ function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
   return found;
 }
 
+/** Both AIs work in a copy whose git belongs to the project (D184): the pull is Sinopis's to do, in one call. */
+const PULL_RULE =
+  'To pull or get the latest version, call project_pull at once: it knows the branch and says what came, so there is nothing to check or ask before or after. Git in this folder only reads (no pull, fetch, commit or push; the person commits and opens pull requests from Sinopis).\n\n';
+
+/**
+ * What Codex's sandbox refuses its commands (D184). Without this it tried for minutes, a call at a time, to
+ * install and serve a project it could do neither with.
+ */
+export const SANDBOX_RULE = (network: boolean) =>
+  `Your commands run in a sandbox: ${network ? '' : 'no network, '}no writing outside this folder, and programs they start cannot start others (npm install, bundlers and dev servers fail). When one is refused, do not look for a way around it: use the project_ tools, or say in one line what the person has to do.\n\n`;
+
 /** The rule that tells both CLIs about Sinopis's browser (D116). */
 export const BROWSER_RULE =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address), browser_snapshot to read the page or browser_screenshot to see it, then the others to act, check widths and dark mode, wait, and read errors. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n\n";
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address) opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n" +
+  PULL_RULE;
 
 /**
  * The same rule for a project from scratch (D126): it has no back office, only local addresses. The
  * person's dev server can be started from Sinopis once its dev command is set (D135).
  */
 export const BROWSER_RULE_SCRATCH =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address, such as a dev server you or the person started in the terminal, browser_snapshot to read the page or browser_screenshot to see it, then the others to act, check widths and dark mode, wait, and read errors. This project has no back office. The person can start the project's own dev server from Sinopis's browser (Run the project) once its dev command is set in Sinopis's settings.\n\n";
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. This project has no back office. To run the project or show it, call project_run at once: do not start its server or install its packages for that, a server you start ends with your answer. It runs the project as applied, not your copy.\n" +
+  PULL_RULE;
 
 /** A project from scratch with its dev server set (D135): where it runs, and that opening it starts it. */
 export const devRule = (dev: { command: string; url: string }) =>
-  `The project's dev server is \`${dev.command}\`, at ${dev.url}: browser_open "${dev.url}" starts it from Sinopis when it is not running. It serves the project as applied, not your copy.\n\n`;
+  `The project's dev server is \`${dev.command}\`, at ${dev.url}.\n\n`;
 
 /** The project's checks (D135): run them in the copy when commands are allowed, else the person runs them. */
 export const checksRule = (command: string, commands: boolean) =>
@@ -615,6 +634,10 @@ export function createAi(
     touched?: Map<string, string | null>;
     /** Stops the setup command while it runs (Stop, D135). */
     stopSetup?: () => void;
+    /** Files that clashed when the copy last followed the project (D184). */
+    clashed?: Set<string>;
+    /** The copy as the run at work found it, a git tree (D158). */
+    before?: string | null;
     /** The files as the copy was made, a git tree: what the AI adds or commits in its copy still shows as its work. */
     base?: string;
   };
@@ -942,19 +965,35 @@ export function createAi(
    * what git would commit with `add -A` (so not what .gitignore leaves out), without any .env.
    */
   function worktreeOf(root: string, id: string, ignore: string, patterns: string[], dir: string): string | null {
+    const now = snapshotOf(root, id, ignore, patterns);
+    if (!now) return null;
+    fs.mkdirSync(worktreeRoot, { recursive: true });
+    const git = (...args: string[]) => spawnSync('git', ['worktree', ...args], { cwd: root, windowsHide: true });
+    // the same folder may still be registered from the copy before, when that one could not be removed whole
+    git('prune');
+    return git('add', '--detach', '--quiet', dir, now.commit).status === 0 ? dir : null;
+  }
+  /** Who the commits a copy starts from are by. */
+  const PLATFORM = {
+    GIT_AUTHOR_NAME: 'FrescoKit',
+    GIT_AUTHOR_EMAIL: 'forge@frescokit.local',
+    GIT_COMMITTER_NAME: 'FrescoKit',
+    GIT_COMMITTER_EMAIL: 'forge@frescokit.local',
+  };
+  const START = 'FrescoKit Sinopis: the project as the run began';
+  function snapshotOf(
+    root: string,
+    id: string,
+    ignore: string,
+    patterns: string[],
+  ): { commit: string; tree: string; head: string } | null {
     const git = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
       spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ...extra } });
     const top = git(['rev-parse', '--show-toplevel']);
     if (top.status !== 0 || path.resolve(top.stdout.trim()).toLowerCase() !== path.resolve(root).toLowerCase())
       return null;
     const index = path.join(os.tmpdir(), `frescokit-index-${id}`);
-    const who = {
-      GIT_INDEX_FILE: index,
-      GIT_AUTHOR_NAME: 'FrescoKit',
-      GIT_AUTHOR_EMAIL: 'forge@frescokit.local',
-      GIT_COMMITTER_NAME: 'FrescoKit',
-      GIT_COMMITTER_EMAIL: 'forge@frescokit.local',
-    };
+    const who = { GIT_INDEX_FILE: index, ...PLATFORM };
     try {
       const head = git(['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.trim();
       if (head && git(['read-tree', head], who).status !== 0) return null;
@@ -984,22 +1023,9 @@ export function createAi(
       if (envs.length) git(['rm', '--cached', '--quiet', '--', ...envs], who);
       const tree = git(['write-tree'], who);
       if (tree.status !== 0) return null;
-      const commit = git(
-        [
-          'commit-tree',
-          tree.stdout.trim(),
-          ...(head ? ['-p', head] : []),
-          '-m',
-          'FrescoKit Sinopis: the project as the run began',
-        ],
-        who,
-      );
+      const commit = git(['commit-tree', tree.stdout.trim(), ...(head ? ['-p', head] : []), '-m', START], who);
       if (commit.status !== 0) return null;
-      fs.mkdirSync(worktreeRoot, { recursive: true });
-      // the same folder may still be registered from the copy before, when that one could not be removed whole
-      git(['worktree', 'prune']);
-      if (git(['worktree', 'add', '--detach', '--quiet', dir, commit.stdout.trim()]).status !== 0) return null;
-      return dir;
+      return { commit: commit.stdout.trim(), tree: tree.stdout.trim(), head };
     } finally {
       fs.rmSync(index, { force: true });
     }
@@ -1374,17 +1400,23 @@ export function createAi(
    * Claude Code's flag settings for fast mode and ultracode (D116, D120), merged in one file since it
    * takes one --settings; a file per combination, as JSON's quotes do not survive the Windows shell.
    */
-  function claudeSettings(choice: Choice): string[] {
+  function claudeSettings(choice: Choice, off: string[]): string[] {
     const settings = {
       ...(choice.speed === 'fast' ? { fastMode: true } : {}),
       ...(choice.ultracode ? { ultracode: true } : {}),
+      // the connectors this conversation does not use are not even started (D184)
+      ...(off.length ? { deniedMcpServers: off.map((serverName) => ({ serverName })) } : {}),
     };
     if (!Object.keys(settings).length) return [];
-    const name = [choice.speed === 'fast' ? 'fast-mode' : '', choice.ultracode ? 'ultracode' : '']
+    const text = JSON.stringify(settings);
+    const name = [
+      choice.speed === 'fast' ? 'fast-mode' : '',
+      choice.ultracode ? 'ultracode' : '',
+      off.length ? `connectors-${sha1(Buffer.from(text)).slice(0, 10)}` : '',
+    ]
       .filter(Boolean)
       .join('-');
     const file = path.join(os.tmpdir(), `frescokit-${name}.json`);
-    const text = JSON.stringify(settings);
     if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);
     return ['--settings', file];
   }
@@ -1399,7 +1431,7 @@ export function createAi(
     commands = false,
     images: string[] = [],
     skill = false,
-    account: { use: string[]; others: string[] } = { use: [], others: [] },
+    account: Account = { use: [], others: [] },
     /** The commands Claude Code may run by itself (D136): none listed is any command. */
     allowedCommands: string[] = [],
     /** Kept to be resumed (D141), and the one to resume. */
@@ -1409,6 +1441,7 @@ export function createAi(
     // (all of them at once would fill the context), the chosen ones allowed and the others kept off
     const prefix = (name: string) => `mcp__claude_ai_${name.replace(/[^A-Za-z0-9]+/g, '_')}`;
     const useAccount = account.use.length > 0;
+    const onDemand = useAccount || (mcp.claude?.allowed ?? []).some((n) => n !== 'mcp__atelier-browser');
     const mcpArgs = (mcp.claude?.args ?? []).filter((a) => !(useAccount && a === '--strict-mcp-config'));
     return cli === 'claude'
       ? [
@@ -1428,7 +1461,10 @@ export function createAi(
           ],
           // fast mode, for a model that has it (D116; the result says whether the account allowed it),
           // and ultracode at the effort picked (D120), in one settings file
-          ...claudeSettings(choice),
+          ...claudeSettings(
+            choice,
+            useAccount ? [...account.others.map((n) => `claude.ai ${n}`), ...(account.off ?? [])] : [],
+          ),
           // a small context (D116): only the tools it may use are defined, and the person's own
           // plugins, hooks and skills load only when a skill is picked
           '--tools',
@@ -1443,12 +1479,14 @@ export function createAi(
             ...(web ? ['WebSearch', 'WebFetch'] : []),
             ...(commands ? ['Bash'] : []),
             ...(skill ? ['Skill'] : []),
-            ...(useAccount ? ['ToolSearch'] : []),
+            // any connector's tools are looked up when the request needs them, not sent with each one (D116, D184)
+            ...(onDemand ? ['ToolSearch'] : []),
             // ultracode orchestrates its agents through the Workflow tool (D120): defined only when it is on
             ...(choice.ultracode ? ['Workflow'] : []),
           ].join(','),
           '--setting-sources',
-          skill || useAccount ? 'user,project,local' : 'project,local',
+          // a claude.ai connector needs none of the person's own setup (D184)
+          skill ? 'user,project,local' : 'project,local',
           '--allowedTools',
           [
             web
@@ -1487,6 +1525,9 @@ export function createAi(
           ...(choice.speed === 'fast' ? ['-c', 'service_tier=priority'] : []),
           // ultracode (D120): Codex's multi-agent tools (spawn_agent, wait_agent, send_message)
           ...(choice.ultracode ? ['-c', 'features.multi_agent_v2=true'] : []),
+          // its account's plugins only add to every request the list of their skills (D184): with a skill picked,
+          // or the person's own setup, they stay
+          ...(skill || settings().codexUserConfig ? [] : ['-c', 'features.plugins=false']),
           // "auto" may reach the network from its commands (D116)
           ...(choice.permission === 'auto' ? ['-c', 'sandbox_workspace_write.network_access=true'] : []),
           ...(mcp.codex?.args ?? []),
@@ -1696,7 +1737,12 @@ export function createAi(
     /** `lane`: the conversation it runs in (D130); a request outside a conversation takes the project's. */
     async check(root: string, cli: string, prompt: string, lane?: string) {
       if (!(CLIS as readonly string[]).includes(cli)) throw new AiError(400, 'ai_unknown');
-      const info = (await detect()).find((c) => c.name === cli);
+      const signed = (list?: CliInfo[]) => list?.find((c) => c.name === cli && c.signedIn);
+      // signed in when last seen: looked at again beside it, the message does not wait (D184)
+      const seen = signed(cache?.clis);
+      const now = detect();
+      if (seen) now.catch(() => {});
+      const info = seen ?? signed(await now);
       if (!info?.signedIn) throw new AiError(400, 'ai_unavailable');
       if (!prompt.trim() || prompt.length > MAX_PROMPT) throw new AiError(400, 'ai_prompt');
       if (busy.has(lane ?? root)) throw new AiError(409, 'ai_busy');
@@ -1730,7 +1776,7 @@ export function createAi(
         /** Ultracode picked (D120), checked by harness.ts. */
         ultracode?: Choice['ultracode'];
         /** The person's claude.ai connectors switched on for this conversation, and the others to keep off (D116). */
-        account?: { use: string[]; others: string[] };
+        account?: Account;
         /** A skill picked with / (D115), checked by harness.ts. */
         skill?: string;
         /** The connectors switched on (D115), checked by connectors.ts. */
@@ -1811,8 +1857,7 @@ export function createAi(
       const startedAt = Date.now();
       // Windows does not go to sleep on it (D158)
       const rest = awake();
-      /** The copy as this run found it (D158). */
-      let before: string | null = null;
+      run.before = null;
       let mcp: { claude?: ReturnType<typeof claudeMcp>; codex?: ReturnType<typeof codexMcp> } = {};
       // from here on, whatever fails frees the conversation and its turn to run
       try {
@@ -1830,6 +1875,9 @@ export function createAi(
           rulesFor(commands, template) +
           (opts.browser ? (template ? BROWSER_RULE : BROWSER_RULE_SCRATCH + (opts.dev ? devRule(opts.dev) : '')) : '') +
           (opts.checks ? checksRule(opts.checks, commands) : '') +
+          (cli === 'codex' && commands && opts.browser && opts.permission !== 'full' && opts.permission !== 'read'
+            ? SANDBOX_RULE(opts.permission === 'auto')
+            : '') +
           (opts.rules ?? '');
         // Claude Code finds a session by its folder, so one from another folder starts afresh (D141)
         const same = (x: string) => path.resolve(x).toLowerCase() === path.resolve(run.copy).toLowerCase();
@@ -1856,17 +1904,14 @@ export function createAi(
           state = { ...state, ...change };
           opts.session?.keep(state);
         };
-        if (opts.changed) {
-          // Stop works meanwhile, as during the setup command
-          let halted = false;
-          run.stopSetup = () => (halted = true);
-          const noted = treeOf(run);
-          run.starting = noted;
-          before = await noted;
-          run.starting = undefined;
-          run.stopSetup = undefined;
-          if (halted) throw new AiError(499, 'ai_stopped');
-        }
+        // the copy is noted while the CLI starts (D184): the message, before which it does nothing, waits for it
+        if (opts.changed)
+          run.starting = treeOf(run)
+            .catch(() => null)
+            .then((tree) => {
+              run.before = tree;
+              run.starting = undefined;
+            });
         const attempt = (resumed?: SessionState) =>
           new Promise<void>((resolve, reject) => {
             const child = start(
@@ -2049,7 +2094,10 @@ export function createAi(
             });
             // files named with @ as plain paths, so the CLI does not read them in by itself (D156)
             const message = withSkill(cli, opts.skill, plainPaths(messageFor(resumed), run.copy));
-            if (cli === 'claude') {
+            const go = () => {
+              // stopped, or ended by itself, meanwhile
+              if (run.child !== child || child.exitCode !== null) return;
+              if (cli === 'codex') return void child.stdin!.end(message);
               const send = (text: string) =>
                 child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`);
               send(message);
@@ -2059,7 +2107,9 @@ export function createAi(
                 send(text);
                 return true;
               };
-            } else child.stdin!.end(message);
+            };
+            if (run.starting) void run.starting.then(go);
+            else go();
           });
         try {
           await attempt(resumable).catch((e) => {
@@ -2103,7 +2153,9 @@ export function createAi(
         clearInterval(beat);
         rest();
         try {
-          const diff = before && fs.existsSync(run.copy) ? await betweenTrees(run, before, await treeOf(run)) : null;
+          await run.starting;
+          const diff =
+            run.before && fs.existsSync(run.copy) ? await betweenTrees(run, run.before, await treeOf(run)) : null;
           if (diff) opts.changed?.(diff);
         } catch {
           // only a view of the turn: the review has the changes
@@ -2119,6 +2171,186 @@ export function createAi(
     changesOf(id: string): Change[] | null {
       const run = runOf(id);
       return run && !run.child && !run.stopSetup ? (run.changes ??= changes(run)) : null;
+    },
+
+    /**
+     * The project moved while its AI works, by a pull it asked for (D184): the copy follows it, as if it had been made
+     * now, with the AI's changes on top. A file both changed is merged; one that clashes stays the AI's, still
+     * compared with what it started from, so Apply names it as it would have, until the AI says it has `settled` it.
+     * All of it or nothing: `stuck` says why the copy is as it was.
+     */
+    async follow(
+      id: string,
+      patterns: string[] = [],
+      settled: string[] = [],
+    ): Promise<{ clashes: string[]; stuck?: undefined } | { stuck: string }> {
+      const run = runs.get(id);
+      if (!run?.worktree || !run.base) return { stuck: 'it is a plain copy, not a git worktree' };
+      await run.starting;
+      const { root, copy, base: from } = run;
+      const now = snapshotOf(root, `${id}-now`, run.ignore, patterns);
+      if (!now) return { stuck: "git could not read the project's files" };
+      const index = path.join(os.tmpdir(), `frescokit-follow-${id}`);
+      const git = (args: string[], input?: string | Buffer, other = false) => {
+        const r = spawnSync('git', ['--literal-pathspecs', ...withIgnore(run), ...args], {
+          cwd: copy,
+          input,
+          windowsHide: true,
+          maxBuffer: 256 * 1024 * 1024,
+          env: { ...process.env, ...PLATFORM, ...(other ? { GIT_INDEX_FILE: index } : {}) },
+        });
+        if (r.status !== 0) throw new Error(`git ${args[0]}: ${String(r.stderr).trim()}`);
+        return r.stdout.toString('utf8');
+      };
+      const parts = (out: string) => out.split('\0').filter(Boolean);
+      const list = (files: string[]) => files.map((f) => `${f}\0`).join('');
+      /** Each file's mode and object in a tree. */
+      const entries = (tree: string) =>
+        new Map(
+          parts(git(['ls-tree', '-r', '-z', '--full-tree', tree])).map((l) => {
+            const [mode, , blob] = l.slice(0, l.indexOf('\t')).split(' ');
+            return [l.slice(l.indexOf('\t') + 1), `${mode} ${blob}`] as const;
+          }),
+        );
+      /** A tree with some files as given; a file without an entry goes. The other index holds it. */
+      const treeWith = (tree: string, files: Map<string, string | undefined>) => {
+        git(['read-tree', tree], undefined, true);
+        const lines = [...files].map(([f, e]) => `${e ?? `0 ${'0'.repeat(tree.length)}`}\t${f}\0`).join('');
+        if (lines) git(['update-index', '-z', '--index-info'], lines, true);
+        return git(['write-tree'], undefined, true).trim();
+      };
+      const at = (f: string) => path.join(copy, f);
+      /** The start of the copy, for git. What the AI added stays among its changes, though it is ignored by now. */
+      const startAt = (tree: string, commit: string, added: string[]) => {
+        git(['read-tree', tree]);
+        git(['update-ref', '--no-deref', 'HEAD', commit]);
+        if (added.length)
+          git(['add', '--force', '--intent-to-add', '--pathspec-from-file=-', '--pathspec-file-nul'], list(added));
+      };
+      const saved = new Map<string, Buffer | null>();
+      let undo = () => {};
+      try {
+        const moved = parts(git(['diff', '--name-only', '-z', '--no-renames', from, now.tree]));
+        const wrote = moved.length ? changes(run).map((c) => c.path) : [];
+        const mine = new Set(wrote);
+        const [then, next] = [entries(from), entries(now.tree)];
+        const plain: string[] = [];
+        const clashes: string[] = [];
+        const merged = new Map<string, { text: Buffer; was: Buffer; theirs: Buffer }>();
+        for (const f of moved) {
+          if (!mine.has(f)) {
+            plain.push(f);
+            continue;
+          }
+          if (run.clashed?.has(f) && settled.includes(f)) continue;
+          const [was, theirs] = [startOf(run, f), startOf({ copy, base: now.tree }, f)];
+          const own = linked(copy, f) ? null : fs.readFileSync(at(f));
+          if (own && theirs && lf(own).equals(lf(theirs))) {
+            plain.push(f);
+            continue;
+          }
+          const both = own && was && theirs && mergeThree(lf(theirs), lf(was), lf(own));
+          if (both) merged.set(f, { text: likeEndings(both, own), was, theirs });
+          else clashes.push(f);
+        }
+        // two names for one place (README.md and Readme.md on Windows, a file where the AI made a folder): only one
+        // can be in the copy
+        const cased = spawnSync('git', ['config', '--type=bool', 'core.ignorecase'], { cwd: copy, encoding: 'utf8' });
+        const place = (f: string) => (cased.stdout.trim() === 'true' ? f.toLowerCase() : f);
+        const above = (f: string) =>
+          f
+            .split('/')
+            .slice(0, -1)
+            .map((_, i, all) => all.slice(0, i + 1).join('/'));
+        const there = wrote.filter((f) => fs.existsSync(at(f)));
+        const taken = new Map(there.map((f) => [place(f), f]));
+        const folders = new Map(there.flatMap((f) => above(place(f)).map((d) => [d, f] as const)));
+        const made = fs.readFileSync(run.ignore, 'utf8').split('\n');
+        for (const f of plain.filter((x) => next.has(x))) {
+          const p = place(f);
+          const same = taken.get(p);
+          const other =
+            (same !== f && same) ||
+            folders.get(p) ||
+            above(p)
+              .map((d) => taken.get(d))
+              .find(Boolean);
+          if (other) return { stuck: `${f} came with it and cannot be beside your ${other}` };
+          // the AI wrote it where git does not look, so it is in no list of its changes
+          const hidden = !then.has(f) && !mine.has(f) && !made.includes(anchored(f)) && fs.existsSync(at(f));
+          if (hidden && !lf(fs.readFileSync(at(f))).equals(lf(startOf({ copy, base: now.tree }, f) ?? Buffer.alloc(0))))
+            return { stuck: `${f} came with it and you already have another one` };
+        }
+        const base = treeWith(now.tree, new Map(clashes.map((f) => [f, then.get(f)])));
+        const commit = git(['commit-tree', base, ...(now.head ? ['-p', now.head] : []), '-m', START]).trim();
+        const head = git(['rev-parse', 'HEAD']).trim();
+        const added = there.filter((f) => !next.has(f));
+        // the files first, each kept as it was until all are there; what git and the review start from, last
+        for (const f of [...plain, ...merged.keys()])
+          if (!fs.existsSync(at(f))) saved.set(f, null);
+          else if (!linked(copy, f)) saved.set(f, fs.readFileSync(at(f)));
+        undo = () => {
+          for (const [f, text] of saved)
+            try {
+              if (!text) fs.rmSync(at(f), { force: true });
+              else if (!fs.existsSync(at(f)) || !fs.readFileSync(at(f)).equals(text)) {
+                fs.mkdirSync(path.dirname(at(f)), { recursive: true });
+                fs.writeFileSync(at(f), text);
+              }
+            } catch (e) {
+              console.error(e);
+            }
+          startAt(
+            from,
+            head,
+            there.filter((f) => !then.has(f)),
+          );
+        };
+        const come = plain.filter((f) => next.has(f) && !next.get(f)!.startsWith('160000'));
+        if (come.length) git(['checkout-index', '--force', '-z', '--stdin'], list(come), true);
+        for (const f of plain) if (!next.has(f) && !linked(copy, f)) fs.rmSync(at(f), { force: true });
+        for (const [f, { text }] of merged) fs.writeFileSync(at(f), text);
+        startAt(base, commit, added);
+        run.base = base;
+        run.clashed = new Set(clashes);
+        for (const f of plain) run.touched?.delete(f);
+        undo = () => {};
+        try {
+          const record = readRun(id);
+          if (record)
+            replaceFile(
+              recordFile(id),
+              JSON.stringify({ ...record, base, ...(run.touched ? { touched: [...run.touched] } : {}) }),
+            );
+          // what came with the pull is not what the AI did in this turn (D158)
+          if (run.before) {
+            const start = { copy, base: run.before };
+            const after = new Map(plain.map((f) => [f, next.get(f)]));
+            for (const [f, { was, theirs }] of merged) {
+              const had = startOf(start, f);
+              const both = had && mergeThree(lf(theirs), lf(was), lf(had));
+              const blob = both && git(['hash-object', '-w', '--stdin', '--path', f], likeEndings(both, had)).trim();
+              after.set(f, blob ? `${next.get(f)!.split(' ')[0]} ${blob}` : next.get(f));
+            }
+            run.before = treeWith(run.before, after);
+          }
+        } catch (e) {
+          // the copy has followed: only the view of the turn, or its record until the turn ends, is behind
+          console.error(e);
+        }
+        return { clashes };
+      } catch (e) {
+        console.error(e);
+        try {
+          undo();
+        } catch (again) {
+          console.error(again);
+        }
+        return { stuck: String((e as Error).message ?? e).slice(0, 300) };
+      } finally {
+        run.changes = null;
+        fs.rmSync(index, { force: true, maxRetries: 3 });
+      }
     },
 
     /** What git shows as changed in the copy, before the AI's version runs in it (D151). */

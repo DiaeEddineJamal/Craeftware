@@ -156,6 +156,16 @@ export function createFoundConnectors(
     pending = mine;
     return mine;
   }
+  /**
+   * What was last found, at once, for a message about to leave (D184): asking takes Claude Code about eight
+   * seconds, so an old answer is looked at again beside it. Only the very first is waited for.
+   */
+  function known(): Promise<FoundConnector[]> {
+    const look = list();
+    if (!cache) return look;
+    look.catch(() => {});
+    return Promise.resolve(cache.list);
+  }
   /** What was read before a sign-in or a sign-out says nothing now, a look under way included. */
   const changed = () => {
     cache = null;
@@ -177,6 +187,7 @@ export function createFoundConnectors(
   }
   return {
     list,
+    known,
     signOut,
     /** Ends once the person has signed in in the browser, within five minutes. `other`: signed out first. */
     async signIn(source: unknown, name: unknown, other = false) {

@@ -205,7 +205,9 @@ function inline(src: string, streaming: boolean, key = 'i'): ReactNode[] {
       const end = closing(src, '`', i + 1, streaming);
       if (end > i) {
         const code = src.slice(i + 1, end);
-        push(
+        // an address written as code is still one to open
+        const address = src[end] === '`' && BARE_URL.exec(code)?.[0] === code;
+        const drawn = (
           <code
             className={cn(
               'rounded-md px-1.5 py-0.5 font-mono text-[0.85em]',
@@ -213,7 +215,16 @@ function inline(src: string, streaming: boolean, key = 'i'): ReactNode[] {
             )}
           >
             {code}
-          </code>,
+          </code>
+        );
+        push(
+          address ? (
+            <a href={code} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+              {drawn}
+            </a>
+          ) : (
+            drawn
+          ),
         );
         i = end + 1;
         continue;

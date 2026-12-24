@@ -81,11 +81,26 @@ function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; o
   };
   return (
     <ToolApproval
-      tool={String(ask.args.tool_name ?? '')}
-      title={t('ask_permission', { name: ask.agent })}
+      // Sinopis's own request to start the project (D184), kept for the next times
+      {...(ask.args.run === true
+        ? {
+            tool: t('ai_tool_terminal'),
+            title: t('ask_run_title', { name: ask.agent }),
+            description: t('ask_run_lead'),
+          }
+        : { tool: String(ask.args.tool_name ?? ''), title: t('ask_permission', { name: ask.agent }) })}
+      labels={{
+        ...{ viewDetails: t('ask_details'), deny: t('ask_deny'), pending: t('ask_pending') },
+        ...{ approved: t('ask_allowed'), denied: t('ask_denied') },
+        allowOnce: t(ask.args.run === true ? 'ask_allow' : 'ask_allow_once'),
+      }}
       parameters={Object.entries(input)
         .slice(0, 6)
-        .map(([k, v]) => ({ id: k, label: k, value: typeof v === 'string' ? v : JSON.stringify(v) }))}
+        .map(([k, v]) => ({
+          id: k,
+          label: k === 'command' ? t('ask_command') : k,
+          value: typeof v === 'string' ? v : JSON.stringify(v),
+        }))}
       status={status}
       defaultOpen
       onApprove={() => decide(true)}

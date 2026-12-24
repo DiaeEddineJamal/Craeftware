@@ -56,7 +56,7 @@ const MAX_LINES = 400;
 const FINISHED = ['.package-lock.json', '.modules.yaml', '.yarn-integrity', '.yarn-state.yml'];
 
 /** When a node_modules was finished, or 0 when it was not. */
-function finishedAt(modules: string) {
+export function finishedAt(modules: string) {
   for (const f of FINISHED)
     try {
       return fs.statSync(path.join(modules, f)).mtimeMs;

@@ -84,6 +84,39 @@ const killTree = (child: ChildProcess) => killCommand(child);
 /** How long a dev server may take to answer at its address (D135). */
 const DEV_LIMIT = 3 * 60_000;
 
+/**
+ * The local addresses a dev server printed, as http://localhost: it chooses its port when nobody named one, or when
+ * the one named is taken. `local`: its line says so, as Vite's and Next's do; those come first. When it printed no
+ * address, the port it says it listens on.
+ */
+export function printed(log: string[]): { url: string; local: boolean }[] {
+  const found: { url: string; local: boolean }[] = [];
+  const ports: { url: string; local: boolean }[] = [];
+  for (const raw of log) {
+    // eslint-disable-next-line no-control-regex
+    const line = raw.replace(/\x1b\[[0-9;]*m/g, '');
+    // "Port 5173 is in use, trying another one": that one is somebody else's
+    if (/\b(in use|already|taken|occupied|unavailable)\b/i.test(line)) continue;
+    const port = /\b(?:localhost:|port:?\s+)(\d{2,5})\b/i.exec(line)?.[1];
+    if (port) ports.push({ url: `http://localhost:${port}/`, local: false });
+    for (const m of line.matchAll(
+      /http:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(\/[^\s'"<>)\]]*)?/g,
+    ))
+      found.push({ url: `http://localhost:${m[1]}${m[2] ?? '/'}`, local: /\blocal\b/i.test(line) });
+  }
+  const all = found.length ? [...found.filter((f) => f.local), ...found] : ports;
+  return all.filter((f, i) => all.findIndex((x) => x.url === f.url) === i);
+}
+/** Whether an address gives a page, not an API's answer or "not found". */
+async function givesPage(url: string) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    return r.ok && !!r.headers.get('content-type')?.includes('text/html');
+  } catch {
+    return false;
+  }
+}
+
 /** Whether something answers at an address, whatever its status. */
 export async function answers(url: string) {
   try {
@@ -341,42 +374,83 @@ export function createRunner(homeDir: string, installs = createInstalls(homeDir)
      * project's shell (commands.ts), until its address answers; failed when the command ends first or
      * nothing answers within three minutes. Something already answering there (a server the person
      * started in the terminal) counts as running. `error` is a catalogue code: dev_exited, dev_no_answer.
+     * Without an address (D184), the one the server prints; also when it took another port than the one named.
+     * `install` runs first, when the project's packages are not there.
      */
-    async startDev(id: string, root: string, command: string, url: string, env: NodeJS.ProcessEnv = process.env) {
+    async startDev(
+      id: string,
+      root: string,
+      command: string,
+      url: string | null,
+      env: NodeJS.ProcessEnv = process.env,
+      install?: string,
+    ) {
       const l = liveOf(id);
       if (l.state === 'running' || l.state === 'starting') return;
-      Object.assign(l, { state: 'starting', error: null, log: [], dev: url, port: Number(new URL(url).port) });
+      const attempt = (l.attempt = {});
+      // another project of this list has the address now: what answers there is not this one
+      const others = new Set(
+        [...live.values()]
+          .filter((x) => x !== l && (x.state === 'running' || x.state === 'starting'))
+          .map((x) => x.port),
+      );
+      if (url && others.has(Number(new URL(url).port))) url = null;
+      const at = (u: string | null) => ({ dev: u ?? 'dev', port: u ? Number(new URL(u).port) : null });
+      Object.assign(l, { state: 'starting', error: null, log: [], ...at(url) });
       const log = (line: string) => say(l, line);
-      if (await answers(url)) {
-        l.state = 'running';
+      if (url && (await answers(url))) {
+        if (l.attempt === attempt) l.state = 'running';
         return;
       }
-      log(`$ ${command}`);
+      if (l.attempt !== attempt) return;
+      /** A command of the project's, its output in the log; when the server ends by itself, the run has failed. */
+      const launch = (line: string, server: boolean) => {
+        log(`$ ${line}`);
+        const child = startCommand(line, root, env);
+        l.child = child;
+        for (const stream of [child.stdout, child.stderr]) stream?.on('data', lineReader(log).take);
+        child.stdin?.end();
+        child.on('error', () => void 0);
+        const ended = new Promise<number | null>((r) => child.once('close', r));
+        void ended.then((code) => {
+          if (l.child !== child) return;
+          l.child = null;
+          log(`[exit ${code ?? 0}]`);
+          if (l.state !== 'stopped' && (server || code !== 0))
+            Object.assign(l, { state: 'failed', error: 'dev_exited' });
+        });
+        return { child, ended };
+      };
       let child: ChildProcess;
       try {
-        child = startCommand(command, root, env);
+        if (install) {
+          await launch(install, false).ended;
+          // stopped, started again meanwhile, or it did not install
+          if (l.attempt !== attempt || (l.state as RunState) !== 'starting') return;
+        }
+        child = launch(command, true).child;
       } catch {
         Object.assign(l, { state: 'failed', error: 'dev_exited' });
         return;
       }
-      l.child = child;
-      for (const stream of [child.stdout, child.stderr]) stream?.on('data', lineReader(log).take);
-      child.stdin?.end();
-      child.on('error', () => void 0);
-      child.on('close', (code) => {
-        if (l.child !== child) return;
-        l.child = null;
-        if (l.state !== 'stopped') Object.assign(l, { state: 'failed', error: 'dev_exited' });
-        log(`[exit ${code ?? 0}]`);
-      });
-      const deadline = Date.now() + (Number(env.FRESCOKIT_DEV_MS) || DEV_LIMIT);
+      const began = Date.now();
+      const deadline = began + (Number(env.FRESCOKIT_DEV_MS) || DEV_LIMIT);
+      /** One that answers and may be the project's API: taken when nothing better comes. */
+      let maybe: { url: string; since: number } | null = null;
       while (Date.now() < deadline) {
-        if (l.child !== child) return;
-        if (await answers(url)) {
-          if (l.child === child) l.state = 'running';
-          return;
+        // the address named has a few seconds before one it printed is taken for it
+        const said = url && Date.now() - began < 5000 ? [] : printed(l.log);
+        let there = url && (await answers(url)) ? url : null;
+        for (const p of there ? [] : said) {
+          if (others.has(Number(new URL(p.url).port)) || !(await answers(p.url))) continue;
+          if (p.local || (await givesPage(p.url))) there = p.url;
+          else maybe ??= { url: p.url, since: Date.now() };
+          if (there) break;
         }
-        await new Promise((r) => setTimeout(r, 500));
+        if (l.child !== child) return;
+        if (!there && maybe && Date.now() - maybe.since > 5000) there = maybe.url;
+        if (there) return void Object.assign(l, { state: 'running', ...at(there) });
+        await new Promise((r) => setTimeout(r, 300));
       }
       if (l.child === child) {
         l.child = null;

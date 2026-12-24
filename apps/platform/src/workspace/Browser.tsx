@@ -101,10 +101,27 @@ const BLANK: Annotation = { canUndo: false, canRedo: false, count: 0, selected: 
 /** "localhost:5173/x", "5173" or a full local address: its port and path. */
 export function parseAddress(text: string): { port: number; path: string } | null {
   const t = text.trim().replace(/^https?:\/\//, '');
-  const m = /^(?:(?:localhost|127\.0\.0\.1)?:?)?(\d{2,5})(\/.*)?$/.exec(t);
+  const m = /^(?:(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])?:?)?(\d{2,5})([/?#].*)?$/.exec(t);
   if (!m) return null;
   const port = Number(m[1]);
-  return port > 0 && port < 65536 ? { port, path: m[2] || '/' } : null;
+  const path = m[2] || '/';
+  return port > 0 && port < 65536 ? { port, path: path.startsWith('/') ? path : `/${path}` } : null;
+}
+
+/** Where to go in Sinopis's browser; `at` tells a second visit to the same address from the first. */
+export type Visit = { port: number; path: string; at: number };
+/**
+ * A click on a link to something served on this computer, which Sinopis's browser shows (D184); null for any other
+ * link, for the platform's own pages and files, and when the person asks for a tab (Ctrl, the middle button…).
+ */
+export function localVisit(e: React.MouseEvent): { port: number; path: string } | null {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return null;
+  const link = (e.target as Element).closest?.('a[href]');
+  if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download')) return null;
+  const href = link.getAttribute('href')!;
+  // written in full: what is relative is the platform's
+  const where = /^http:\/\//i.test(href) ? parseAddress(href) : null;
+  return where && String(where.port) !== window.location.port ? where : null;
 }
 
 function Tool({
@@ -163,10 +180,15 @@ export function BrowserPanel({
   onHandled,
   scratch = false,
   cid,
+  visit,
+  onVisited,
 }: {
   projectId: string;
   /** The conversation beside it, whose AI's version it can show (D151). */
   cid?: string;
+  /** A link clicked in the conversation (D184), to go to. */
+  visit?: Visit | null;
+  onVisited?(): void;
   /** A project from scratch (D126): no back office, only local addresses; a run once its dev command is set (D135). */
   scratch?: boolean;
   expanded: boolean;
@@ -186,7 +208,9 @@ export function BrowserPanel({
   const [agent, setAgent] = useState<string | null>(null);
   const agentTimer = useRef(0);
   const results = useRef(new Map<string, (r: { ok: boolean; data?: unknown; error?: string }) => void>());
-  const loaded = useRef<(() => void) | null>(null);
+  const loaded = useRef<((how: 'read' | 'mute') => void) | null>(null);
+  /** When the frame last finished loading: an app that is still empty well after that has nothing to say. */
+  const settled = useRef(0);
   const handled = useRef(new Set<string>());
   const [base, setBase] = useState<string | null>(null);
   const [port, setPort] = useState<number | null>(null);
@@ -230,6 +254,8 @@ export function BrowserPanel({
   const go = async (target: number, p = '/') => {
     try {
       const r = await api<{ url: string }>('/api/previews', { body: { port: target } });
+      // the page shown already has this address: nothing would load, so it is loaded again
+      if (r.url === shownBase && p === shownPath) reload();
       setBase(r.url);
       setPort(target);
       setPath(p);
@@ -282,7 +308,12 @@ export function BrowserPanel({
       const m = e.data;
       if (!m || m.source !== 'frescokit-overlay' || e.source !== frame.current?.contentWindow) return;
       if (e.origin !== frameOrigin) return;
-      if (m.type === 'location' && shownPort) setAddress(`localhost:${shownPort}${m.page}`);
+      if (m.type === 'location') {
+        if (shownPort) setAddress(`localhost:${shownPort}${m.page}`);
+        // there and answering: its last pictures are not waited for (D184)
+        loaded.current?.('read');
+        loaded.current = null;
+      }
       if (m.type === 'result') results.current.get(m.id)?.(m);
       if (m.type === 'annotation')
         setMarks({ canUndo: !!m.canUndo, canRedo: !!m.canRedo, count: Number(m.count) || 0, selected: !!m.selected });
@@ -343,10 +374,11 @@ export function BrowserPanel({
   };
 
   /** The next page load (after opening or navigating), or a few seconds at most. */
-  const nextLoad = () =>
-    new Promise<void>((resolve) => {
+  /** `read`: its overlay is there; `mute`: it loaded without one (nothing answers, or not a page); null: neither came. */
+  const nextLoad = (ms = 8000) =>
+    new Promise<'read' | 'mute' | null>((resolve) => {
       loaded.current = resolve;
-      setTimeout(resolve, 8000);
+      setTimeout(() => resolve(null), ms);
     });
   /** The project's run, started if needed, until it answers: its port. */
   const ensureRun = async (): Promise<number> => {
@@ -355,7 +387,7 @@ export function BrowserPanel({
       if (s.state !== 'starting') await api(`/api/projects/${projectId}/run`, { body: {} });
       const end = Date.now() + 240_000;
       while (s.state !== 'running' && Date.now() < end) {
-        await new Promise((r) => setTimeout(r, 1500));
+        await new Promise((r) => setTimeout(r, 500));
         s = await api<RunStatus>(`/api/projects/${projectId}/run`);
         if (s.state === 'failed')
           throw new Error(
@@ -369,6 +401,35 @@ export function BrowserPanel({
     if (!s.port) throw new Error('The project did not start in time.');
     return s.port;
   };
+  /** A command for the overlay, carried out in the page. */
+  const inPage = async (id: string, action: string, args: object, by: string, ms = 15_000) => {
+    const answer = await new Promise<{ ok: boolean; data?: unknown; error?: string }>((resolve) => {
+      results.current.set(id, resolve);
+      setTimeout(
+        () => resolve({ ok: false, error: 'The page did not answer (it may still be loading).' }),
+        action === 'wait' ? 25_000 : ms,
+      );
+      // to the frame as it is now: a page just opened may be at another address than when this began
+      frame.current?.contentWindow?.postMessage(
+        { source: 'frescokit-atelier', type: 'command', id, action, args, agent: by },
+        new URL(frame.current.src).origin,
+      );
+    });
+    results.current.delete(id);
+    return answer;
+  };
+  /** What a page just opened says, once it says something: an app draws itself a moment after it loads. */
+  const read = async (c: BrowserCommand) => {
+    const from = Date.now();
+    // a dev server just started prepares its packages before the first page shows, and may load it twice
+    for (;;) {
+      const page = await inPage(`${c.id}-${Date.now()}`, 'snapshot', {}, c.agent, 2500);
+      const empty = page.ok && /\n\nElements:\n\n\nText:\n$/.test(String(page.data));
+      const blank = settled.current > 0 && Date.now() - Math.max(settled.current, from) > 4000;
+      if ((page.ok && !empty) || blank || Date.now() - from > 15_000) return page;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  };
   const carryOut = async (c: BrowserCommand): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
     if (c.action === 'open') {
       const target = String(c.args.target ?? '').trim();
@@ -381,10 +442,28 @@ export function BrowserPanel({
       if (!where) return { ok: false, error: 'Give "backoffice" or a local address such as localhost:5173/page.' };
       // the project's dev server's address starts it first, as the back office starts its run (D135)
       if (devPort && where.port === devPort) await ensureRun();
-      const load = nextLoad();
+      // the AI's first run of a project sets its command: its state and Stop show from now on (D184)
+      if (scratch && !dev)
+        for (const key of ['forge-settings', 'run']) void qc.invalidateQueries({ queryKey: [key, projectId] });
+      // a page that is folded away has no frame to load
+      setMinimized(false);
+      settled.current = 0;
+      const load = nextLoad(25_000);
       await go(where.port, where.path);
-      await load;
-      return { ok: true, data: `Opened localhost:${where.port}${where.path}. Use browser_snapshot to read it.` };
+      const came = await load;
+      if (came === 'mute')
+        return { ok: false, error: `Nothing answers at localhost:${where.port}, or it is not an HTML page.` };
+      if (!came)
+        return {
+          ok: true,
+          data: `localhost:${where.port}${where.path} is still loading: use browser_wait, then browser_snapshot.`,
+        };
+      // read at once: the AI would ask for it next, in a call of its own (D184)
+      const page = await read(c);
+      return {
+        ok: true,
+        data: `Opened localhost:${where.port}${where.path}.\n${page.ok ? String(page.data).slice(0, 6000) : page.error}`,
+      };
     }
     if (!frame.current?.contentWindow) return { ok: false, error: 'No page is open: use browser_open first.' };
     // its widths and its light or dark mode (D153), the same the person sees and can change
@@ -403,15 +482,7 @@ export function BrowserPanel({
       return { ok: true, data: { image: await smaller(shot.image) } };
     }
     const load = c.action === 'navigate' || c.action === 'back' || c.action === 'forward' ? nextLoad() : null;
-    const answer = await new Promise<{ ok: boolean; data?: unknown; error?: string }>((resolve) => {
-      results.current.set(c.id, resolve);
-      setTimeout(
-        () => resolve({ ok: false, error: 'The page did not answer (it may still be loading).' }),
-        c.action === 'wait' ? 25_000 : 15_000,
-      );
-      tell({ type: 'command', id: c.id, action: c.action, args: c.args, agent: c.agent });
-    });
-    results.current.delete(c.id);
+    const answer = await inPage(c.id, c.action, c.args, c.agent);
     if (load) await load;
     return answer;
   };
@@ -432,6 +503,22 @@ export function BrowserPanel({
     // each command once, as it arrives
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commands]);
+
+  // a link of the conversation (D184): the project's own server is started for it, as for the AI
+  const visited = useRef(0);
+  useEffect(() => {
+    if (!visit || visited.current === visit.at || (scratch && forge.isPending)) return;
+    visited.current = visit.at;
+    onVisited?.();
+    void (async () => {
+      await Promise.resolve();
+      setMinimized(false);
+      if (devPort === visit.port) await ensureRun();
+      await go(visit.port, visit.path);
+    })().catch(() => toast.error(t('error_dev_exited')));
+    // once for each click, when the settings are known
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visit, forge.isPending]);
 
   const startRun = () =>
     void api(`/api/projects/${projectId}/run`, { body: {} })
@@ -611,8 +698,10 @@ export function BrowserPanel({
               onLoad={() => {
                 // a new page starts with nothing drawn; the layer comes back on it if it was on
                 if (annotating) annotate(true);
-                loaded.current?.();
-                loaded.current = null;
+                settled.current = Date.now();
+                // a page with the overlay has said so before this; a moment more in case its word comes after
+                const waiting = loaded.current;
+                if (waiting) setTimeout(() => waiting('mute'), 300);
               }}
               className="h-full border-0 bg-white"
               // the page reads its light or dark mode from its frame's (prefers-color-scheme)

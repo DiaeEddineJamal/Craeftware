@@ -110,6 +110,7 @@ export function createBridge(waits: { person: number; browser: number } = { pers
           error:
             'Sinopis is not open in FrescoKit, so there is no browser to use. Ask the person to open Sinopis on this project.',
         };
+      if (gone?.aborted) return { ok: false, error: 'The request ended.' };
       const command: BrowserCommand = {
         id: crypto.randomBytes(6).toString('hex'),
         action,

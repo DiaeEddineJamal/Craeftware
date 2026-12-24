@@ -36,7 +36,7 @@ const TOOLS = [
   ),
   tool(
     'browser_open',
-    'Open a page in Sinopis\'s browser: "backoffice" (the project\'s, started if needed) or "localhost:PORT/path".',
+    'Open a page in Sinopis\'s browser and read it: "backoffice" (the project\'s, started if needed) or "localhost:PORT/path".',
     { target: text },
     'target',
   ),
@@ -64,6 +64,15 @@ const TOOLS = [
   tool('browser_scroll', 'Scroll the page.', { direction: { enum: ['down', 'up'] } }, 'direction'),
   tool('browser_navigate', 'Go to a path on the same site, like "/admin/pages".', { path: text }, 'path'),
   tool('browser_back', 'Go back a page.'),
+  tool(
+    'project_run',
+    'Install the project if needed, start it, open it in the browser and read the page. It stays on after you finish.',
+  ),
+  tool(
+    'project_pull',
+    'Pull the project and your working copy up to date; your changes are kept. settled: files an earlier pull said clash, once you merged them.',
+    { settled: { type: 'array', items: text } },
+  ),
 ];
 
 const send = (msg: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');

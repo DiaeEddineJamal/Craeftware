@@ -32,7 +32,7 @@ import {
   type Attachment,
   type NewAttachment,
 } from './Attachments';
-import { BrowserPanel, type BrowserCommand } from './Browser';
+import { BrowserPanel, localVisit, type BrowserCommand, type Visit } from './Browser';
 import { ContextMeter, LimitRows } from './Usage';
 import { TerminalDock } from './Terminal';
 import { Asks, type Ask } from './Asks';
@@ -220,6 +220,19 @@ export function AiPage() {
   const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
   const [browserOpen, setBrowserOpen] = useState(() => localStorage.getItem('fk-atelier-browser') === 'open');
   const [browserWide, setBrowserWide] = useState(false);
+  const openBrowser = () => {
+    localStorage.setItem('fk-atelier-browser', 'open');
+    setBrowserOpen(true);
+  };
+  // a link to a local address opens beside the conversation, not in a tab of the person's browser (D184)
+  const [visit, setVisit] = useState<Visit | null>(null);
+  const followLink = (e: React.MouseEvent) => {
+    const where = localVisit(e);
+    if (!where) return;
+    e.preventDefault();
+    setVisit({ ...where, at: Date.now() });
+    openBrowser();
+  };
   const [applied, setApplied] = useState(0);
   // the AI's commands for the browser (D116): they open it, and it carries them out
   const [commands, setCommands] = useState<BrowserCommand[]>([]);
@@ -347,7 +360,7 @@ export function AiPage() {
           <AttachmentsProvider draft={draftKey(p.id, cid)}>
             <div ref={watchRow} className="flex min-h-0 flex-1">
               {browserOpen && browserWide ? null : (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col" onClick={followLink}>
                   {/* a new key for each conversation: its thread, its job and its composer start afresh */}
                   <Session
                     key={cid ?? 'new'}
@@ -362,10 +375,7 @@ export function AiPage() {
                       // changes reached the project: an open browser shows them (D115)
                       setApplied((n) => n + 1);
                     }}
-                    onBrowser={() => {
-                      localStorage.setItem('fk-atelier-browser', 'open');
-                      setBrowserOpen(true);
-                    }}
+                    onBrowser={openBrowser}
                   />
                 </div>
               )}
@@ -408,6 +418,8 @@ export function AiPage() {
                         }}
                         reloadKey={applied}
                         commands={commands}
+                        visit={visit}
+                        onVisited={() => setVisit(null)}
                         onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
                       />
                     ) : null;

@@ -77,6 +77,17 @@ describe('a question', () => {
     await waitFor(() => expect(screen.queryByText('Claude asks for permission')).toBeNull());
   });
 
+  it('says that running the project is allowed for good, not once', async () => {
+    fakeServer();
+    openSinopis(A);
+    await screen.findByRole('textbox', { name: 'What you want' });
+    const run = { tool_name: 'Bash', input: { command: 'npm run dev' }, run: true };
+    FakeSource.at(stream).send({ ...ask('q4', A, ''), action: 'approve', args: run });
+    expect(await screen.findByText('Claude wants to run your project')).toBeTruthy();
+    expect(screen.getByText(/Next time it starts without asking you/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeTruthy();
+  });
+
   it('marks its conversation in the sidebar, and says so with a way to it', async () => {
     const { conversations } = fakeServer();
     conversations[B].asking = true;

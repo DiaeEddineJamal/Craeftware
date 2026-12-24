@@ -258,8 +258,8 @@ describe('a run', () => {
     expect(allowedList.split(',')).toContain('Workflow');
     expect(await tools({})).not.toContain('Workflow');
     const codex = (extra: Record<string, unknown>) => run({ cli: 'codex', prompt: 'show features', ...extra });
-    expect(await codex({ ultracode: true })).toContain('features: features.multi_agent_v2=true');
-    expect(await codex({ ultracode: 'yes' })).toContain('features: none');
+    expect(await codex({ ultracode: true })).toContain('features: features.multi_agent_v2=true,features.plugins=false');
+    expect(await codex({ ultracode: 'yes' })).toContain('features: features.plugins=false');
     // an @mention runs the other AI with its own pick
     const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
     const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {
@@ -267,7 +267,7 @@ describe('a run', () => {
       body: { cli: 'claude', prompt: '@Codex show features', choices: { codex: { ultracode: true } } },
     });
     const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
-    expect(lines).toContain('features: features.multi_agent_v2=true');
+    expect(lines).toContain('features: features.multi_agent_v2=true,features.plugins=false');
   }, 90_000);
 
   it('passes a Claude version Claude Code caches, and refuses one it does not (D119)', async () => {
