@@ -12,6 +12,7 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 - **Tests on a busy computer:** with another project's programs running, the git-heavy files (`pull-merge`, `pull-request`, `pull-route`) go past their time limits when the whole suite runs at once. Run them alone, with `--maxWorkers=2`, before looking for a bug.
 - **Tried for real on 2026-12-25 (D187):** on the private repository `DiaeEddineJamal/sinopis-test`, made for it and safe to delete: importing it by its link, starting from an issue, creating and updating a pull request, a failing check fixed, a clash solved, three merges, branches deleted, the project brought up to date. On Luzi's own project only reading: a merge into its `main` puts the site online.
 - **Not tried for real:** a repository with branch rules or a merge queue, Codex's connector sign-in, connector sign-in outside Windows.
+- **Next:** `docs/PLAN-sinopis-six.md`, six features for 0.10.0 after an audit of Claude Code and Claude Desktop (2026-12-25). Planned with Luzi's answers; waits for their OK to start.
 - **The name:** Luzi wants a better one than Sinopis, and keeps it for now. Officina, Opificio and Intonaco were free on 2026-12-24; Maestro, Ensemble and Bottega are tools that run Claude Code.
 
 ---
