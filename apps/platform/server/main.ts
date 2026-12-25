@@ -19,6 +19,7 @@ const desktop = process.env.FRESCOKIT_DESKTOP === '1';
 const stopAll = () => {
   app.terminals.closeAll();
   app.previews.closeAll();
+  app.watcher.closeAll();
   app.ai.closeAll();
   closeAllInstalls();
   return closeAllRuns();

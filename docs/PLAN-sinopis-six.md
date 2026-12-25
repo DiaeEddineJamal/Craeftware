@@ -1,6 +1,6 @@
 # Plan: six features for Sinopis, after Claude Code and Claude Desktop
 
-Status: proposed on 2026-12-25, with Luzi's answers below. Batches A (D188) and B (D189) are built.
+Status: proposed on 2026-12-25, with Luzi's answers below. All three batches are built: A (D188), B (D189) and C (D190, D191).
 
 Where it comes from: six months of Claude Code releases (143 versions), the Claude apps changelog and the Claude Desktop guide, read on 2026-12-25 and compared with Sinopis's code. Luzi picked the first six.
 

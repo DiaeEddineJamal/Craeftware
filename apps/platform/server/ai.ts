@@ -2590,6 +2590,16 @@ export function createAi(
       }
     },
 
+    /** A copy's files as they are now, as a moment to start again from (D190). */
+    async stateOf(id: string): Promise<CopyState | null> {
+      const run = runOf(id);
+      if (!run?.base || run.child || !fs.existsSync(run.copy)) return null;
+      const tree = await treeOf(run);
+      if (!tree) return null;
+      await keepTrees(run, [tree, run.base]);
+      return { run: id, tree, base: run.base };
+    },
+
     /**
      * Another copy, with the files one had at some moment (D190): what the AI had done by then is its changes, against
      * the same start. `keep`: the other moments it takes along. The first copy is only read. Null when that moment is

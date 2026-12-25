@@ -10,6 +10,9 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Archive conversations:** put one away from its menu, with Undo. It stays whole, the search finds it, and writing in it brings it back. A conversation is archived by itself once its pull request is merged and cleaned up; a switch in Sinopis settings turns that off.
 - **Plan first:** switch it on in the + of the message box, and the AI answers with a plan and changes nothing. Approve it to start the work, with the same AI or the other one, or write what should be different.
 - **Have the changes reviewed by the other AI:** press Review on the changes before you apply or send them. What it finds shows at its line, and you hand one or all to the AI that wrote the code, or dismiss them. A `REVIEW.md` in your project tells it what to look at.
+- **Start again from a message:** point at any message and open a new conversation from there, with the files as they were at that moment. Going back before one of your own messages puts it in the box, to write it differently. The first conversation stays whole.
+- **Auto-fix a pull request:** a switch on its card. When a check fails or someone of your team comments, the AI handles it and its changes go to the pull request by themselves. It stops and tells you why after three tries, at a usage limit, or as soon as you write in the conversation.
+- **Merge when ready:** a second switch merges the pull request once every check has passed. If someone else adds a commit first, it is called off. Both switches are off until you turn them on, for one pull request at a time.
 
 ## 0.9.0
 

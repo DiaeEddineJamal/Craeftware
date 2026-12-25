@@ -57,6 +57,7 @@ import {
 } from './ai-import.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
+import { createWatcher, type LandWatch, type WatchTimes } from './pull-watch.js';
 import { auditRequest, markOf, type Audit, type Finding } from './audit.js';
 import { meant, named, openFile, placeOf, saveFile } from './ai-files.js';
 import { editor, openInEditor, showInFolder } from './desktop-open.js';
@@ -170,6 +171,8 @@ export type PlatformOptions = {
   quit?: () => void;
   /** How long after a usage limit resets a waiting request goes (D154). */
   limitMargin?: number;
+  /** How often a watched pull request is looked at (D191); the tests shorten it. */
+  watchTimes?: Partial<WatchTimes>;
   /** The port it will listen on: a request that goes on by itself after a restart needs it before any page opens. */
   port?: number;
   /** What installs a project's packages (tests): `npm install` by default. */
@@ -231,6 +234,7 @@ export function createPlatform({
   aiEnv,
   quit,
   limitMargin = 30_000,
+  watchTimes,
   npmInstall,
   gh,
 }: PlatformOptions) {
@@ -320,6 +324,7 @@ export function createPlatform({
     for (const { project, c } of all) {
       // one whose time passed meanwhile stays as it is: the page asks (D154)
       if (c.limited?.at && c.limited.at > Date.now()) schedule(project, c.id, c.limited.at);
+      watcher.resume(project, c);
       if (!c.turns.some((t) => t.outcome === 'working') || running.has(`${project}:${c.id}`)) continue;
       if (c.run && ai.elsewhere(c.run)) continue;
       const changes = (c.run && ai.changesOf(c.run)) || [];
@@ -1677,6 +1682,7 @@ export function createPlatform({
       applies: _applies,
       given: _given,
       audit,
+      watch,
       ...shown
     } = c;
     // the title is its author's, shown as text
@@ -1692,6 +1698,15 @@ export function createPlatform({
               // this conversation carries it on: its changes go there, not to the project (D185)
               ...(carries ? { carries } : {}),
               ...(pull.tidy ? { tidy: true } : {}),
+              // what it is watched for, and what was done of it by itself (D191)
+              ...(watch?.number === pull.number
+                ? {
+                    watch: {
+                      ...{ fix: !!watch.fix, log: watch.log },
+                      land: watch.land ? { by: watch.land.by, way: watch.land.way } : null,
+                    },
+                  }
+                : {}),
               // the AI's answer to its clashes, when it is this one's (D183)
               ...(merge?.number === pull.number && pull.state === 'open'
                 ? { solved: { done: merge.done, files: merge.files.map((f) => f.path) } }
@@ -1845,6 +1860,8 @@ export function createPlatform({
   });
   api.delete('/projects/:id/conversations/:cid', async (req, res) => {
     projectRoot(req.params.id!);
+    // GitHub would go on and merge it, with nothing left here to say so (D191)
+    await watcher.off(req.params.id!, req.params.cid!, 'land');
     await versions.end(`${req.params.id!}:${req.params.cid!}`);
     giveWay(`${req.params.id!}:${req.params.cid!}`);
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
@@ -1897,7 +1914,9 @@ export function createPlatform({
     const before = req.body?.before === true;
     if (!before && c.turns[i]!.outcome === 'working') throw new AiError(409, 'ai_busy');
     const turns = c.turns.slice(0, before ? i : i + 1);
-    const state = turns.findLast((t) => t.state)?.state;
+    // an answer of before its files were noted: after the last one, they are still in the copy
+    const here = turns.length === c.turns.length && c.run && !turns.at(-1)?.state ? await ai.stateOf(c.run) : null;
+    const state = here ?? turns.findLast((t) => t.state)?.state;
     const there = state && ai.copyOf(state.run) ? state : undefined;
     // whether the project is not as it was then: work it never got, or got since
     const last = turns.at(-1);
@@ -2349,10 +2368,13 @@ export function createPlatform({
     live.job = job.id;
     return { job: job.id, turn: firstTurn.id };
   };
+  /** The person writes in the conversation: what goes to its pull request is theirs to say again (D191). */
+  const wrote = (pid: string, cid: string) => watcher.off(pid, cid, 'fix', 'wrote');
   api.post('/projects/:id/conversations/:cid/turns', async (req, res) => {
-    res.json(
-      await startTurn(req.params.id!, req.params.cid!, req.body, req.socket.localPort!, req.body?.alone === true),
-    );
+    const { id: pid, cid } = req.params as { id: string; cid: string };
+    const started = await startTurn(pid, cid, req.body, req.socket.localPort!, req.body?.alone === true);
+    await wrote(pid, cid);
+    res.json(started);
   });
 
   /**
@@ -2375,6 +2397,7 @@ export function createPlatform({
     }
     const cli = req.body?.cli === undefined ? limited.cli : checkedCli(req.body.cli);
     const other = cli !== limited.cli;
+    await wrote(pid, cid);
     res.json(
       await startTurn(
         pid,
@@ -2408,6 +2431,7 @@ export function createPlatform({
     projectRoot(pid);
     const text = String(req.body?.text ?? '').trim();
     if (!text || text.length > MAX_PROMPT) throw new AiError(400, 'ai_prompt');
+    await wrote(pid, cid);
     const live = running.get(`${pid}:${cid}`);
     if (!live) throw new AiError(409, 'ai_not_running');
     const note = typeof req.body?.note === 'string' ? req.body.note : '';
@@ -2614,35 +2638,38 @@ export function createPlatform({
     });
     throw new AiError(409, 'gh_ended');
   };
-  /** What the pull request would hold, where it would go and as whom; read from GitHub, nothing sent to it. */
-  api.post('/projects/:id/conversations/:cid/pull/plan', async (req, res) => {
-    const pid = req.params.id!;
-    await stillCarried(pid, req.params.cid!);
-    const { req: asked, message } = pullWork(pid, req.params.cid!, req.body);
-    const base = typeof req.body?.base === 'string' && req.body.base ? req.body.base : undefined;
-    const plan = await pullPlan(github, projectRoot(pid), asked, base, foundPull(pid, req.params.cid!));
+  const planPull = async (pid: string, cid: string, body: any) => {
+    await stillCarried(pid, cid);
+    const { req: asked, message } = pullWork(pid, cid, body);
+    const base = typeof body?.base === 'string' && body.base ? body.base : undefined;
+    const plan = await pullPlan(github, projectRoot(pid), asked, base, foundPull(pid, cid));
     const [title = '', ...rest] = message.split('\n');
-    const { from, turns } = conversations.get(pid, req.params.cid!);
+    const { from, turns } = conversations.get(pid, cid);
     // what is added to one that is open is what was asked last, not what it was opened for (D187)
     const latest = turns.findLast((x) => x.outcome === 'pending' || x.kept);
     const added = plan.update && latest ? commitMessage(title, [latest]).split('\n')[0] : '';
     // merged, it closes the issue the conversation came from (D185); the person can take the line out
     const closes = from?.kind === 'issue' && !plan.update ? `Closes #${from.number}` : '';
-    res.json({
+    return {
       ...plan,
       // the issue says what it is about; the request that started it, "Solve issue 1", does not (D187)
       title: added || (closes && from?.title) || title,
       body: [rest.join('\n').trim(), closes].filter(Boolean).join('\n\n'),
-    });
+    };
+  };
+  /** What the pull request would hold, where it would go and as whom; read from GitHub, nothing sent to it. */
+  api.post('/projects/:id/conversations/:cid/pull/plan', async (req, res) => {
+    res.json(await planPull(req.params.id!, req.params.cid!, req.body));
   });
-  /** Pushes it and opens it, or adds to the one that is open (D179): only from this request, the person's click. */
-  api.post('/projects/:id/conversations/:cid/pull', async (req, res) => {
-    const pid = req.params.id!;
-    const cid = req.params.cid!;
+  /**
+   * Pushes it and opens it, or adds to the one that is open (D179): only from the person's click, on the button or on
+   * the switch that has what the AI fixes sent by itself (D191).
+   */
+  const sendPull = async (pid: string, cid: string, body: any): Promise<string> => {
     const root = projectRoot(pid);
     await stillCarried(pid, cid);
-    const { req: asked } = pullWork(pid, cid, req.body);
-    const shown = req.body?.shown ?? {};
+    const { req: asked } = pullWork(pid, cid, body);
+    const shown = body?.shown ?? {};
     // a push can take minutes: the conversation may be gone
     const note = (change: (c: Conversation) => void) => {
       if (conversations.has(pid, cid)) conversations.amend(pid, cid, change);
@@ -2655,9 +2682,9 @@ export function createPlatform({
         root,
         asked,
         {
-          title: String(req.body?.title ?? ''),
-          body: String(req.body?.body ?? ''),
-          draft: req.body?.draft === true,
+          title: String(body?.title ?? ''),
+          body: String(body?.body ?? ''),
+          draft: body?.draft === true,
           base: String(shown.base ?? ''),
           print: String(shown.print ?? ''),
         },
@@ -2682,7 +2709,10 @@ export function createPlatform({
     });
     const sent = () => sending.delete(`${pid}:${cid}`);
     jobs.wait(job.id).then(sent, sent);
-    res.json({ job: job.id });
+    return job.id;
+  };
+  api.post('/projects/:id/conversations/:cid/pull', async (req, res) => {
+    res.json({ job: await sendPull(req.params.id!, req.params.cid!, req.body) });
   });
   /**
    * What is in the copy already where it goes is not a change any more (D185): the copy moves there, and goes once
@@ -2740,18 +2770,23 @@ export function createPlatform({
     return pull;
   };
   /** Its pull request as GitHub has it now (D183): checks, reviews, clashes; read, nothing sent. */
-  api.get('/projects/:id/conversations/:cid/pull/follow', async (req, res) => {
-    const pid = req.params.id!;
-    const cid = req.params.cid!;
+  const followPull = async (pid: string, cid: string) => {
     const pull = pullOf(pid, cid);
     const now = await github.follow(pull.repo, pull.number);
-    if (!now) throw new AiError(404, 'pr_gone');
+    if (!now) return null;
     // merged, closed or sent to another branch on GitHub: the conversation knows it from then on
     if ((now.pull.state !== pull.state || now.pull.base !== pull.base) && conversations.has(pid, cid))
       conversations.amend(pid, cid, (x) => {
         if (x.pull?.number === now.pull.number)
           x.pull = { ...x.pull, state: now.pull.state, draft: now.pull.draft, base: now.pull.base };
       });
+    return now;
+  };
+  api.get('/projects/:id/conversations/:cid/pull/follow', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const now = await followPull(pid, cid);
+    if (!now) throw new AiError(404, 'pr_gone');
     const given = new Set(conversations.get(pid, cid).given);
     res.json({ ...now, remarks: now.remarks.map((r) => ({ ...r, given: given.has(r.key) })) });
   });
@@ -2823,27 +2858,31 @@ export function createPlatform({
     const archived = !failed && (await putAway(pid, cid));
     return { ...done, asked, archived };
   };
-  /** Merges it: only from this request, the person's click. Then what they ticked. */
+  const landPull = async (pid: string, cid: string, asked: Parameters<typeof land>[3], log: Log) => {
+    const now = await land(github, projectRoot(pid), pullOf(pid, cid), asked, log).catch((e) => {
+      const said = e instanceof AiError ? (e.details as { output?: string }).output : undefined;
+      if (said) log(said);
+      throw e;
+    });
+    if (conversations.has(pid, cid))
+      conversations.amend(pid, cid, (x) => {
+        if (x.pull?.number === now.number) x.pull = { ...x.pull, ...now };
+        delete x.merge;
+      });
+    return now;
+  };
+  /** Merges it: only from the person's click, or their switch (D191). Then what they ticked. */
   api.post('/projects/:id/conversations/:cid/pull/land', (req, res) => {
     const pid = req.params.id!;
     const cid = req.params.cid!;
-    const pull = pullOf(pid, cid);
+    pullOf(pid, cid);
     idle(pid, cid);
     const asked = {
       ...{ way: String(req.body?.way ?? ''), sha: String(req.body?.sha ?? ''), base: String(req.body?.base ?? '') },
       ...{ repo: String(req.body?.repo ?? ''), account: String(req.body?.account ?? '') },
     };
     const job = jobs.start('pull', async (log) => {
-      const now = await land(github, projectRoot(pid), pull, asked, log).catch((e) => {
-        const said = e instanceof AiError ? (e.details as { output?: string }).output : undefined;
-        if (said) log(said);
-        throw e;
-      });
-      if (conversations.has(pid, cid))
-        conversations.amend(pid, cid, (x) => {
-          if (x.pull?.number === now.number) x.pull = { ...x.pull, ...now };
-          delete x.merge;
-        });
+      const now = await landPull(pid, cid, asked, log);
       // merged whatever becomes of the rest
       const ask = req.body?.branch === true || req.body?.project === true;
       const cleaned = ask ? await tidyUp(pid, cid, req.body, log, false).catch(() => null) : undefined;
@@ -2925,14 +2964,12 @@ export function createPlatform({
     res.json({ id: c.id, file: attach(file) });
   });
   /** What the AI needs to fix failing checks or answer reviews (D183): files to attach, and a word on them. */
-  api.post('/projects/:id/conversations/:cid/pull/hand', async (req, res) => {
-    const pid = req.params.id!;
-    const cid = req.params.cid!;
+  const handPull = async (pid: string, cid: string, what: unknown, list: unknown, auto = false) => {
     const pull = pullOf(pid, cid);
     const now = await github.follow(pull.repo, pull.number);
     if (!now) throw new AiError(404, 'pr_gone');
-    const ids = new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String));
-    if (req.body?.what === 'checks') {
+    const ids = new Set((Array.isArray(list) ? list : []).map(String));
+    if (what === 'checks') {
       const all = now.checks.filter((c) => c.state === 'failed' && ids.has(c.id));
       const failed = all.slice(0, 8);
       if (!failed.length) throw new AiError(409, 'pr_hand_none');
@@ -2940,11 +2977,123 @@ export function createPlatform({
         const log = c.run ? await github.checkLog(pull.repo, c.run, c.actions).catch(() => null) : null;
         return { name: c.name, says: c.says, log: log && trimLog(log) };
       });
-      return void res.json(checksFor(pull.number, await Promise.all(read), all.length - failed.length));
+      return checksFor(pull.number, await Promise.all(read), all.length - failed.length, auto);
     }
-    const remarks = now.remarks.filter((r) => ids.has(r.key));
+    // by itself, only what people of the repository wrote, whatever changed since they were counted
+    const remarks = now.remarks.filter((r) => ids.has(r.key) && (!auto || r.known));
     if (!remarks.length) throw new AiError(409, 'pr_hand_none');
-    res.json(remarksFor(pull.number, remarks));
+    return remarksFor(pull.number, remarks, auto);
+  };
+  api.post('/projects/:id/conversations/:cid/pull/hand', async (req, res) => {
+    res.json(await handPull(req.params.id!, req.params.cid!, req.body?.what, req.body?.ids));
+  });
+  /** What its pull request can take of the conversation's changes; a core change waits for a tick (D116). */
+  const canGo = (pid: string, cid: string) => {
+    const { run } = conversations.get(pid, cid);
+    const all = (run && ai.changesOf(run)) || [];
+    const files = all.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path);
+    return { files, others: all.length > files.length };
+  };
+  const watcher = createWatcher(
+    home.dir,
+    conversations,
+    {
+      follow: followPull,
+      busy: (pid, cid) => [running, reading, sending].some((x) => x.has(`${pid}:${cid}`)),
+      async waiting(pid, cid) {
+        const { files, others } = canGo(pid, cid);
+        if (others) return true;
+        return !!files.length && (await planPull(pid, cid, { files })).files.length > 0;
+      },
+      async ask(pid, cid, what, ids, words) {
+        const { note, files } = await handPull(pid, cid, what, ids, true);
+        const kept = files.map((f) => ({ ...uploads.save(pid, f.name, Buffer.from(f.text)), name: f.name }));
+        const last = conversations.get(pid, cid).turns.findLast((t) => t.outcome !== 'imported');
+        const { permission } = effectiveFor(home.read(), entry(pid));
+        const body = {
+          ...{ cli: last?.cli ?? 'claude', model: last?.model, effort: last?.effort, prompt: words, note },
+          files: kept.map((f) => f.upload),
+          attachments: kept,
+          // others wrote what it is given, and nobody is there: never without limits; nor without the right to write
+          permission: permission === 'auto' ? 'auto' : 'edit',
+        };
+        const { job, turn } = await startTurn(pid, cid, body, seenPort, true);
+        await jobs.wait(job);
+        const end = conversations.has(pid, cid) ? conversations.get(pid, cid).turns.find((t) => t.id === turn) : null;
+        if (end?.outcome === 'pending') return null;
+        return end?.limit ? 'limit' : end?.outcome === 'stopped' ? 'stopped' : 'failed';
+      },
+      async send(pid, cid) {
+        const { files, others } = canGo(pid, cid);
+        if (others) return 'left';
+        if (!files.length) return 'nothing';
+        const plan = await planPull(pid, cid, { files });
+        if (plan.left.length) return 'left';
+        // it went to another one, or would open one: never by itself
+        if (!plan.update || !plan.files.length) return 'nothing';
+        const shown = { base: plan.base, print: plan.print };
+        const job = await sendPull(pid, cid, { title: plan.title, body: plan.body, files, shown });
+        const end = await jobs.wait(job);
+        if (end.type !== 'done') throw new AiError(502, end.type === 'failed' ? end.error : 'failed');
+        return { sha: conversations.get(pid, cid).pull!.sha };
+      },
+      async merge(pid, cid, to: LandWatch) {
+        const quiet: Log = () => {};
+        if (pullOf(pid, cid).state !== 'merged') await landPull(pid, cid, to, quiet);
+        if (to.branch || to.project) await tidyUp(pid, cid, to, quiet, false).catch(() => null);
+      },
+      async cancel(pid, cid) {
+        const pull = pullOf(pid, cid);
+        await github.autoMerge(await github.access(pull.repo), pull.number, null);
+      },
+    },
+    watchTimes,
+  );
+  /** The switches of its pull request (D191), each turned on or off by the person. */
+  api.put('/projects/:id/conversations/:cid/pull/watch', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const pull = pullOf(pid, cid);
+    const id = crypto.randomBytes(4).toString('hex');
+    const { fix, land: to } = req.body ?? {};
+    if (fix === false) await watcher.off(pid, cid, 'fix');
+    if (to === false) await watcher.off(pid, cid, 'land');
+    if ((fix || to) && pull.state !== 'open') throw new AiError(409, 'pr_gone');
+    if (fix) {
+      idle(pid, cid);
+      // what waits is the person's to send first: Auto-fix sends all there is
+      const { files, others } = canGo(pid, cid);
+      if (others || (files.length && (await planPull(pid, cid, { files })).files.length))
+        throw new AiError(409, 'watch_waiting');
+      const say = (x: unknown) =>
+        String(x ?? '')
+          .trim()
+          .slice(0, 300);
+      const words = { checks: say(fix.checks), remarks: say(fix.remarks) };
+      if (!words.checks || !words.remarks) throw new PlatformError(400, 'bad_request');
+      watcher.set(pid, cid, { fix: { id, tries: 0, asked: 0, words } });
+    }
+    if (to) {
+      const plan = await landPlan(github, projectRoot(pid), pull);
+      const same = (['sha', 'base', 'repo', 'account'] as const).every((k) => plan[k] === to[k]);
+      if (!same) throw new AiError(409, 'land_moved');
+      const way = plan.ways.find((w) => w === to.way);
+      if (!way) throw new AiError(409, 'land_way');
+      if (plan.stop && !['blocked', 'reading'].includes(plan.stop)) throw new AiError(409, 'land_stopped');
+      // GitHub does it where it can, computer on or off; it takes only what its rules still hold back
+      // (its settings asked for afresh, as before anything is done there: the plan can be of minutes ago)
+      const a = await github.access(pull.repo);
+      const asGithub =
+        a.autoMerge && plan.stop === 'blocked' && (await github.autoMerge(a, pull.number, { sha: plan.sha, way }));
+      const { sha, base, repo, account } = plan;
+      watcher.set(pid, cid, {
+        land: {
+          ...{ id, by: asGithub ? 'github' : 'here', way, sha, base, repo, account },
+          ...{ branch: to.branch === true, project: to.project === true },
+        },
+      });
+    }
+    res.json(conversationOut(pid, conversations.get(pid, cid)));
   });
   /** The reviews the AI was given, once its request started: the page tells them from the new ones. */
   api.post('/projects/:id/conversations/:cid/pull/given', (req, res) => {
@@ -3377,5 +3526,5 @@ export function createPlatform({
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });
-  return Object.assign(app, { jobs, terminals, previews, ai, runner });
+  return Object.assign(app, { jobs, terminals, previews, ai, runner, watcher });
 }

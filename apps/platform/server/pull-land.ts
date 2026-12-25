@@ -27,6 +27,8 @@ export type LandPlan = {
   failed: number;
   running: number;
   review: Follow['review'];
+  /** GitHub can merge it by itself once its rules are met (D191); there are rules it does not meet yet. */
+  byItself: boolean;
   /** What becomes of its branch: GitHub deletes it by itself, or the person says. */
   branchGoes: 'itself' | 'ask';
 };
@@ -77,6 +79,7 @@ export async function landPlan(gh: Github, root: string, saved: SavedPull): Prom
     ...{ number: f.pull.number, url: f.pull.url, private: a.private, account: a.account },
     ...{ repo, base: f.pull.base, branch: f.pull.branch, sha: f.pull.sha, ways, stop },
     ...{ failed: count('failed'), running: count('running'), review: f.review },
+    byItself: a.autoMerge && stop === 'blocked',
     branchGoes: a.dropsBranch ? 'itself' : 'ask',
   };
 }

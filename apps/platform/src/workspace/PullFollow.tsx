@@ -15,7 +15,7 @@ import {
   XCircle,
 } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { Checkbox } from '@frescokit/ui/checkbox';
 import {
@@ -35,6 +35,7 @@ import { useJob } from '@/jobs';
 import { DiffView } from './DiffView';
 import { CleanButton, LandButton } from './PullLand';
 import type { Pull } from './PullRequest';
+import { PullWatch } from './PullWatch';
 
 type Check = { id: string; name: string; state: 'passed' | 'failed' | 'running' | 'skipped'; url: string | null };
 type Remark = {
@@ -101,6 +102,13 @@ export function PullCard({
   });
   // the merge window stays through what is read of GitHub meanwhile
   const [landing, setLanding] = useState(false);
+  // something was done by itself (D191): what GitHub says of it is not what it was
+  const done = pull.watch?.log.length ?? 0;
+  const { refetch } = now;
+  useEffect(() => {
+    if (done && open) void refetch();
+  }, [done, open, refetch]);
+  const [setting, setSetting] = useState(false);
   const [readying, setReadying] = useState(false);
   const makeReady = () => {
     setReadying(true);
@@ -316,6 +324,9 @@ export function PullCard({
             ) : null
           }
         />
+      ) : null}
+      {f || setting || pull.watch?.log.length ? (
+        <PullWatch url={url} pull={pull} onChanged={onChanged} onOpen={setSetting} />
       ) : null}
       {pull.state === 'merged' && !pull.tidy && !landing ? (
         <Part

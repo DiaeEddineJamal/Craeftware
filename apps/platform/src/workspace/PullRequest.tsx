@@ -26,6 +26,7 @@ import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
+import type { Watched } from './PullWatch';
 
 /** What the conversation says of its pull request, as last seen. */
 export type Pull = {
@@ -41,6 +42,8 @@ export type Pull = {
   tidy?: boolean;
   /** What the AI made of its clashes (D183), until it is sent; `done`: no mark is left. */
   solved?: { done: boolean; files: string[] };
+  /** Its switches, and what was done by itself (D191). */
+  watch?: Watched;
 };
 type Plan = {
   repo: string;

@@ -100,6 +100,19 @@ it('starts before a message too, and says when those files are gone', async () =
   expect((await again({ turn: 'nope' })).status).toBe(404);
 });
 
+it('has the files of the last answer though they were not noted then', async () => {
+  const { pid } = await project();
+  const c = await s.conversation(pid);
+  await c.ask('append two to notes.txt');
+  // a conversation of before D190
+  const file = path.join(s.home.dir, 'conversations', pid, `${c.cid}.json`);
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete old.turns[0].state;
+  fs.writeFileSync(file, JSON.stringify(old));
+  const { id } = (await s.api(c.at('/again'), { turn: old.turns[0].id })).body;
+  expect(notes(await read(pid, id))).toContain('+two');
+});
+
 it('sets the project up again without taking the AI’s work for the setup’s', async () => {
   const { pid } = await project();
   await s.api(

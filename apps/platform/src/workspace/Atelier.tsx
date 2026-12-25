@@ -63,6 +63,7 @@ import { draftKey, updateDraft } from './drafts';
 import { useForgeSettings } from './forge-settings';
 import { ImportHistoryDialog } from './ImportHistory';
 import { notify } from './notify';
+import { watchText, type WatchNote } from './PullWatch';
 import { MessageHits } from './Search';
 import { ProviderIcon } from './ProviderIcons';
 import type { CliName } from './Choices';
@@ -165,6 +166,8 @@ export type ConvSummary = {
   waitsUntil?: number;
   /** Its pull request, as last seen (D185). */
   pull?: { number: number; state: 'open' | 'merged' | 'closed' };
+  /** What was last done of it by itself (D191). */
+  watched?: WatchNote;
   /** The folder of its project it is filed in, and whether it is pinned (D132). */
   folder?: string | null;
   pinned?: boolean;
@@ -320,6 +323,27 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
       }),
     );
     wasAsking.current = now;
+  });
+  // what a watched pull request had done by itself (D191): said where the person is, once
+  const wasDone = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (convs.pending) return;
+    const before = wasDone.current;
+    const now = new Map<string, string>();
+    found.forEach((p, i) =>
+      (convs.data[i] ?? []).forEach((c) => {
+        if (!c.watched || !c.pull) return;
+        const key = `${p.id}:${c.id}`;
+        now.set(key, c.watched.at);
+        if (!before || before.get(key) === c.watched.at) return;
+        const title = t('pw_news', { n: c.pull.number, title: c.title || t('ai_conv_untitled') });
+        const text = watchText(t, c.watched);
+        const open = () => navigate(`/atelier/${p.id}/${c.id}`);
+        if (c.id !== cid) toast(title, { description: text, action: { label: t('atelier_conv_open'), onClick: open } });
+        if (notifications) void notify({ title, body: text, tag: `forge-pull-${key}`, open });
+      }),
+    );
+    wasDone.current = now;
   });
   // a conversation that ends while another one is open says so (D130): several can run at once
   const wasRunning = useRef<Set<string> | null>(null);

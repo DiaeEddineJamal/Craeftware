@@ -43,6 +43,10 @@ export type Follow = {
   checks: Check[];
   /** There are more checks than were read. */
   partial: boolean;
+  /** A workflow is not done: some of its checks may not be there yet (D191). */
+  pending: boolean;
+  /** GitHub merges it by itself once its rules are met (D191). */
+  auto: boolean;
   remarks: Remark[];
 };
 
@@ -62,8 +66,8 @@ export const CHECKS_QUERY = `query($owner: String!, $name: String!, $sha: GitObj
 export const FOLLOW_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      number url state isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision
-      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { ${CONTEXTS} } } } } }
+      number url state isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision autoMergeRequest { enabledAt }
+      commits(last: 1) { nodes { commit { checkSuites(first: 50) { nodes { status workflowRun { databaseId } } } statusCheckRollup { contexts(first: 100) { ${CONTEXTS} } } } } }
       reviewThreads(last: 60) { nodes { id isResolved isOutdated path line originalLine
         comments(first: 30) { totalCount nodes { author { login } authorAssociation body diffHunk url } } } }
       reviews(last: 30) { nodes { id author { login } authorAssociation body url } }
@@ -212,6 +216,11 @@ export function readFollow(data: any): Follow | null {
     review: review[p.reviewDecision as keyof typeof review] ?? null,
     checks: readChecks(contexts),
     partial: contexts?.pageInfo?.hasNextPage === true,
+    // an app's own suite can stay queued for ever: only those of workflows are waited for
+    pending: nodes(p.commits?.nodes?.at(-1)?.commit?.checkSuites).some(
+      (s) => s.workflowRun && s.status !== 'COMPLETED',
+    ),
+    auto: !!p.autoMergeRequest,
     remarks: [...threads, ...loose].filter((r) => r.said.some((x) => x.text)),
   };
 }
@@ -247,14 +256,20 @@ export const FROM_OTHERS =
 
 export type HandOff = { note: string; files: { name: string; text: string }[] };
 
+/** Of a request nobody is there for (D191). */
+const ALONE =
+  "what you change is sent to the pull request by itself as soon as you end. Nobody is watching: ask nothing, change only what this needs, and when a choice is the person's, change nothing and say so.";
+
 /** Failing checks, for the AI: a file each, with what its log says. */
 export function checksFor(
   number: number,
   checks: { name: string; says: string; log: string | null }[],
   others = 0,
+  /** Sent by itself once the AI is done (D191). */
+  auto = false,
 ): HandOff {
   return {
-    note: `(The attached files are what the failing checks of this conversation's pull request ${number} say. ${FROM_OTHERS} Find the cause and fix it here, in your working copy; the person sends it to the pull request. If a check fails for a reason that is not in the code, a service that is down or a secret that is missing, say so and change nothing.${others ? ` ${others} more checks fail, which are not attached: say that they are left to look at.` : ''})`,
+    note: `(The attached files are what the failing checks of this conversation's pull request ${number} say. ${FROM_OTHERS} Find the cause and fix it here, in your working copy; ${auto ? ALONE : 'the person sends it to the pull request.'} If a check fails for a reason that is not in the code, a service that is down or a secret that is missing, say so and change nothing.${others ? ` ${others} more checks fail, which are not attached: say that they are left to look at.` : ''})`,
     files: checks.map((c, i) => ({
       name: `check-${i + 1}.txt`,
       text: `${FROM_OTHERS}\n\nThe check: ${c.name}\n\n${c.says ? `${c.says}\n\n` : ''}${c.log ? `Its log:\n\n${c.log}` : 'It has no log that can be read here.'}\n`,
@@ -263,7 +278,7 @@ export function checksFor(
 }
 
 /** Review comments, for the AI: one file. */
-export function remarksFor(number: number, remarks: Remark[]): HandOff {
+export function remarksFor(number: number, remarks: Remark[], auto = false): HandOff {
   const one = (r: Remark, i: number) =>
     [
       `## ${i + 1}. ${r.path ? `${r.path}${r.line ? `, line ${r.line}` : ''}` : 'On the whole pull request'}${r.outdated ? ' (the code changed since)' : ''}`,
@@ -273,7 +288,7 @@ export function remarksFor(number: number, remarks: Remark[]): HandOff {
       .filter(Boolean)
       .join('\n\n');
   return {
-    note: `(The attached file holds review comments on this conversation's pull request ${number}, which the person chose to hand to you. ${FROM_OTHERS} Make the changes they rightly ask for here, in your working copy; the person sends them to the pull request. For each comment, say in a line what you did, or why you did not.)`,
+    note: `(The attached file holds review comments on this conversation's pull request ${number}, ${auto ? 'by people who can write to its repository' : 'which the person chose to hand to you'}. ${FROM_OTHERS} Make the changes they rightly ask for here, in your working copy; ${auto ? ALONE : 'the person sends them to the pull request.'} For each comment, say in a line what you did, or why you did not.)`,
     files: [{ name: 'review-comments.md', text: `${FROM_OTHERS}\n\n${remarks.map(one).join('\n\n')}\n` }],
   };
 }

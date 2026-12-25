@@ -1916,3 +1916,29 @@ Batch B of `docs/PLAN-sinopis-six.md`.
 - **Known limits:** changes over 160,000 characters are not given whole; the reviewer opens the longest files itself and the card names them. The tokens of a review are not in the conversation's count.
 - **Alternatives:** Claude Code's own plan approval (it holds the AI open, Codex has none, and it leaves files in the person's `~/.claude/plans`); `codex exec review` (prose, for one AI only); a review after each change (it spends without being asked).
 - **Decided by:** Luzi (the features, a review only on a click); details by Claude, open to review.
+
+## D190. Start again from a message
+
+First half of batch C of `docs/PLAN-sinopis-six.md`.
+
+- **What:** on an answer, a new conversation that knows everything up to there; on the person's own message, one that knows what came before it, with that message back in the box. The first conversation is not touched, so going back never loses anything.
+- **The files as they were then:** each answer's files are kept as a git tree, under references of the AI's copy alone (`refs/worktree/…`): the project's branches and tags show nothing, and they go with the copy. The new conversation has its own copy, with the same start to compare with, so the review and Apply work as ever. The project's setup command runs in it before the AI's first answer.
+- **Once they are gone** (the changes were applied or discarded, and with them the copy), it says so and starts from the project as it is, if the person agrees.
+- **Not taken along:** the AIs' own sessions (the new one is told the conversation as text), Undo, and the pull request. A conversation that carries on a pull request from GitHub is the exception: its files make sense on that branch only.
+- **Alternatives:** Claude Code's own resume at a message (not in its help, and Codex has none); going back inside the same conversation (it loses what came after).
+- **Decided by:** Luzi (the feature); details by Claude, open to review.
+
+## D191. A pull request that is fixed and merged by itself
+
+Second half of batch C. Two switches on the pull request's card, off until the person turns them on, for that pull request alone.
+
+- **It changes a rule:** D179 and D185 push and merge only on the person's click. The switch is that click, given ahead, for one pull request. Everything else still needs its own.
+- **Auto-fix:** once every check has ended, those that failed are handed to the AI that answered last; so are new comments. What it changes is sent. Only comments of people who can write to the repository count: anyone can write on a public one.
+- **It stops and says why** after 3 tries in a row or 10 in all, at a usage limit, at a clash, when the AI fails, finds nothing to change or changes something that needs the person's eye, and as soon as the person writes in the conversation. It does not start while changes of theirs wait, since it would send them too.
+- **Nobody is watching it:** the AI is told so, and to leave a choice of the person's alone. It never works without limits there, whatever the project's permission is, since what it reads was written by others.
+- **Merge when ready** asks how, as the merge window does, and says that a merge can put a site online. GitHub does it where the repository allows that and its rules hold the merge back, computer on or off. Elsewhere Sinopis does, while it is open: every check passed or skipped, no workflow under way, nobody asking for changes, for a minute at least, as a check can take a moment to show.
+- **Only what was seen is merged:** the commit there when the switch was turned on, or one that Auto-fix sent since. Any other turns it off, on GitHub too. Known limit: with Sinopis closed, GitHub merges what others with the right to write add meanwhile; the window says so.
+- **It runs on the platform,** page open or not, and goes on after a restart. A restart in the middle of a fix leaves that fix to the person. Of two platforms on the same home folder, one watches.
+- **Tried for real** on `sinopis-test`, on 2026-12-25. A check that failed because of something the person had asked for: the AI changed nothing, asked, and the switch went off. Then a plain mistake: handed over, fixed and sent in 28 seconds, merged two minutes later once the check passed, the branch deleted, the project brought up to date and the conversation archived, without a click. Not tried for real: GitHub's own merge, which that repository does not have.
+- **Alternatives:** a workflow on GitHub that runs an AI (it needs an API key, which FrescoKit never asks for); merging as an administrator (it goes around the rules).
+- **Decided by:** Luzi (the features, and that a fix is sent without a click); details by Claude, open to review.

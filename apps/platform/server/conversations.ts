@@ -15,6 +15,7 @@ import type { Solved } from './pull-merge.js';
 import type { SavedPull, TriedPull } from './pull-request.js';
 import type { From } from './github-start.js';
 import type { Audit } from './audit.js';
+import type { Watch, WatchNote } from './pull-watch.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
@@ -114,6 +115,8 @@ export type Conversation = {
   pull?: SavedPull & { tidy?: boolean };
   /** The conversation it was started again from, at which of its messages (D190), and whose files it began with. */
   again?: { cid: string; title: string; turn: string; files: 'then' | 'now' };
+  /** What its pull request is watched for (D191), and what was done of it. */
+  watch?: Watch;
   /** The issue or the pull request it was started from (D185). */
   from?: From;
   /** What was handed to the AI of its reviews (D183), by their keys. */
@@ -157,6 +160,8 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   waitsUntil?: number;
   /** Its pull request, as last seen (D185). */
   pull?: { number: number; state: 'open' | 'merged' | 'closed' };
+  /** What was last done of it by itself (D191). */
+  watched?: WatchNote;
 };
 
 /** A folder of a project's conversations (D132), inside another or at the project's root. */
@@ -431,6 +436,7 @@ export function createConversations(homeDir: string) {
             ...(c.archived ? { archived: c.archived } : {}),
             ...(c.limited?.at ? { waitsUntil: c.limited.at } : {}),
             ...(c.pull ? { pull: { number: c.pull.number, state: c.pull.state } } : {}),
+            ...(c.watch?.log.length ? { watched: c.watch.log.at(-1) } : {}),
           };
         } catch {
           return null;

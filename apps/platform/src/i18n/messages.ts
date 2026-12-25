@@ -1875,6 +1875,142 @@ export const messages = {
     en: 'This file can’t be shown here (binary or too large).',
     ar: 'لا يمكن عرض هذا الملف هنا (ثنائي أو كبير جدًا).',
   },
+  // a pull request watched (D191)
+  pw_fix: { fr: 'Corriger tout seul', en: 'Auto-fix', ar: 'إصلاح تلقائي' },
+  pw_fix_hint: {
+    fr: 'L’IA corrige ce qui échoue et répond aux commentaires de l’équipe. Ce qu’elle change part sur la pull request sans vous le demander.',
+    en: 'The AI fixes failing checks and answers the team’s comments. What it changes goes to the pull request without asking you.',
+    ar: 'يصلح الذكاء الاصطناعي الفحوص الفاشلة ويعالج تعليقات الفريق. وما يغيّره يُرسل إلى طلب الدمج دون سؤالك.',
+  },
+  pw_land: { fr: 'Fusionner dès que possible', en: 'Merge when ready', ar: 'الدمج عند الجاهزية' },
+  pw_land_hint: {
+    fr: 'Une fois toutes les vérifications passées, sans autre clic.',
+    en: 'Once every check has passed, with no other click.',
+    ar: 'بعد نجاح كل الفحوص، دون نقرة أخرى.',
+  },
+  pw_land_by_here: {
+    fr: 'Sinopis fusionnera dans {base} dès que tout est passé, tant qu’il est ouvert.',
+    en: 'Sinopis merges it into {base} once everything has passed, while it is open.',
+    ar: 'سيدمجه سينوبيس في {base} بعد نجاح كل شيء، ما دام مفتوحًا.',
+  },
+  pw_land_by_github: {
+    fr: 'GitHub fusionnera dans {base} dès que ses règles sont remplies, même ordinateur éteint.',
+    en: 'GitHub merges it into {base} once its rules are met, even with this computer off.',
+    ar: 'سيدمجه GitHub في {base} عند استيفاء قواعده، حتى لو كان هذا الحاسوب مطفأ.',
+  },
+  pw_land_title: {
+    fr: 'Fusionner la pull request {n} dans {base} dès que possible',
+    en: 'Merge pull request {n} into {base} when it is ready',
+    ar: 'دمج طلب الدمج {n} في {base} عند جاهزيته',
+  },
+  pw_online: {
+    fr: 'Si le site se publie depuis {base}, la fusion le met en ligne, sans vous le redemander.',
+    en: 'If the site is published from {base}, this puts it online, without asking you again.',
+    ar: 'إذا كان الموقع يُنشر من {base}، فسيضعه الدمج على الإنترنت دون سؤالك مجددًا.',
+  },
+  pw_by_here: {
+    fr: 'Sinopis le fait tant qu’il est ouvert, et s’arrête si quelqu’un d’autre ajoute un commit.',
+    en: 'Sinopis does it while it is open, and stops if someone else adds a commit.',
+    ar: 'يقوم سينوبيس بذلك ما دام مفتوحًا، ويتوقف إذا أضاف شخص آخر إيداعًا.',
+  },
+  pw_by_github: {
+    fr: 'GitHub le fait, même ordinateur éteint. Sinopis fermé, il fusionne aussi ce que d’autres ajouteraient entre-temps.',
+    en: 'GitHub does it, even with this computer off. While Sinopis is closed, it also merges what others add meanwhile.',
+    ar: 'يقوم GitHub بذلك حتى لو كان هذا الحاسوب مطفأ. وعندما يكون سينوبيس مغلقًا، يدمج أيضًا ما يضيفه الآخرون في الأثناء.',
+  },
+  pw_log: { fr: 'Fait tout seul', en: 'Done by itself', ar: 'ما تم تلقائيًا' },
+  pw_news: { fr: 'Pull request {n} · {title}', en: 'Pull request {n} · {title}', ar: 'طلب الدمج {n} · {title}' },
+  pw_did_checks: {
+    fr: '{n, plural, one {Une vérification en échec donnée à l’IA} other {# vérifications en échec données à l’IA}}',
+    en: '{n, plural, one {A failing check was handed to the AI} other {# failing checks were handed to the AI}}',
+    ar: 'سُلِّمت الفحوص الفاشلة إلى الذكاء الاصطناعي ({n})',
+  },
+  pw_did_remarks: {
+    fr: '{n, plural, one {Un commentaire donné à l’IA} other {# commentaires donnés à l’IA}}',
+    en: '{n, plural, one {A comment was handed to the AI} other {# comments were handed to the AI}}',
+    ar: 'سُلِّمت التعليقات إلى الذكاء الاصطناعي ({n})',
+  },
+  pw_did_sent: {
+    fr: 'La correction est sur la pull request',
+    en: 'The fix was sent to the pull request',
+    ar: 'أُرسل الإصلاح إلى طلب الدمج',
+  },
+  pw_did_answered: {
+    fr: 'L’IA n’a rien eu à changer : lisez sa réponse',
+    en: 'The AI had nothing to change: read its answer',
+    ar: 'لم يجد الذكاء الاصطناعي ما يغيّره: اقرأ إجابته',
+  },
+  pw_did_merged: { fr: 'Fusionnée', en: 'Merged', ar: 'تم الدمج' },
+  pw_fix_off: { fr: 'Correction arrêtée :', en: 'Auto-fix stopped:', ar: 'توقف الإصلاح التلقائي:' },
+  pw_land_off: { fr: 'Fusion annulée :', en: 'Merge called off:', ar: 'أُلغي الدمج:' },
+  pw_why_closed: { fr: 'la pull request est fermée.', en: 'the pull request is closed.', ar: 'طلب الدمج مغلق.' },
+  pw_why_gone: {
+    fr: 'la pull request n’est plus là.',
+    en: 'the pull request is not there any more.',
+    ar: 'لم يعد طلب الدمج موجودًا.',
+  },
+  pw_why_conflict: {
+    fr: 'elle est en conflit avec sa branche de destination.',
+    en: 'it clashes with the branch it goes to.',
+    ar: 'يتعارض مع الفرع الذي يتجه إليه.',
+  },
+  pw_why_moved: {
+    fr: 'elle a un commit que vous n’aviez pas vu.',
+    en: 'it has a commit you had not seen.',
+    ar: 'فيه إيداع لم تره.',
+  },
+  pw_why_draft: { fr: 'c’est redevenu un brouillon.', en: 'it is a draft again.', ar: 'عاد مسودة.' },
+  pw_why_github: {
+    fr: 'elle a été annulée sur GitHub.',
+    en: 'it was turned off on GitHub.',
+    ar: 'أُوقف على GitHub.',
+  },
+  pw_why_behind: {
+    fr: 'il faut d’abord y ajouter ce qui est nouveau dans sa branche de destination.',
+    en: 'it first needs what is new on the branch it goes to.',
+    ar: 'يحتاج أولًا إلى الجديد في الفرع الذي يتجه إليه.',
+  },
+  pw_why_tries: {
+    fr: 'plusieurs essais n’ont pas suffi. À vous de regarder.',
+    en: 'several tries were not enough. Please have a look.',
+    ar: 'لم تكفِ عدة محاولات. ألقِ نظرة من فضلك.',
+  },
+  pw_why_waiting: {
+    fr: 'des changements de la conversation attendent d’être envoyés.',
+    en: 'changes of the conversation wait to be sent.',
+    ar: 'هناك تغييرات في المحادثة تنتظر الإرسال.',
+  },
+  pw_why_left: {
+    fr: 'une partie de ce que l’IA a changé demande votre avis. Rien n’est parti.',
+    en: 'some of what the AI changed needs your eye. Nothing was sent.',
+    ar: 'بعض ما غيّره الذكاء الاصطناعي يحتاج إلى نظرك. لم يُرسل شيء.',
+  },
+  pw_why_nothing: {
+    fr: 'l’IA n’a rien trouvé à changer. Lisez sa réponse.',
+    en: 'the AI found nothing to change. Read its answer.',
+    ar: 'لم يجد الذكاء الاصطناعي ما يغيّره. اقرأ إجابته.',
+  },
+  pw_why_limit: {
+    fr: 'l’IA a atteint sa limite d’usage.',
+    en: 'the AI reached its usage limit.',
+    ar: 'بلغ الذكاء الاصطناعي حد الاستخدام.',
+  },
+  pw_why_failed: {
+    fr: 'l’IA s’est arrêtée sur une erreur.',
+    en: 'the AI stopped on an error.',
+    ar: 'توقف الذكاء الاصطناعي بسبب خطأ.',
+  },
+  pw_why_stopped: { fr: 'l’IA a été arrêtée.', en: 'the AI was stopped.', ar: 'أُوقف الذكاء الاصطناعي.' },
+  pw_why_wrote: {
+    fr: 'vous avez repris la conversation.',
+    en: 'you took over the conversation.',
+    ar: 'استأنفت المحادثة بنفسك.',
+  },
+  error_watch_waiting: {
+    fr: 'Des changements attendent dans la conversation. Envoyez-les ou abandonnez-les d’abord.',
+    en: 'Changes wait in the conversation. Send or discard them first.',
+    ar: 'هناك تغييرات تنتظر في المحادثة. أرسلها أو ألغها أولًا.',
+  },
   // start again from a message (D190)
   again_here: { fr: 'Repartir d’ici', en: 'Start again from here', ar: 'البدء من جديد من هنا' },
   again_before: {

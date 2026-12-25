@@ -69,6 +69,18 @@ else if (args[0] === 'api') {
   }
   // the open issues and pull requests, one of them, and a draft made ready (D185)
   const asked = who?.sees && !who.out && path === 'graphql' ? body.query : '';
+  // merged by GitHub itself once its rules are met (D191): only while something holds it back
+  if (/PullRequestAutoMerge/.test(asked)) {
+    const p = state.pulls.find((x) => `node${x.number}` === body.variables.id);
+    const on = asked.includes('enablePull');
+    const no = on && (state.follow?.status !== 'BLOCKED' || body.variables.sha !== shown(p).head.sha);
+    if (!no) p.auto_merge = on ? { merge_method: body.variables.way } : null;
+    save();
+    process.stdout.write(
+      JSON.stringify(no ? { data: null, errors: [{ message: 'Pull request is in clean status' }] } : { data: {} }),
+    );
+    process.exit(no ? 1 : 0);
+  }
   if (/\blist: |\bitem: |markPullRequestReady/.test(asked)) {
     const v = body.variables;
     const said = (x) => ({ nodes: x ?? [] });
@@ -105,7 +117,8 @@ else if (args[0] === 'api') {
     const pull = state.pulls.find((p) => p.number === body.variables.number);
     const p = pull && shown(pull);
     const list = (x) => ({ nodes: x ?? [] });
-    const f = state.follow ?? {};
+    // some checks are of one commit alone
+    const f = { ...state.follow, ...(p && state.follow?.of?.[p.head.sha]) };
     const git = (...a) => spawnSync('git', a, { cwd: state.hub });
     // a hundred at a time, as GitHub does
     const page = (from) => ({
@@ -127,7 +140,8 @@ else if (args[0] === 'api') {
         mergeStateStatus: f.status ?? (p.draft ? 'DRAFT' : 'CLEAN'),
       },
       reviewDecision: f.review ?? null,
-      commits: list([{ commit: { statusCheckRollup: { contexts: page(0) } } }]),
+      autoMergeRequest: p.auto_merge ? { enabledAt: 'now' } : null,
+      commits: list([{ commit: { checkSuites: list(f.suites), statusCheckRollup: { contexts: page(0) } } }]),
       ...{ reviewThreads: list(f.threads), reviews: list(f.reviews), comments: list(f.comments) },
     };
     process.stdout.write(JSON.stringify({ data: { repository: { pullRequest: known ?? null } } }));

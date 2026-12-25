@@ -715,8 +715,9 @@ export function Session({
     refetchInterval: (q) => {
       if (live) return false;
       if (q.state.data?.auditing || q.state.data?.turns.some((x) => x.outcome === 'working')) return 2000;
-      // a request that goes on by itself (D154): seen as it starts
-      return q.state.data?.limited?.at ? 5000 : false;
+      // a request that goes on by itself (D154), or a pull request that is watched (D191): seen as it happens
+      const { limited, pull } = q.state.data ?? {};
+      return limited?.at || pull?.watch?.fix || pull?.watch?.land ? 5000 : false;
     },
   });
   const c = conversation.data;
@@ -1441,8 +1442,8 @@ export function Session({
             )}
           </div>
         ) : null}
-        {/* its pull request (D179), with the way to it */}
-        {c?.pull && cid && !live ? (
+        {/* its pull request (D179), with the way to it; while a switch has the AI at work too, to turn it off (D191) */}
+        {c?.pull && cid && (!live || c.pull.watch?.fix || c.pull.watch?.land) ? (
           <PullCard projectId={projectId} cid={cid} pull={c.pull} onAsk={askForPull} onChanged={refresh} />
         ) : null}
         {/* the last Apply can be undone while nothing changed its files since (D129) */}

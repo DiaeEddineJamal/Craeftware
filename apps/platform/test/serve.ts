@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createPlatform } from '../server/app.js';
 import type { GithubOptions } from '../server/github.js';
 import { createHome } from '../server/home.js';
+import type { WatchTimes } from '../server/pull-watch.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
@@ -15,7 +16,7 @@ const TOKEN = crypto.randomBytes(16).toString('hex');
 export async function serve(
   dir: string,
   env: NodeJS.ProcessEnv = {},
-  options: { home?: string; limitMargin?: number; gh?: GithubOptions } = {},
+  options: { home?: string; limitMargin?: number; gh?: GithubOptions; watchTimes?: Partial<WatchTimes> } = {},
 ) {
   const { home: homeDir = fs.mkdtempSync(path.join(dir, 'home-')), ...rest } = options;
   const home = createHome(homeDir);
@@ -54,6 +55,7 @@ export async function serve(
     (await api('/projects/scratch', { name, path: folder })).body.id as string;
   const close = async () => {
     app.terminals.closeAll?.();
+    app.watcher.closeAll();
     app.ai.closeAll();
     server.closeAllConnections();
     await new Promise((r) => server.close(r));

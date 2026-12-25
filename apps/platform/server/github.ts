@@ -23,6 +23,8 @@ export type Access = {
   /** How the repository lets pull requests be merged, and whether it deletes their branches by itself. */
   ways: MergeWay[];
   dropsBranch: boolean;
+  /** Whether it lets a pull request be merged by GitHub once its rules are met (D191). */
+  autoMerge: boolean;
 };
 export type MergeWay = 'merge' | 'squash' | 'rebase';
 export type PullState = {
@@ -200,6 +202,7 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
       ...(d.allow_rebase_merge === false ? [] : ['rebase' as const]),
     ],
     dropsBranch: d.delete_branch_on_merge === true,
+    autoMerge: d.allow_auto_merge === true,
   });
   const ownerAndName = (full: unknown, repo: Repo) => {
     const [owner, name] = String(full ?? '').split('/');
@@ -339,6 +342,27 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
       }
       if (r.status === 409) throw new AiError(409, 'land_moved');
       throw new AiError(502, no ? 'land_refused' : 'land_unsure', { output: r.why });
+    },
+    /**
+     * GitHub's own merge once its rules are met (D191), turned on while its last commit is this one, or called off
+     * (`null`). False when GitHub would not: it takes only what something still holds back.
+     */
+    async autoMerge(a: Access, number: number, on: { sha: string; way: MergeWay } | null): Promise<boolean> {
+      const p = await call(who(a), 'GET', `${at(a)}/pulls/${number}`);
+      if (!p.ok) {
+        if (p.status === 404) return false;
+        throw new AiError(502, 'pr_offline', { output: p.why });
+      }
+      if (!on && !p.data.auto_merge) return true;
+      const query = on
+        ? `mutation($id: ID!, $sha: GitObjectID!, $way: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $sha, mergeMethod: $way }) { pullRequest { number } } }`
+        : `mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { pullRequest { number } } }`;
+      const id = p.data.node_id;
+      const variables = on ? { id, sha: on.sha, way: on.way.toUpperCase() } : { id };
+      const r = await call(who(a), 'POST', 'graphql', { query, variables });
+      if (r.ok && !r.data?.errors?.length) return true;
+      if (on && r.data?.errors?.length) return false;
+      throw new AiError(502, 'pr_offline', { output: r.why });
     },
     /** A draft becomes one that can be reviewed and merged. */
     async ready(a: Access, number: number): Promise<void> {

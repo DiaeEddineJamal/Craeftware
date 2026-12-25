@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@frescokit/ui/dialog';
 import { Loader, Spinner } from '@frescokit/ui/loader';
+import { Switch } from '@frescokit/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
@@ -37,6 +38,8 @@ type Plan = {
   running: number;
   review: 'approved' | 'changes' | 'required' | null;
   branchGoes: 'itself' | 'ask';
+  /** GitHub can do it by itself later (D191). */
+  byItself?: boolean;
   /** Files of the conversation it does not have yet. */
   unsent: number;
   /** Its branch was made here. */
@@ -157,8 +160,11 @@ export function LandButton({
   pull,
   onDone,
   onOpen,
+  later,
 }: {
   url: string;
+  /** Not now, but when it is ready (D191): a switch in place of the button, and the same window to say how. */
+  later?: { on: boolean; busy: boolean; off(): void };
   pull: { number: number; base: string };
   onDone(): void;
   /** Its window is open or a merge is under way: it has to stay on the page. */
@@ -178,6 +184,7 @@ export function LandButton({
     setOpen(false);
     onDone();
   });
+  const [setting, setSetting] = useState(false);
   const plan = useQuery({
     queryKey: ['pull-land', url],
     queryFn: () => api<Plan>(`${url}/land`),
@@ -196,35 +203,62 @@ export function LandButton({
   });
   useEffect(() => tell.current?.(held), [held]);
   const p = plan.data;
+  // what it waits for is what holds it back now
+  const stop = later && (p?.stop === 'blocked' || p?.stop === 'reading') ? null : p?.stop;
   const kept = localStorage.getItem(WAY) as Way | null;
   const chosen = way ?? (p && kept && p.ways.includes(kept) ? kept : p?.ways[0]) ?? null;
   const drops = p?.branchGoes === 'ask' && (branch ?? p.mine);
   const notes =
-    p && !p.stop
-      ? [
-          p.unsent ? t('pl_unsent', { n: p.unsent }) : '',
-          p.failed ? t('pl_failed', { n: p.failed }) : '',
-          p.running ? t('pl_running', { n: p.running }) : '',
-          p.review === 'changes' ? t('pl_changes') : '',
-        ].filter(Boolean)
-      : [];
-  const can = !!p && !p.stop && !!chosen;
+    p && !stop && later
+      ? [t('pw_online', { base: p.base }), p.unsent ? t('pl_unsent', { n: p.unsent }) : ''].filter(Boolean)
+      : p && !stop
+        ? [
+            p.unsent ? t('pl_unsent', { n: p.unsent }) : '',
+            p.failed ? t('pl_failed', { n: p.failed }) : '',
+            p.running ? t('pl_running', { n: p.running }) : '',
+            p.review === 'changes' ? t('pl_changes') : '',
+          ].filter(Boolean)
+        : [];
+  const can = !!p && !stop && !!chosen;
+  const show = () => {
+    sending.reset();
+    setOpen(true);
+  };
+  const go = () => {
+    localStorage.setItem(WAY, chosen!);
+    const { sha, base, repo, account } = p!;
+    const body = { way: chosen, sha, base, repo, account, branch: !!drops, project };
+    if (!later) return sending.send(`${url}/land`, body);
+    setSetting(true);
+    api(`${url}/watch`, { method: 'PUT', body: { land: body } })
+      .then(() => {
+        setOpen(false);
+        onDone();
+      })
+      .catch((e) => (toast.error(t(errorKey(e))), void plan.refetch()))
+      .finally(() => setSetting(false));
+  };
   return (
     <>
-      <Button
-        size="sm"
-        onClick={() => {
-          sending.reset();
-          setOpen(true);
-        }}
-      >
-        {sending.busy ? <Spinner size={14} /> : <GitMerge />}
-        {t('pl_merge')}
-      </Button>
+      {later ? (
+        <Switch
+          aria-label={t('pw_land')}
+          checked={later.on}
+          disabled={later.busy || setting}
+          onCheckedChange={(on) => (on ? show() : later.off())}
+        />
+      ) : (
+        <Button size="sm" onClick={show}>
+          {sending.busy ? <Spinner size={14} /> : <GitMerge />}
+          {t('pl_merge')}
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[34rem]">
           <DialogHeader>
-            <DialogTitle>{t('pl_title', { n: pull.number, base: p?.base ?? pull.base })}</DialogTitle>
+            <DialogTitle>
+              {t(later ? 'pw_land_title' : 'pl_title', { n: pull.number, base: p?.base ?? pull.base })}
+            </DialogTitle>
             {p ? <DialogDescription>{t('pl_where', { repo: p.repo, account: p.account })}</DialogDescription> : null}
           </DialogHeader>
           {plan.isPending && !sending.busy ? (
@@ -234,8 +268,8 @@ export function LandButton({
             </div>
           ) : null}
           {plan.error ? <p className="text-pretty">{t(errorKey(plan.error))}</p> : null}
-          {p?.stop ? <p className="text-pretty">{t(`pl_stop_${p.stop}`, { base: p.base })}</p> : null}
-          {p && !p.stop && !chosen ? <p className="text-pretty">{t('pl_no_way')}</p> : null}
+          {p && stop ? <p className="text-pretty">{t(`pl_stop_${stop}`, { base: p.base })}</p> : null}
+          {p && !stop && !chosen ? <p className="text-pretty">{t('pl_no_way')}</p> : null}
           {can ? (
             <div className="grid min-w-0 gap-4">
               {notes.length ? (
@@ -284,23 +318,16 @@ export function LandButton({
               </div>
             </div>
           ) : null}
+          {can && later ? <Note>{t(p.byItself ? 'pw_by_github' : 'pw_by_here')}</Note> : null}
           <Ended sending={sending} working={t('pl_merging')} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t(can && !sending.busy ? 'cancel' : 'ai_img_view_close')}
             </Button>
             {can ? (
-              <Button
-                type="button"
-                disabled={sending.busy || plan.isFetching}
-                onClick={() => {
-                  localStorage.setItem(WAY, chosen!);
-                  const { sha, base, repo, account } = p;
-                  sending.send(`${url}/land`, { way: chosen, sha, base, repo, account, branch: !!drops, project });
-                }}
-              >
+              <Button type="button" disabled={sending.busy || setting || plan.isFetching} onClick={go}>
                 <GitMerge />
-                {t('pl_merge')}
+                {t(later ? 'pw_land' : 'pl_merge')}
               </Button>
             ) : null}
           </DialogFooter>
