@@ -64,6 +64,8 @@ import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Steered, typ
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
 import { ArchivedNote } from './Archived';
+import { AuditButton, AuditCard, FindingCard, useAudit, whereOf, type Audit } from './Audit';
+import { PlanBar } from './PlanBar';
 import { FileName, FilesProvider } from './FileName';
 import { FilesPanel, type AskedFile } from './FilesPanel';
 import { Segmented } from '@frescokit/ui/segmented';
@@ -115,6 +117,9 @@ type Conversation = {
   run: string | null;
   /** Put away then (D188). */
   archived?: string;
+  /** What another AI found in the changes that wait (D189), and whether one is reading them. */
+  audit?: Audit;
+  auditing?: boolean;
   review: { run: string; changes: Change[] } | null;
   undo?: Undo | null;
   pull?: Pull | null;
@@ -706,7 +711,7 @@ export function Session({
     // a turn left working (another tab, a reload) is followed until it ends
     refetchInterval: (q) => {
       if (live) return false;
-      if (q.state.data?.turns.some((x) => x.outcome === 'working')) return 2000;
+      if (q.state.data?.auditing || q.state.data?.turns.some((x) => x.outcome === 'working')) return 2000;
       // a request that goes on by itself (D154): seen as it starts
       return q.state.data?.limited?.at ? 5000 : false;
     },
@@ -717,6 +722,13 @@ export function Session({
     for (const x of c?.turns ?? []) if (x.outcome === 'working') watchTurn(x.id);
   }, [c]);
   const lastCli = c?.turns.at(-1)?.cli;
+  // the one that made the changes that wait, when it is still here
+  const author = lastCli && clis.some((x) => x.name === lastCli) ? lastCli : undefined;
+  // a plan that waits for the person's word (D189): what they write meanwhile changes it
+  const planned = c?.turns.at(-1);
+  const waits = planned?.plan && !planned.plan.approved && !['working', 'failed', 'stopped'].includes(planned.outcome);
+  const plan = !live && waits ? planned : null;
+  const planFirst = useDraft(draft).plan ?? !!plan;
   const cliPicked = useRef(false);
   useEffect(() => {
     if (!cliPicked.current && lastCli && clis.some((x) => x.name === lastCli)) setCli(lastCli);
@@ -833,8 +845,19 @@ export function Session({
   const send = async (
     text: string,
     extra: NewAttachment[] = [],
-    from: { note?: string; viewer?: boolean; merge?: boolean; alone?: boolean } = {},
+    from: {
+      note?: string;
+      viewer?: boolean;
+      merge?: boolean;
+      alone?: boolean;
+      /** The AI that takes it, when it is not the one picked (D189). */
+      cli?: CliName;
+      /** A plan first, or the word that starts one. */
+      plan?: 'ask' | 'approve';
+    } = {},
   ) => {
+    const by = from.cli ?? cli;
+    const how = choices.all[by] ?? {};
     // GitHub is being read for the pull request's card, whose request goes next
     if (preparing.current && !from.alone) throw new PlatformError(0, 'ai_busy');
     const waiting = from.alone ? [] : (attachments?.items ?? []);
@@ -846,6 +869,8 @@ export function Session({
       }
       // above what was typed meanwhile, which stays too (D140)
       putBack(draft, text, waiting);
+      // sent again, it still wants its plan
+      if (from.plan === 'ask') updateDraft(draft, () => ({ plan: true }));
       toast.error(t(errorKey(e)));
     };
     // read by the AI before the request, kept out of the person's bubble (D124, D123; review fix D128)
@@ -884,12 +909,18 @@ export function Session({
     const next: Live = {
       prompt: text,
       web: useWeb,
-      cli,
-      ...(choice.model ? { model: choice.model } : {}),
+      cli: by,
+      ...(how.model ? { model: how.model } : {}),
       ...(sentFiles.length ? { attached: sentFiles } : {}),
     };
     setFailed(false);
     setReviewing(false);
+    if (by !== cli) {
+      cliPicked.current = true;
+      setCli(by);
+    }
+    // said for this request: the next starts from what the conversation is at
+    updateDraft(draft, () => ({ plan: undefined }));
     setSending(true);
     // in the thread at once, before the platform has answered (D174)
     setLive(next);
@@ -901,17 +932,20 @@ export function Session({
       const asked = skill ? text.slice(skill.length + 1).trim() : text;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
         body: {
-          cli,
+          cli: by,
           prompt: asked,
+          ...(from.plan === 'ask' ? { plan: true } : {}),
+          ...(from.plan === 'approve' ? { approve: true } : {}),
           ...(note ? { note } : {}),
           // with the files of its pull request that clash (D183)
           ...(from.merge ? { merge: true } : {}),
           ...(from.alone ? { alone: true } : {}),
-          model: choice.model,
-          effort: choice.effort,
-          speed: choice.speed,
-          ultracode: choice.ultracode === true,
-          permission: permission.permission,
+          model: how.model,
+          effort: how.effort,
+          speed: how.speed,
+          ultracode: how.ultracode === true,
+          // an approved plan is to be carried out, which reading alone cannot do
+          permission: from.plan === 'approve' && permission.permission === 'read' ? 'edit' : permission.permission,
           skill,
           connectors: activeConnectors.names,
           choices: choices.all,
@@ -957,6 +991,23 @@ export function Session({
       throw e;
     }
   };
+  // what another AI found, handed to the one that made the changes (D189)
+  const audits = useAudit({
+    projectId,
+    cid,
+    elsewhere: c?.auditing === true,
+    choiceOf: (name) => ({ model: choices.all[name]?.model, effort: choices.all[name]?.effort }),
+    onFix: async (text, note) => {
+      try {
+        await send(text, [], { note, viewer: true, alone: true, cli: author });
+        setReviewing(false);
+      } catch (e) {
+        setReviewing(true);
+        toast.error(t(errorKey(e)));
+        throw e;
+      }
+    },
+  });
   // what its pull request needs, handed to the AI (D183): files that say where they come from, or its clashes
   const askForPull = async (text: string, more: (() => Promise<HandOff>) | 'merge') => {
     if (job.running || sending) throw new PlatformError(0, 'ai_busy');
@@ -1118,6 +1169,12 @@ export function Session({
             </p>
           </div>
           <VersionButton version={version} onOpen={onBrowser} />
+          <AuditButton
+            orders={audits}
+            clis={clis.map((x) => x.name)}
+            author={author}
+            disabled={job.running || sending}
+          />
           <Button variant="outline" onClick={discard}>
             {t('ai_discard')}
           </Button>
@@ -1142,6 +1199,19 @@ export function Session({
         {forge.effective.checkCommand && cid ? (
           <ChecksBar projectId={projectId} cid={cid} command={forge.effective.checkCommand} />
         ) : null}
+        <AuditCard
+          audit={c?.audit}
+          orders={audits}
+          onShow={(f) => {
+            if (review.changes.some((x) => x.path === f.file)) setShown(f.file);
+            else return void toast(t('audit_elsewhere', { where: whereOf(f) }), { description: f.why });
+            // once its file is drawn
+            setTimeout(() => {
+              const at = document.getElementById(`finding-${f.id}`);
+              at?.scrollIntoView({ block: 'center' });
+            }, 50);
+          }}
+        />
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-[min(20rem,38%)] md:overflow-y-auto md:border-e md:border-b-0">
             {review.changes.map((x) => (
@@ -1190,7 +1260,16 @@ export function Session({
             ))}
           </ul>
           <div className="min-w-0 flex-1 overflow-auto p-4">
-            {diff && file ? <NotedDiff key={file} file={file} diff={diff} store={notes} /> : null}
+            {diff && file ? (
+              <NotedDiff
+                key={file}
+                file={file}
+                diff={diff}
+                store={notes}
+                findings={c?.audit && !c.audit.old ? c.audit.findings.filter((f) => f.file === file) : []}
+                drawFinding={(f, place) => <FindingCard finding={f} by={c!.audit!.cli} orders={audits} place={place} />}
+              />
+            ) : null}
           </div>
         </div>
         <NotesBar store={notes} onSend={sendNotes} />
@@ -1374,6 +1453,14 @@ export function Session({
           />
         ) : null}
         {/* what comes next, as the AI that answered last sees it (D180) */}
+        {plan && cid ? (
+          <PlanBar
+            by={plan.cli}
+            clis={clis.map((x) => x.name)}
+            busy={sending || job.running}
+            onApprove={(name) => void send(t('plan_go'), [], { cli: name, alone: true, plan: 'approve' })}
+          />
+        ) : null}
         {next && !live && !sending ? (
           <NextStep
             next={next}
@@ -1427,7 +1514,7 @@ export function Session({
             guard(text, () => {
               // send() puts the text back if the request fails
               setPrompt('');
-              void send(text);
+              void send(text, [], planFirst ? { plan: 'ask' } : {});
             });
           }}
           // while the AI works, a message steers it (D116); Stop when the box is empty
@@ -1437,7 +1524,13 @@ export function Session({
           commands={skillCommands}
           minRows={1}
           className="shadow-sm"
-          placeholder={empty ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder') : t('ai_placeholder_followup')}
+          placeholder={
+            plan
+              ? t('plan_placeholder')
+              : empty
+                ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder')
+                : t('ai_placeholder_followup')
+          }
           aria-label={t('ai_prompt')}
           autoFocus
           maxLength={MAX_MESSAGE}
@@ -1484,6 +1577,7 @@ export function Session({
                 }}
                 connectors={activeConnectors}
                 permission={permission}
+                plan={{ on: planFirst, set: (on) => updateDraft(draft, () => ({ plan: on })) }}
               />
               {/* the AI, its model and its effort in one menu; web search and commands are theirs to use, as in Claude and Codex (D115) */}
               <AgentMenu

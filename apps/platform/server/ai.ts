@@ -22,6 +22,7 @@ import { WAIT_PERSON } from './bridge.js';
 import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
 import type { AppliedFile } from './commit.js';
+import { AUDIT_SCHEMA, findingsIn, type Finding } from './audit.js';
 import { TOOL } from './conversations.js';
 import { alive, runCommand, stopOrphan } from './commands.js';
 import { printed } from './runner.js';
@@ -95,6 +96,8 @@ const IDLE_LIMIT = 15 * 60_000;
 /** How long an answer that is finished waits for a command left in the background (D187), and how often it looks. */
 const LEFT_LIMIT = 2 * 60_000;
 const LEFT_EVERY = 1000;
+/** The longest another AI reads the changes (D189). */
+const AUDIT_LIMIT = 15 * 60_000;
 const HARD_LIMIT = 4 * 60 * 60_000;
 /** A run at work touches its record this often (D138), so another platform on the same home leaves it alone. */
 const HEARTBEAT = 20_000;
@@ -592,6 +595,8 @@ export function createAi(
     });
   }
 
+  /** The AIs reading changes now (D189), to stop with the platform. */
+  const audits = new Set<ChildProcess>();
   /** Runs a CLI's own command to its end, within five minutes, its output in the log; its exit code. */
   function followed(exec: Exec, args: string[], log: Log): Promise<number | null> {
     return new Promise((resolve) => {
@@ -1549,8 +1554,8 @@ export function createAi(
           '--tools',
           [
             'Read',
-            'Edit',
-            'Write',
+            // none to write with when it only reads: it kept a copy of its plan in the person's own ~/.claude (D189)
+            ...(choice.permission === 'read' ? [] : ['Edit', 'Write']),
             'Glob',
             'Grep',
             'TodoWrite',
@@ -1774,6 +1779,97 @@ export function createAi(
           });
           child.stdin!.end(prompt);
         });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+
+    /**
+     * A run's waiting changes read by an AI (D189): in its copy, which it can only read, with none of the person's
+     * connectors (they would fill its context, D184) and a session of its own that is not kept. `foreign`: the copy
+     * holds a branch others write to, whose settings are not read.
+     */
+    async audit(
+      id: string,
+      cli: CliName,
+      opts: { text: string; changes: Change[]; choice: Choice; foreign?: boolean },
+      log: Log,
+      started: (stop: () => void) => void,
+    ): Promise<Finding[]> {
+      const exec = which(cli);
+      if (!exec) throw new AiError(400, 'ai_unavailable');
+      const run = runOf(id);
+      if (!run) throw new AiError(404, 'ai_run_unknown');
+      const { choice } = opts;
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-audit-'));
+      const schema = path.join(dir, 'schema.json');
+      fs.writeFileSync(schema, JSON.stringify(AUDIT_SCHEMA));
+      const args =
+        cli === 'claude'
+          ? [
+              ...['-p', '--output-format', 'stream-json', '--verbose'],
+              ...['--permission-mode', 'plan', '--tools', 'Read,Glob,Grep'],
+              ...['--setting-sources', opts.foreign ? '' : 'project,local'],
+              ...['--strict-mcp-config', '--no-session-persistence'],
+              ...(choice.model ? ['--model', choice.model] : []),
+              ...(choice.effort ? ['--effort', choice.effort] : []),
+            ]
+          : [
+              ...['exec', '--json', '--ephemeral'],
+              ...(choice.model ? ['-m', choice.model] : []),
+              ...(choice.effort ? ['-c', `model_reasoning_effort=${choice.effort}`] : []),
+              ...(settings().codexUserConfig ? [] : ['--ignore-user-config', '-c', 'features.plugins=false']),
+              ...['-c', 'approval_policy=never'],
+              ...(win ? ['-c', 'windows.sandbox=unelevated'] : []),
+              ...['--sandbox', 'read-only', '--output-schema', schema],
+              ...['--skip-git-repo-check', '-C', run.copy, '-'],
+            ];
+      try {
+        const answer = await new Promise<string>((resolve, reject) => {
+          const child = start(exec, args, run.copy);
+          audits.add(child);
+          let stopped: AiError | null = null;
+          const stop = (why: AiError) => {
+            stopped ??= why;
+            kill(child);
+          };
+          started(() => stop(new AiError(499, 'ai_stopped')));
+          const timer = setTimeout(() => stop(new AiError(499, 'ai_stalled')), AUDIT_LIMIT);
+          let rest = '';
+          let said = '';
+          let hit: LimitHit | null = null;
+          let failure: unknown = null;
+          child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
+            const lines = (rest + chunk).split(/\r?\n/);
+            rest = lines.pop() ?? '';
+            for (const l of lines) {
+              hit = limitIn(l, () => (cli === 'claude' ? limits.claude : codexLimits(envNow()))) ?? hit;
+              try {
+                for (const x of activity(l, run.copy)) {
+                  // its words are the answer, the last of them; the rest shows that it works
+                  if (/^(context \d+$|usage \{|doing \{|tool \{|todos \[)/.test(x) || TOOL.test(x)) log(x);
+                  else said = x;
+                }
+              } catch (e) {
+                failure = e;
+              }
+            }
+          });
+          child.stdin!.on('error', () => {});
+          child.on('error', (e) => (clearTimeout(timer), audits.delete(child), reject(e)));
+          child.on('close', (code) => {
+            clearTimeout(timer);
+            audits.delete(child);
+            if (stopped) return reject(stopped);
+            if (hit) return reject(new AiError(429, 'audit_limit'));
+            if (failure || code !== 0) return reject(failure ?? new AiError(502, 'audit_failed'));
+            resolve(said);
+          });
+          child.stdin!.end(opts.text);
+        });
+        const found = findingsIn(answer, run.copy, opts.changes);
+        if (!found) throw new AiError(502, 'audit_unread');
+        return found;
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
@@ -2796,6 +2892,7 @@ export function createAi(
 
     /** Stops the CLIs at work: the platform is closing (D138). Their runs come back as stopped. */
     closeAll() {
+      for (const child of audits) kill(child);
       for (const run of runs.values()) {
         run.stopSetup?.();
         const child = run.child;

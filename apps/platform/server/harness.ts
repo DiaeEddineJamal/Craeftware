@@ -343,6 +343,12 @@ export const HANDOFF_RULE =
 
 /** The question an AI ends its reply with, and the two answers the page offers as buttons (D180). */
 export type Next = { ask: string; answers: [string, string] };
+/** Said with a request that wants a plan first (D189), not with the rules: the next request may not. */
+export const PLAN_RULE =
+  'The person asked for a plan before anything is done. Change nothing now. Read what you need, ask with the ask_person tool when a choice is theirs, then answer with the plan alone: what you will change, file by file, in which order, what you leave as it is, and how you will check that it works. As short as the work allows, in the language they write in. They approve it with a button or write what to change: do not ask whether to go on, do not begin, and end with no NEXT line.\n\n';
+/** Said with the word that starts the work (D189). */
+export const APPROVED_RULE =
+  'The person approved the plan above: carry it out now, all of it, as it is written. If something in it turns out to be wrong or impossible, do the rest and say what you did instead and why.\n\n';
 export const NEXT_RULE =
   'Whenever you changed files, found a problem or laid out ways forward, end your last message with one last line, in exactly this form: "NEXT: <one short question> | <answer> | <answer>". It offers the person the most useful next step you see in this work: something you left out, a limit you just mentioned, the natural continuation, or a choice only they can make. The two answers are what they would most likely tell you, specific to this conversation, in the language they write in, at most five words each, the one you recommend first; the page shows them as buttons, so do not repeat them in the text. Never propose to review, apply, commit, push or merge the changes: the page has its own buttons for that. Leave the line out only when you just answered a question or talked, when you hand over, or when truly nothing useful is left.\n\n';
 const NEXT_MARK = /^[ \t>*_`-]*NEXT[*_`]*:[*_` \t]*(.*)$/;

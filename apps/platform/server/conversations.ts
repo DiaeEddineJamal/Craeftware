@@ -14,6 +14,7 @@ import { nextIn, type Next } from './harness.js';
 import type { Solved } from './pull-merge.js';
 import type { SavedPull, TriedPull } from './pull-request.js';
 import type { From } from './github-start.js';
+import type { Audit } from './audit.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
@@ -59,6 +60,8 @@ export type Turn = {
   sent?: number;
   /** Its Apply was undone (D129). */
   undone?: boolean;
+  /** It answered with a plan and changed nothing (D189); `approved`: the person's word came, and to whom. */
+  plan?: { approved?: CliName };
   /** What this turn alone changed (D158), counted; the diff is a file beside the conversations. */
   changed?: { files: number; added: number; removed: number };
   /** It failed on its AI's usage limit (D154). */
@@ -131,6 +134,8 @@ export type Conversation = {
   pinned?: boolean;
   /** Put away (D188), and when: out of the sidebar's list, until the person writes in it or brings it back. */
   archived?: string;
+  /** Its waiting changes read by another AI (D189), until they are applied or discarded. */
+  audit?: Audit;
   /** Files of its copy the person changed themselves (D188), which its AI has not been told of yet. */
   edited?: string[];
 };
@@ -288,7 +293,12 @@ export function contextFor(
     const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${brief(t.prompt)}`];
     for (const s of t.steered ?? [])
       lines.push(`   Added while it worked: ${brief(typeof s === 'string' ? s : s.text)}`);
-    if (whole && t.said.length) lines.push(`   Answer: ${t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
+    // a plan is carried out by an AI that may not be the one that wrote it (D189): whole, as it is written
+    if (whole && t.plan && t.said.length)
+      lines.push(
+        `   Answer, a plan${t.plan.approved ? ' the person approved' : ', not approved'}:\n${t.said.join('\n\n').slice(0, 9000)}`,
+      );
+    else if (whole && t.said.length) lines.push(`   Answer: ${t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
     if (t.files.length) lines.push(`   Files changed: ${t.files.map((f) => f.path).join(', ')} (${fate(t)})`);
     else lines.push(`   No files changed (${fate(t)}).`);
     return lines.join('\n');
@@ -545,7 +555,7 @@ export function createConversations(homeDir: string) {
     begin(
       projectId: string,
       id: string,
-      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill' | 'attached'>,
+      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill' | 'attached' | 'plan'>,
     ): Turn {
       const t: Turn = {
         id: crypto.randomBytes(6).toString('hex'),

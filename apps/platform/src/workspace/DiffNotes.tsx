@@ -5,11 +5,12 @@
  * lines and what was asked; the AI also reads the code they are about.
  */
 import { ArrowUp, NotePencil, Trash } from '@phosphor-icons/react';
-import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { cn } from '@frescokit/ui/lib/utils';
 import { Textarea } from '@frescokit/ui/textarea';
 import { useI18n } from '@/i18n/i18n';
+import type { Finding } from './Audit';
 import { updateDraft, useDraft } from './drafts';
 import { DiffView, MARK, parseDiff, type Row } from './DiffView';
 
@@ -22,6 +23,7 @@ export type DiffNote = {
   code: string[];
   text: string;
 };
+const newId = () => Math.random().toString(36).slice(2);
 /** The most lines of code sent with one note: the AI has the file. */
 const MAX_CODE = 40;
 
@@ -76,7 +78,20 @@ export type DiffNotes = ReturnType<typeof useDiffNotes>;
 const UNDER = 'sticky start-0 w-[calc(100cqw-1.75rem)] px-3 py-2 font-sans text-sm whitespace-normal';
 
 /** A file's diff, on whose lines notes are written. */
-export function NotedDiff({ file, diff, store }: { file: string; diff: string; store: DiffNotes }) {
+export function NotedDiff({
+  file,
+  diff,
+  store,
+  findings = [],
+  drawFinding,
+}: {
+  file: string;
+  diff: string;
+  store: DiffNotes;
+  /** What another AI found in this file (D189); `place`: its line is not among those shown. */
+  findings?: Finding[];
+  drawFinding?(f: Finding, place: boolean): ReactNode;
+}) {
   const { t, dir } = useI18n();
   const rows = parseDiff(diff)[0]?.rows ?? [];
   const root = useRef<HTMLDivElement>(null);
@@ -84,6 +99,11 @@ export function NotedDiff({ file, diff, store }: { file: string; diff: string; s
   const [pick, setPick] = useState<[number, number] | null>(null);
   const [writing, setWriting] = useState<{ id?: string; text: string } | null>(null);
   const mine = store.notes.filter((n) => n.file === file).map((note) => ({ note, place: placeOf(note, rows) }));
+  const found = findings.map((f) => ({
+    f,
+    at: f.line ? rows.findIndex((r) => r.kind !== 'hunk' && r.newNum === f.line) : -1,
+  }));
+  const away = found.filter((x) => x.at < 0);
   const [low, high] = pick ? [Math.min(...pick), Math.max(...pick)] : [-1, -1];
   const first = rows.findIndex((r) => r.kind !== 'hunk');
   const focus = pick?.[1] ?? first;
@@ -134,7 +154,7 @@ export function NotedDiff({ file, diff, store }: { file: string; diff: string; s
       known
         ? { ...known, text }
         : {
-            id: Math.random().toString(36).slice(2),
+            id: newId(),
             file,
             from: line(picked[0]!),
             to: line(picked.at(-1)!),
@@ -227,6 +247,13 @@ export function NotedDiff({ file, diff, store }: { file: string; diff: string; s
   return (
     <div ref={root} className="@container grid grid-cols-[minmax(0,1fr)] gap-3">
       <p className="text-xs text-muted-foreground">{t('ai_note_hint')}</p>
+      {away.length && drawFinding ? (
+        <div className="grid gap-2 text-sm">
+          {away.map(({ f }) => (
+            <Fragment key={f.id}>{drawFinding(f, true)}</Fragment>
+          ))}
+        </div>
+      ) : null}
       {stale.length ? <div className="grid gap-2">{stale.map((m) => card(m.note, true))}</div> : null}
       <DiffView
         diff={diff}
@@ -245,9 +272,13 @@ export function NotedDiff({ file, diff, store }: { file: string; diff: string; s
         afterLine={(_, i) => {
           const here = mine.filter((m) => m.place?.[1] === i);
           const write = writing && !writing.id && i === high;
-          return here.length || write ? (
+          const seen = drawFinding ? found.filter((x) => x.at === i) : [];
+          return here.length || write || seen.length ? (
             <div dir={dir} className={UNDER}>
               <div className="grid gap-2">
+                {seen.map(({ f }) => (
+                  <Fragment key={f.id}>{drawFinding!(f, false)}</Fragment>
+                ))}
                 {here.map((m) => card(m.note))}
                 {write ? editor : null}
               </div>

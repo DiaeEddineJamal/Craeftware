@@ -63,6 +63,8 @@ export type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed'
 const ASIDE = /^[ \t>*_`-]*(MEMORY|NEXT)[*_`]*:/;
 
 export type Turn = {
+  /** Its answer is a plan (D189); `approved`: it was carried out, by whom. */
+  plan?: { approved?: CliName };
   /** The choice it ended with (D180). */
   next?: Next;
   id: string;
@@ -813,17 +815,26 @@ export function SavedTurn({
     imported: { label: t('ai_out_imported'), tone: 'text-foreground-subtle' },
   };
   const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
-  // an Apply undone says so beside what it wrote (D129)
+  const stopped = turn.outcome === 'failed' || turn.outcome === 'stopped';
+  const plan = turn.plan
+    ? {
+        label: turn.plan.approved ? t('plan_approved', { name: CLI_LABEL[turn.plan.approved] }) : t('plan_label'),
+        tone: 'text-muted-foreground',
+      }
+    : null;
   // an answer that changed nothing says nothing of the copy (D187)
   const end =
-    !settled || (turn.outcome === 'pending' && !turn.files.length)
+    !settled || (turn.outcome === 'pending' && !plan && !turn.files.length)
       ? null
-      : turn.undone
-        ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` }
-        : turn.limit && !turn.kept
-          ? { label: t('ai_out_limit'), tone: 'text-foreground-subtle' }
-          : settled;
-  const stopped = turn.outcome === 'failed' || turn.outcome === 'stopped';
+      : // what became of a plan is not what became of the files beside it (D189)
+        plan && !stopped
+        ? plan
+        : // an Apply undone says so beside what it wrote (D129)
+          turn.undone
+          ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` }
+          : turn.limit && !turn.kept
+            ? { label: t('ai_out_limit'), tone: 'text-foreground-subtle' }
+            : settled;
   return (
     <MessageGroup
       spacing="default"

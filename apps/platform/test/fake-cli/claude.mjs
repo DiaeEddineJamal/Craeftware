@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { review } from './review.mjs';
 
 const args = process.argv.slice(2);
 /*
@@ -106,10 +107,18 @@ if (args[0] === 'update') {
       });
       return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
     }
+    // another AI's changes to review (D189), with the same answers from either
+    if (prompt.startsWith('Review the changes below')) return review('claude', args, prompt, say);
     const history = remember(prompt);
     // a message that only carries the request on a resumed session is the request
     const request = prompt.split('The request:\n')[1] ?? (resumeId ? prompt : '');
     say({ type: 'system', subtype: 'init', session_id: session.id });
+    // a plan first (D189): it only reads, and its answer is the plan
+    if (request.startsWith('The person asked for a plan') && args[args.indexOf('--permission-mode') + 1] === 'plan') {
+      const text = `1. Write core/x.ts.\n2. ${'Look at it again. '.repeat(120)}\n3. The last step.\nNEXT: Go? | Yes | No`;
+      say({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+      return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
     // its usage limit (D154), as the real one says it: "hit the limit for 3 seconds"; reached until then only,
     // so the same request goes through afterwards
     const limited = /hit the limit for (\d+) seconds?/.exec(request);

@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { review } from './review.mjs';
 
 // top-level switches (--search) come before the command, as with the real one
 const searching = process.argv.includes('--search');
@@ -54,6 +55,8 @@ if (args[0] === '--version') {
       say({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
       return;
     }
+    // another AI's changes to review (D189), with the same answers from either
+    if (prompt.startsWith('Review the changes below')) return review('codex', args, prompt, say);
     session.messages.push(prompt);
     session.args.push(args);
     const history = session.messages.join('\n');

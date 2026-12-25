@@ -1901,3 +1901,18 @@ Batch A of `docs/PLAN-sinopis-six.md`.
 - **Known limits:** the panel does not make new files, and what is typed but not saved goes with the page (the browser asks first).
 - **Alternatives:** saving as one types, as Claude's desktop app does (the project's own files would change under the person's hands); opening files with the computer's default program (it would run a script).
 - **Decided by:** Luzi (the features, archiving after a merge); details by Claude, open to review.
+
+## D189. A plan before the work, and the changes read by another AI
+
+Batch B of `docs/PLAN-sinopis-six.md`.
+
+- **Plan first** is a switch in the + of the message box, for one request. The AI reads, asks if a choice is the person's, and answers with its plan. It can change nothing, whatever is allowed otherwise: Claude Code runs in its plan mode without its writing tools, Codex in its read-only sandbox.
+- **Approving** starts the next request, by the AI that wrote the plan or the other one, which is given the plan whole. While a plan waits, what the person writes changes it: the answer is a plan again, unless they switch that off. Only the last message can be approved, once. A usage limit met meanwhile does not lose the approval.
+- **It is not a fifth permission** as first planned: a permission is kept for the project, and a plan is wanted for one request. "Read only" stays for questions.
+- **Review** on the changes asks an AI to read them, never by itself. The other AI comes first; the one that made them can do it too, without its memory of making them. Both get the same request (what was asked, the changes, the project's `REVIEW.md`) and answer in the same form.
+- **What it finds** is listed and shows at its line, or over its file when that line is not in the diff. Fix hands it to the AI that made the changes, which is told that the reviewer can be wrong. Dismiss puts it aside, and it can be brought back. Changes made since make the review old: it says so and offers nothing more to fix.
+- **It only reads:** in the conversation's copy, with no command, no connector and no session kept. It stops when a new request starts, and after 15 minutes. A test holds the connectors out: without that, a six-line change cost 640,000 tokens.
+- **Tried for real** on `sinopis-test`: each AI built the other's plan. Codex found both planted faults in 15 seconds. Claude found a rounding fault in Codex's work that nobody had planted, in 23 seconds for 24,000 tokens.
+- **Known limits:** changes over 160,000 characters are not given whole; the reviewer opens the longest files itself and the card names them. The tokens of a review are not in the conversation's count.
+- **Alternatives:** Claude Code's own plan approval (it holds the AI open, Codex has none, and it leaves files in the person's `~/.claude/plans`); `codex exec review` (prose, for one AI only); a review after each change (it spends without being asked).
+- **Decided by:** Luzi (the features, a review only on a click); details by Claude, open to review.

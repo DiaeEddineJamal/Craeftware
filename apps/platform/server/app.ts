@@ -56,6 +56,7 @@ import {
 } from './ai-import.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
+import { auditRequest, markOf, type Audit, type Finding } from './audit.js';
 import { meant, named, openFile, placeOf, saveFile } from './ai-files.js';
 import { editor, openInEditor, showInFolder } from './desktop-open.js';
 import {
@@ -99,7 +100,9 @@ import {
   claudeHome,
   codexHome,
   HANDOFF_RULE,
+  APPROVED_RULE,
   NEXT_RULE,
+  PLAN_RULE,
   handoffsIn,
 } from './harness.js';
 import { createUsage } from './usage.js';
@@ -346,6 +349,13 @@ export function createPlatform({
   const versions = createVersions(home.dir, runner, ai);
   // the project's checks at work in a conversation's working copy (D135): a way to stop each
   const checking = new Map<string, () => void>();
+  /** Reviews by another AI at work in a conversation's copy (D189), by conversation: how to stop each. */
+  const auditing = new Map<string, () => void>();
+  /** Both only read the copy: they give way to whatever changes it. */
+  const giveWay = (key: string) => {
+    checking.get(key)?.();
+    auditing.get(key)?.();
+  };
   app.disable('x-powered-by');
   /** The port the pages use, for a request that goes on by itself (D154). */
   let seenPort = port;
@@ -1665,6 +1675,7 @@ export function createPlatform({
       pulling: _pulling,
       applies: _applies,
       given: _given,
+      audit,
       ...shown
     } = c;
     // the title is its author's, shown as text
@@ -1695,6 +1706,9 @@ export function createPlatform({
           }
         : {}),
       review: c.run && changes ? { run: c.run, changes } : null,
+      // read by another AI (D189); `old`: what waits is not what it read
+      ...(auditing.has(`${pid}:${c.id}`) ? { auditing: true } : {}),
+      ...(audit && changes?.length ? { audit: { ...audit, old: audit.of !== markOf(changes) } } : {}),
       // at work now: a page that opens it follows the job, so Stop and steering work there too (D139)
       ...(live?.job ? { job: { id: live.job, turn: live.first } } : {}),
     };
@@ -1715,6 +1729,7 @@ export function createPlatform({
     const c = conversations.update(pid, cid, (x) => {
       x.run = null;
       delete x.edited;
+      delete x.audit;
       for (const t of x.turns)
         if (t.outcome === 'pending' || t.kept) {
           settled.push(t.id);
@@ -1829,7 +1844,7 @@ export function createPlatform({
   api.delete('/projects/:id/conversations/:cid', async (req, res) => {
     projectRoot(req.params.id!);
     await versions.end(`${req.params.id!}:${req.params.cid!}`);
-    checking.get(`${req.params.id!}:${req.params.cid!}`)?.();
+    giveWay(`${req.params.id!}:${req.params.cid!}`);
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     const c = conversations.remove(req.params.id!, req.params.cid!);
     unschedule(req.params.id!, req.params.cid!);
@@ -1885,6 +1900,9 @@ export function createPlatform({
   /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
   const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false) => {
     const root = projectRoot(pid);
+    // a plan first (D189): nothing can be changed, whatever is allowed otherwise
+    const planning = body?.plan === true;
+    if (planning) body = { ...body, permission: 'read', approve: undefined };
     const key = `${pid}:${cid}`;
     if (reading.has(key)) throw new AiError(409, 'ai_busy');
     if (sending.has(key)) throw new AiError(409, 'gh_sending');
@@ -1973,7 +1991,7 @@ export function createPlatform({
     if (preface.length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
     await ai.check(root, first, prompt, `${pid}:${cid}`);
     // checks at work in this conversation's copy give way to the new request (D135)
-    checking.get(`${pid}:${cid}`)?.();
+    giveWay(`${pid}:${cid}`);
     const picks = (body?.choices ?? {}) as Partial<
       Record<CliName, { model?: unknown; effort?: unknown; speed?: unknown; ultracode?: unknown }>
     >;
@@ -1990,8 +2008,24 @@ export function createPlatform({
     const changed = edited.length
       ? `(Since your last message, the person changed these files of your folder themselves; read them again before you touch them: ${edited.map((f) => JSON.stringify(f)).join(', ')}.)\n\n`
       : '';
+    // the word that starts the work of a plan: the last one said, whoever wrote it. The same request going on
+    // after a usage limit (D154) comes after the turns that met it, with the plan approved already
+    const again = before.limited?.body?.approve === true;
+    const last = again ? before.turns.findLast((t) => !t.limit) : before.turns.at(-1);
+    const approving =
+      body?.approve === true &&
+      !!last?.plan &&
+      (again || !last.plan.approved) &&
+      ['pending', 'applied', 'discarded'].includes(last.outcome);
+    if (body?.approve === true && !approving) throw new AiError(409, 'plan_gone');
     const steps: Step[] = [
-      { cli: first, prompt, note: changed + merging + preface, merge: clashes, ...attachmentsOf(pid, body) },
+      {
+        cli: first,
+        prompt,
+        note: (approving ? APPROVED_RULE : '') + changed + merging + preface,
+        merge: clashes,
+        ...attachmentsOf(pid, body),
+      },
     ];
     const waiting = mentioned.filter((name) => name !== first);
     const record = (change: (c: Conversation) => void) => {
@@ -2017,7 +2051,9 @@ export function createPlatform({
         ...choiceOf(step.cli),
         ...(skill && step.cli === cli ? { skill } : {}),
         ...(step.attached?.length ? { attached: step.attached } : {}),
+        ...(planning ? { plan: {} } : {}),
       });
+    if (approving) note((c) => void (c.turns.find((t) => t.id === last!.id)!.plan = { approved: first }));
     /** A conversation deleted while it worked leaves no copy behind. */
     const gone = (run: string | null | undefined) => {
       if (run && !conversations.has(pid, cid)) ai.discard(run);
@@ -2099,7 +2135,7 @@ export function createPlatform({
           log(l);
         };
         try {
-          const r = await ai.run(root, step.cli, (step.note ?? '') + step.prompt, tee, {
+          const r = await ai.run(root, step.cli, (planning ? PLAN_RULE : '') + (step.note ?? '') + step.prompt, tee, {
             web,
             context,
             rules: HANDOFF_RULE + NEXT_RULE + (tree !== undefined ? pullRule(now.pull!, tree) : ''),
@@ -2155,6 +2191,8 @@ export function createPlatform({
                 outcome: 'pending',
                 ...(images.length ? { images } : {}),
               });
+            // approving it is what comes next
+            if (t?.plan) delete t.next;
             // what it chose to remember, kept for every later request (D115)
             for (const text of t?.memory ?? []) {
               const saved = memory.add(pid, text, 'ai');
@@ -2218,8 +2256,9 @@ export function createPlatform({
                         note: step.note ?? '',
                         files: (step.files ?? []).map((f) => path.basename(f.path)),
                         attachments: step.attached ?? [],
-                        // the clashes were for the first step, which is done
+                        // the clashes, and the word on a plan, were for the first step, which is done
                         merge: undefined,
+                        approve: undefined,
                       },
                       alone: true,
                     }),
@@ -2348,7 +2387,7 @@ export function createPlatform({
     if (!c.run) throw new AiError(404, 'ai_run_unknown');
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     // checks still at work in the copy stop: it is about to go (D135)
-    checking.get(`${pid}:${c.id}`)?.();
+    giveWay(`${pid}:${c.id}`);
     // the AI's own changes, before the copy goes: a pull request is made of them
     const taken: Applied[] = ai.workOf(root, c.run, files).files;
     const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
@@ -2599,7 +2638,7 @@ export function createPlatform({
     if (!run || !before) return;
     await versions.end(`${pid}:${cid}`);
     if (running.has(`${pid}:${cid}`)) return;
-    checking.get(`${pid}:${cid}`)?.();
+    giveWay(`${pid}:${cid}`);
     const r = await ai.follow(run, effectiveFor(home.read(), entry(pid)).exclude, [], to);
     if (r.stuck !== undefined) return;
     if (!to) await landedHere(pid, cid, r.clashes);
@@ -2917,7 +2956,7 @@ export function createPlatform({
     await versions.end(`${pid}:${req.params.cid!}`);
     const c = conversations.get(pid, req.params.cid!);
     idle(pid, c.id);
-    checking.get(`${pid}:${c.id}`)?.();
+    giveWay(`${pid}:${c.id}`);
     if (c.run) ai.discard(c.run);
     settle(pid, c.id, 'discarded');
     res.json({ ok: true });
@@ -3015,6 +3054,68 @@ export function createPlatform({
       }
     });
     res.json({ job: job.id });
+  });
+  /** The waiting changes read by the AI named, usually the one that did not make them (D189): only when asked. */
+  api.post('/projects/:id/conversations/:cid/audit', async (req, res) => {
+    const pid = req.params.id!;
+    const cid = req.params.cid!;
+    const root = projectRoot(pid);
+    const cli = String(req.body?.cli ?? '') as CliName;
+    const key = `${pid}:${cid}`;
+    await ai.check(root, cli, 'review', key);
+    const c = conversations.get(pid, cid);
+    const changes = c.run ? ai.changesOf(c.run) : null;
+    if (!c.run || !changes?.length) throw new AiError(409, 'audit_nothing');
+    if (running.has(key)) throw new AiError(409, 'ai_busy');
+    if (auditing.has(key)) throw new AiError(409, 'audit_running');
+    const { run } = c;
+    const choice = checkedChoice(cli, req.body?.model, req.body?.effort, harnessEnv());
+    // the person's own file, not the one of a branch others write to
+    const rules = path.join(root, 'REVIEW.md');
+    const own = fs.existsSync(rules) && fs.lstatSync(rules).isFile() ? fs.readFileSync(rules, 'utf8') : undefined;
+    const waiting = c.turns.filter((t) => t.outcome === 'pending' || t.kept);
+    const { text, long } = auditRequest({ changes, own, asked: waiting.map((t) => t.prompt) });
+    const of = markOf(changes);
+    auditing.set(key, () => {});
+    const job = jobs.start('audit', async (log) => {
+      try {
+        const findings = await ai.audit(run, cli, { text, changes, choice, foreign: onPull(c) }, log, (stop) =>
+          auditing.set(key, stop),
+        );
+        const audit: Audit = {
+          ...{ cli, at: new Date().toISOString(), of, findings },
+          ...(choice.model ? { model: choice.model } : {}),
+          ...(long.length ? { long } : {}),
+        };
+        // applied or discarded meanwhile: it is of nothing any more
+        if (conversations.has(pid, cid) && conversations.get(pid, cid).run === run)
+          conversations.amend(pid, cid, (x) => void (x.audit = audit));
+        return { findings: findings.length };
+      } finally {
+        auditing.delete(key);
+      }
+    });
+    res.json({ job: job.id });
+  });
+  api.delete('/projects/:id/conversations/:cid/audit', (req, res) => {
+    projectRoot(req.params.id!);
+    auditing.get(`${req.params.id!}:${req.params.cid!}`)?.();
+    res.json({ ok: true });
+  });
+  /** What becomes of some of its findings: put aside, handed to the AI, or open again. */
+  api.patch('/projects/:id/conversations/:cid/audit', (req, res) => {
+    const pid = req.params.id!;
+    projectRoot(pid);
+    const ids = new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String));
+    const state = ['dismissed', 'sent'].find((x) => x === req.body?.state) as Finding['state'];
+    conversations.amend(pid, req.params.cid!, (c) => {
+      for (const f of c.audit?.findings ?? [])
+        if (ids.has(f.id)) {
+          if (state) f.state = state;
+          else delete f.state;
+        }
+    });
+    res.json({ ok: true });
   });
   /** Stops the checks at work in the conversation's copy (D135). */
   api.delete('/projects/:id/conversations/:cid/checks', (req, res) => {

@@ -6,7 +6,17 @@
  * the menu is open), keeping its own menu: beUI's flat add menu has no room for the connectors' switches
  * or the permission's choices beside it.
  */
-import { ArrowUpRight, CaretRight, FolderSimple, Paperclip, Plug, Plus, ShieldCheck } from '@phosphor-icons/react';
+import {
+  ArrowUpRight,
+  CaretRight,
+  FolderSimple,
+  ListChecks,
+  Paperclip,
+  Plug,
+  Plus,
+  ShieldCheck,
+  X,
+} from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
@@ -52,11 +62,14 @@ export function ComposerMenu({
   onSlash,
   connectors,
   permission,
+  plan,
 }: {
   onFiles(files: File[]): void;
   onSlash(): void;
   connectors: ReturnType<typeof useActiveConnectors>;
   permission: ReturnType<typeof useAtelierPermission>;
+  /** Whether the next request wants a plan first (D189). */
+  plan: { on: boolean; set(on: boolean): void };
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -203,6 +216,16 @@ export function ComposerMenu({
               </span>
               <CaretRight aria-hidden className="size-3 text-muted-foreground rtl:-scale-x-100" />
             </button>
+            <label className={cn(row, 'cursor-pointer')} onMouseEnter={() => setSide(null)}>
+              <ListChecks aria-hidden className="size-4 text-muted-foreground" />
+              {t('plan_first')}
+              <Switch
+                className="ms-auto"
+                checked={plan.on}
+                onCheckedChange={(on) => plan.set(on)}
+                aria-label={t('plan_first')}
+              />
+            </label>
             <button
               type="button"
               aria-expanded={side === 'permission'}
@@ -322,8 +345,21 @@ export function ComposerMenu({
         </PopoverContent>
       </Popover>
       <ConnectorDialog shown={managedNow} onClose={() => setManaged(null)} />
-      {/* the permission, when it is not the usual one, stays in sight beside the + */}
-      {permission.permission !== 'edit' ? (
+      {plan.on ? (
+        <button
+          type="button"
+          title={t('plan_off')}
+          aria-label={`${t('plan_first')} · ${t('plan_off')}`}
+          onClick={() => plan.set(false)}
+          className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-primary/12 px-2 text-xs text-primary outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ListChecks aria-hidden className="size-3.5" />
+          {t('plan_label')}
+          <X aria-hidden className="size-3" />
+        </button>
+      ) : null}
+      {/* the permission, when it is not the usual one, stays in sight beside the +; a plan has its own */}
+      {permission.permission !== 'edit' && !plan.on ? (
         <span
           className={cn(
             'flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs',
