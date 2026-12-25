@@ -12,6 +12,7 @@ import {
   Brain,
   Browsers,
   ChatCircle,
+  FileCode,
   NotePencil,
   SidebarSimple,
   TerminalWindow,
@@ -62,6 +63,10 @@ import {
 import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Steered, type Turn } from './Thread';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
+import { ArchivedNote } from './Archived';
+import { FileName, FilesProvider } from './FileName';
+import { FilesPanel, type AskedFile } from './FilesPanel';
+import { Segmented } from '@frescokit/ui/segmented';
 import { useMentions } from './Mentions';
 import { QuoteButton } from './Quote';
 import { secretIn, WentBack } from './secrets';
@@ -108,6 +113,8 @@ type Conversation = {
   updatedAt: string;
   turns: Turn[];
   run: string | null;
+  /** Put away then (D188). */
+  archived?: string;
   review: { run: string; changes: Change[] } | null;
   undo?: Undo | null;
   pull?: Pull | null;
@@ -231,10 +238,22 @@ export function AiPage() {
   const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
   const [browserOpen, setBrowserOpen] = useState(() => localStorage.getItem('fk-atelier-browser') === 'open');
   const [browserWide, setBrowserWide] = useState(false);
+  // the files (D188) share the browser's place, one of the two shown
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [filesFirst, setFilesFirst] = useState(false);
+  const [asked, setAsked] = useState<AskedFile | null>(null);
   const openBrowser = () => {
     localStorage.setItem('fk-atelier-browser', 'open');
     setBrowserOpen(true);
+    setFilesFirst(false);
   };
+  const openFile = useCallback((name: string) => {
+    setAsked({ name, at: Date.now() });
+    setFilesOpen(true);
+    setFilesFirst(true);
+    setBrowserWide(false);
+  }, []);
+  const showsFiles = filesOpen && (filesFirst || !browserOpen);
   // a link to a local address opens beside the conversation, not in a tab of the person's browser (D184)
   const [visit, setVisit] = useState<Visit | null>(null);
   const followLink = (e: React.MouseEvent) => {
@@ -287,6 +306,8 @@ export function AiPage() {
         return;
       }
       setCommands((all) => [...all, c]);
+      // the AI looks at its page: a page hidden behind the files has nothing to look at
+      setFilesFirst(false);
       setBrowserOpen((open) => {
         if (!open) localStorage.setItem('fk-atelier-browser', 'open');
         return true;
@@ -352,12 +373,27 @@ export function AiPage() {
                 onClick={() => {
                   // opening the browser folds the column once, for room; its toggle still works
                   if (!browserOpen) setFold((n) => n + 1);
+                  setFilesFirst(false);
                   flip('fk-atelier-browser', setBrowserOpen);
                 }}
                 className={cn(browserOpen && 'bg-accent')}
               >
                 <Browsers />
                 {t('br_title')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={filesOpen}
+                onClick={() => {
+                  setFilesOpen(!filesOpen);
+                  setFilesFirst(!filesOpen);
+                  if (!filesOpen) setBrowserWide(false);
+                }}
+                className={cn(filesOpen && 'bg-accent')}
+              >
+                <FileCode />
+                {t('files_title')}
               </Button>
               <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
                 <Brain />
@@ -369,86 +405,123 @@ export function AiPage() {
         <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
         {clis.ready.length ? (
           <AttachmentsProvider draft={draftKey(p.id, cid)}>
-            <div ref={watchRow} className="flex min-h-0 flex-1">
-              {browserOpen && browserWide ? null : (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col" onClick={followLink}>
-                  {/* a new key for each conversation: its thread, its job and its composer start afresh */}
-                  <Session
-                    key={cid ?? 'new'}
-                    projectId={p.id}
-                    scratch={p.kind === 'scratch'}
-                    cid={cid}
-                    clis={clis.ready}
-                    // each question in the conversation whose AI asked it (D139)
-                    asks={asks.filter((x) => !x.conversation || x.conversation === cid)}
-                    onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
-                    onApplied={() => {
-                      // changes reached the project: an open browser shows them (D115)
-                      setApplied((n) => n + 1);
-                    }}
-                    onBrowser={openBrowser}
-                  />
-                </div>
-              )}
-              {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
-              {browserOpen || terminalOpen ? (
-                <div
-                  className={cn(
-                    'relative flex min-h-0 min-w-0 flex-col border-s',
-                    browserOpen && browserWide ? 'flex-1' : 'shrink-0',
-                  )}
-                  style={browserOpen && browserWide ? undefined : { width: panelWidth }}
-                >
-                  {browserOpen && browserWide ? null : (
-                    <ResizeHandle
-                      edge="start"
-                      width={panelWidth}
-                      min={panel.min}
-                      max={panelMax}
-                      onResize={panel.setWidth}
-                      onReset={panel.reset}
-                      label={t('br_resize')}
-                      className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
+            <FilesProvider projectId={p.id} cid={cid} onOpen={openFile}>
+              <div ref={watchRow} className="flex min-h-0 flex-1">
+                {browserOpen && browserWide ? null : (
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col" onClick={followLink}>
+                    {/* a new key for each conversation: its thread, its job and its composer start afresh */}
+                    <Session
+                      key={cid ?? 'new'}
+                      projectId={p.id}
+                      scratch={p.kind === 'scratch'}
+                      cid={cid}
+                      clis={clis.ready}
+                      // each question in the conversation whose AI asked it (D139)
+                      asks={asks.filter((x) => !x.conversation || x.conversation === cid)}
+                      onAsked={(done) => setAsks((all) => all.filter((x) => x.id !== done))}
+                      onApplied={() => {
+                        // changes reached the project: an open browser shows them (D115)
+                        setApplied((n) => n + 1);
+                      }}
+                      onBrowser={openBrowser}
                     />
-                  )}
-                  {(() => {
-                    const browser = browserOpen ? (
-                      <BrowserPanel
-                        projectId={p.id}
-                        cid={cid}
-                        scratch={p.kind === 'scratch'}
-                        expanded={browserWide}
-                        onExpand={() => {
-                          // the whole row for it: the sidebar folds once, as when it opens
-                          if (!browserWide) setFold((n) => n + 1);
-                          setBrowserWide((w) => !w);
-                        }}
-                        onClose={() => {
-                          setBrowserWide(false);
-                          flip('fk-atelier-browser', setBrowserOpen);
-                        }}
-                        reloadKey={applied}
-                        commands={commands}
-                        visit={visit}
-                        onVisited={() => setVisit(null)}
-                        onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
+                  </div>
+                )}
+                {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
+                {browserOpen || terminalOpen || filesOpen ? (
+                  <div
+                    className={cn(
+                      'relative flex min-h-0 min-w-0 flex-col border-s',
+                      browserOpen && browserWide ? 'flex-1' : 'shrink-0',
+                    )}
+                    style={browserOpen && browserWide ? undefined : { width: panelWidth }}
+                  >
+                    {browserOpen && browserWide ? null : (
+                      <ResizeHandle
+                        edge="start"
+                        width={panelWidth}
+                        min={panel.min}
+                        max={panelMax}
+                        onResize={panel.setWidth}
+                        onReset={panel.reset}
+                        label={t('br_resize')}
+                        className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
                       />
-                    ) : null;
-                    const terminal = terminalOpen ? (
-                      <TerminalDock
-                        projectId={p.id}
-                        conversation={cid}
-                        fill={!browserOpen}
-                        onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
-                      />
-                    ) : null;
-                    // always the split, the closed pane as null: neither pane remounts when the other
-                    // opens or closes; both open, a handle between them shares the height (D118)
-                    return <PanelSplit top={browser} bottom={terminal} />;
-                  })()}
-                </div>
-              ) : null}
-            </div>
+                    )}
+                    {(() => {
+                      const browser = browserOpen ? (
+                        <BrowserPanel
+                          projectId={p.id}
+                          cid={cid}
+                          scratch={p.kind === 'scratch'}
+                          expanded={browserWide}
+                          onExpand={() => {
+                            // the whole row for it: the sidebar folds once, as when it opens
+                            if (!browserWide) setFold((n) => n + 1);
+                            setBrowserWide((w) => !w);
+                          }}
+                          onClose={() => {
+                            setBrowserWide(false);
+                            flip('fk-atelier-browser', setBrowserOpen);
+                          }}
+                          reloadKey={applied}
+                          commands={commands}
+                          visit={visit}
+                          onVisited={() => setVisit(null)}
+                          onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
+                        />
+                      ) : null;
+                      const terminal = terminalOpen ? (
+                        <TerminalDock
+                          projectId={p.id}
+                          conversation={cid}
+                          fill={!browserOpen && !filesOpen}
+                          onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                        />
+                      ) : null;
+                      // the browser and the files keep what they show while the other is in front (D188)
+                      const top =
+                        browser || filesOpen ? (
+                          <>
+                            {browser && filesOpen ? (
+                              <Segmented
+                                className="m-2 mb-0 self-start"
+                                label={t('files_or_browser')}
+                                value={showsFiles ? 'files' : 'browser'}
+                                onChange={(v) => setFilesFirst(v === 'files')}
+                                options={[
+                                  { value: 'files', label: t('files_title') },
+                                  { value: 'browser', label: t('br_title') },
+                                ]}
+                              />
+                            ) : null}
+                            {filesOpen ? (
+                              <div className={cn('flex min-h-0 flex-1 flex-col', !showsFiles && 'hidden')}>
+                                <FilesPanel
+                                  key={`files:${cid ?? 'new'}`}
+                                  projectId={p.id}
+                                  cid={cid}
+                                  asked={asked}
+                                  onAsked={() => setAsked(null)}
+                                  onClose={() => setFilesOpen(false)}
+                                />
+                              </div>
+                            ) : null}
+                            {browser ? (
+                              <div className={cn('flex min-h-0 flex-1 flex-col', showsFiles && 'hidden')}>
+                                {browser}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : null;
+                      // always the split, the closed pane as null: neither pane remounts when the other
+                      // opens or closes; both open, a handle between them shares the height (D118)
+                      return <PanelSplit top={top} bottom={terminal} />;
+                    })()}
+                  </div>
+                ) : null}
+              </div>
+            </FilesProvider>
           </AttachmentsProvider>
         ) : (
           <main className="flex-1 overflow-y-auto">
@@ -1101,6 +1174,11 @@ export function Session({
                       <span className="sr-only">{t('ai_notes_here')}</span>
                     </span>
                   ) : null}
+                  {x.kind === 'deleted' ? null : (
+                    <FileName name={x.path}>
+                      <FileCode aria-label={t('file_open_named', { name: x.path })} className="size-4" />
+                    </FileName>
+                  )}
                   <Badge variant={x.allowed ? 'outline' : 'warning-light'}>
                     {t(`ai_kind_${x.kind}` as MessageKey)}
                   </Badge>
@@ -1162,6 +1240,7 @@ export function Session({
     // files can be dropped anywhere on the conversation (D116)
     <main className="relative flex min-h-0 min-w-0 flex-1 flex-col" {...drop.bind}>
       <DropOverlay show={drop.dragging} />
+      {c?.archived && cid && !live ? <ArchivedNote projectId={projectId} cid={cid} /> : null}
       {/* the thread: beUI's Message Scroller (D122) follows the reply while the reader stays at the end,
           and offers a way back once they scroll up; reachable with the keyboard (axe: scrollable-region-focusable) */}
       <MessageScroller

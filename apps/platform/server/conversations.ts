@@ -129,6 +129,10 @@ export type Conversation = {
   folder?: string | null;
   /** Pinned at the top of its folder (D132). */
   pinned?: boolean;
+  /** Put away (D188), and when: out of the sidebar's list, until the person writes in it or brings it back. */
+  archived?: string;
+  /** Files of its copy the person changed themselves (D188), which its AI has not been told of yet. */
+  edited?: string[];
 };
 
 export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt' | 'updatedAt'> & {
@@ -138,6 +142,8 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   imported?: CliName;
   folder: string | null;
   pinned: boolean;
+  /** Put away then (D188). */
+  archived?: string;
   /** A request goes on by itself then, as the person asked (D154). */
   waitsUntil?: number;
   /** Its pull request, as last seen (D185). */
@@ -408,6 +414,7 @@ export function createConversations(homeDir: string) {
             ...(c.imported ? { imported: c.imported.cli } : {}),
             folder: c.folder ?? null,
             pinned: c.pinned === true,
+            ...(c.archived ? { archived: c.archived } : {}),
             ...(c.limited?.at ? { waitsUntil: c.limited.at } : {}),
             ...(c.pull ? { pull: { number: c.pull.number, state: c.pull.state } } : {}),
           };
@@ -456,18 +463,21 @@ export function createConversations(homeDir: string) {
     },
 
     /**
-     * File a conversation in one of its project's folders (or at the root, `null`) and pin or unpin it
-     * (D132). Neither counts as a change to the conversation: its date and place in the list stay.
+     * File a conversation in one of its project's folders (or at the root, `null`), pin or unpin it
+     * (D132), put it away or bring it back (D188). None counts as a change to the conversation: its date and place in the list stay.
      */
-    place(projectId: string, id: string, to: { folder?: unknown; pinned?: unknown }): Conversation {
-      if (to.folder === undefined && to.pinned === undefined) throw new ConversationError(400, 'conversation_patch');
-      if (to.pinned !== undefined && typeof to.pinned !== 'boolean')
+    place(projectId: string, id: string, to: { folder?: unknown; pinned?: unknown; archived?: unknown }): Conversation {
+      if ([to.folder, to.pinned, to.archived].every((x) => x === undefined))
+        throw new ConversationError(400, 'conversation_patch');
+      if ([to.pinned, to.archived].some((x) => x !== undefined && typeof x !== 'boolean'))
         throw new ConversationError(400, 'conversation_patch');
       const folder =
         to.folder === undefined || to.folder === null ? to.folder : ownFolder(readFolders(projectId), to.folder).id;
       const c = get(projectId, id);
       if (folder !== undefined) c.folder = folder;
       if (typeof to.pinned === 'boolean') c.pinned = to.pinned;
+      if (to.archived === true) c.archived ??= now();
+      if (to.archived === false) delete c.archived;
       return write(projectId, c);
     },
 
@@ -506,11 +516,14 @@ export function createConversations(homeDir: string) {
       return f;
     },
 
-    /** Delete a folder, only when nothing is filed in it (no conversation, no folder). */
+    /**
+     * Delete a folder, only when nothing is filed in it (no conversation, no folder). One put away is not seen
+     * there (D188): it does not hold the folder back, and comes back at the project's root.
+     */
     removeFolder(projectId: string, id: string) {
       const all = readFolders(projectId);
       if (!all.some((x) => x.id === id)) throw new ConversationError(404, 'folder_unknown');
-      const used = all.some((x) => x.parent === id) || list(projectId).some((c) => c.folder === id);
+      const used = all.some((x) => x.parent === id) || list(projectId).some((c) => c.folder === id && !c.archived);
       if (used) throw new ConversationError(409, 'folder_not_empty');
       writeFolders(
         projectId,

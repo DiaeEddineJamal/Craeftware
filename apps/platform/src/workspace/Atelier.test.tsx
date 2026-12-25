@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
+import { ArchivedDialog } from './Archived';
 import { buildTree, ProjectTree, type ConvFolder, type ConvSummary } from './Atelier';
 
 const A = 'aaaaaaaaaaaa';
@@ -56,6 +57,7 @@ beforeEach(() => {
         const c = convs[pid!]!.find((x) => x.id === id)!;
         if (body.folder !== undefined) c.folder = body.folder;
         if (body.pinned !== undefined) c.pinned = body.pinned;
+        if (body.archived !== undefined) c.archived = body.archived ? at(4) : undefined;
         if (body.title !== undefined) c.title = body.title;
         return json(c);
       }
@@ -139,6 +141,28 @@ describe('the tree', () => {
     expect(within(row('Open one')).getByRole('img', { name: /^Pull request 7, open · / })).toBeTruthy();
     expect(within(row('Merged one')).getByRole('img', { name: 'Pull request 8, merged' })).toBeTruthy();
     expect(within(row('Loose')).queryByRole('img', { name: /Pull request/ })).toBeNull();
+  });
+
+  it('puts a conversation away from its menu, with the way back, and lists it (D188)', async () => {
+    await tree();
+    fireEvent.click(within(row('Loose')).getByRole('button', { name: 'Actions for Loose' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await waitFor(() => expect(screen.queryByRole('treeitem', { name: /Loose/ })).toBeNull());
+    expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ body: { archived: true } });
+    // a search still finds it
+    const [p] = buildTree([{ id: A, name: 'Alpha' }], [convs[A]], [folders[A]], 'loose', 'Untitled');
+    expect(p!.children!.map((x) => x.label)).toEqual(['Loose']);
+    render(
+      <Providers client={newQueryClient()}>
+        <MemoryRouter>
+          <ArchivedDialog open onClose={() => {}} />
+        </MemoryRouter>
+      </Providers>,
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(await dialog.findByRole('button', { name: 'Bring “Loose” back' }));
+    expect(await dialog.findByText('No archived conversation.')).toBeTruthy();
+    expect(convs[A]![0]!.archived).toBeUndefined();
   });
 
   it('rolls back a conversation dropped into another project, saying why', async () => {

@@ -187,6 +187,15 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
               />
             </SettingsRow>
           </SettingsGroup>
+          <SettingsGroup title={t('forge_archive_group')}>
+            <SettingsRow label={t('forge_archive_merged')} description={t('forge_archive_merged_lead')}>
+              <Switch
+                checked={e.archiveMerged}
+                onCheckedChange={(v) => void set({ archiveMerged: v })}
+                aria-label={t('forge_archive_merged')}
+              />
+            </SettingsRow>
+          </SettingsGroup>
           <SettingsGroup title={t('forge_env_group')}>
             <SettingsRow label={t('forge_whole_env')} description={t('forge_whole_env_lead')}>
               <Switch

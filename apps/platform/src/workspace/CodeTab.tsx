@@ -3,18 +3,17 @@
  * "Open in VS Code" for real work. core/ and the fingerprinted files are read-only (the server
  * refuses to write them too); the client's files save with Ctrl+S or the button.
  */
-import Editor from '@monaco-editor/react';
 import { FloppyDisk, Lock } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Loader } from '@frescokit/ui/loader';
 import { FileTree, FileTreeFile, FileTreeFolder } from '@frescokit/ui/motion/file-tree';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { toast } from '@frescokit/ui/toast';
-import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import FileEditor from './FileEditor';
 import { languageOf } from './monaco';
 import { CodeBlock } from '@frescokit/ui/rare/code-block';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
@@ -53,7 +52,6 @@ function Tree({ entries, prefix }: { entries: Entry[]; prefix: string }): ReactN
 
 export default function CodeTab({ projectId }: { projectId: string }) {
   const { t } = useI18n();
-  const { dark } = useTheme();
   const qc = useQueryClient();
   const files = useQuery({
     queryKey: ['files', projectId],
@@ -85,11 +83,6 @@ export default function CodeTab({ projectId }: { projectId: string }) {
   const doSave = () => {
     if (selected && draft !== undefined) save.mutate({ path: selected, content: draft });
   };
-  // Monaco's Ctrl+S is registered once: it reads the latest state through a ref
-  const latest = useRef({ canSave, doSave });
-  useEffect(() => {
-    latest.current = { canSave, doSave };
-  });
 
   if (files.isPending) return <Loader className="py-24" />;
   if (files.error) return <p className="p-6 text-destructive">{t(errorKey(files.error))}</p>;
@@ -149,27 +142,13 @@ export default function CodeTab({ projectId }: { projectId: string }) {
           </div>
         ) : (
           <div className="min-h-0 flex-1" dir="ltr">
-            <Editor
+            <FileEditor
               key={selected}
               path={selected!}
-              language={languageOf(selected!)}
               value={draft ?? file.data.content}
-              theme={dark ? 'vs-dark' : 'vs'}
-              onChange={(v) => setDrafts((d) => ({ ...d, [selected!]: v ?? '' }))}
-              onMount={(editor, monaco) =>
-                editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-                  if (latest.current.canSave) latest.current.doSave();
-                })
-              }
-              options={{
-                readOnly: file.data.readOnly,
-                readOnlyMessage: { value: t('core_read_only_lead') },
-                minimap: { enabled: false },
-                fontSize: 13,
-                scrollBeyondLastLine: false,
-                automaticLayout: true,
-              }}
-              loading={<Loader />}
+              readOnly={file.data.readOnly ? t('core_read_only_lead') : undefined}
+              onChange={(v) => setDrafts((d) => ({ ...d, [selected!]: v }))}
+              onSave={() => canSave && doSave()}
             />
           </div>
         )}

@@ -2499,6 +2499,12 @@ export function createAi(
       saveRun(run, { working: false });
     },
 
+    /** The person changed a file of the copy themselves (D188): its changes are read again. */
+    edited(id: string) {
+      const run = runOf(id);
+      if (run && !run.child) run.changes = null;
+    },
+
     /** Whether another platform on the same home folder is at work on it now (D138). */
     elsewhere(id: string) {
       const r = readRun(id);

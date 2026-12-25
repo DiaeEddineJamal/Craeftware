@@ -72,3 +72,8 @@
     fill: var(--primary);
   }
 }
+
+/* the line a file was opened at (D188), in Monaco */
+.fk-line-shown {
+  background: color-mix(in oklab, var(--primary) 14%, transparent);
+}

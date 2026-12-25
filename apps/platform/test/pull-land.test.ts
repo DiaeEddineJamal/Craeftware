@@ -226,8 +226,11 @@ describe('merging', () => {
     expect(read('notes.txt')).toBe('one\nmine\n');
     expect((await c.read()).pull.tidy).toBeUndefined();
     git('checkout', '-q', '--', 'notes.txt');
-    expect(await tidy()).toMatchObject({ left: 'moved', project: { state: 'moved' } });
+    expect((await c.read()).archived).toBeUndefined();
+    expect(await tidy()).toMatchObject({ left: 'moved', project: { state: 'moved' }, archived: true });
     expect((await c.read()).pull.tidy).toBe(true);
+    // dealt with, it leaves the list by itself (D188)
+    expect((await c.read()).archived).toBeTruthy();
     // everything the copy held is in the project: nothing waits any more
     expect((await c.read()).review).toBeNull();
     expect((await c.read()).turns[0].outcome).toBe('applied');

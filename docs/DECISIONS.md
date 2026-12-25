@@ -1887,3 +1887,17 @@ Tried on 2026-12-25 with the real Claude Code, Codex and GitHub: on Luzi's own p
 - **Known limits:** a server that prints no address keeps the turn for the 2 minutes. On a Mac set to hide scrollbars, FrescoKit's stay visible.
 - **Alternatives:** taking background commands away from Claude Code (it would start servers in ways nothing stops); ending the turn at once whatever is left (a long test would be cut).
 - **Decided by:** Luzi asked for the test; details by Claude, open to review.
+
+## D188. The files beside a conversation, and conversations put away
+
+Batch A of `docs/PLAN-sinopis-six.md`.
+
+- **A file's name opens it:** in an answer (written as code, as a link or in plain words), in the AI's steps and in the review. It opens in a Files panel that shares the right side with the browser and the terminal, at its line when one is named. A name that can mean several files asks which. A right-click offers the computer's own editor (VS Code, Cursor or Windsurf, whichever is there), its folder, its path, and to name it in the message.
+- **Whose version:** the AI's copy when the conversation has one, the project's file otherwise, and the panel says which. What the person saves in the copy joins the AI's changes: it is in the review and reaches the project with Apply. The AI is told, once, which files to read again.
+- **Never over something else:** a save says what it was typed on and is refused when the file changed since; the person then keeps theirs or takes the new one. While the AI works, the files are only read. What is typed and not saved stays with its conversation while the page is open.
+- **Kept out:** secrets, `.git`, whatever is outside the folder or behind a link that leads out of it, and FrescoKit's `core/` for writing. A file in another encoding is not opened to be changed, since a save would spoil it. The editor is started without a shell: a file of someone else's branch can have any name.
+- **Archive** takes a conversation out of the sidebar and keeps it whole: the search finds it, writing in it brings it back, and the message that follows has Undo. Its copy goes only when nothing waits in it. It does not hold back the deletion of its folder.
+- **By itself,** a conversation is archived once its pull request is merged and cleaned up, never while something waits in it. A switch in Sinopis's settings turns that off (on by default).
+- **Known limits:** the panel does not make new files, and what is typed but not saved goes with the page (the browser asks first).
+- **Alternatives:** saving as one types, as Claude's desktop app does (the project's own files would change under the person's hands); opening files with the computer's default program (it would run a script).
+- **Decided by:** Luzi (the features, archiving after a merge); details by Claude, open to review.

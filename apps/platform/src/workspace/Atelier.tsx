@@ -4,6 +4,7 @@
  * project. A project's page has one way in, its Sinopis button.
  */
 import {
+  Archive,
   BookmarkSimple,
   ChatCircleDots,
   ArrowSquareOut,
@@ -57,6 +58,7 @@ import { PageHeader } from '@frescokit/ui/page-header';
 import { api, errorKey, PlatformError, projectHome, useProjects, type ProjectSummary } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
+import { ArchivedDialog, useArchive } from './Archived';
 import { draftKey, updateDraft } from './drafts';
 import { useForgeSettings } from './forge-settings';
 import { ImportHistoryDialog } from './ImportHistory';
@@ -166,6 +168,8 @@ export type ConvSummary = {
   /** The folder of its project it is filed in, and whether it is pinned (D132). */
   folder?: string | null;
   pinned?: boolean;
+  /** Put away then (D188): in its own list, and found by the search. */
+  archived?: string;
 };
 
 /** A folder of a project's conversations (D132). */
@@ -183,7 +187,7 @@ const rowOf = (id: string) => {
 /**
  * The tree beUI's AI Sidebar shows (D132): each project, then in it its pinned conversations (beUI's bookmark
  * kind, first in their folder), its folders (by name, each with the same inside) and its other conversations,
- * newest first. A search keeps the conversations whose title matches, the folders whose name matches (with
+ * newest first. One put away shows in a search only (D188). A search keeps the conversations whose title matches, the folders whose name matches (with
  * everything in them) and the folders on the way to a match.
  */
 export function buildTree(
@@ -200,7 +204,7 @@ export function buildTree(
     const known = new Set(fs.map((f) => f.id));
     // a folder or conversation filed in a folder that went shows at the project's root
     const parentOf = (x: string | null | undefined) => (x && known.has(x) ? x : null);
-    const cs = convs[i] ?? [];
+    const cs = (convs[i] ?? []).filter((c) => q || !c.archived);
     const seen = new Set<string>();
     const inside = (parent: string | null, all: boolean): SidebarResource[] => {
       const here = cs.filter((c) => parentOf(c.folder) === parent && (all || !q || has(c.title || untitled)));
@@ -416,6 +420,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
       .catch(failed);
   };
 
+  const archive = useArchive();
   const newFolder = (pid: string, parent: string | null) =>
     void api<ConvFolder>(`/api/projects/${pid}/folders`, { body: { name: t('atelier_folder_new'), parent } })
       .then((f) => {
@@ -594,7 +599,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
         const empty =
           row.kind === 'f' &&
           !foldersOf(row.pid).some((f) => f.parent === row.x) &&
-          !(convs.data[found.findIndex((p) => p.id === row.pid)] ?? []).some((x) => x.folder === row.x);
+          !(convs.data[found.findIndex((p) => p.id === row.pid)] ?? []).some((x) => x.folder === row.x && !x.archived);
         const to = destinations(item);
         return (
           <>
@@ -616,7 +621,22 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
               >
                 {c?.pinned ? t('atelier_unpin') : t('atelier_pin')}
               </ResourceMenuAction>
-            ) : (
+            ) : null}
+            {row.kind === 'c' && c && !c.running ? (
+              <ResourceMenuAction
+                icon={Archive}
+                onSelect={run(() => {
+                  if (c.archived) return archive.back(row.pid, row.x);
+                  void archive.away(row.pid, c).then((done) => {
+                    // the open one makes room for a new conversation, as when it is deleted
+                    if (done && row.x === cid) navigate(`/atelier/${row.pid}`);
+                  });
+                })}
+              >
+                {t(c.archived ? 'archive_back' : 'archive_do')}
+              </ResourceMenuAction>
+            ) : null}
+            {row.kind === 'c' ? null : (
               <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, row.x))}>
                 {t('atelier_folder_new')}
               </ResourceMenuAction>
@@ -666,6 +686,7 @@ export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: strin
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState(false);
+  const [archived, setArchived] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const openSearch = () => {
     if (folded) sidebar.setOpen(true);
@@ -748,6 +769,10 @@ export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: strin
                       {t('atelier_import')}
                     </DropdownMenuItem>
                   ) : null}
+                  <DropdownMenuItem onSelect={() => setArchived(true)}>
+                    <Archive />
+                    {t('archive_title')}
+                  </DropdownMenuItem>
                   {/* Sinopis's own settings (D134), opened on this project's */}
                   <DropdownMenuItem onSelect={() => openSettingsAt('forge', projectId)}>
                     <GearSix />
@@ -764,6 +789,7 @@ export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: strin
           </AnimatedSidebarGroupContent>
         </AnimatedSidebarGroup>
       </AnimatedSidebarContent>
+      <ArchivedDialog open={archived} onClose={() => setArchived(false)} cid={cid} />
       {projectId ? (
         <ImportHistoryDialog projectId={projectId} open={importing} onClose={() => setImporting(false)} />
       ) : null}

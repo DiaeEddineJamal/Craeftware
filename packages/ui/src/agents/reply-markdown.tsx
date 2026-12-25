@@ -11,7 +11,7 @@
  * words (`dir="auto"`), so an English reply reads left to right in the Arabic interface, and the reverse.
  */
 
-import { Fragment, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import type { AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
 import { CodeBlock } from '@frescokit/ui/agents/code-block';
 import { cn } from '@frescokit/ui/lib/utils';
@@ -169,11 +169,46 @@ const SAFE_LINK = /^(https?:|mailto:|#|\/(?!\/))/i;
 const BARE_URL = /^https?:\/\/[^\s<>"]*[^\s<>".,;:!?)]/;
 const MENTION = /^@(claude|codex)\b/i;
 /** A code span that names a file or a folder. */
+/** With its line when it names one: `src/a.ts:12`. */
+const LINE = /:\d+(?:[-:–]\d+)*$/;
 const PATH_LIKE =
   /^(\.{0,2}\/)?[\w@.-]+(\/[\w@.[\]-]+)+\/?$|^[\w.-]+\.(tsx?|jsx?|mjs|cjs|json|md|css|html|png|jpe?g|svg|toml|ya?ml|env|py|rs|go|java|sql)$/;
 const LINK_CLASS =
   'font-medium text-[#2f6fde] underline decoration-[#2f6fde]/40 underline-offset-4 hover:decoration-[#2f6fde] dark:text-[#7aa7f0] dark:decoration-[#7aa7f0]/40';
 const MENTION_COLOUR = { claude: '#c96442', codex: '#2f6fde' } as const;
+
+/** One written as plain words, "index.html:9": an ending of a file, and not a name such as Node.js. */
+const BARE_FILE =
+  /^(?![A-Z]\w*\.js(?![\w:]))(?:@?[\w.-]+\/)*[\w.-]*\w\.(?:tsx?|jsx?|mts|mjs|cjs|json|md|css|scss|html|vue|svelte|astro|php|svg|toml|ya?ml|py|rs|go|java|sql|sh|ps1)(?::\d+(?:[-:–]\d+)*)?(?![\w/-]|\.\w)/;
+/**
+ * How a file's name in a reply is drawn (FrescoKit): the app that knows the files makes it open one. Without it, a
+ * name is only words.
+ */
+export const ReplyFiles = createContext<((name: string, drawn: ReactNode) => ReactNode) | null>(null);
+
+function FileInReply({ name, plain = false, children }: { name: string; plain?: boolean; children: ReactNode }) {
+  const draw = useContext(ReplyFiles);
+  if (!draw) return <>{children}</>;
+  // among plain words, a mark says it opens
+  const drawn = plain ? (
+    <span className="underline decoration-foreground/35 decoration-dotted underline-offset-4">{children}</span>
+  ) : (
+    children
+  );
+  return <>{draw(name, drawn)}</>;
+}
+
+/** The file a link of a reply leads to, as the AIs write them: `src/a.ts:12`, `C:\\site\\a.ts`. */
+const fileOfLink = (href: string) => {
+  if (/^(#|\?|[a-z][a-z\d+.-]+:)/i.test(href)) return null;
+  let name = href.replace(/^<|>$/g, '').replace(/#L(\d+)(?:-L?\d+)?$/, ':$1');
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // written with a % of its own
+  }
+  return /\.[\w-]+$|\//.test(name.replace(LINE, '')) && !name.endsWith('/') ? name : null;
+};
 
 /** Where `marker` closes from `from`; while streaming an unclosed one closes at the end. */
 function closing(src: string, marker: string, from: number, streaming: boolean) {
@@ -207,11 +242,12 @@ function inline(src: string, streaming: boolean, key = 'i'): ReactNode[] {
         const code = src.slice(i + 1, end);
         // an address written as code is still one to open
         const address = src[end] === '`' && BARE_URL.exec(code)?.[0] === code;
+        const file = PATH_LIKE.test(code.trim().replace(LINE, ''));
         const drawn = (
           <code
             className={cn(
               'rounded-md px-1.5 py-0.5 font-mono text-[0.85em]',
-              PATH_LIKE.test(code.trim()) ? 'bg-primary/10 text-primary-ink dark:text-primary' : 'bg-muted',
+              file ? 'bg-primary/10 text-primary-ink dark:text-primary' : 'bg-muted',
             )}
           >
             {code}
@@ -222,6 +258,8 @@ function inline(src: string, streaming: boolean, key = 'i'): ReactNode[] {
             <a href={code} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
               {drawn}
             </a>
+          ) : file && src[end] === '`' && !code.trim().endsWith('/') ? (
+            <FileInReply name={code.trim()}>{drawn}</FileInReply>
           ) : (
             drawn
           ),
@@ -251,12 +289,22 @@ function inline(src: string, streaming: boolean, key = 'i'): ReactNode[] {
       const close = label >= 0 ? src.indexOf(')', label + 2) : -1;
       if (label > i && close > label) {
         const href = src.slice(label + 2, close).trim();
-        const children = inline(src.slice(i + 1, label), streaming, `${key}-${n}`);
+        const linked = fileOfLink(href);
+        // the name inside is the link's: not a second one in it
+        const children = inline(
+          linked ? src.slice(i + 1, label).replace(/`/g, '') : src.slice(i + 1, label),
+          streaming,
+          `${key}-${n}`,
+        );
         push(
           SAFE_LINK.test(href) ? (
             <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
               {children}
             </a>
+          ) : linked ? (
+            <FileInReply name={linked}>
+              <span className={LINK_CLASS}>{children}</span>
+            </FileInReply>
           ) : (
             <span>{children}</span>
           ),
@@ -264,6 +312,16 @@ function inline(src: string, streaming: boolean, key = 'i'): ReactNode[] {
         i = close + 1;
         continue;
       }
+    }
+    const bare = /[\w.@]/.test(c) && !/[\w./@:\\-]/.test(src[i - 1] ?? '') ? BARE_FILE.exec(rest)?.[0] : undefined;
+    if (bare) {
+      push(
+        <FileInReply name={bare} plain>
+          {bare}
+        </FileInReply>,
+      );
+      i += bare.length;
+      continue;
     }
     if ((c === 'h' && !/\w/.test(src[i - 1] ?? '')) || c === '@') {
       const url = c === 'h' ? BARE_URL.exec(rest)?.[0] : undefined;

@@ -8,11 +8,25 @@ import fs from 'node:fs';
 
 const file = process.argv[2];
 const args = process.argv.slice(3);
-const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+/** Sinopis asks several things at once (D187): each reads and writes the file whole, a moment later when it is held. */
+const held = (act) => {
+  for (let n = 0; ; n++)
+    try {
+      return act();
+    } catch (e) {
+      if (n === 100) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+};
+const state = held(() => JSON.parse(fs.readFileSync(file, 'utf8')));
 // a test that needs it to be at work: it says it was asked, and answers once let go
 if (fs.existsSync(`${file}.hold`)) fs.writeFileSync(`${file}.asked`, '');
 while (fs.existsSync(`${file}.hold`)) await new Promise((r) => setTimeout(r, 50));
-const save = () => fs.writeFileSync(file, JSON.stringify(state));
+const save = () => {
+  const part = `${file}.${process.pid}`;
+  fs.writeFileSync(part, JSON.stringify(state));
+  held(() => fs.renameSync(part, file));
+};
 const after = (name) => args[args.indexOf(name) + 1];
 /** A pull request as GitHub tells it: its last commit is its branch's, now. */
 const shown = (p) => {

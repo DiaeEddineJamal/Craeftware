@@ -2,6 +2,13 @@
 
 What changes in the FrescoKit desktop app, version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
+## 0.10.0
+
+### Added
+
+- **Open the files an AI names:** click a file in an answer to read or change it beside the conversation, at the right line. What you save joins the AI's changes, so you review it with them. Right-click a name to open it in your editor (VS Code, Cursor or Windsurf), show its folder, copy its path or add it to your message.
+- **Archive conversations:** put one away from its menu, with Undo. It stays whole, the search finds it, and writing in it brings it back. A conversation is archived by itself once its pull request is merged and cleaned up; a switch in Sinopis settings turns that off.
+
 ## 0.9.0
 
 ### Added

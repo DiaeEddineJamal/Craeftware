@@ -56,6 +56,8 @@ import {
 } from './ai-import.js';
 import { upgradeHistory } from './history.js';
 import { FileError, listFiles, readFile, writeFile } from './files.js';
+import { meant, named, openFile, placeOf, saveFile } from './ai-files.js';
+import { editor, openInEditor, showInFolder } from './desktop-open.js';
 import {
   addShared,
   writeIndex,
@@ -1167,6 +1169,63 @@ export function createPlatform({
     }
     res.json(matching(known.files, String(req.query.q ?? '').slice(0, 200)));
   });
+  /** The code editor of this computer (D188), by name, for the menus that offer it. */
+  api.get('/editor', (_req, res) => {
+    res.json({ name: editor()?.name ?? null });
+  });
+  /**
+   * Where a conversation's files are (D188): its AI's copy when it has one, the project otherwise. `busy`: the AI is
+   * at work, or was sent for, and the copy is its own meanwhile.
+   */
+  const filesAt = (pid: string, conversation: unknown) => {
+    const root = projectRoot(pid);
+    const cid = typeof conversation === 'string' && conversation ? conversation : null;
+    const run = cid ? conversations.get(pid, cid).run : null;
+    const copy = run ? ai.copyOf(run) : null;
+    const busy = !!cid && [running, reading, sending].some((x) => x.has(`${pid}:${cid}`));
+    return { root, cid, run: copy ? run : null, at: copy ?? root, busy };
+  };
+  const namedIn = (pid: string, w: ReturnType<typeof filesAt>, name: unknown) => {
+    const asked = named(String(name ?? '').slice(0, 1000), [w.at, w.root]);
+    const files = () => ai.filesOf(w.at, effectiveFor(home.read(), entry(pid)).exclude);
+    return { ...asked, found: meant(w.at, asked.path, files) };
+  };
+  /** A file an answer names: itself, or those it can mean, to choose from. */
+  api.get('/projects/:id/atelier/file', (req, res) => {
+    const pid = req.params.id!;
+    const w = filesAt(pid, req.query.conversation);
+    const { found, line } = namedIn(pid, w, req.query.path);
+    if (!found.length) throw new FileError(404, 'file_unknown');
+    if (found.length > 1) return void res.json({ choices: found, line });
+    const where = w.run ? 'copy' : 'project';
+    res.json({ ...openFile(w.at, found[0]!, w.busy), where, line });
+  });
+  api.put('/projects/:id/atelier/file', (req, res) => {
+    const pid = req.params.id!;
+    const { path: file, content, version, conversation, where } = req.body ?? {};
+    if ([file, content, version].some((x) => typeof x !== 'string')) throw new PlatformError(400, 'bad_request');
+    const w = filesAt(pid, conversation);
+    if (w.busy) throw new AiError(409, 'ai_busy');
+    // applied, discarded or started meanwhile: what was read is not what would be written
+    if (where !== (w.run ? 'copy' : 'project')) throw new FileError(409, 'file_changed');
+    const saved = saveFile(w.at, file, content, version);
+    if (w.run && w.cid) {
+      ai.edited(w.run);
+      conversations.amend(pid, w.cid, (c) => void (c.edited = [...new Set([...(c.edited ?? []), saved.path])]));
+    }
+    res.json({ ...saved, where });
+  });
+  /** The same file in the person's editor, or in its folder. */
+  api.post('/projects/:id/atelier/file/open', async (req, res) => {
+    const pid = req.params.id!;
+    const w = filesAt(pid, req.body?.conversation);
+    const { found, line } = namedIn(pid, w, req.body?.path);
+    const file = found.length === 1 ? placeOf(w.at, found[0]!) : null;
+    if (!file) throw new FileError(404, 'file_unknown');
+    const done = await (req.body?.in === 'folder' ? showInFolder(file) : openInEditor(file, line));
+    if (!done) throw new FileError(400, req.body?.in === 'folder' ? 'folder_not_shown' : 'editor_missing');
+    res.json({ ok: true });
+  });
   /** A text pasted large enough to be attached (D152), to read again or put back in the message. */
   api.get('/projects/:id/atelier/pasted/:file', (req, res) => {
     projectRoot(req.params.id!);
@@ -1642,7 +1701,7 @@ export function createPlatform({
   };
   /** Whether its copy holds changes to look at, as its last answer left it (D187): a question changes nothing. */
   const toReview = (c: Conversation) =>
-    !!c.run && !!c.turns.findLast((x) => x.outcome === 'pending' || x.kept)?.files.length;
+    !!c.run && !!(c.edited?.length || c.turns.findLast((x) => x.outcome === 'pending' || x.kept)?.files.length);
   /** Settles the pending turns once the working copy is applied or discarded. */
   const settle = (
     pid: string,
@@ -1655,6 +1714,7 @@ export function createPlatform({
     const settled: string[] = [];
     const c = conversations.update(pid, cid, (x) => {
       x.run = null;
+      delete x.edited;
       for (const t of x.turns)
         if (t.outcome === 'pending' || t.kept) {
           settled.push(t.id);
@@ -1712,21 +1772,23 @@ export function createPlatform({
    * `project` names where the sidebar dropped it: a conversation stays in its project (its context,
    * working copy and memory are the project's), so another project is refused.
    */
-  api.patch('/projects/:id/conversations/:cid', (req, res) => {
+  api.patch('/projects/:id/conversations/:cid', async (req, res) => {
     const pid = req.params.id!;
     const cid = req.params.cid!;
     projectRoot(pid);
     const b = req.body ?? {};
     if (b.project !== undefined && b.project !== pid) throw new ConversationError(400, 'move_other_project');
-    const placing = b.folder !== undefined || b.pinned !== undefined;
+    const placing = [b.folder, b.pinned, b.archived].some((x) => x !== undefined);
+    if (b.archived === true && running.has(`${pid}:${cid}`)) throw new AiError(409, 'ai_busy');
     if (b.title !== undefined || !placing) {
       // checked before anything is written, so a refused title leaves the rest as it was
       const title = typeof b.title === 'string' ? b.title.trim() : '';
       if (!title || title.length > 120) throw new ConversationError(400, 'conversation_title');
     }
     let c = placing
-      ? conversations.place(pid, cid, { folder: b.folder, pinned: b.pinned })
+      ? conversations.place(pid, cid, { folder: b.folder, pinned: b.pinned, archived: b.archived })
       : conversations.get(pid, cid);
+    if (b.archived === true) c = await letCopyGo(pid, cid);
     if (b.title !== undefined || !placing) c = conversations.rename(pid, cid, String(b.title));
     res.json(c);
   });
@@ -1924,8 +1986,12 @@ export function createPlatform({
             ultracode: picks[name]?.ultracode,
           });
     const merging = clashes ? `${mergeNote(before.pull!.number, clashes)}\n\n` : '';
+    const { edited = [] } = before;
+    const changed = edited.length
+      ? `(Since your last message, the person changed these files of your folder themselves; read them again before you touch them: ${edited.map((f) => JSON.stringify(f)).join(', ')}.)\n\n`
+      : '';
     const steps: Step[] = [
-      { cli: first, prompt, note: merging + preface, merge: clashes, ...attachmentsOf(pid, body) },
+      { cli: first, prompt, note: changed + merging + preface, merge: clashes, ...attachmentsOf(pid, body) },
     ];
     const waiting = mentioned.filter((name) => name !== first);
     const record = (change: (c: Conversation) => void) => {
@@ -1959,7 +2025,12 @@ export function createPlatform({
     const firstTurn = begin(steps[0]!);
     // a new request takes the place of one that waited on a limit (D154)
     unschedule(pid, cid);
-    note((c) => void delete c.limited);
+    note((c) => {
+      delete c.limited;
+      // written in, it is back among the others; what the person changed is told now (D188)
+      delete c.archived;
+      delete c.edited;
+    });
     // what is running in this conversation, for messages sent meanwhile (steering, D116)
     const live: Running = {
       ...{ steps, cli: first, runId: null, turnId: firstTurn.id, first: firstTurn.id },
@@ -2611,6 +2682,24 @@ export function createPlatform({
     const mine = conversations.get(pid, cid).from?.kind !== 'pull';
     res.json({ ...plan, mine, unsent: plan.stop ? 0 : await unsent(pid, cid) });
   });
+  /** A conversation put away keeps its copy only for what waits in it (D188). */
+  const letCopyGo = async (pid: string, cid: string) => {
+    const c = conversations.get(pid, cid);
+    if (!c.run || running.has(`${pid}:${cid}`) || ai.changesOf(c.run)?.length !== 0) return c;
+    await versions.end(`${pid}:${cid}`);
+    if (running.has(`${pid}:${cid}`) || conversations.get(pid, cid).run !== c.run) return conversations.get(pid, cid);
+    ai.discard(c.run);
+    return conversations.amend(pid, cid, (x) => void (x.run = null));
+  };
+  /** Its pull request is merged and dealt with: the conversation is put away, unless something waits in it (D188). */
+  const putAway = async (pid: string, cid: string) => {
+    if (!conversations.has(pid, cid) || running.has(`${pid}:${cid}`)) return false;
+    const c = conversations.get(pid, cid);
+    if (c.archived || c.limited || toReview(c) || !effectiveFor(home.read(), entry(pid)).archiveMerged) return false;
+    conversations.place(pid, cid, { archived: true });
+    await letCopyGo(pid, cid);
+    return true;
+  };
   /** What it leaves is dealt with, as the person asked: its branch, the project, the AI's copy. */
   const tidyUp = async (pid: string, cid: string, body: any, log: Log, seen: boolean) => {
     const pull = pullOf(pid, cid);
@@ -2635,7 +2724,8 @@ export function createPlatform({
       conversations.amend(pid, cid, (x) => {
         if (x.pull?.number === pull.number) x.pull.tidy = true;
       });
-    return { ...done, asked };
+    const archived = !failed && (await putAway(pid, cid));
+    return { ...done, asked, archived };
   };
   /** Merges it: only from this request, the person's click. Then what they ticked. */
   api.post('/projects/:id/conversations/:cid/pull/land', (req, res) => {

@@ -35,6 +35,8 @@ export type ForgeValues = {
   wholeEnv: boolean;
   notifications: boolean;
   keepAwake: boolean;
+  /** Whether a conversation is put away once its pull request is merged and dealt with (D188, Luzi: on). */
+  archiveMerged: boolean;
 };
 /** What only a project has (D135): its working copy, how it is set up, run and checked; '' or [] is none. */
 export type ProjectCommands = {
@@ -90,6 +92,7 @@ export const FORGE_DEFAULTS: ForgeEffective = {
   wholeEnv: false,
   notifications: false,
   keepAwake: true,
+  archiveMerged: true,
   exclude: [],
   setupCommand: '',
   devCommand: '',

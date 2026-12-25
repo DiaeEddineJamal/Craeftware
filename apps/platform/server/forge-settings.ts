@@ -53,6 +53,8 @@ export type ForgeGlobal = ConversationDefaults & {
   notifications?: boolean;
   /** Windows does not go to sleep while an AI works (D158; on). */
   keepAwake?: boolean;
+  /** Whether a conversation is put away once its pull request is merged and dealt with (D188, Luzi: on). */
+  archiveMerged?: boolean;
   /** When the picks kept in a browser (localStorage) were brought here, once (D134). */
   migratedAt?: string;
 };
@@ -108,6 +110,7 @@ export const GLOBAL_KEYS = [
   'wholeEnv',
   'notifications',
   'keepAwake',
+  'archiveMerged',
 ] as const;
 /** The project-only settings of D135: no global value, "none" until a project sets one. */
 export const COMMAND_KEYS = [
@@ -163,6 +166,7 @@ export const FORGE_DEFAULTS: Required<Omit<ForgeGlobal, 'migratedAt'>> = {
   wholeEnv: false,
   notifications: false,
   keepAwake: true,
+  archiveMerged: true,
 };
 export type ForgeEffective = typeof FORGE_DEFAULTS &
   Required<ProjectCommands> & {
@@ -263,6 +267,7 @@ async function checked(key: string, v: unknown, c: Check): Promise<unknown> {
     case 'commands':
     case 'codexUserConfig':
     case 'keepAwake':
+    case 'archiveMerged':
     case 'sounds':
     case 'wholeEnv':
     case 'notifications':

@@ -39,6 +39,7 @@ import { ReplyMarkdown, type ReplyMarkdownLabels } from '@frescokit/ui/agents/re
 import { StreamingResponse, type StreamingResponseStatus } from '@frescokit/ui/agents/streaming-response';
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
 import { bareCommand, Commands } from './Commands';
+import { FileName } from './FileName';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
@@ -326,7 +327,14 @@ function useStepItems(steps: Step[]): AgentActivityItem[] {
       case 'read':
       case 'edit':
       case 'write':
-        return { id: s.id, type: 'tool', action: s.kind, target: <span dir="ltr">{s.target}</span> };
+        return {
+          ...{ id: s.id, type: 'tool', action: s.kind },
+          target: (
+            <FileName name={s.target}>
+              <span dir="ltr">{s.target}</span>
+            </FileName>
+          ),
+        };
       case 'web':
         return {
           id: s.id,
