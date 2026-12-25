@@ -32,6 +32,7 @@ import {
   type Attachment,
   type NewAttachment,
 } from './Attachments';
+import { FromGitHub, FromMark, type From } from './FromGitHub';
 import { BrowserPanel, localVisit, type BrowserCommand, type Visit } from './Browser';
 import { ContextMeter, LimitRows } from './Usage';
 import { TerminalDock } from './Terminal';
@@ -108,6 +109,8 @@ type Conversation = {
   /** At work now (D139): its job, and the first turn that job made. */
   job?: { id: string; turn: string };
   /** Brought in from a CLI's own session (D127). */
+  /** The issue or pull request it was started from (D185). */
+  from?: From;
   imported?: { cli: CliName; session: string; at: string };
 };
 
@@ -906,6 +909,8 @@ export function Session({
 
   const version = useTryVersion(projectId, cid, onBrowser);
   const review = c?.review ?? null;
+  // it carries on a pull request (D185): what the AI changes goes there
+  const carried = c?.pull?.carries ? c.pull : null;
   // a core change waits for a deliberate tick (D116): it is allowed, but an upgrade replaces it
   const picked =
     chosen ?? new Set(review?.changes.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path));
@@ -1025,7 +1030,9 @@ export function Session({
           </Button>
           <div className="min-w-0 flex-1">
             <h2 className="font-medium">{t('ai_review')}</h2>
-            <p className="text-sm text-muted-foreground">{t('ai_review_lead')}</p>
+            <p className="text-sm text-muted-foreground">
+              {carried ? t('gh_review_lead', { n: carried.number }) : t('ai_review_lead')}
+            </p>
           </div>
           <VersionButton version={version} onOpen={onBrowser} />
           <Button variant="outline" onClick={discard}>
@@ -1038,12 +1045,15 @@ export function Session({
               files={[...picked]}
               pull={c?.pull}
               disabled={!picked.size}
+              variant={carried ? 'default' : 'outline'}
               onDone={refresh}
             />
           ) : null}
-          <Button onClick={() => apply()} disabled={!picked.size}>
-            {t('ai_apply', { n: picked.size })}
-          </Button>
+          {carried ? null : (
+            <Button onClick={() => apply()} disabled={!picked.size}>
+              {t('ai_apply', { n: picked.size })}
+            </Button>
+          )}
         </div>
         {/* the project's checks in this copy, before Apply (D135), once a check command is set */}
         {forge.effective.checkCommand && cid ? (
@@ -1171,11 +1181,15 @@ export function Session({
             <div className="grid gap-1.5">
               <h2 className="text-xl font-medium tracking-tight">{t('ai_help')}</h2>
               <p className="max-w-lg text-pretty text-muted-foreground">
-                {t(scratch ? 'ai_lead_conv_scratch' : 'ai_lead_conv')}
+                {carried
+                  ? t('gh_lead_conv', { n: carried.number })
+                  : t(scratch ? 'ai_lead_conv_scratch' : 'ai_lead_conv')}
               </p>
             </div>
+            {cid ? null : <FromGitHub projectId={projectId} />}
           </div>
         ) : null}
+        {c?.from ? <FromMark from={c.from} /> : null}
         {c?.imported ? (
           // where an imported conversation came from (D127): beUI's Message Marker
           <MessageMarker>

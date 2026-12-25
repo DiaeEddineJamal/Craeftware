@@ -33,6 +33,7 @@ import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
 import { DiffView } from './DiffView';
+import { CleanButton, LandButton } from './PullLand';
 import type { Pull } from './PullRequest';
 
 type Check = { id: string; name: string; state: 'passed' | 'failed' | 'running' | 'skipped'; url: string | null };
@@ -50,6 +51,7 @@ type Follow = {
   pull: { state: Pull['state']; draft: boolean; base: string };
   merge: 'clean' | 'conflict' | 'unknown';
   behind: boolean;
+  blocked: boolean;
   review: 'approved' | 'changes' | 'required' | null;
   checks: Check[];
   partial: boolean;
@@ -97,6 +99,20 @@ export function PullCard({
       return f && (f.merge === 'unknown' || f.checks.some((c) => c.state === 'running')) ? SOON : LATER;
     },
   });
+  // the merge window stays through what is read of GitHub meanwhile
+  const [landing, setLanding] = useState(false);
+  const [readying, setReadying] = useState(false);
+  const makeReady = () => {
+    setReadying(true);
+    api(`${url}/ready`, { body: {} })
+      .then(() => now.refetch())
+      .catch((e) =>
+        toast.error(t(errorKey(e)), {
+          description: e instanceof PlatformError ? (e.details.output as string | undefined) : undefined,
+        }),
+      )
+      .finally(() => setReadying(false));
+  };
   const [asking, setAsking] = useState<What | null>(null);
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [all, setAll] = useState(false);
@@ -271,6 +287,40 @@ export function PullCard({
             </Button>
           ) : null}
         </Part>
+      ) : null}
+
+      {/* what ends it (D185); a clash or a base that moved on has its own line above */}
+      {f && (landing || (f.merge === 'clean' && !f.behind && !solved) || (f.pull.draft && f.merge !== 'conflict')) ? (
+        <Part
+          icon={<GitMerge aria-hidden className="mt-1.5 size-4 shrink-0 text-muted-foreground" />}
+          title={t(
+            f.pull.draft && !landing
+              ? 'pl_draft'
+              : f.blocked && !landing
+                ? 'pl_blocked'
+                : failed.length || running || f.review === 'changes'
+                  ? 'pl_can'
+                  : 'pl_ready',
+            { base: pull.base },
+          )}
+          action={
+            landing || (!f.pull.draft && !f.blocked) ? (
+              <LandButton url={url} pull={pull} onOpen={setLanding} onDone={() => (onChanged(), void now.refetch())} />
+            ) : f.pull.draft ? (
+              <Button size="sm" variant="outline" disabled={readying} onClick={makeReady}>
+                {readying ? <Spinner size={14} /> : <CheckCircle />}
+                {t('pl_make_ready')}
+              </Button>
+            ) : null
+          }
+        />
+      ) : null}
+      {pull.state === 'merged' && !pull.tidy ? (
+        <Part
+          icon={<GitMerge aria-hidden className="mt-1.5 size-4 shrink-0 text-muted-foreground" />}
+          title={t('pl_clean_part')}
+          action={<CleanButton url={url} onDone={onChanged} />}
+        />
       ) : null}
     </section>
   );

@@ -14,6 +14,8 @@ import {
   FolderPlus,
   FolderSimplePlus,
   GearSix,
+  GitMerge,
+  GitPullRequest,
   Hourglass,
   MagnifyingGlass,
   NotePencil,
@@ -31,6 +33,7 @@ import {
   type SidebarResourceMove,
 } from '@frescokit/ui/agents/ai-sidebar';
 import { ResourceMenuAction } from '@frescokit/ui/agents/ai-sidebar/resource-menu-action';
+import { cn } from '@frescokit/ui/lib/utils';
 import { ancestorIds, moveResource } from '@frescokit/ui/agents/ai-sidebar/tree';
 import {
   AnimatedSidebarContent,
@@ -158,6 +161,8 @@ export type ConvSummary = {
   asking?: boolean;
   /** A request goes on by itself then, after a usage limit (D154). */
   waitsUntil?: number;
+  /** Its pull request, as last seen (D185). */
+  pull?: { number: number; state: 'open' | 'merged' | 'closed' };
   /** The folder of its project it is filed in, and whether it is pinned (D132). */
   folder?: string | null;
   pinned?: boolean;
@@ -485,6 +490,33 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
           );
         if (c?.waitsUntil)
           return <Hourglass role="img" aria-label={t('atelier_conv_waits')} className="size-4 text-muted-foreground" />;
+        // its pull request, as in Claude's app (D185); what waits for review is a dot on it
+        if (c?.pull) {
+          const Icon = c.pull.state === 'merged' ? GitMerge : GitPullRequest;
+          const label = t(`atelier_conv_pull_${c.pull.state}`, { n: c.pull.number });
+          return (
+            <span
+              role="img"
+              aria-label={c.review ? `${label} · ${t('atelier_conv_review')}` : label}
+              title={label}
+              className="relative grid size-4 place-items-center"
+            >
+              <Icon
+                aria-hidden
+                className={cn(
+                  'size-4',
+                  // GitHub's own colours for the three
+                  c.pull.state === 'open' && 'text-success',
+                  c.pull.state === 'merged' && 'text-[#8250df] dark:text-[#a371f7]',
+                  c.pull.state === 'closed' && 'text-destructive',
+                )}
+              />
+              {c.review ? (
+                <span className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar" />
+              ) : null}
+            </span>
+          );
+        }
         if (c?.review)
           return (
             <span role="img" aria-label={t('atelier_conv_review')} className="grid size-4 place-items-center">

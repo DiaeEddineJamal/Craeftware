@@ -1849,3 +1849,26 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **Known limits:** Claude Code waits up to 5 seconds for a connector that is slow to connect. `project_run` runs the project as applied, not the AI's copy.
 - **Alternatives:** the network and other programs for Codex's commands (what a page or a file tells it could then reach the internet and the computer); a CLI kept alive between messages (about a second less, for a few hundred megabytes for each conversation).
 - **Decided by:** Luzi asked for it; the ways are Claude's, open to review.
+
+## D185. The end of a pull request, and conversations that start from GitHub
+
+- **Merging:** the card of a conversation's pull request (D183) has a Merge button. Its window says the repository, the account, what is still open about it (checks that fail or run, changes a reviewer asked for, files of the conversation it does not have yet) and the ways the repository allows. GitHub merges, and only the commit that was shown: a push meanwhile is refused.
+- **GitHub's rules are kept to.** An administrator's merge through GitHub's API goes around them without a word, so Sinopis reads whether they are met and offers no merge until they are, nor when it cannot tell, nor into a branch with a merge queue. It merges as the account the window named. A draft can be marked ready for review there.
+- **A lost answer** is asked of GitHub, never guessed: merged is said only when it is.
+- **Cleaning up,** ticked in the same window or later from the card, also after a merge made on GitHub. The branch is deleted on GitHub while it holds what was merged, and never when it is a main one, when another open pull request uses it, or when someone added to it. One that Sinopis did not make is not ticked. The branch the project is on is brought up to date when it is the one merged into.
+- **The project moves forward without losing anything** (`forward` in `project-tools.ts`, which the AI's pull uses too). What was applied from the AI, then came back through the pull request, is the same to the letter: it is not in the way, committed or not. Anything else of the person's that the update would change stops it, by name, and nothing is touched: a commit whose work is only there, though it was taken back since, a file git ignores. What is staged stays staged. Never a merge.
+- **The AI's copy follows** and goes once everything in it is in the project. An Apply that is in the history now has nothing left to undo.
+- **Starting from GitHub:** a new conversation offers the open issues and pull requests, found by words, number or link. The one picked opens a conversation, or the one it has, with a file of what was written there and a first message the person edits and sends. Others wrote that file: it says so (D183), and none of their words are in the person's request. A pull request made from an issue proposes to close it.
+- **A conversation on an open pull request** has a copy of that branch, not of the project. What the AI changes goes there; Apply is refused, since it was made on something else. Once sent, the copy starts again from the branch. `project_pull` brings what others add to it. When it is merged or closed, the conversation is on the project again, and what waits in it can be applied. The project itself is never switched to another branch.
+- **A branch others write to is not trusted with the computer:** what configures Claude Code in it (its settings, whose hooks run commands) is not read; one was seen to run at the first message otherwise. A `.env` it tracks stays out of the AI's copy, and out of the comparison it is given.
+- **The next pull request** after a merge starts from the merged work, whether it was applied or not: what was sent is not taken back out.
+- **The sidebar** shows a pull request's icon beside its conversation: open, merged or closed, with a dot when changes wait for review.
+- **Known limits:** pull requests from a fork, and those of a project that is a folder of its repository, are listed or named but not carried on. Merge queues and automatic merging are left to GitHub. The project's setup command, when it has one, runs in a copy of a pull request too, so the install scripts of that branch do.
+- **Alternatives:** `gh pr merge` (it deletes the local branch and switches the person's folder); checking out the pull request in the project (one at a time, and the person's work moves with it); merging the base into the project (a merge commit nobody asked for).
+- **Decided by:** Luzi (the steps, the icon); details by Claude, open to review.
+
+## D186. A turn's commands on one line, and the AIs' marks bare
+
+- **What:** the commands an AI ran in a turn are one quiet line, "Ran 12 commands", with how many failed. It opens into a list, and each command opens its own output. One that ran alone is named on the line. The shell a CLI wraps a command in is not shown. This replaces a card for each command (D116).
+- **The marks** of Claude and Codex beside a reply have no circle behind them, and are larger.
+- **Decided by:** Luzi, after Claude's desktop app.

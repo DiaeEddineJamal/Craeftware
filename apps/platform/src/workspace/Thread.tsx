@@ -26,7 +26,7 @@ import {
 import { ReplyMarkdown, type ReplyMarkdownLabels } from '@frescokit/ui/agents/reply-markdown';
 import { StreamingResponse, type StreamingResponseStatus } from '@frescokit/ui/agents/streaming-response';
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
-import { ToolResult, ToolResultOutput } from '@frescokit/ui/agents/tool-result';
+import { Commands } from './Commands';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
@@ -62,6 +62,8 @@ export type Turn = {
   actions: string[];
   files: { path: string; kind: ChangeKind }[];
   outcome: Outcome;
+  /** The pull request its changes were sent to (D185). */
+  sent?: number;
   applied?: string[];
   /** Stopped or failed with its work kept for review (D129). */
   kept?: boolean;
@@ -409,41 +411,6 @@ function Todos({ items, open }: { items: { text: string; status: string }[]; ope
   );
 }
 
-/**
- * The commands the AI ran, as beUI's Tool Results (D116): folded, the output inside. Forge's setup command
- * is named as such (D135); without an exit code it ran out of time.
- */
-function Commands({ items }: { items: { command: string; output: string; exit: number | null; setup?: boolean }[] }) {
-  const { t } = useI18n();
-  if (!items.length) return null;
-  return (
-    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      {items.map((x, i) => (
-        <ToolResult
-          key={i}
-          tool={x.setup ? t('ai_tool_setup') : t('ai_tool_terminal')}
-          title={<span className="font-mono">{x.command}</span>}
-          kind="terminal"
-          status={x.exit === 0 || (x.exit === null && !x.setup) ? 'success' : 'error'}
-          meta={x.exit !== null && x.exit !== 0 ? t('ai_tool_exit', { code: x.exit }) : undefined}
-          defaultOpen={false}
-          copyText={x.output}
-          labels={{
-            running: t('ai_tool_running'),
-            success: t('ai_tool_success'),
-            error: t('ai_tool_error'),
-            cancelled: t('ai_tool_cancelled'),
-            copy: t('ai_tool_copy'),
-            copied: t('copied'),
-          }}
-        >
-          <ToolResultOutput>{x.output || t('ai_tool_no_output')}</ToolResultOutput>
-        </ToolResult>
-      ))}
-    </div>
-  );
-}
-
 /** Images an AI may add (D114). */
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 /** A request for an image, in French, English or Arabic: the generation animation shows while it runs. */
@@ -685,7 +652,8 @@ function Answer({
       animateIn={animateIn}
       labels={{ assistant: t('ai_msg_assistant', { cli: CLI_LABEL[cli] }) }}
     >
-      <MessageAvatar>
+      {/* its own mark, bare and a little larger than the text */}
+      <MessageAvatar className="overflow-visible rounded-none bg-transparent text-foreground [&_svg]:size-5">
         <ProviderIcon cli={cli} />
       </MessageAvatar>
       {/* not "message-content": the scroller's rail previews the reply's words alone (D122), marked below */}
@@ -765,7 +733,7 @@ export function SavedTurn({
   const ended: Record<Exclude<Outcome, 'working'>, { label: string; tone: string }> = {
     pending: { label: t('ai_out_pending', { n: turn.files.length }), tone: 'text-primary' },
     applied: {
-      label: t('ai_out_applied', { n: turn.applied?.length ?? 0 }),
+      label: turn.sent ? t('ai_out_sent', { n: turn.sent }) : t('ai_out_applied', { n: turn.applied?.length ?? 0 }),
       tone: 'text-[color-mix(in_oklab,var(--success)_60%,black)] dark:text-success',
     },
     discarded: { label: t('ai_out_discarded'), tone: 'text-foreground-subtle' },

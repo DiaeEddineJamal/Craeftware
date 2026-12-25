@@ -20,7 +20,11 @@ export type Access = {
   token: string;
   private: boolean;
   defaultBranch: string;
+  /** How the repository lets pull requests be merged, and whether it deletes their branches by itself. */
+  ways: MergeWay[];
+  dropsBranch: boolean;
 };
+export type MergeWay = 'merge' | 'squash' | 'rebase';
 export type PullState = {
   number: number;
   url: string;
@@ -189,6 +193,13 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
     token,
     private: d.private === true,
     defaultBranch: String(d.default_branch ?? 'main'),
+    // told to those who can write to it
+    ways: [
+      ...(d.allow_merge_commit === false ? [] : ['merge' as const]),
+      ...(d.allow_squash_merge === false ? [] : ['squash' as const]),
+      ...(d.allow_rebase_merge === false ? [] : ['rebase' as const]),
+    ],
+    dropsBranch: d.delete_branch_on_merge === true,
   });
   const ownerAndName = (full: unknown, repo: Repo) => {
     const [owner, name] = String(full ?? '').split('/');
@@ -244,9 +255,89 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
     return a;
   }
 
+  /** An account that sees the repository, as found a moment ago: for lists, which change nothing. */
+  async function viewer(repo: Repo): Promise<Access> {
+    const key = `see ${repo.host}/${repo.owner}/${repo.name}`.toLowerCase();
+    const had = lately.get(key);
+    if (had && had.until > Date.now()) return had.a;
+    const list = await accounts(repo.host);
+    if (!list.length) throw new AiError(409, repo.host === 'github.com' ? 'pr_signed_out' : 'pr_not_github');
+    const a = await reader(repo);
+    if (!a) throw new AiError(409, 'pr_repo_missing');
+    lately.set(key, { a, until: Date.now() + REMEMBER });
+    return a;
+  }
+
   return {
     access,
     reader,
+    viewer,
+    /** A question to GitHub's GraphQL; what it could answer, though it refused a part. */
+    async graph(a: Access, query: string, variables: Record<string, unknown>): Promise<any> {
+      const r = await call(who(a), 'POST', 'graphql', { query, variables });
+      if (r.data?.data) return r.data.data;
+      lately.clear();
+      throw new AiError(502, 'pr_offline', { output: r.why });
+    },
+    /**
+     * The ways a pull request can be merged into its branch: the repository's, less those its rules exclude; `queue`:
+     * it goes through GitHub's own queue. What cannot be read is not taken for a yes: an administrator's merge would
+     * go around it.
+     */
+    async waysInto(a: Access, branch: string, number: number): Promise<{ ways: MergeWay[]; queue: boolean }> {
+      const query = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) { isMergeQueueEnabled baseRef { refUpdateRule { requiresLinearHistory } } } } }`;
+      const g = await call(who(a), 'POST', 'graphql', {
+        query,
+        variables: { owner: a.repo.owner, name: a.repo.name, number },
+      });
+      const p = g.data?.data?.repository?.pullRequest;
+      // an older GitHub Enterprise does not know the question, and has none of it
+      const old = g.data?.errors?.every?.((e: any) => /doesn't exist on type/.test(String(e?.message)));
+      if (!p && !old) throw new AiError(502, 'pr_offline', { output: g.why });
+      const r = await call(who(a), 'GET', `${at(a)}/rules/branches/${encodeURIComponent(branch)}`);
+      // 403: a plan without them; 404: an older GitHub
+      if (!r.ok && r.status !== 403 && r.status !== 404) throw new AiError(502, 'pr_offline', { output: r.why });
+      const rules: any[] = r.ok && Array.isArray(r.data) ? r.data : [];
+      const allowed = rules.flatMap((x) =>
+        x?.type === 'pull_request' && Array.isArray(x.parameters?.allowed_merge_methods)
+          ? [x.parameters.allowed_merge_methods as string[]]
+          : x?.type === 'required_linear_history'
+            ? [['squash', 'rebase']]
+            : [],
+      );
+      if (p?.baseRef?.refUpdateRule?.requiresLinearHistory) allowed.push(['squash', 'rebase']);
+      const queue = p?.isMergeQueueEnabled === true || rules.some((x) => x?.type === 'merge_queue');
+      return { ways: a.ways.filter((w) => allowed.every((list) => list.includes(w))), queue };
+    },
+    /** Whether an open pull request goes to a branch: deleting it would close that one. */
+    async isBase(a: Access, branch: string): Promise<boolean> {
+      const r = await call(who(a), 'GET', `${at(a)}/pulls?state=open&per_page=1&base=${encodeURIComponent(branch)}`);
+      if (!r.ok || !Array.isArray(r.data)) throw new AiError(502, 'pr_offline', { output: r.why });
+      return r.data.length > 0;
+    },
+    /**
+     * Merges a pull request while its last commit is this one. Whatever the answer, GitHub is asked whether it is
+     * merged: an answer can be lost, and it can have been merged by someone just before.
+     */
+    async merge(a: Access, number: number, sha: string, way: MergeWay): Promise<PullState> {
+      const r = await call(who(a), 'PUT', `${at(a)}/pulls/${number}/merge`, { sha, merge_method: way });
+      const no = r.status >= 400 && r.status < 500;
+      for (const wait of no ? [0] : [0, 1500]) {
+        await new Promise((ok) => setTimeout(ok, wait));
+        const now = await call(who(a), 'GET', `${at(a)}/pulls/${number}`);
+        if (now.ok && pull(now.data).state === 'merged') return pull(now.data);
+      }
+      if (r.status === 409) throw new AiError(409, 'land_moved');
+      throw new AiError(502, no ? 'land_refused' : 'land_unsure', { output: r.why });
+    },
+    /** A draft becomes one that can be reviewed and merged. */
+    async ready(a: Access, number: number): Promise<void> {
+      const p = await call(who(a), 'GET', `${at(a)}/pulls/${number}`);
+      const query = `mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }`;
+      const r = p.ok ? await call(who(a), 'POST', 'graphql', { query, variables: { id: p.data.node_id } }) : p;
+      if (!r.ok || r.data?.errors?.length) throw new AiError(502, 'land_refused', { output: r.why });
+    },
     /** A pull request with its checks, reviews and clashes (D183); null when it is not there any more. */
     async follow(repo: Repo, number: number): Promise<Follow | null> {
       const a = await again(repo);

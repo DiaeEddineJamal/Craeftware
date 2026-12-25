@@ -35,6 +35,10 @@ export type Pull = {
   fullName: string;
   branch: string;
   base: string;
+  /** The conversation carries it on (D185): its changes go there, not to the project. */
+  carries?: boolean;
+  /** Merged, and what it left was dealt with. */
+  tidy?: boolean;
   /** What the AI made of its clashes (D183), until it is sent; `done`: no mark is left. */
   solved?: { done: boolean; files: string[] };
 };
@@ -186,9 +190,11 @@ function PullForm({
   useEffect(() => {
     tell.current = onFound;
   });
+  // or the one it carries on is not open any more: the page says so
+  const ended = !!plan.error && errorKey(plan.error) === 'error_gh_ended';
   useEffect(() => {
-    if (turnedUp) tell.current();
-  }, [turnedUp]);
+    if (turnedUp || ended) tell.current();
+  }, [turnedUp, ended]);
   // a base picked that has nothing to take, or that cannot be read, leaves the way back to the others
   const [bases, setBases] = useState<string[]>([]);
   if (p && p.bases.some((b) => !bases.includes(b))) setBases([...new Set([...bases, ...p.bases])]);

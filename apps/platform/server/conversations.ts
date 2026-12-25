@@ -13,6 +13,7 @@ import { replaceFile } from './replace.js';
 import { nextIn, type Next } from './harness.js';
 import type { Solved } from './pull-merge.js';
 import type { SavedPull, TriedPull } from './pull-request.js';
+import type { From } from './github-start.js';
 
 /** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
 export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
@@ -54,6 +55,8 @@ export type Turn = {
   applied?: string[];
   /** Stopped or failed with its work kept for review (D129), until Apply or Discard. */
   kept?: boolean;
+  /** The pull request its changes were sent to (D185), in a conversation that carries one on. */
+  sent?: number;
   /** Its Apply was undone (D129). */
   undone?: boolean;
   /** What this turn alone changed (D158), counted; the diff is a file beside the conversations. */
@@ -102,8 +105,10 @@ export type Conversation = {
   } | null;
   /** Its Applies that stand, in order (D179): what each took is kept by applied.ts, for a pull request. */
   applies?: { id: string; files: string[]; commit?: { hash: string; files: string[] } }[];
-  /** Its pull request (D179), as last seen. */
-  pull?: SavedPull;
+  /** Its pull request (D179), as last seen; `tidy`: what it left behind was dealt with (D185). */
+  pull?: SavedPull & { tidy?: boolean };
+  /** The issue or the pull request it was started from (D185). */
+  from?: From;
   /** What was handed to the AI of its reviews (D183), by their keys. */
   given?: string[];
   /** The AI's answer to its clashes, until it is sent (D183): the files are kept by applied.ts. */
@@ -135,10 +140,19 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   pinned: boolean;
   /** A request goes on by itself then, as the person asked (D154). */
   waitsUntil?: number;
+  /** Its pull request, as last seen (D185). */
+  pull?: { number: number; state: 'open' | 'merged' | 'closed' };
 };
 
 /** A folder of a project's conversations (D132), inside another or at the project's root. */
 export type ConversationFolder = { id: string; name: string; parent: string | null };
+
+/**
+ * Whether it carries on a pull request that is still open (D185): its copy holds that branch, and what the AI
+ * changes goes there, never to the project.
+ */
+export const onPull = (c: Pick<Conversation, 'from' | 'pull'>): boolean =>
+  c.from?.kind === 'pull' && c.pull?.number === c.from.number && c.pull.state === 'open';
 
 export class ConversationError extends Error {
   constructor(
@@ -187,6 +201,10 @@ function fate(t: Turn): string {
       ? `${files}, then undone by the person: not in the project any more`
       : `${files}${left.length ? `; left out, not in the project: ${left.join(', ')}` : ''}`;
   };
+  if (t.outcome === 'applied' && t.sent) {
+    const left = t.files.map((f) => f.path).filter((f) => !t.applied?.includes(f));
+    return `sent to pull request ${t.sent}, whose branch your folder holds: ${(t.applied ?? []).join(', ')}${left.length ? `; discarded by the person, not there: ${left.join(', ')}` : ''}`;
+  }
   if (t.outcome === 'applied') return t.applied ? written() : 'applied to the project';
   if (t.outcome === 'discarded') return 'discarded by the person, not in the project';
   if (t.outcome === 'pending') return 'on the working copy you are in now, not applied yet';
@@ -391,6 +409,7 @@ export function createConversations(homeDir: string) {
             folder: c.folder ?? null,
             pinned: c.pinned === true,
             ...(c.limited?.at ? { waitsUntil: c.limited.at } : {}),
+            ...(c.pull ? { pull: { number: c.pull.number, state: c.pull.state } } : {}),
           };
         } catch {
           return null;

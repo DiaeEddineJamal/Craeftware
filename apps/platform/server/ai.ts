@@ -964,8 +964,16 @@ export function createAi(
    * made through a temporary index, so the person's own index, branch and files are never touched:
    * what git would commit with `add -A` (so not what .gitignore leaves out), without any .env.
    */
-  function worktreeOf(root: string, id: string, ignore: string, patterns: string[], dir: string): string | null {
-    const now = snapshotOf(root, id, ignore, patterns);
+  function worktreeOf(
+    root: string,
+    id: string,
+    ignore: string,
+    patterns: string[],
+    dir: string,
+    /** A commit to start from instead of the project as it is (D185): a pull request's last one. */
+    start?: string,
+  ): string | null {
+    const now = snapshotOf(root, id, ignore, patterns, start);
     if (!now) return null;
     fs.mkdirSync(worktreeRoot, { recursive: true });
     const git = (...args: string[]) => spawnSync('git', ['worktree', ...args], { cwd: root, windowsHide: true });
@@ -986,6 +994,7 @@ export function createAi(
     id: string,
     ignore: string,
     patterns: string[],
+    start?: string,
   ): { commit: string; tree: string; head: string } | null {
     const git = (args: string[], extra: NodeJS.ProcessEnv = {}) =>
       spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ...extra } });
@@ -995,16 +1004,19 @@ export function createAi(
     const index = path.join(os.tmpdir(), `frescokit-index-${id}`);
     const who = { GIT_INDEX_FILE: index, ...PLATFORM };
     try {
-      const head = git(['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.trim();
+      const head = start ?? git(['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.trim();
       if (head && git(['read-tree', head], who).status !== 0) return null;
       // what a copy leaves out stays out of the snapshot too, before anything is written to the repository:
       // installs and builds (heavy environments too in a project from scratch, D126) and every .env
       const skip = [...SKIP, ...(isTemplate(root) ? [] : [...SCRATCH_SKIP])].filter((p) => p !== '.git');
       const out = [...skip.map((p) => `:(exclude,glob)**/${p}/**`), ':(exclude,glob)**/.env'];
       // the project's own list (D135) is read like a .gitignore: added to what git leaves out
-      if (git(['-c', `core.excludesFile=${ignore}`, 'add', '-A', '--', '.', ...out], who).status !== 0) return null;
+      if (!start && git(['-c', `core.excludesFile=${ignore}`, 'add', '-A', '--', '.', ...out], who).status !== 0)
+        return null;
       // secrets and installs stay out, as they stay out of a copy
-      git(['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--', ...[...SKIP].filter((p) => p !== '.git')], who);
+      // (forced: git asks before it leaves out a version that is neither the folder's nor the branch's)
+      const leave = ['rm', '-r', '--cached', '--force', '--quiet', '--ignore-unmatch', '--'];
+      if (git([...leave, ...[...SKIP].filter((p) => p !== '.git')], who).status !== 0) return null;
       // files the project's list names stay out even when they are tracked (D135)
       if (patterns.length) {
         const list = `${index}.list`;
@@ -1014,13 +1026,13 @@ export function createAi(
             .stdout.split('\0')
             .filter(Boolean);
           for (let i = 0; i < named.length; i += 200)
-            git(['rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...named.slice(i, i + 200)], who);
+            if (git([...leave, ...named.slice(i, i + 200)], who).status !== 0) return null;
         } finally {
           fs.rmSync(list, { force: true });
         }
       }
       const envs = git(['ls-files', '-z', '--cached', '--', '.env', '*/.env'], who).stdout.split('\0').filter(Boolean);
-      if (envs.length) git(['rm', '--cached', '--quiet', '--', ...envs], who);
+      if (envs.length && git([...leave, ...envs], who).status !== 0) return null;
       const tree = git(['write-tree'], who);
       if (tree.status !== 0) return null;
       const commit = git(['commit-tree', tree.stdout.trim(), ...(head ? ['-p', head] : []), '-m', START], who);
@@ -1041,10 +1053,13 @@ export function createAi(
     id: string,
     patterns: string[] = [],
     name?: string,
+    start?: string,
   ): { copy: string; worktree: boolean; ignore: string; base?: string } {
     const ignore = ignoreFile(root, id, patterns);
     const dir = copyFolder(id, name);
-    const tree = worktreeOf(root, id, ignore, patterns, dir);
+    const tree = worktreeOf(root, id, ignore, patterns, dir, start);
+    // never the project's own files in its place
+    if (!tree && start) throw new AiError(409, 'gh_copy');
     const copy = tree ?? copyProject(root, ignore, dir);
     const noted = spawnSync('git', ['write-tree'], { cwd: copy, encoding: 'utf8', windowsHide: true });
     const base = noted.status === 0 ? noted.stdout.trim() : undefined;
@@ -1436,6 +1451,8 @@ export function createAi(
     allowedCommands: string[] = [],
     /** Kept to be resumed (D141), and the one to resume. */
     session: { resume?: string } | null = null,
+    /** Its folder is a branch others can write to (D185): what configures a CLI there, hooks too, is not read. */
+    foreign = false,
   ): string[] {
     // the person's claude.ai connectors (D116): loaded only when one is switched on, through tool search
     // (all of them at once would fill the context), the chosen ones allowed and the others kept off
@@ -1486,7 +1503,7 @@ export function createAi(
           ].join(','),
           '--setting-sources',
           // a claude.ai connector needs none of the person's own setup (D184)
-          skill ? 'user,project,local' : 'project,local',
+          [...(skill ? ['user'] : []), ...(foreign ? [] : ['project', 'local'])].join(','),
           '--allowedTools',
           [
             web
@@ -1811,6 +1828,10 @@ export function createAi(
         vars?: Record<string, string>;
         /** What this run alone changed in the copy (D158), when it ends, however it ends. */
         changed?: (diff: TurnDiff) => void;
+        /** Its copy is a branch others can write to (D185). */
+        foreign?: boolean;
+        /** The commit a new copy starts from (D185): a pull request's, not the project as it is. */
+        start?: string;
         /** The commands Claude Code may run by itself (D136); Codex's are on or off. */
         allowedCommands?: string[];
         /** A project from scratch's dev server (D135): the AI is told where it runs. */
@@ -1838,7 +1859,13 @@ export function createAi(
       const fresh = (): Run => {
         const id = crypto.randomBytes(8).toString('hex');
         try {
-          return { id, root, ...workingCopy(root, id, opts.exclude, opts.folder), child: null, changes: null };
+          return {
+            id,
+            root,
+            ...workingCopy(root, id, opts.exclude, opts.folder, opts.start),
+            child: null,
+            changes: null,
+          };
         } catch (e) {
           // no copy could be made: the conversation and the slot are free again
           busy.delete(lane);
@@ -1934,6 +1961,7 @@ export function createAi(
                 cli === 'claude' ? opts.account : undefined,
                 cli === 'claude' ? opts.allowedCommands : undefined,
                 opts.session ? { resume: resumed?.id } : null,
+                opts.foreign,
               ),
               run.copy,
               { ...opts.vars, ...mcp.codex?.env },
@@ -2183,12 +2211,14 @@ export function createAi(
       id: string,
       patterns: string[] = [],
       settled: string[] = [],
+      /** The commit it goes to (D185), for a copy of a pull request; the project as it is otherwise. */
+      to?: string,
     ): Promise<{ clashes: string[]; stuck?: undefined } | { stuck: string }> {
-      const run = runs.get(id);
+      const run = runOf(id);
       if (!run?.worktree || !run.base) return { stuck: 'it is a plain copy, not a git worktree' };
       await run.starting;
       const { root, copy, base: from } = run;
-      const now = snapshotOf(root, `${id}-now`, run.ignore, patterns);
+      const now = snapshotOf(root, `${id}-now`, run.ignore, patterns, to);
       if (!now) return { stuck: "git could not read the project's files" };
       const index = path.join(os.tmpdir(), `frescokit-follow-${id}`);
       const git = (args: string[], input?: string | Buffer, other = false) => {
@@ -2350,6 +2380,17 @@ export function createAi(
       } finally {
         run.changes = null;
         fs.rmSync(index, { force: true, maxRetries: 3 });
+      }
+    },
+
+    /** What a copy of a commit would hold, as a git tree (D185): without what stays out of every copy. */
+    treeAt: (root: string, patterns: string[], commit: string): string | null => {
+      const id = `tree-${crypto.randomBytes(6).toString('hex')}`;
+      const ignore = ignoreFile(root, id, patterns);
+      try {
+        return snapshotOf(root, id, ignore, patterns, commit)?.tree ?? null;
+      } finally {
+        fs.rmSync(ignore, { force: true });
       }
     },
 

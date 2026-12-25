@@ -129,6 +129,18 @@ describe('the tree', () => {
     expect(row('In docs').getAttribute('aria-level')).toBe('3');
   });
 
+  it('shows which conversations have a pull request, how it stands, and what waits for review (D185)', async () => {
+    convs[A] = [
+      { id: 'c00000000001', title: 'Open one', updatedAt: at(3), pull: { number: 7, state: 'open' }, review: true },
+      { id: 'c00000000002', title: 'Merged one', updatedAt: at(2), pull: { number: 8, state: 'merged' } },
+      { id: 'c00000000003', title: 'Loose', updatedAt: at(1) },
+    ];
+    await tree();
+    expect(within(row('Open one')).getByRole('img', { name: /^Pull request 7, open · / })).toBeTruthy();
+    expect(within(row('Merged one')).getByRole('img', { name: 'Pull request 8, merged' })).toBeTruthy();
+    expect(within(row('Loose')).queryByRole('img', { name: /Pull request/ })).toBeNull();
+  });
+
   it('rolls back a conversation dropped into another project, saying why', async () => {
     await tree();
     fireEvent.click(row('Beta'));
