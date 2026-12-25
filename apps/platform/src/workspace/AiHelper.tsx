@@ -63,6 +63,7 @@ import {
 import { CLI_LABEL, LiveTurn, SavedTurn, usageText, watchTurn, type Steered, type Turn } from './Thread';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
+import { AgainNote, type Origin } from './Again';
 import { ArchivedNote } from './Archived';
 import { AuditButton, AuditCard, FindingCard, useAudit, whereOf, type Audit } from './Audit';
 import { PlanBar } from './PlanBar';
@@ -117,6 +118,8 @@ type Conversation = {
   run: string | null;
   /** Put away then (D188). */
   archived?: string;
+  /** The conversation it was started again from (D190). */
+  again?: Origin;
   /** What another AI found in the changes that wait (D189), and whether one is reading them. */
   audit?: Audit;
   auditing?: boolean;
@@ -1368,6 +1371,7 @@ export function Session({
             })}
           </MessageMarker>
         ) : null}
+        {c?.again ? <AgainNote projectId={projectId} from={c.again} /> : null}
         {saved.map((x) => (
           <SavedTurn
             key={x.id}

@@ -6,6 +6,7 @@
  * - carry this launch's token (given once in the address printed at start, then an httpOnly cookie).
  * It only touches the projects in its list, and never writes in their core (later routes).
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1682,6 +1683,7 @@ export function createPlatform({
     const carries = onPull(c);
     return {
       ...shown,
+      turns: c.turns.map(({ state: _state, ...t }) => t),
       ...(pull
         ? {
             pull: {
@@ -1881,6 +1883,59 @@ export function createPlatform({
       })) as NonNullable<Turn['attached']>;
     return { files, attached };
   };
+  /**
+   * Start again from here (D190): a new conversation that knows this one up to a message, with the files as they
+   * were then; `before`: up to what came before the person's message, which goes back in the box. Once those files
+   * are gone, the project as it is, only when the person said so (`now`). This conversation is not touched.
+   */
+  api.post('/projects/:id/conversations/:cid/again', async (req, res) => {
+    const pid = req.params.id!;
+    projectRoot(pid);
+    const c = conversations.get(pid, req.params.cid!);
+    const i = c.turns.findIndex((t) => t.id === req.body?.turn);
+    if (i < 0) throw new PlatformError(404, 'again_unknown');
+    const before = req.body?.before === true;
+    if (!before && c.turns[i]!.outcome === 'working') throw new AiError(409, 'ai_busy');
+    const turns = c.turns.slice(0, before ? i : i + 1);
+    const state = turns.findLast((t) => t.state)?.state;
+    const there = state && ai.copyOf(state.run) ? state : undefined;
+    // whether the project is not as it was then: work it never got, or got since
+    const last = turns.at(-1);
+    const moved =
+      !!last?.files.some((f) => last.undone || !last.applied?.includes(f.path)) ||
+      c.turns.slice(turns.length).some((t) => t.applied?.length && !t.undone);
+    const id = crypto.randomBytes(6).toString('hex');
+    const mine = there && there.tree !== there.base;
+    const run = mine
+      ? await ai.fork(
+          there,
+          id,
+          turns.flatMap((t) => (t.state?.run === there.run ? [t.state] : [])),
+        )
+      : null;
+    if (moved && !run && req.body?.now !== true) throw new PlatformError(409, 'again_files');
+    const made = conversations.branch(pid, c.id, turns, {
+      ...{ id, run },
+      again: { cid: c.id, title: c.title, turn: c.turns[i]!.id, files: run || !moved ? 'then' : 'now' },
+    });
+    conversations.amend(pid, id, (x) => {
+      for (const t of x.turns) {
+        // the other moments of that copy are in this one too
+        if (t.state && run && t.state.run === there!.run) t.state.run = run;
+        else delete t.state;
+        if (run) continue;
+        if (t.outcome === 'pending' && t.files.length) t.outcome = 'discarded';
+        t.kept = false;
+      }
+    });
+    for (const t of turns) {
+      const own = turnFile(pid, c.id, t.id);
+      if (!t.changed || !fs.existsSync(own)) continue;
+      fs.mkdirSync(turnsDir(pid, id), { recursive: true });
+      fs.copyFileSync(own, turnFile(pid, id, t.id));
+    }
+    res.json({ id: made.id });
+  });
   /** A turn's own diff (D158), beside the conversations; it goes with its conversation. */
   const turnsDir = (pid: string, cid: string) => path.join(home.dir, 'turns', pid, cid);
   const turnFile = (pid: string, cid: string, turn: string) => {
@@ -2177,6 +2232,8 @@ export function createPlatform({
               fs.writeFileSync(file, diff.length > MAX_DIFF ? diff.slice(0, diff.lastIndexOf('\n', MAX_DIFF)) : diff);
               note((c) => void Object.assign(c.turns.find((x) => x.id === turn.id) ?? {}, { changed: count }));
             },
+            // the files as they are now, to start again from here one day (D190)
+            left: (state) => note((c) => void Object.assign(c.turns.find((x) => x.id === turn.id) ?? {}, { state })),
           });
           runFrom = r.run;
           result = r;

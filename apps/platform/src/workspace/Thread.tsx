@@ -48,6 +48,7 @@ import { toast } from '@frescokit/ui/toast';
 import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { AgainButton } from './Again';
 import { SentFiles, type SentFile } from './Attachments';
 import { modelName, type CliName } from './Choices';
 import { ImageViewer, type ViewedImage } from './ImageViewer';
@@ -662,11 +663,14 @@ function Request({
   attached,
   steered,
   projectId,
+  again,
 }: {
   prompt: string;
   attached?: SentFile[];
   steered: Steered[];
   projectId: string;
+  /** Beside the message: start again from before it (D190). */
+  again?: ReactNode;
 }) {
   const { t } = useI18n();
   return (
@@ -693,6 +697,7 @@ function Request({
             </Fragment>
           );
         })}
+        {again}
       </MessageContent>
     </Message>
   );
@@ -844,9 +849,15 @@ export function SavedTurn({
       tabIndex={-1}
       // reached from a search (D155): tinted for a moment
       data-found={found || undefined}
-      className="min-w-0 scroll-mt-6 rounded-xl outline-none transition-shadow duration-200 motion-reduce:transition-none data-found:bg-primary/5 data-found:shadow-[0_0_0_10px_color-mix(in_oklab,var(--primary)_5%,transparent)]"
+      className="min-w-0 group/turn scroll-mt-6 rounded-xl outline-none transition-shadow duration-200 motion-reduce:transition-none data-found:bg-primary/5 data-found:shadow-[0_0_0_10px_color-mix(in_oklab,var(--primary)_5%,transparent)]"
     >
-      <Request prompt={turn.prompt} attached={turn.attached} steered={turn.steered ?? []} projectId={projectId} />
+      <Request
+        prompt={turn.prompt}
+        attached={turn.attached}
+        steered={turn.steered ?? []}
+        projectId={projectId}
+        again={cid && turn.outcome !== 'working' ? <AgainButton {...{ projectId, cid, turn }} before /> : null}
+      />
       <Answer cli={turn.cli} model={turn.model} at={turn.at}>
         <Steps steps={stepsOf(turn.actions)} />
         {turn.todos?.length ? <Todos items={turn.todos} open={false} /> : null}
@@ -885,6 +896,7 @@ export function SavedTurn({
               </span>
             </>
           ) : null}
+          {cid && settled ? <AgainButton {...{ projectId, cid, turn }} /> : null}
         </MessageFooter>
       </Answer>
     </MessageGroup>

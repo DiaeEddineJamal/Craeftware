@@ -380,6 +380,8 @@ type Exec = { file: string; shell: boolean };
  * it was given (a hash; empty once the CLI compacted them away), and what it had used by then.
  */
 export type SessionState = { id: string; run: string; folder: string; rules: string; totals?: Totals };
+/** A copy's files at one moment (D190), and those it started from: two git trees, there as long as the copy is. */
+export type CopyState = { run: string; tree: string; base: string };
 /** What a whole session has used, as the CLIs report it on resume: a turn's own use is the difference. */
 type Totals = { input?: number; output?: number; cost?: number; models?: Record<string, number> };
 
@@ -683,6 +685,8 @@ export function createAi(
     ignore: string;
     /** Its setup command failed here: the next turn in this copy runs it again (D135). */
     setupFailed?: boolean;
+    /** Made from another copy (D190), with what an AI did there: not set up yet. */
+    bare?: boolean;
     /** Tracked files the setup command changed, with their content then (null: removed): not the AI's. */
     touched?: Map<string, string | null>;
     /** Stops the setup command while it runs (Stop, D135). */
@@ -696,7 +700,7 @@ export function createAi(
   };
   const runs = new Map<string, Run>();
   /** A run as it is kept on disk (D138), so its copy is found again after a restart. */
-  type SavedRun = Pick<Run, 'id' | 'root' | 'copy' | 'worktree' | 'ignore' | 'setupFailed' | 'base'> & {
+  type SavedRun = Pick<Run, 'id' | 'root' | 'copy' | 'worktree' | 'ignore' | 'setupFailed' | 'bare' | 'base'> & {
     touched?: [string, string | null][];
     /** At work when this was written, by this platform; `child`: its CLI, and what its command line holds. */
     working: boolean;
@@ -759,9 +763,9 @@ export function createAi(
   const recordFile = (id: string) => path.join(runsRoot!, `${id}.json`);
   const saveRun = (run: Run, extra: Pick<SavedRun, 'working' | 'child' | 'temp'>) => {
     if (!runsRoot) return;
-    const { id, root, copy, worktree, ignore, setupFailed, base } = run;
+    const { id, root, copy, worktree, ignore, setupFailed, bare, base } = run;
     const saved: SavedRun = {
-      ...{ id, root, copy, worktree, ignore, setupFailed, base },
+      ...{ id, root, copy, worktree, ignore, setupFailed, bare, base },
       ...(run.touched ? { touched: [...run.touched] } : {}),
       pid: process.pid,
       ...extra,
@@ -822,7 +826,7 @@ export function createAi(
     }
     const run: Run = {
       ...{ id, root: r.root, copy: r.copy, worktree: r.worktree, ignore: r.ignore, setupFailed: r.setupFailed },
-      base: r.base,
+      ...{ base: r.base, bare: r.bare },
       ...(r.touched ? { touched: new Map(r.touched) } : {}),
       child: null,
       changes: null,
@@ -956,6 +960,8 @@ export function createAi(
     // a state for the turn ("Setting up the working copy…"), never something the AI said
     log(`setup ${JSON.stringify({ command })}`);
     const limit = Number(env.FRESCOKIT_SETUP_MS) || SETUP_LIMIT;
+    // what an AI did in the copy this one was made from (D190) is not the setup's
+    const mine = run.bare ? marks(run).map((x) => x.slice(3)) : [];
     const r = await runCommand(command, run.copy, {
       // the project's own code: the platform's environment, with the project's variables (D136)
       env: { ...envNow(), ...vars },
@@ -973,8 +979,9 @@ export function createAi(
       });
     }
     run.setupFailed = false;
-    run.touched = new Map();
-    leaveOut(run, 'the setup command');
+    if (!run.bare) run.touched = new Map();
+    run.bare = false;
+    leaveOut(run, 'the setup command', mine);
   }
 
   /** What git shows as changed in a run's copy: its status and its path. */
@@ -1394,6 +1401,13 @@ export function createAi(
       fs.rmSync(index, { force: true });
     }
   }
+  /**
+   * Trees git would clean up one day, kept by references of the copy alone (D190): they are in no list of the
+   * project's branches or tags, and go with the copy.
+   */
+  const keepTrees = async (run: Run, trees: string[]) => {
+    for (const t of trees) await gitIn(run, ['update-ref', `refs/worktree/sinopis/${t}`, t]);
+  };
   async function betweenTrees(run: Run, from: string, to: string | null): Promise<TurnDiff | null> {
     if (!to || from === to) return null;
     const how = ['--no-color', '--no-renames', '--numstat', '--patch'];
@@ -1986,6 +2000,8 @@ export function createAi(
         vars?: Record<string, string>;
         /** What this run alone changed in the copy (D158), when it ends, however it ends. */
         changed?: (diff: TurnDiff) => void;
+        /** The files as it left them (D190), kept as long as the copy is. */
+        left?: (at: CopyState) => void;
         /** Its copy is a branch others can write to (D185). */
         foreign?: boolean;
         /** The commit a new copy starts from (D185): a pull request's, not the project as it is. */
@@ -2054,7 +2070,7 @@ export function createAi(
         const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
         mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
-        if (opts.setup && (!carried || run.setupFailed)) await setUp(run, opts.setup, log, opts.vars);
+        if (opts.setup && (!carried || run.setupFailed || run.bare)) await setUp(run, opts.setup, log, opts.vars);
         const commands = opts.commands === true;
         const rules =
           rulesFor(commands, template) +
@@ -2369,9 +2385,13 @@ export function createAi(
         rest();
         try {
           await run.starting;
-          const diff =
-            run.before && fs.existsSync(run.copy) ? await betweenTrees(run, run.before, await treeOf(run)) : null;
+          const tree = run.before && fs.existsSync(run.copy) ? await treeOf(run) : null;
+          const diff = tree ? await betweenTrees(run, run.before!, tree) : null;
           if (diff) opts.changed?.(diff);
+          if (tree && run.base && runs.has(run.id)) {
+            await keepTrees(run, [tree, run.base]);
+            opts.left?.({ run: run.id, tree, base: run.base });
+          }
         } catch {
           // only a view of the turn: the review has the changes
         }
@@ -2567,6 +2587,62 @@ export function createAi(
       } finally {
         run.changes = null;
         fs.rmSync(index, { force: true, maxRetries: 3 });
+      }
+    },
+
+    /**
+     * Another copy, with the files one had at some moment (D190): what the AI had done by then is its changes, against
+     * the same start. `keep`: the other moments it takes along. The first copy is only read. Null when that moment is
+     * not there any more.
+     */
+    async fork(from: CopyState, folder: string, keep: CopyState[] = []): Promise<string | null> {
+      const source = runOf(from.run);
+      if (!source || !fs.existsSync(source.copy)) return null;
+      const id = crypto.randomBytes(8).toString('hex');
+      const ignore = path.join(path.dirname(source.ignore), path.basename(source.ignore).replace(source.id, id));
+      const run: Run = {
+        ...{ id, root: source.root, copy: copyFolder(id, folder), worktree: source.worktree, ignore },
+        ...{ base: from.base, bare: true, child: null, changes: null },
+        ...(source.touched ? { touched: new Map(source.touched) } : {}),
+      };
+      const git = (cwd: string, args: string[]) => promisify(execFile)('git', args, { cwd, windowsHide: true });
+      try {
+        for (const t of [from.tree, from.base]) await git(source.copy, ['cat-file', '-e', `${t}^{tree}`]);
+      } catch {
+        return null;
+      }
+      try {
+        fs.copyFileSync(source.ignore, ignore);
+        if (source.worktree) {
+          const at = await git(source.copy, ['rev-parse', 'HEAD']);
+          const who = { ...process.env, ...PLATFORM };
+          const made = await promisify(execFile)(
+            'git',
+            ['commit-tree', from.base, '-p', at.stdout.trim(), '-m', START],
+            { cwd: source.copy, windowsHide: true, env: who },
+          );
+          fs.mkdirSync(worktreeRoot, { recursive: true });
+          await git(source.root, ['worktree', 'prune']);
+          await git(source.root, [
+            ...['worktree', 'add', '--detach', '--no-checkout', '--quiet'],
+            ...[run.copy, made.stdout.trim()],
+          ]);
+        } else {
+          fs.mkdirSync(run.copy, { recursive: true });
+          fs.cpSync(path.join(source.copy, '.git'), path.join(run.copy, '.git'), { recursive: true });
+        }
+        // its files as they were, then the start they are compared with
+        await git(run.copy, ['read-tree', from.tree]);
+        await git(run.copy, ['checkout-index', '--all', '--force']);
+        await git(run.copy, ['read-tree', from.base]);
+        await keepTrees(run, [...new Set([from, ...keep].flatMap((x) => [x.tree, x.base]))]);
+        runs.set(id, run);
+        saveRun(run, { working: false });
+        return id;
+      } catch (e) {
+        runs.set(id, run);
+        discard(id);
+        throw e;
       }
     },
 

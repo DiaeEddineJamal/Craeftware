@@ -1875,6 +1875,39 @@ export const messages = {
     en: 'This file can’t be shown here (binary or too large).',
     ar: 'لا يمكن عرض هذا الملف هنا (ثنائي أو كبير جدًا).',
   },
+  // start again from a message (D190)
+  again_here: { fr: 'Repartir d’ici', en: 'Start again from here', ar: 'البدء من جديد من هنا' },
+  again_before: {
+    fr: 'Repartir d’avant ce message, pour l’écrire autrement',
+    en: 'Start again before this message, to write it differently',
+    ar: 'البدء من جديد قبل هذه الرسالة لكتابتها بشكل آخر',
+  },
+  again_gone_title: {
+    fr: 'Les fichiers de ce moment-là ne sont plus là',
+    en: 'The files of that moment are gone',
+    ar: 'ملفات تلك اللحظة لم تعد موجودة',
+  },
+  again_gone: {
+    fr: 'Les changements ont été appliqués ou abandonnés depuis. La nouvelle conversation saura tout ce qui a été dit jusque-là, mais partira du projet tel qu’il est maintenant.',
+    en: 'The changes were applied or discarded since. The new conversation will know everything said up to there, but starts from the project as it is now.',
+    ar: 'طُبِّقت التغييرات أو أُلغيت منذ ذلك الحين. ستعرف المحادثة الجديدة كل ما قيل حتى تلك النقطة، لكنها تبدأ من المشروع كما هو الآن.',
+  },
+  again_now: {
+    fr: 'Partir du projet actuel',
+    en: 'Start from the project as it is',
+    ar: 'البدء من المشروع كما هو',
+  },
+  again_from: { fr: 'Repartie de', en: 'Started again from', ar: 'بدأت من جديد من' },
+  again_from_now: {
+    fr: 'avec le projet tel qu’il était à ce moment-là, pas les fichiers du message',
+    en: 'with the project as it was when it opened, not that message’s files',
+    ar: 'بالمشروع كما كان عند فتحها، لا بملفات تلك الرسالة',
+  },
+  error_again_unknown: {
+    fr: 'Ce message n’est plus dans la conversation.',
+    en: 'This message is not in the conversation any more.',
+    ar: 'لم تعد هذه الرسالة في المحادثة.',
+  },
   // a plan before the work (D189)
   plan_first: { fr: 'Un plan d’abord', en: 'Plan first', ar: 'خطة أولًا' },
   plan_label: { fr: 'Plan', en: 'Plan', ar: 'خطة' },

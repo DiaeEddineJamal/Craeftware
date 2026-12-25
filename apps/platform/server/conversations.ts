@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { type KnownMemory, memoryLines } from './memory.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Change, CliName, SessionState } from './ai.js';
+import type { Change, CliName, CopyState, SessionState } from './ai.js';
 import { replaceFile } from './replace.js';
 import { nextIn, type Next } from './harness.js';
 import type { Solved } from './pull-merge.js';
@@ -62,6 +62,8 @@ export type Turn = {
   undone?: boolean;
   /** It answered with a plan and changed nothing (D189); `approved`: the person's word came, and to whom. */
   plan?: { approved?: CliName };
+  /** The files as it left them, to start again from there (D190). */
+  state?: CopyState;
   /** What this turn alone changed (D158), counted; the diff is a file beside the conversations. */
   changed?: { files: number; added: number; removed: number };
   /** It failed on its AI's usage limit (D154). */
@@ -110,6 +112,8 @@ export type Conversation = {
   applies?: { id: string; files: string[]; commit?: { hash: string; files: string[] } }[];
   /** Its pull request (D179), as last seen; `tidy`: what it left behind was dealt with (D185). */
   pull?: SavedPull & { tidy?: boolean };
+  /** The conversation it was started again from, at which of its messages (D190), and whose files it began with. */
+  again?: { cid: string; title: string; turn: string; files: 'then' | 'now' };
   /** The issue or the pull request it was started from (D185). */
   from?: From;
   /** What was handed to the AI of its reviews (D183), by their keys. */
@@ -539,6 +543,32 @@ export function createConversations(homeDir: string) {
         projectId,
         all.filter((x) => x.id !== id),
       );
+    },
+
+    /**
+     * Another conversation that knows what this one said up to a message (D190), which stays as it is. What belongs
+     * to this one alone is not taken: its AIs' sessions, its Applies, its pull request, unless it carries it on.
+     */
+    branch(projectId: string, id: string, turns: Turn[], more: Partial<Conversation>): Conversation {
+      const c = get(projectId, id);
+      const bare = c.title.replace(/ \(\d+\)$/, '');
+      const taken = new Set(list(projectId).map((x) => x.title));
+      let n = 2;
+      while (taken.has(`${bare} (${n})`)) n++;
+      const at = now();
+      return write(projectId, {
+        id: crypto.randomBytes(6).toString('hex'),
+        title: bare ? `${bare.slice(0, MAX_TITLE - 6)} (${n})` : '',
+        ...{ createdAt: at, updatedAt: at, run: null },
+        turns: structuredClone(turns),
+        ...(c.folder ? { folder: c.folder } : {}),
+        // compacted before that message: the summary goes along, with the turns after it
+        ...(c.summary && (c.summaryUpTo ?? 0) <= turns.length
+          ? { summary: c.summary, summaryUpTo: c.summaryUpTo, compactedAt: c.compactedAt }
+          : {}),
+        ...(onPull(c) ? { from: c.from, pull: { ...c.pull!, own: {} } } : {}),
+        ...more,
+      });
     },
 
     remove(projectId: string, id: string): Conversation {
