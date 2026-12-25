@@ -7,7 +7,15 @@
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
  */
-import { Brain, Browsers, ChatCircle, NotePencil, SidebarSimple, TerminalWindow } from '@phosphor-icons/react';
+import {
+  ArrowLeft,
+  Brain,
+  Browsers,
+  ChatCircle,
+  NotePencil,
+  SidebarSimple,
+  TerminalWindow,
+} from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageMarker, MessageScroller } from '@frescokit/ui/agents/message';
@@ -1024,11 +1032,13 @@ export function Session({
         {conflictDialog}
         {secretDialog}
         {version.dialog}
-        <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
-          <Button variant="ghost" size="sm" onClick={() => setReviewing(false)}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b px-6 py-3">
+          <Button variant="ghost" size="sm" className="-ms-2" onClick={() => setReviewing(false)}>
+            <ArrowLeft className="rtl:-scale-x-100" />
             {t('ai_back_to_conv')}
           </Button>
-          <div className="min-w-0 flex-1">
+          {/* a row of its own when the panel beside leaves too little (D187) */}
+          <div className="min-w-0 flex-[1_1_18rem]">
             <h2 className="font-medium">{t('ai_review')}</h2>
             <p className="text-sm text-muted-foreground">
               {carried ? t('gh_review_lead', { n: carried.number }) : t('ai_review_lead')}
@@ -1060,7 +1070,7 @@ export function Session({
           <ChecksBar projectId={projectId} cid={cid} command={forge.effective.checkCommand} />
         ) : null}
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-80 md:overflow-y-auto md:border-e md:border-b-0">
+          <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-[min(20rem,38%)] md:overflow-y-auto md:border-e md:border-b-0">
             {review.changes.map((x) => (
               <li key={x.path} className={cn('grid gap-1 rounded-lg px-2 py-2', file === x.path && 'bg-accent')}>
                 <div className="flex items-center gap-2">
@@ -1250,7 +1260,9 @@ export function Session({
         {review && !live && review.changes.length ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
             <p className="min-w-0 flex-1 text-sm">
-              {review.changes.length ? t('ai_changes_ready', { n: review.changes.length }) : t('ai_no_changes')}
+              {review.changes.length
+                ? t(carried ? 'ai_changes_ready_pull' : 'ai_changes_ready', { n: review.changes.length })
+                : t('ai_no_changes')}
               <span className="block text-xs text-muted-foreground">{t('ai_followup_hint')}</span>
             </p>
             {review.changes.length ? (
@@ -1411,14 +1423,17 @@ export function Session({
           }
         />
         <SignInHint />
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <div className="@container mt-2 flex items-center justify-center gap-x-3">
           {c && c.turns.length ? (
-            <p className="flex items-center gap-1.5 text-xs text-foreground-subtle">
-              <ChatCircle aria-hidden className="size-3.5" />
-              {t('ai_shared_context')}
+            <p className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-foreground-subtle">
+              {/* on one line always, so the box above does not move (D187) */}
+              <ChatCircle aria-hidden className="size-3.5 shrink-0 @max-xl:hidden" />
+              <span className="@max-xl:hidden">{t('ai_shared_context')}</span>
               {total ? (
                 <>
-                  <span aria-hidden>·</span>
+                  <span aria-hidden className="@max-xl:hidden">
+                    ·
+                  </span>
                   <span className="font-mono" title={byModel}>
                     {usageText(total, locale)}
                   </span>

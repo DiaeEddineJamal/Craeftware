@@ -308,7 +308,7 @@ export function FileDiff({
               // FrescoKit: a scrolling region the keyboard can reach (axe: scrollable-region-focusable)
               tabIndex={0}
               dir="ltr"
-              className="overflow-auto py-1 outline-none [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="overflow-auto py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               style={{ maxHeight }}
             >
               <div className="min-w-max font-mono text-xs leading-5">

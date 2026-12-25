@@ -16,7 +16,7 @@ import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import type { CliName } from '@/workspace/Choices';
 import { ProviderIcon } from '@/workspace/ProviderIcons';
-import { useLimits } from '@/workspace/Usage';
+import { restarted, useLimits } from '@/workspace/Usage';
 
 type Report = {
   from: string;
@@ -228,7 +228,8 @@ function Limits() {
           ) : null}
           {(limits.data?.[c]?.windows ?? []).map((w) => {
             const remaining = Math.max(0, 1 - w.used);
-            const reset = left(w.resetsAt);
+            const over = restarted(w, now);
+            const reset = over ? null : left(w.resetsAt);
             return (
               <div
                 key={w.name}
@@ -237,15 +238,17 @@ function Limits() {
                 <div className="grid">
                   <span className="text-xs text-muted-foreground">{name(w.name)}</span>
                   <span className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-2xl font-medium tabular-nums">{pct.format(remaining)}</span>
-                    <span className="text-xs text-muted-foreground">{t('usage_left')}</span>
+                    <span className="font-mono text-2xl font-medium tabular-nums">
+                      {over ? '—' : pct.format(remaining)}
+                    </span>
+                    {over ? null : <span className="text-xs text-muted-foreground">{t('usage_left')}</span>}
                   </span>
                 </div>
                 <div className="relative h-8 overflow-hidden rounded-md bg-muted/60">
                   <div
                     className="h-full rounded-md transition-[width] duration-300"
                     style={{
-                      width: `${remaining * 100}%`,
+                      width: `${over ? 0 : remaining * 100}%`,
                       background: `color-mix(in oklab, ${COLOUR[c]} 45%, transparent)`,
                     }}
                   />

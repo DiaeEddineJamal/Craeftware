@@ -270,6 +270,8 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
 
   return {
     access,
+    /** The same as found a moment ago, to show what would be done: `access` is asked before anything is. */
+    again,
     reader,
     viewer,
     /** A question to GitHub's GraphQL; what it could answer, though it refused a part. */
@@ -287,15 +289,14 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
     async waysInto(a: Access, branch: string, number: number): Promise<{ ways: MergeWay[]; queue: boolean }> {
       const query = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
         pullRequest(number: $number) { isMergeQueueEnabled baseRef { refUpdateRule { requiresLinearHistory } } } } }`;
-      const g = await call(who(a), 'POST', 'graphql', {
-        query,
-        variables: { owner: a.repo.owner, name: a.repo.name, number },
-      });
+      const [g, r] = await Promise.all([
+        call(who(a), 'POST', 'graphql', { query, variables: { owner: a.repo.owner, name: a.repo.name, number } }),
+        call(who(a), 'GET', `${at(a)}/rules/branches/${encodeURIComponent(branch)}`),
+      ]);
       const p = g.data?.data?.repository?.pullRequest;
       // an older GitHub Enterprise does not know the question, and has none of it
       const old = g.data?.errors?.every?.((e: any) => /doesn't exist on type/.test(String(e?.message)));
       if (!p && !old) throw new AiError(502, 'pr_offline', { output: g.why });
-      const r = await call(who(a), 'GET', `${at(a)}/rules/branches/${encodeURIComponent(branch)}`);
       // 403: a plan without them; 404: an older GitHub
       const none = r.status === 404 || (r.status === 403 && !/rate limit/i.test(r.why));
       if (!r.ok && !none) throw new AiError(502, 'pr_offline', { output: r.why });

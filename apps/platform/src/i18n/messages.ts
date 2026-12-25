@@ -1324,6 +1324,13 @@ export const messages = {
     en: 'Not reported yet: they appear after a first request.',
     ar: 'لم تُبلَّغ بعد: تظهر بعد أول طلب.',
   },
+  // the CLIs say it when they are used: an old figure says how old, one past its reset is no longer known (D187)
+  ai_limit_restarted: {
+    fr: 'Reparti {when} : connu à la prochaine demande',
+    en: 'Reset {when}: known at the next request',
+    ar: 'أُعيد {when}: يُعرف عند الطلب التالي',
+  },
+  ai_limit_as_of: { fr: 'Relevé {when}', en: 'As of {when}', ar: 'حتى {when}' },
   ai_limit_session: { fr: 'Session (5 h)', en: 'Session (5 h)', ar: 'الجلسة (5 س)' },
   ai_limit_week: { fr: 'Semaine', en: 'Week', ar: 'الأسبوع' },
   ai_limit_other: { fr: 'Autre', en: 'Other', ar: 'أخرى' },
@@ -1486,6 +1493,15 @@ export const messages = {
   ai_act_searched: { fr: 'Cherché dans le projet', en: 'Searched the project', ar: 'بحث في المشروع' },
   ai_act_listed: { fr: 'Dossier listé', en: 'Listed a folder', ar: 'عرض مجلدًا' },
   ai_act_deleted: { fr: 'Supprimé', en: 'Deleted', ar: 'حذف' },
+  // Sinopis's own tools, done then at work (D187)
+  ai_own_pull: { fr: 'A mis le projet à jour', en: 'Pulled the project', ar: 'حدّث المشروع' },
+  ai_own_pull_now: { fr: 'Met le projet à jour', en: 'Pulling the project', ar: 'يحدّث المشروع' },
+  ai_own_run: { fr: 'A lancé le projet', en: 'Ran the project', ar: 'شغّل المشروع' },
+  ai_own_run_now: { fr: 'Lance le projet', en: 'Starting the project', ar: 'يشغّل المشروع' },
+  ai_own_browser: { fr: 'A utilisé le navigateur', en: 'Used the browser', ar: 'استخدم المتصفح' },
+  ai_own_browser_now: { fr: 'Utilise le navigateur', en: 'Using the browser', ar: 'يستخدم المتصفح' },
+  ai_own_ask: { fr: 'Vous a posé une question', en: 'Asked you a question', ar: 'طرح عليك سؤالًا' },
+  ai_own_ask_now: { fr: 'Attend votre réponse', en: 'Waiting for your answer', ar: 'ينتظر إجابتك' },
   ai_act_task: { fr: 'Sous-tâche', en: 'Sub-task', ar: 'مهمة فرعية' },
   ai_act_tool: { fr: 'Outil', en: 'Tool', ar: 'أداة' },
   ai_act_sum_read: {
@@ -2112,6 +2128,8 @@ export const messages = {
   ai_st_researching: { fr: 'Cherche', en: 'Researching', ar: 'يبحث' },
   ai_st_analyzing: { fr: 'Lit le projet', en: 'Reading the project', ar: 'يقرأ المشروع' },
   ai_st_writing: { fr: 'Écrit', en: 'Writing', ar: 'يكتب' },
+  ai_st_running: { fr: 'Exécute', en: 'Running', ar: 'ينفّذ' },
+  ai_st_using: { fr: 'Utilise', en: 'Using', ar: 'يستخدم' },
   ai_st_done: { fr: 'A travaillé {time}', en: 'Worked for {time}', ar: 'عمل لمدة {time}' },
   ai_st_done_short: { fr: 'Terminé', en: 'Done', ar: 'انتهى' },
   ai_st_error: { fr: 'Échec après {time}', en: 'Failed after {time}', ar: 'فشل بعد {time}' },
@@ -2143,6 +2161,12 @@ export const messages = {
     fr: '{n, plural, one {# fichier modifié sur la copie} other {# fichiers modifiés sur la copie}}. Rien n’a encore touché le projet.',
     en: '{n, plural, one {# file changed on the copy} other {# files changed on the copy}}. Nothing has reached the project yet.',
     ar: 'ملفات عُدّلت في النسخة: {n}. لم يصل شيء إلى المشروع بعد.',
+  },
+  // a conversation that carries on a pull request (D185): they go there
+  ai_changes_ready_pull: {
+    fr: '{n, plural, one {# fichier modifié sur la copie} other {# fichiers modifiés sur la copie}}. Rien n’a encore été envoyé à la pull request.',
+    en: '{n, plural, one {# file changed on the copy} other {# files changed on the copy}}. Nothing has been sent to the pull request yet.',
+    ar: 'ملفات عُدّلت في النسخة: {n}. لم يُرسل شيء إلى طلب الدمج بعد.',
   },
   ai_review_open: { fr: 'Relire les changements', en: 'Review the changes', ar: 'مراجعة التغييرات' },
   ai_model: { fr: 'IA : {name}', en: 'AI: {name}', ar: 'الذكاء الاصطناعي: {name}' },

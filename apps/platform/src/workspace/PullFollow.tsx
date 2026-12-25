@@ -147,8 +147,8 @@ export function PullCard({
       setAsking(null);
     }
   };
-  const hand = (what: What, words: string, disabled = false) => (
-    <Button size="sm" variant="outline" disabled={disabled || !!asking} onClick={() => void ask(what)}>
+  const hand = (what: What, words: string) => (
+    <Button size="sm" variant="outline" disabled={!!asking} onClick={() => void ask(what)}>
       {asking === what ? <Spinner size={14} /> : <Wrench />}
       {words}
     </Button>
@@ -269,7 +269,8 @@ export function PullCard({
         <Part
           icon={<ChatCircleText aria-hidden className="mt-1.5 size-4 shrink-0 text-muted-foreground" />}
           title={t('pf_remarks', { n: remarks.length })}
-          action={hand('remarks', t('pf_answer', { n: picked.length }), !picked.length)}
+          // nothing ticked, nothing to hand over
+          action={picked.length ? hand('remarks', t('pf_answer', { n: picked.length })) : null}
         >
           <ul className="grid gap-3">
             {shown.map((r) => (
@@ -290,23 +291,24 @@ export function PullCard({
       ) : null}
 
       {/* what ends it (D185); a clash or a base that moved on has its own line above */}
-      {f && (landing || (f.merge === 'clean' && !f.behind && !solved) || (f.pull.draft && f.merge !== 'conflict')) ? (
+      {/* the window stays until its cleaning is done, though the pull request is merged by then (D187) */}
+      {landing || (f && ((f.merge === 'clean' && !f.behind && !solved) || (f.pull.draft && f.merge !== 'conflict'))) ? (
         <Part
           icon={<GitMerge aria-hidden className="mt-1.5 size-4 shrink-0 text-muted-foreground" />}
           title={t(
-            f.pull.draft && !landing
+            f?.pull.draft && !landing
               ? 'pl_draft'
-              : f.blocked && !landing
+              : f?.blocked && !landing
                 ? 'pl_blocked'
-                : failed.length || running || f.review === 'changes'
+                : failed.length || running || f?.review === 'changes'
                   ? 'pl_can'
                   : 'pl_ready',
             { base: pull.base },
           )}
           action={
-            landing || (!f.pull.draft && !f.blocked) ? (
+            landing || (!f?.pull.draft && !f?.blocked) ? (
               <LandButton url={url} pull={pull} onOpen={setLanding} onDone={() => (onChanged(), void now.refetch())} />
-            ) : f.pull.draft ? (
+            ) : f?.pull.draft ? (
               <Button size="sm" variant="outline" disabled={readying} onClick={makeReady}>
                 {readying ? <Spinner size={14} /> : <CheckCircle />}
                 {t('pl_make_ready')}
@@ -315,7 +317,7 @@ export function PullCard({
           }
         />
       ) : null}
-      {pull.state === 'merged' && !pull.tidy ? (
+      {pull.state === 'merged' && !pull.tidy && !landing ? (
         <Part
           icon={<GitMerge aria-hidden className="mt-1.5 size-4 shrink-0 text-muted-foreground" />}
           title={t('pl_clean_part')}

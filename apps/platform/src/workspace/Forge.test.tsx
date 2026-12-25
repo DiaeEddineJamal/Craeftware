@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
 import { Session, type Cli } from './AiHelper';
 import { AttachmentsProvider } from './Attachments';
-import { stepsOf, type Turn } from './Thread';
+import { readActivity, stepsOf, type Turn } from './Thread';
 
 // the highlighter stays loading (happy-dom cannot read shiki's inlined wasm)
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
@@ -174,6 +174,38 @@ describe('a saved turn', () => {
       { id: 's1', kind: 'write', target: 'src/x.ts' },
       { id: 's2', kind: 'delete', target: 'y.ts' },
     ]);
+  });
+
+  it('says in words what Sinopis’s own tools did, and names a connector’s readably (D187)', () => {
+    const lines = [
+      'ToolSearch select:mcp__x__y',
+      'MCP atelier-browser project_pull',
+      'MCP atelier-browser browser_open',
+      'MCP atelier-browser browser_screenshot',
+      'MCP claude_ai_Notion notion-search',
+      'MCP mcp__linear__get_issue',
+      'MCP Teleport',
+    ];
+    expect(stepsOf(lines).map((s) => [s.kind, 'target' in s ? s.target : ''])).toEqual([
+      ['own', 'pull'],
+      ['own', 'browser'],
+      ['tool', 'Notion · notion search'],
+      ['tool', 'linear · get issue'],
+      ['tool', 'Teleport'],
+    ]);
+  });
+
+  it('knows what is running until its result comes (D187)', () => {
+    const doing = (x: object) => `doing ${JSON.stringify(x)}`;
+    expect(readActivity([doing({ command: 'npm ci' })])).toMatchObject({
+      state: 'running',
+      detail: 'npm ci',
+      text: '',
+    });
+    const ended = `tool ${JSON.stringify({ command: 'npm ci', output: '', exit: 0 })}`;
+    expect(readActivity([doing({ command: 'npm ci' }), ended])).toMatchObject({ state: 'thinking', detail: undefined });
+    const ours = readActivity([doing({ tool: 'atelier-browser project_run' })]);
+    expect(ours).toMatchObject({ state: 'using', own: 'run', detail: undefined, text: '' });
   });
 });
 

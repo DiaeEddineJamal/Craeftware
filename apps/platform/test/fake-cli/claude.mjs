@@ -50,6 +50,8 @@ const callTool = (name, input) =>
     );
   });
 const say = (e) => process.stdout.write(JSON.stringify(e) + '\n');
+/** What goes on after its answer (D187). */
+let later;
 /** A text as the real one writes it with --include-partial-messages (D149): piece by piece, then whole. */
 const write = async (text, { every = 20, whole = true } = {}) => {
   const event = (e) => say({ type: 'stream_event', event: e, session_id: session.id, parent_tool_use_id: null });
@@ -430,6 +432,33 @@ if (args[0] === 'update') {
       await write('Half of a sentence', { whole: false });
       await new Promise((r) => setTimeout(r, 60_000));
     }
+    // a command left in the background (D187): the real one stays open after its answer until it ends
+    const behind = /leave a (server|job|watcher)/.exec(request)?.[1];
+    if (behind) {
+      const file = path.join(import.meta.dirname, `${session.id}.output`);
+      fs.writeFileSync(file, behind === 'server' ? 'Local: http://localhost:5999/\n' : 'working\n');
+      const tasks = (list) => say({ type: 'system', subtype: 'background_tasks_changed', tasks: list });
+      tasks([{ task_id: 'b1', task_type: 'local_bash', description: behind }]);
+      const content = `Command running in background with ID: b1. Output is being written to: ${file}. You will be notified.`;
+      say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', content }] } });
+      later = async () => {
+        await new Promise((r) => setTimeout(r, behind === 'job' ? 3000 : 60_000));
+        tasks([]);
+        say({ type: 'assistant', message: { content: [{ type: 'text', text: 'The job ended well.' }] } });
+        say({ type: 'result', subtype: 'success', is_error: false, result: 'Done.' });
+      };
+    }
+    // a tool this version of Sinopis does not know (D187)
+    if (request.includes('use a new tool'))
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            { type: 'tool_use', name: 'Teleport', input: {} },
+            { type: 'tool_use', name: 'Agent', input: { description: 'Look around' } },
+          ],
+        },
+      });
     if (/\bslow\b/.test(request)) await new Promise((r) => setTimeout(r, 60_000));
     if (request.includes('take a moment')) await new Promise((r) => setTimeout(r, 1500));
     if (request.includes('fail')) {
@@ -489,6 +518,7 @@ if (args[0] === 'update') {
         'fake-model': { inputTokens: 120 * session.messages.length, outputTokens: 30, contextWindow: 200000 },
       },
     });
+    void later?.();
   };
   if (resumeId) {
     const known = fs.existsSync(sessionFile(resumeId))

@@ -161,7 +161,7 @@ export function AttachmentCards({ onOpen }: { onOpen?(a: Attachment): void }) {
     </button>
   );
   return (
-    <div className="flex gap-2 overflow-x-auto px-0.5 pb-1.5 pt-1.5 [scrollbar-width:thin]">
+    <div className="flex gap-2 overflow-x-auto px-0.5 pb-1.5 pt-1.5">
       {store.items.map((a) => {
         // an image: its thumbnail, as Claude shows one
         if (a.preview) {

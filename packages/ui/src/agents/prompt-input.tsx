@@ -572,7 +572,7 @@ export function PromptInput({
           </DropdownMenu>
         ) : null}
 
-        <span className="relative ms-auto flex">
+        <span className="relative ms-auto flex shrink-0">
           <Tooltip content={stopping ? t('stop') : t('send')} side="top">
             <Button
               type={stopping ? 'button' : 'submit'}

@@ -22,7 +22,9 @@ import { WAIT_PERSON } from './bridge.js';
 import { inside, isReadOnly } from './files.js';
 import type { Log } from './jobs.js';
 import type { AppliedFile } from './commit.js';
+import { TOOL } from './conversations.js';
 import { alive, runCommand, stopOrphan } from './commands.js';
+import { printed } from './runner.js';
 import { replaceFile } from './replace.js';
 
 export const CLIS = ['claude', 'codex'] as const;
@@ -90,6 +92,9 @@ const LIVE_EVERY = 60;
  * run can work well past ten minutes. Its work so far is kept. The hard limit only catches a runaway.
  */
 const IDLE_LIMIT = 15 * 60_000;
+/** How long an answer that is finished waits for a command left in the background (D187), and how often it looks. */
+const LEFT_LIMIT = 2 * 60_000;
+const LEFT_EVERY = 1000;
 const HARD_LIMIT = 4 * 60 * 60_000;
 /** A run at work touches its record this often (D138), so another platform on the same home leaves it alone. */
 const HEARTBEAT = 20_000;
@@ -186,9 +191,51 @@ const PULL_RULE =
 export const SANDBOX_RULE = (network: boolean) =>
   `Your commands run in a sandbox: ${network ? '' : 'no network, '}no writing outside this folder, and programs they start cannot start others (npm install, bundlers and dev servers fail). When one is refused, do not look for a way around it: use the project_ tools, or say in one line what the person has to do.\n\n`;
 
+/**
+ * What a line of Claude Code says of the commands it left in the background (D187): the file one writes to, told in
+ * its result, and the tasks that go on, by their ids.
+ */
+export function leftIn(line: string): { file?: { id: string; path: string }; tasks?: string[] } | null {
+  if (line.includes('"background_tasks_changed"')) {
+    const e = JSON.parse(line);
+    if (e.subtype === 'background_tasks_changed' && Array.isArray(e.tasks))
+      return { tasks: e.tasks.map((x: any) => String(x?.task_id)) };
+  }
+  if (line.includes('"tool_result"') && line.includes('written to: ')) {
+    const e = JSON.parse(line);
+    for (const c of Array.isArray(e.message?.content) ? e.message.content : []) {
+      const text = Array.isArray(c?.content) ? c.content.map((x: any) => x?.text ?? '').join('\n') : String(c?.content);
+      const m = /with ID: (\w+)\b[\s\S]*?written to: (.+?\.output)\b/.exec(text);
+      if (c?.type === 'tool_result' && m) return { file: { id: m[1]!, path: m[2]! } };
+    }
+  }
+  return null;
+}
+/** The end of a file, '' when it cannot be read. */
+function tailOf(file: string): string {
+  try {
+    const fd = fs.openSync(file, 'r');
+    try {
+      const { size } = fs.fstatSync(fd);
+      const b = Buffer.alloc(Math.min(size, 16_000));
+      fs.readSync(fd, b, 0, b.length, size - b.length);
+      return b.toString('utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return '';
+  }
+}
+
+/** A turn ends with the answer (D187): neither a server nor a test left behind goes on after it. */
+const LEFT_RULE =
+  'What you leave running in the background ends with your answer: wait for a command whose result you need.\n';
+
 /** The rule that tells both CLIs about Sinopis's browser (D116). */
 export const BROWSER_RULE =
   "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address) opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n" +
+  LEFT_RULE +
   PULL_RULE;
 
 /**
@@ -196,7 +243,8 @@ export const BROWSER_RULE =
  * person's dev server can be started from Sinopis once its dev command is set (D135).
  */
 export const BROWSER_RULE_SCRATCH =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. This project has no back office. To run the project or show it, call project_run at once: do not start its server or install its packages for that, a server you start ends with your answer. It runs the project as applied, not your copy.\n" +
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. This project has no back office. To run the project or show it, call project_run at once: do not start its server or install its packages for that. It runs the project as applied, not your copy.\n" +
+  LEFT_RULE +
   PULL_RULE;
 
 /** A project from scratch with its dev server set (D135): where it runs, and that opening it starts it. */
@@ -1141,6 +1189,9 @@ export function createAi(
   /** What the CLI says it's doing, as short lines for the activity log. */
   // Claude Code's commands wait here for their results, by tool call id
   const bash = new Map<string, string>();
+  const oneLine = (s: unknown) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
+  /** What it is at now, for the page only: a command's own line comes with its result (D187). */
+  const doing = (command: string) => `doing ${JSON.stringify({ command: oneLine(command) })}`;
   const tool = (command: string, output: string, exit: number | null) =>
     `tool ${JSON.stringify({ command: command.slice(0, 2000), output: output.slice(-6000), exit })}`;
 
@@ -1169,7 +1220,10 @@ export function createAi(
         if (c.type === 'text' && c.text?.trim()) out.push(whole(c.text.trim()));
         // a command shows once, with its output, when its result comes back
         if (c.type === 'tool_use' && c.name === 'Bash') {
-          if (c.input?.command) bash.set(c.id, String(c.input.command));
+          if (c.input?.command) {
+            bash.set(c.id, String(c.input.command));
+            if (!e.parent_tool_use_id) out.push(doing(String(c.input.command)));
+          }
           continue;
         }
         if (c.type === 'tool_use' && c.name === 'TodoWrite' && Array.isArray(c.input?.todos)) {
@@ -1186,10 +1240,14 @@ export function createAi(
         if (c.type === 'tool_use' && String(c.name).startsWith('mcp__')) {
           const [, server, tool] = String(c.name).split('__');
           out.push(`MCP ${server} ${tool ?? ''}`.trim());
+        } else if (c.type === 'tool_use' && !TOOL.test(String(c.name))) {
+          // a tool that came with a new version, by its name: a line of its own would read as the answer (D187)
+          if (/^(Agent|Workflow)$/.test(c.name)) out.push(`Task ${oneLine(c.input?.description ?? '')}`.trim());
+          else out.push(`MCP ${c.name}`);
         } else if (c.type === 'tool_use')
           // a web search keeps its query and a fetch its address, so the page can show what was looked up (D104)
           out.push(
-            `${c.name} ${rel(c.input?.file_path) || c.input?.pattern || c.input?.query || c.input?.url || ''}`.trim(),
+            `${c.name} ${rel(c.input?.file_path) || c.input?.pattern || c.input?.query || c.input?.url || (c.name === 'Task' ? oneLine(c.input?.description ?? '') : '')}`.trim(),
           );
       }
     // a command's result comes back in the next "user" message
@@ -1253,6 +1311,10 @@ export function createAi(
         `todos ${JSON.stringify(e.item.items.map((x: any, i: number) => ({ text: String(x.text ?? ''), status: x.completed ? 'completed' : i === first ? 'in-progress' : 'pending' })))}`,
       );
     }
+    if (e.type === 'item.started' && e.item?.type === 'command_execution' && e.item.command)
+      out.push(doing(String(e.item.command)));
+    if (e.type === 'item.started' && e.item?.type === 'mcp_tool_call')
+      out.push(`doing ${JSON.stringify({ tool: `${e.item.server} ${e.item.tool}` })}`);
     if (e.type === 'item.completed' && e.item) {
       if (e.item.type === 'agent_message' && e.item.text) out.push(whole(String(e.item.text)));
       if (e.item.type === 'file_change' && Array.isArray(e.item.changes))
@@ -2057,6 +2119,24 @@ export function createAi(
             };
             const limit = idleLimit();
             let idle = setTimeout(stall, limit);
+            // what it left running in the background (D187): Claude Code stays open for it after its last answer,
+            // so a server it started would keep the turn at work. Its files, by task, and those still going
+            const files = new Map<string, string>();
+            let left: string[] = [];
+            let answered = 0;
+            let done = false;
+            let look: NodeJS.Timeout | undefined;
+            const seeLeft = () => {
+              look = undefined;
+              if (!answered || run.child !== child) return;
+              // helper agents and what it has no file of are its own to wait for
+              const ours = left.length > 0 && left.every((id) => files.has(id));
+              const serves = (id: string) => printed(tailOf(files.get(id)!).split(/\r?\n/)).length > 0;
+              if (ours && (Date.now() - answered > LEFT_LIMIT || left.every(serves))) {
+                done = true;
+                kill(child);
+              } else look = setTimeout(seeLeft, LEFT_EVERY);
+            };
             const hard = setTimeout(() => {
               opts = { ...opts, asking: undefined };
               stall();
@@ -2075,6 +2155,11 @@ export function createAi(
                   };
                   keep({});
                 }
+                const leaves = cli === 'claude' ? leftIn(l) : null;
+                if (leaves?.file) files.set(leaves.file.id, leaves.file.path);
+                if (leaves?.tasks) left = leaves.tasks;
+                // it took up its work again: a command ended, and it goes on from there
+                if (answered && l.includes('"type":"assistant"')) answered = 0;
                 // the CLI summed the conversation up to fit: the rules go again with the next message
                 if (l.includes('"compact_boundary"')) keep({ rules: '' });
                 hit = limitIn(l, () => (cli === 'claude' ? limits.claude : codexLimits(envNow()))) ?? hit;
@@ -2087,6 +2172,10 @@ export function createAi(
                 if (cli === 'claude' && l.includes('"type":"result"')) {
                   pending -= 1;
                   if (pending <= 0 && !child.stdin!.writableEnded) child.stdin!.end();
+                  if (pending <= 0) {
+                    answered = Date.now();
+                    look ??= setTimeout(seeLeft, LEFT_EVERY);
+                  }
                 }
               }
             };
@@ -2106,7 +2195,8 @@ export function createAi(
             child.on('close', (code, signal) => {
               clearTimeout(idle);
               clearTimeout(hard);
-              if (rest.trim())
+              clearTimeout(look);
+              if (rest.trim() && !done)
                 try {
                   activity(rest, run.copy).forEach(tell);
                 } catch (e) {
@@ -2116,6 +2206,7 @@ export function createAi(
               const cut = written();
               if (cut) tell(cut);
               if (run.child === null) return reject(new AiError(499, run.stalled ? 'ai_stalled' : 'ai_stopped'));
+              if (done && !failure) return resolve();
               if (!signal && !failure && code === 0) return resolve();
               if (hit) return reject(new AiError(429, 'ai_limit', { ...hit }));
               reject(failure ?? new AiError(502, 'ai_failed'));

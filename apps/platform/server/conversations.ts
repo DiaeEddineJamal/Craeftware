@@ -572,8 +572,8 @@ export function createConversations(homeDir: string) {
         if (raw.startsWith('run ')) continue;
         // waiting for a free slot (D130): a state, not something the AI said
         if (raw === 'queued') continue;
-        // the setup command at work (D135): a state; its result comes as a command
-        if (raw.startsWith('setup {')) continue;
+        // the setup command at work (D135), or what the AI is at (D187): a state; its result comes as a command
+        if (raw.startsWith('setup {') || raw.startsWith('doing {')) continue;
         if (raw.startsWith('image ')) continue;
         if (raw.startsWith('tool {')) {
           try {

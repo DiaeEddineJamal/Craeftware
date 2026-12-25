@@ -1872,3 +1872,18 @@ In Codex's "after" run, its first answer said it had made the change without mak
 - **What:** the commands an AI ran in a turn are one quiet line, "Ran 12 commands", with how many failed. It opens into a list, and each command opens its own output. One that ran alone is named on the line. The shell a CLI wraps a command in is not shown. This replaces a card for each command (D116).
 - **The marks** of Claude and Codex beside a reply have no circle behind them, and are larger.
 - **Decided by:** Luzi, after Claude's desktop app.
+
+## D187. What a real use of Sinopis turned up
+
+Tried on 2026-12-25 with the real Claude Code, Codex and GitHub: on Luzi's own project for what only reads, and on a private repository made for it (`sinopis-test`) for a push, pull requests, checks, a clash and merges.
+
+- **A turn ends with its answer.** Claude Code stays open after its last answer while a command it left in the background goes on, so a server started to check a page kept the turn "at work" for minutes, then cost a second answer. Sinopis follows those commands from what Claude Code reports: when only servers are left (they printed a local address), it ends the turn and stops them. Any other command has 2 minutes to finish, and what the AI says of it is kept. The AI is told so.
+- **What is running shows while it runs:** the command, or the tool. Sinopis's own tools are said in words ("Pulled the project", "Using the browser"), a connector's by a readable name. A tool of a newer Claude Code that Sinopis does not know is a step, not words of the answer.
+- **The windows that show what a click would do** (create or update a pull request, merge, bring the base in) use the account found up to 5 minutes before, ask GitHub several things at once, and bring no commit that is here already. The click itself still asks for everything afresh and refuses what changed. Measured on the same repository: 1.5 s instead of 6.5 to create, 1.3 s instead of 4.2 to merge.
+- **Usage limits:** a figure whose window has started again is not shown any more, and one older than an hour says when it was read.
+- **An answer that changed nothing** is no longer "0 files on the copy", nor marked in the sidebar as waiting for a review.
+- **A pull request** made from an issue is named after it; an update is named after the last request. The merge window stays until its cleaning is done. What a bot hides on the first line of its comment stays hidden.
+- **Scrollbars** are thin and quiet everywhere, without Windows' arrows. The review, the browser's bar and the line under the message box hold in a narrow window.
+- **Known limits:** a server that prints no address keeps the turn for the 2 minutes. On a Mac set to hide scrollbars, FrescoKit's stay visible.
+- **Alternatives:** taking background commands away from Claude Code (it would start servers in ways nothing stops); ending the turn at once whatever is left (a long test would be cut).
+- **Decided by:** Luzi asked for the test; details by Claude, open to review.

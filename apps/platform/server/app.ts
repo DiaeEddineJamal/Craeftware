@@ -1640,6 +1640,9 @@ export function createPlatform({
       ...(live?.job ? { job: { id: live.job, turn: live.first } } : {}),
     };
   };
+  /** Whether its copy holds changes to look at, as its last answer left it (D187): a question changes nothing. */
+  const toReview = (c: Conversation) =>
+    !!c.run && !!c.turns.findLast((x) => x.outcome === 'pending' || x.kept)?.files.length;
   /** Settles the pending turns once the working copy is applied or discarded. */
   const settle = (
     pid: string,
@@ -1692,7 +1695,7 @@ export function createPlatform({
         running: running.has(`${pid}:${c.id}`),
         // its AI waits for the person's answer (D139)
         asking: bridge.asking(pid, c.id),
-        review: !running.has(`${pid}:${c.id}`) && !!conversations.get(pid, c.id).run,
+        review: !running.has(`${pid}:${c.id}`) && toReview(conversations.get(pid, c.id)),
       })),
     );
   });
@@ -2452,10 +2455,18 @@ export function createPlatform({
     const base = typeof req.body?.base === 'string' && req.body.base ? req.body.base : undefined;
     const plan = await pullPlan(github, projectRoot(pid), asked, base, foundPull(pid, req.params.cid!));
     const [title = '', ...rest] = message.split('\n');
+    const { from, turns } = conversations.get(pid, req.params.cid!);
+    // what is added to one that is open is what was asked last, not what it was opened for (D187)
+    const latest = turns.findLast((x) => x.outcome === 'pending' || x.kept);
+    const added = plan.update && latest ? commitMessage(title, [latest]).split('\n')[0] : '';
     // merged, it closes the issue the conversation came from (D185); the person can take the line out
-    const { from } = conversations.get(pid, req.params.cid!);
     const closes = from?.kind === 'issue' && !plan.update ? `Closes #${from.number}` : '';
-    res.json({ ...plan, title, body: [rest.join('\n').trim(), closes].filter(Boolean).join('\n\n') });
+    res.json({
+      ...plan,
+      // the issue says what it is about; the request that started it, "Solve issue 1", does not (D187)
+      title: added || (closes && from?.title) || title,
+      body: [rest.join('\n').trim(), closes].filter(Boolean).join('\n\n'),
+    });
   });
   /** Pushes it and opens it, or adds to the one that is open (D179): only from this request, the person's click. */
   api.post('/projects/:id/conversations/:cid/pull', async (req, res) => {
@@ -2678,6 +2689,8 @@ export function createPlatform({
   /** The project's repository on GitHub, for the page to offer starting from it; read here, nothing asked. */
   api.get('/projects/:id/github', async (req, res) => {
     const found = await pullHome(projectRoot(req.params.id!)).catch(() => null);
+    // its account is found meanwhile, so the first window of a pull request opens at once too (D187)
+    if (found) void github.again(found.repo).catch(() => {});
     res.json({ repo: found ? `${found.repo.owner}/${found.repo.name}` : null });
   });
   /** The conversation each issue or pull request has already. */

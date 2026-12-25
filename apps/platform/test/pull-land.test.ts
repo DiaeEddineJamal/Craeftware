@@ -277,7 +277,10 @@ describe('starting from GitHub', () => {
     await c.ask('append fixed to notes.txt', { files: [r.file.upload] });
     // the title is others' words: it calls no AI
     expect((await c.read()).turns.map((t: any) => t.cli)).toEqual(['claude']);
-    expect((await p.api(c.at('/pull/plan'), { files: ['notes.txt'] })).body.body).toContain('Closes #12');
+    const plan = (await p.api(c.at('/pull/plan'), { files: ['notes.txt'] })).body;
+    expect(plan.body).toContain('Closes #12');
+    // named after the issue, not after "Solve issue 12" (D187)
+    expect(plan.title).toBe(issue.title);
     expect((await p.api(`/projects/${pid}/github/start`, { kind: 'issue', number: 13 })).body.error).toBe(
       'gh_not_open',
     );

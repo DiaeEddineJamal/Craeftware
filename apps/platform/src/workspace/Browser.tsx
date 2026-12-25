@@ -540,145 +540,149 @@ export function BrowserPanel({
       aria-label={t('br_title')}
       className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col bg-background', minimized && 'flex-none')}
     >
-      <div className="flex flex-wrap items-center gap-0.5 border-b px-2 py-1.5">
-        <Tool label={t('br_back')} onClick={() => tell({ type: 'back' })}>
-          <ArrowLeft className="rtl:-scale-x-100" />
-        </Tool>
-        <Tool label={t('br_forward')} onClick={() => tell({ type: 'forward' })}>
-          <ArrowRight className="rtl:-scale-x-100" />
-        </Tool>
-        <Tool label={t('br_reload')} onClick={reload}>
-          <ArrowClockwise />
-        </Tool>
-        <form
-          className="mx-1 min-w-28 flex-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const a = parseAddress(address);
-            if (a) void go(a.port, a.path);
-            else toast.error(t('error_preview_port'));
-          }}
-        >
-          <Input
-            dir="ltr"
-            aria-label={t('br_address')}
-            value={address || (shownPort ? `localhost:${shownPort}${shownPath}` : '')}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="localhost:3000"
-            className="h-7 font-mono text-xs"
-          />
-        </form>
-        {agent ? (
-          <span
-            role="status"
-            // the AI's own colour, as its cursor in the page (D116)
-            style={{ color: agent === 'Codex' ? '#2f6fde' : '#c96442' }}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-current/12 px-2 py-1 text-xs font-medium"
+      <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1 border-b px-2 py-1.5">
+        {/* the address keeps the first row when the panel is narrow, the rest goes under it together (D187) */}
+        <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-0.5">
+          <Tool label={t('br_back')} onClick={() => tell({ type: 'back' })}>
+            <ArrowLeft className="rtl:-scale-x-100" />
+          </Tool>
+          <Tool label={t('br_forward')} onClick={() => tell({ type: 'forward' })}>
+            <ArrowRight className="rtl:-scale-x-100" />
+          </Tool>
+          <Tool label={t('br_reload')} onClick={reload}>
+            <ArrowClockwise />
+          </Tool>
+          <form
+            className="mx-1 min-w-24 flex-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const a = parseAddress(address);
+              if (a) void go(a.port, a.path);
+              else toast.error(t('error_preview_port'));
+            }}
           >
-            <span className="size-1.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />
-            {t('br_agent', { name: agent })}
-          </span>
-        ) : null}
-        {!runs ? null : (
+            <Input
+              dir="ltr"
+              aria-label={t('br_address')}
+              value={address || (shownPort ? `localhost:${shownPort}${shownPath}` : '')}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="localhost:3000"
+              className="h-7 font-mono text-xs"
+            />
+          </form>
+          {agent ? (
+            <span
+              role="status"
+              // the AI's own colour, as its cursor in the page (D116)
+              style={{ color: agent === 'Codex' ? '#2f6fde' : '#c96442' }}
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-current/12 px-2 py-1 text-xs font-medium"
+            >
+              <span className="size-1.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />
+              {t('br_agent', { name: agent })}
+            </span>
+          ) : null}
+          {!runs ? null : (
+            <DropdownMenu>
+              <DropdownMenuTrigger>
+                <button
+                  type="button"
+                  aria-label={t('br_servers')}
+                  className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  <span
+                    className={cn(
+                      'size-1.5 rounded-full',
+                      run.data?.state === 'running'
+                        ? 'bg-success'
+                        : run.data?.state === 'starting'
+                          ? 'bg-primary'
+                          : 'bg-foreground-subtle',
+                    )}
+                  />
+                  {t('br_servers')}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>{t(dev ? 'br_dev_server' : 'br_backoffice')}</DropdownMenuLabel>
+                {run.data?.state === 'running' && run.data.port ? (
+                  <>
+                    <DropdownMenuItem onSelect={() => void go(run.data!.port!, dev ? devPath : '/admin/')}>
+                      <DesktopTower />
+                      {t(dev ? 'br_open_dev' : 'br_open_backoffice')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={stopRun}>
+                      <Stop />
+                      {t('br_stop_run')}
+                    </DropdownMenuItem>
+                  </>
+                ) : (
+                  <DropdownMenuItem onSelect={startRun} disabled={run.data?.state === 'starting'}>
+                    {run.data?.state === 'starting' ? <Spinner size={14} /> : <Play />}
+                    {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+        <div className="ms-auto flex shrink-0 items-center gap-0.5">
+          <Tool
+            label={t('br_select')}
+            pressed={annotating && tool === 'select'}
+            onClick={() => (annotating && tool === 'select' ? annotate(false) : annotate(true, 'select'))}
+          >
+            <CursorClick />
+          </Tool>
+          <Tool
+            label={t('br_annotate')}
+            pressed={annotating && tool !== 'select'}
+            onClick={() => (annotating && tool !== 'select' ? annotate(false) : annotate(true, 'pen'))}
+          >
+            <PencilSimple />
+          </Tool>
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
           <DropdownMenu>
             <DropdownMenuTrigger>
               <button
                 type="button"
-                aria-label={t('br_servers')}
-                className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label={t('br_width', { name: t(`br_${width}`) })}
+                className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                <span
-                  className={cn(
-                    'size-1.5 rounded-full',
-                    run.data?.state === 'running'
-                      ? 'bg-success'
-                      : run.data?.state === 'starting'
-                        ? 'bg-primary'
-                        : 'bg-foreground-subtle',
-                  )}
-                />
-                {t('br_servers')}
+                {width === 'desktop' ? (
+                  <DesktopTower className="size-4" />
+                ) : width === 'tablet' ? (
+                  <DeviceTablet className="size-4" />
+                ) : (
+                  <DeviceMobile className="size-4" />
+                )}
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{t(dev ? 'br_dev_server' : 'br_backoffice')}</DropdownMenuLabel>
-              {run.data?.state === 'running' && run.data.port ? (
-                <>
-                  <DropdownMenuItem onSelect={() => void go(run.data!.port!, dev ? devPath : '/admin/')}>
-                    <DesktopTower />
-                    {t(dev ? 'br_open_dev' : 'br_open_backoffice')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={stopRun}>
-                    <Stop />
-                    {t('br_stop_run')}
-                  </DropdownMenuItem>
-                </>
-              ) : (
-                <DropdownMenuItem onSelect={startRun} disabled={run.data?.state === 'starting'}>
-                  {run.data?.state === 'starting' ? <Spinner size={14} /> : <Play />}
-                  {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
+              {(['desktop', 'tablet', 'phone'] as const).map((w) => (
+                <DropdownMenuItem key={w} onSelect={() => setWidth(w)}>
+                  {w === 'desktop' ? <DesktopTower /> : w === 'tablet' ? <DeviceTablet /> : <DeviceMobile />}
+                  <span className={w === width ? 'font-medium' : undefined}>{t(`br_${w}`)}</span>
                 </DropdownMenuItem>
-              )}
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-        {!runs ? null : <span className="mx-1 h-4 w-px bg-border" aria-hidden />}
-        <Tool
-          label={t('br_select')}
-          pressed={annotating && tool === 'select'}
-          onClick={() => (annotating && tool === 'select' ? annotate(false) : annotate(true, 'select'))}
-        >
-          <CursorClick />
-        </Tool>
-        <Tool
-          label={t('br_annotate')}
-          pressed={annotating && tool !== 'select'}
-          onClick={() => (annotating && tool !== 'select' ? annotate(false) : annotate(true, 'pen'))}
-        >
-          <PencilSimple />
-        </Tool>
-        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-        <DropdownMenu>
-          <DropdownMenuTrigger>
-            <button
-              type="button"
-              aria-label={t('br_width', { name: t(`br_${width}`) })}
-              className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              {width === 'desktop' ? (
-                <DesktopTower className="size-4" />
-              ) : width === 'tablet' ? (
-                <DeviceTablet className="size-4" />
-              ) : (
-                <DeviceMobile className="size-4" />
-              )}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {(['desktop', 'tablet', 'phone'] as const).map((w) => (
-              <DropdownMenuItem key={w} onSelect={() => setWidth(w)}>
-                {w === 'desktop' ? <DesktopTower /> : w === 'tablet' ? <DeviceTablet /> : <DeviceMobile />}
-                <span className={w === width ? 'font-medium' : undefined}>{t(`br_${w}`)}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Tool label={t('br_dark')} pressed={dark} onClick={() => setDark((d) => !d)}>
-          <Moon />
-        </Tool>
-        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-        <Tool label={expanded ? t('br_shrink') : t('br_expand')} onClick={onExpand}>
-          {expanded ? <CornersIn /> : <CornersOut />}
-        </Tool>
-        <Tool label={t('br_popout')} onClick={() => src && void openWindow(src, t('br_title'))}>
-          <ArrowSquareOut />
-        </Tool>
-        <Tool label={minimized ? t('br_restore') : t('br_minimize')} onClick={() => setMinimized((m) => !m)}>
-          <Minus />
-        </Tool>
-        <Tool label={t('br_close')} onClick={onClose}>
-          <X />
-        </Tool>
+          <Tool label={t('br_dark')} pressed={dark} onClick={() => setDark((d) => !d)}>
+            <Moon />
+          </Tool>
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+          <Tool label={expanded ? t('br_shrink') : t('br_expand')} onClick={onExpand}>
+            {expanded ? <CornersIn /> : <CornersOut />}
+          </Tool>
+          <Tool label={t('br_popout')} onClick={() => src && void openWindow(src, t('br_title'))}>
+            <ArrowSquareOut />
+          </Tool>
+          <Tool label={minimized ? t('br_restore') : t('br_minimize')} onClick={() => setMinimized((m) => !m)}>
+            <Minus />
+          </Tool>
+          <Tool label={t('br_close')} onClick={onClose}>
+            <X />
+          </Tool>
+        </div>
       </div>
       {version.status ? (
         <VersionStrip

@@ -162,7 +162,7 @@ export function CodeBlock({
         // FrescoKit: a scrolling region the keyboard can reach (axe: scrollable-region-focusable)
         tabIndex={0}
         dir="ltr"
-        className="overflow-auto border-t border-foreground/[0.06] py-2 outline-none [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="overflow-auto border-t border-foreground/[0.06] py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         style={{ maxHeight }}
       >
         <pre className="m-0 min-w-max font-mono text-xs leading-5 text-foreground/85">

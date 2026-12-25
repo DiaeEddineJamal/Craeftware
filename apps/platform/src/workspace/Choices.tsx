@@ -405,8 +405,12 @@ export function AgentMenu({
       }}
     >
       <PopoverTrigger asChild>
-        <button type="button" className={cn(pill, 'text-foreground')} title={t('ai_choose_model', { name: label })}>
-          <ProviderIcon cli={cli} className="size-4" aria-hidden />
+        <button
+          type="button"
+          className={cn(pill, 'min-w-0 shrink text-foreground')}
+          title={t('ai_choose_model', { name: label })}
+        >
+          <ProviderIcon cli={cli} className="size-4 shrink-0" aria-hidden />
           <span className="max-w-48 truncate">{label}</span>
           {fastOn(cli) ? (
             <Lightning weight="fill" aria-label={t('ai_speed_fast')} className="size-3.5 text-primary" />
@@ -414,12 +418,13 @@ export function AgentMenu({
           {choice.ultracode ? (
             <UsersThree weight="fill" aria-label={t('ai_ultracode')} className="size-3.5 text-primary" />
           ) : null}
-          <CaretDown aria-hidden className="size-3 text-muted-foreground" />
+          <CaretDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
         side="top"
+        collisionPadding={8}
         className="w-[min(42rem,calc(100vw-2rem))] overflow-hidden p-0"
         onKeyDown={(e) => {
           // Ctrl+1 to Ctrl+9 pick the models in the order shown

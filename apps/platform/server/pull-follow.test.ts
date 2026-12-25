@@ -24,6 +24,12 @@ const run = (name: string, status: string, conclusion: string | null, more: obje
 });
 
 describe('what GitHub says of it', () => {
+  it('leaves out what a bot keeps for itself on the first line (D187)', () => {
+    const body = '[vc]: #G2lAAyGE7evk8=:eyJpc01vbm9yZXBvIjp0\nThe latest updates on your projects.\n\n[docs]: #later';
+    const f = readFollow(answer({ comments: { nodes: [{ id: 'C1', ...by('vercel', body, 'NONE') }] } }))!;
+    expect(f.remarks.map((r) => r.said[0]!.text)).toEqual(['The latest updates on your projects.\n\n[docs]: #later']);
+  });
+
   it('names the checks and how each ended', () => {
     const nodes = [
       run('build', 'COMPLETED', 'SUCCESS'),

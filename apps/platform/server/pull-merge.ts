@@ -64,17 +64,19 @@ const odd = (p: string) =>
   process.platform === 'win32' &&
   p.split('/').some((x) => /[<>:"|?*\\]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(x));
 
-async function open(gh: Github, root: string, saved: SavedPull) {
+/** `account`: asked for afresh to send; the one found a moment ago to show what would be (D187). */
+async function open(gh: Github, root: string, saved: SavedPull, account = gh.access) {
   const at = await home(root);
   const git = gitIn(at.top);
-  const a = await gh.access(at.repo);
+  const a = await account(at.repo);
   if (!isHere(saved, a)) throw new AiError(409, 'pr_gone');
   const state = await gh.read(a, saved.number);
   if (state?.state !== 'open' || state.branch !== saved.branch) throw new AiError(409, 'pr_gone');
   const url = gh.address(a.repo);
   await rulesAllow(git, url);
-  const head = await fetchBranch(at.top, at.remote, a, url, state.branch);
-  const base = await fetchBranch(at.top, at.remote, a, url, state.base);
+  const [head, base] = await Promise.all(
+    [state.branch, state.base].map((b) => fetchBranch(at.top, at.remote, a, url, b)),
+  );
   if (!head || !base) throw new AiError(409, 'pr_gone');
   return { top: at.top, remote: at.remote, git, a, url, state, head, base };
 }
@@ -160,8 +162,8 @@ Solve them there, and only there: write each file as it should be once both side
 export type Answer = { path: string; of: string; text: Buffer };
 
 /** Everything the merge would be, read afresh: git's own, with the AI's files in place of the clashes. */
-async function prepare(gh: Github, root: string, saved: SavedPull, answers: Answer[]) {
-  const p = await open(gh, root, saved);
+async function prepare(gh: Github, root: string, saved: SavedPull, answers: Answer[], account = gh.access) {
+  const p = await open(gh, root, saved, account);
   const m = await merge(p.git, p.head, p.base, p.state.base);
   if (m.hard.length) throw new AiError(409, 'pr_merge_hard', { files: m.hard, output: m.hard.join('\n') });
   if ((await p.git(['merge-base', '--is-ancestor', p.base, p.head])).ok) throw new AiError(409, 'pr_merge_none');
@@ -193,7 +195,7 @@ async function prepare(gh: Github, root: string, saved: SavedPull, answers: Answ
 }
 
 export async function mergePlan(gh: Github, root: string, saved: SavedPull, answers: Answer[]): Promise<MergePlan> {
-  const p = await prepare(gh, root, saved, answers);
+  const p = await prepare(gh, root, saved, answers, gh.again);
   const files = [];
   for (const [i, e] of p.entries.entries()) {
     // its content in the pull request, whatever its name there; as text, whatever the project says of it

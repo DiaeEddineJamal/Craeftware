@@ -188,6 +188,11 @@ describe('the card', () => {
             files: [{ path: 'a.txt', diff: '--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n ours\n+theirs\n' }],
             print: 'mark',
           });
+        if (url.endsWith('/land') && init?.method !== 'POST')
+          return json({
+            ...{ number: 7, repo: 'Acme/site', account: 'home', base: 'main', branch: 'sinopis/red', sha: 'abc' },
+            ...{ ways: ['merge'], stop: null, failed: 0, running: 0, review: null, branchGoes: 'ask', mine: true },
+          });
         return json({ job: 'j2' });
       }),
     );
@@ -196,13 +201,32 @@ describe('the card', () => {
       if (more !== 'merge') expect((await more()).note).toBe('from GitHub');
     });
     const on = { ask, changed: vi.fn() };
-    render(
-      <Providers client={newQueryClient()}>
-        <PullCard projectId="p" cid="c" pull={p} onAsk={on.ask} onChanged={on.changed} />
-      </Providers>,
+    const client = newQueryClient();
+    const drawn = (now: Pull) => (
+      <Providers client={client}>
+        <PullCard projectId="p" cid="c" pull={now} onAsk={on.ask} onChanged={on.changed} />
+      </Providers>
     );
-    return { ...on, asked };
+    const { rerender } = render(drawn(p));
+    return { ...on, asked, becomes: (now: Pull) => rerender(drawn(now)) };
   };
+
+  it('keeps the merge window until its cleaning is done, though it is merged by then (D187)', async () => {
+    const { becomes } = await card(follow());
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(await dialog.findByRole('button', { name: 'Merge' }));
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j2/events')).toBeTruthy());
+    becomes({ ...pull, state: 'merged' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.queryByText('Clean up')).toBeNull();
+  });
+
+  it('offers nothing to hand over when no comment is ticked (D187)', async () => {
+    await card(follow({ remarks: [remark('bot', { known: false })] }));
+    expect(await screen.findByText('1 comment')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Address/ })).toBeNull();
+  });
 
   it('leads to it, and says when GitHub closed it', async () => {
     const { changed } = await card(follow({ pull: { state: 'merged', draft: false } }));

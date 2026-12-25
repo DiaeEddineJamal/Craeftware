@@ -225,7 +225,7 @@ export function NotedDiff({ file, diff, store }: { file: string; diff: string; s
   const stale = mine.filter((m) => !m.place);
 
   return (
-    <div ref={root} className="@container grid gap-3">
+    <div ref={root} className="@container grid grid-cols-[minmax(0,1fr)] gap-3">
       <p className="text-xs text-muted-foreground">{t('ai_note_hint')}</p>
       {stale.length ? <div className="grid gap-2">{stale.map((m) => card(m.note, true))}</div> : null}
       <DiffView

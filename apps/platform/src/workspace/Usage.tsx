@@ -25,6 +25,11 @@ export const useLimits = () =>
     refetchInterval: 60_000,
   });
 
+/** Past its reset, a figure is of the window before (D187): what is used of this one was not said yet. */
+export const restarted = (w: { resetsAt: number | null }, now: number) => w.resetsAt !== null && w.resetsAt <= now;
+/** Older than this, a figure says when it was read. */
+const OLD = 60 * 60_000;
+
 function Bar({ value, className }: { value: number; className?: string }) {
   const v = Math.max(0, Math.min(1, value));
   return (
@@ -46,6 +51,8 @@ export function LimitRows({ cli }: { cli: CliName }) {
   const { t, locale } = useI18n();
   const limits = useLimits();
   const l = limits.data?.[cli];
+  // read again every minute
+  const now = limits.dataUpdatedAt;
   if (!l?.windows.length) return <p className="text-xs text-muted-foreground">{t('ai_limits_unknown')}</p>;
   const when = (ms: number | null) =>
     ms
@@ -68,17 +75,25 @@ export function LimitRows({ cli }: { cli: CliName }) {
               )}
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-muted-foreground">
-              {Math.round(w.used * 100)}%
+              {restarted(w, now) ? '—' : `${Math.round(w.used * 100)}%`}
             </span>
           </div>
-          <Bar value={w.used} />
+          <Bar value={restarted(w, now) ? 0 : w.used} />
           {w.resetsAt ? (
-            <span className="truncate whitespace-nowrap text-[11px] text-foreground-subtle">
-              {t('ai_limit_resets', { when: when(w.resetsAt) })}
+            <span
+              className={cn(
+                'text-[11px] text-foreground-subtle',
+                restarted(w, now) ? 'text-pretty' : 'truncate whitespace-nowrap',
+              )}
+            >
+              {t(restarted(w, now) ? 'ai_limit_restarted' : 'ai_limit_resets', { when: when(w.resetsAt) })}
             </span>
           ) : null}
         </div>
       ))}
+      {now - l.at > OLD && !l.windows.every((w) => restarted(w, now)) ? (
+        <span className="text-[11px] text-foreground-subtle">{t('ai_limit_as_of', { when: when(l.at) })}</span>
+      ) : null}
     </div>
   );
 }

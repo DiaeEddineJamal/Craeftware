@@ -211,11 +211,15 @@ export async function fetchBranch(
   const ref = `refs/remotes/${remote}/${branch}`;
   const git = gitIn(top);
   const there = await reach(top, a, url, ['ls-remote', '--exit-code', url, `refs/heads/${branch}`]);
-  if (!/^[0-9a-f]{40,64}\s+refs\/heads\//m.test(there.out)) {
+  const tip = /^([0-9a-f]{40,64})\s+refs\/heads\//m.exec(there.out)?.[1];
+  if (!tip) {
     // git ends with 2 for "not there"; anything else is a failure to reach it
     if (there.code !== 2) throw new AiError(502, 'pr_offline', { output: there.out });
     return null;
   }
+  // here already, with all that leads to it: nothing to bring (D187)
+  if ((await git(['rev-list', '--quiet', '--objects', tip, '--not', '--all'])).ok)
+    if ((await git(['update-ref', ref, tip])).ok) return tip;
   const how = ['--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', '--quiet'];
   const got = await reach(top, a, url, ['fetch', ...how, url, `+refs/heads/${branch}:${ref}`]);
   if (!got.ok) throw new AiError(502, 'pr_offline', { output: got.out });
@@ -635,7 +639,15 @@ async function carried(git: Git, landed: SavedPull, start: string): Promise<Reco
 }
 
 /** Everything a pull request needs, read afresh from GitHub: the plan the person sees, and what makes it. */
-async function prepare(gh: Github, root: string, req: PrRequest, found: Found, base?: string) {
+/** `account`: asked for afresh to send; the one found a moment ago to show what would be (D187). */
+async function prepare(
+  gh: Github,
+  root: string,
+  req: PrRequest,
+  found: Found,
+  base?: string,
+  account: Github['access'] = gh.access,
+) {
   const at = await home(root);
   const git = gitIn(at.top);
   const [author, committer] = await Promise.all([
@@ -643,7 +655,7 @@ async function prepare(gh: Github, root: string, req: PrRequest, found: Found, b
     git(['var', 'GIT_COMMITTER_IDENT']),
   ]);
   if (!author.ok || !committer.ok) throw new AiError(409, 'commit_no_identity');
-  const a = await gh.access(at.repo);
+  const a = await account(at.repo);
   const url = gh.address(a.repo);
   await rulesAllow(git, url);
   const branchAt = (name: string) => fetchBranch(at.top, at.remote, a, url, name);
@@ -685,6 +697,9 @@ async function prepare(gh: Github, root: string, req: PrRequest, found: Found, b
     }
   }
 
+  // asked together with the base's last commit (D187); what it says is waited for below
+  const free = saved || orphan ? null : freeBranch(at.top, a, url, branchName(req.title, req.cid));
+  free?.catch(() => {});
   let into = saved?.base ?? base ?? '';
   const bases = [...new Set([into, at.branch, a.defaultBranch].filter(Boolean))];
   let from = saved?.from ?? null;
@@ -705,8 +720,9 @@ async function prepare(gh: Github, root: string, req: PrRequest, found: Found, b
   const bringing = saved ? { from: saved.from, now: has || null } : { from: from!, now: from! };
   const sent = saved?.own ?? (landed?.base === into ? await carried(git, landed, from!) : {});
   const g = await graft(git, at.prefix, req.work, target!, sent, bringing);
-  const ahead = Number((await git(['rev-list', '--count', `${from}..HEAD`])).text) || 0;
-  const branch = saved?.branch ?? orphan?.branch ?? (await freeBranch(at.top, a, url, branchName(req.title, req.cid)));
+  // against the base as it is now: it went on since the pull request started (D187)
+  const ahead = Number((await git(['rev-list', '--count', 'HEAD', `^${from}`, ...(tip ? [`^${tip}`] : [])])).text) || 0;
+  const branch = saved?.branch ?? orphan?.branch ?? (await free!);
   const all = g.entries.map((e) => `${e.mode} ${e.blob} ${e.full}`).sort();
   const where = [a.repo.host, a.fullName, a.private, a.account, into, saved?.number ?? 0];
   const print = crypto
@@ -739,7 +755,7 @@ export async function pullPlan(
   base?: string,
   found: Found = () => {},
 ): Promise<PrPlan> {
-  const p = await prepare(gh, root, req, found, base);
+  const p = await prepare(gh, root, req, found, base, gh.again);
   // the branches offered are those GitHub has
   const bases: string[] = [];
   for (const b of p.saved ? [p.into] : p.bases) if (b === p.into || (await p.branchAt(b))) bases.push(b);

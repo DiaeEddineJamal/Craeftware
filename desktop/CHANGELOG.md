@@ -19,6 +19,11 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Pull requests from Sinopis:** send a conversation's changes to GitHub as a pull request, from the review or after Apply. You see the repository, the account and the files first, and nothing is sent until you press the button. Later changes go to the same pull request. Your folder and branch are not touched. It needs GitHub's `gh` tool, signed in.
 - **Follow a pull request in Sinopis:** its checks, comments and conflicts show in the conversation and stay up to date. One click hands the failing checks, the comments you tick or the conflicts to the AI. You see the result before anything is sent to GitHub.
 - **Tidier conversations:** the commands an AI runs are now one line, such as "Ran 12 commands". Open it to see each one and its output. The Claude and Codex icons are larger, without a circle.
+- **See what an AI is doing:** the command or tool it is on shows while it runs, in plain words, such as "Pulling the project" or "Using the browser".
+- **Fixed in Sinopis:** a server that Claude started to check its work could keep its answer "at work" for minutes. The answer now ends when it is written.
+- **Usage limits stay honest:** a figure from before the last reset is no longer shown as today's, and an old one says when it was read.
+- **Quicker GitHub windows:** creating, updating or merging a pull request opens in 1 to 2 seconds instead of 4 to 6.
+- **Tidier in a narrow window:** the review, the browser's bar and the message box no longer squeeze or overlap, and scrollbars are thin everywhere.
 - **Merge from Sinopis:** when a pull request is ready, merge it from its conversation, in the way your repository allows. You see first what is still open about it. GitHub's rules are always kept to.
 - **Clean up in one click:** after a merge, Sinopis can delete the branch on GitHub and bring your project up to date. Your own changes are never touched: if one is in the way, it tells you which.
 - **Start from an issue or a pull request:** pick one from GitHub in a new conversation. On a pull request, the AI works on its branch and your changes go back there, while your project stays as it is.

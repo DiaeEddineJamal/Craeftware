@@ -198,6 +198,17 @@ describe('opening a pull request', () => {
     expect(onHub('show', `${pull.branch}:app/c.txt`)).toBe(text({ 2: 'THREE' }).trimEnd());
   });
 
+  it('counts what GitHub misses against its base as it is now, not as it was at the start (D187)', async () => {
+    const pull = await open(request([change('a.txt', [text(), text({ 0: 'AI' })])]));
+    file('b.txt', text({ 3: 'LATER' }));
+    git('commit', '-qam', 'later, and pushed');
+    at(root, 'push', '-q', hub, 'main');
+    const more = request([change('a.txt', [text(), text({ 0: 'AI', 1: 'MORE' })])], { saved: pull });
+    expect(await pullPlan(github(), root, more)).toMatchObject({ update: { number: 7 }, ahead: 0 });
+    git('commit', '-q', '--allow-empty', '-m', 'here only');
+    expect(await pullPlan(github(), root, more)).toMatchObject({ ahead: 1 });
+  });
+
   it('is refused when it is no longer what the person agreed to, with nothing sent', async () => {
     const req = request([change('a.txt', [text(), text({ 0: 'AI' })])]);
     const plan = agreed(await pullPlan(github(), root, req));

@@ -32,9 +32,9 @@ export type LandPlan = {
 };
 
 /** The repository as an account that can write to it, once it is sure to be this pull request's. */
-async function open(gh: Github, root: string, saved: SavedPull) {
+async function open(gh: Github, root: string, saved: SavedPull, found = gh.access) {
   const at = await home(root);
-  const a = await gh.access(at.repo);
+  const a = await found(at.repo);
   if (!isHere(saved, a)) throw new AiError(409, 'pr_gone');
   return { at, a, url: gh.address(a.repo), git: gitIn(at.top) };
 }
@@ -54,18 +54,24 @@ const stopOf = (f: Follow, queue: boolean): LandPlan['stop'] =>
               ? 'queue'
               : null;
 
-async function prepare(gh: Github, root: string, saved: SavedPull) {
-  const p = await open(gh, root, saved);
-  const f = await gh.follow(p.a.repo, saved.number);
+/** `found`: the account, asked for afresh to merge; the one found a moment ago to show what would be (D187). */
+async function prepare(gh: Github, root: string, saved: SavedPull, found = gh.access) {
+  const p = await open(gh, root, saved, found);
+  // the rules of the base it had, read meanwhile: it seldom changes
+  const [f, guess] = await Promise.all([
+    gh.follow(p.a.repo, saved.number),
+    gh.waysInto(p.a, saved.base, saved.number).catch(() => null),
+  ]);
   if (f?.pull.state !== 'open') throw new AiError(409, 'pr_gone');
-  const { ways, queue } = await gh.waysInto(p.a, f.pull.base, saved.number);
+  const same = guess && f.pull.base === saved.base;
+  const { ways, queue } = same ? guess : await gh.waysInto(p.a, f.pull.base, saved.number);
   return { ...p, f, ways, stop: stopOf(f, queue), repo: nameOf(p.a) };
 }
 
 const nameOf = (a: Access) => (a.repo.host === 'github.com' ? a.fullName : `${a.repo.host}/${a.fullName}`);
 
 export async function landPlan(gh: Github, root: string, saved: SavedPull): Promise<LandPlan> {
-  const { a, f, ways, stop, repo } = await prepare(gh, root, saved);
+  const { a, f, ways, stop, repo } = await prepare(gh, root, saved, gh.again);
   const count = (s: string) => f.checks.filter((c) => c.state === s).length;
   return {
     ...{ number: f.pull.number, url: f.pull.url, private: a.private, account: a.account },
@@ -111,8 +117,9 @@ export type CleanPlan = {
   project: Forward;
 };
 
+/** What it leaves: as the account found a moment ago, since the merge asked for it afresh (D187). */
 async function after(gh: Github, root: string, saved: SavedPull) {
-  const p = await open(gh, root, saved);
+  const p = await open(gh, root, saved, gh.again);
   const state = await gh.read(p.a, saved.number);
   if (state?.state !== 'merged') throw new AiError(409, 'land_not_merged');
   await rulesAllow(p.git, p.url);
@@ -121,7 +128,10 @@ async function after(gh: Github, root: string, saved: SavedPull) {
   if (!tip) left = 'gone';
   else if ([state.base, p.a.defaultBranch].includes(state.branch)) left = 'kept';
   else if (tip !== state.sha) left = 'moved';
-  else if ((await gh.isBase(p.a, state.branch)) || (await gh.isHead(p.a, state.branch, saved.number))) left = 'used';
+  else if (
+    (await Promise.all([gh.isBase(p.a, state.branch), gh.isHead(p.a, state.branch, saved.number)])).some(Boolean)
+  )
+    left = 'used';
   const base = await fetchBranch(p.at.top, p.at.remote, p.a, p.url, state.base);
   return { ...p, state, tip, left, base };
 }

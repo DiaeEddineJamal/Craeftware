@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { create } from '@frescokit/cli';
 import { createPlatform } from '../server/app.js';
 import { createHome } from '../server/home.js';
+import { leftIn } from '../server/ai.js';
 import { removeFolder, until } from './crash/start.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
@@ -107,6 +108,46 @@ it('gives an AI the picture the other one made, and a file sent to it, once (D17
   await api(at(cid, '/discard'), {});
   await turn(cid, 'claude', 'again');
   expect(fs.existsSync(path.join(copy, '.atelier', 'camel.png'))).toBe(true);
+});
+
+describe('a command left in the background (D187)', () => {
+  it('ends the turn with the answer when it is a server', async () => {
+    const cid = await conversation();
+    const began = Date.now();
+    const t = await turn(cid, 'claude', 'leave a server');
+    // the pretend one goes on for a minute
+    expect(Date.now() - began).toBeLessThan(40_000);
+    expect(t).toMatchObject({ outcome: 'pending' });
+    expect(t.files.length).toBeGreaterThan(0);
+    expect(t.said.join()).not.toContain('The job ended well.');
+    // the session is there for what comes next
+    await turn(cid, 'claude', 'and then');
+    expect(sessions(cid, 'claude')).toHaveLength(1);
+  });
+  it('waits for one that ends, and for what the AI says of it', async () => {
+    const t = await turn(await conversation(), 'claude', 'leave a job');
+    expect(t).toMatchObject({ outcome: 'pending' });
+    expect(t.said.at(-1)).toBe('The job ended well.');
+  });
+  it('is read from what Claude Code says', () => {
+    const said = (content: unknown) =>
+      JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content }] } });
+    const text = 'Command running in background with ID: b7. Output is being written to: C:\\a b\\b7.output. You will';
+    const file = { id: 'b7', path: 'C:\\a b\\b7.output' };
+    expect(leftIn(said(text))).toEqual({ file });
+    expect(leftIn(said([{ type: 'text', text }]))).toEqual({ file });
+    expect(leftIn(said('The report is written to: x.output'))).toBeNull();
+    const tasks = [{ task_id: 'b7' }, { task_id: 'a1' }];
+    expect(leftIn(JSON.stringify({ type: 'system', subtype: 'background_tasks_changed', tasks }))).toEqual({
+      tasks: ['b7', 'a1'],
+    });
+  });
+});
+
+it('shows a tool it does not know as a step, never as words of the answer (D187)', async () => {
+  const t = await turn(await conversation(), 'claude', 'use a new tool');
+  expect(t.actions).toEqual(expect.arrayContaining(['MCP Teleport', 'Task Look around']));
+  expect(t.said.join()).not.toMatch(/Teleport|Agent/);
 });
 
 describe.each(['claude', 'codex'] as Cli[])('a follow-up to %s', (cli) => {

@@ -118,7 +118,9 @@ const text = (x: unknown, max: number, clean = visible) => {
   const s = clean(
     String(x ?? '')
       .slice(0, 200_000)
-      .replace(/\r\n/g, '\n'),
+      .replace(/\r\n/g, '\n')
+      // what a bot keeps for itself on the first lines, "[vc]: #…": GitHub does not show it
+      .replace(/^(?:\s*\[[^\]\n]+\]:[ \t]*#[^\n]*(?:\n|$))+/, ''),
   ).trim();
   return s.length > max ? `${s.slice(0, max)}…` : s;
 };

@@ -24,7 +24,7 @@ describe('the AI helper', () => {
     expect(a.query).toBe('nest events');
     expect(a.pages).toEqual(['https://docs.nestjs.com/techniques/events']);
     expect(readActivity(['run x']).state).toBe('thinking');
-    expect(readActivity(['$ npm test']).state).toBe('analyzing');
+    expect(readActivity(['$ npm test']).state).toBe('running');
     expect(readActivity(['update custom/routes.ts']).state).toBe('writing');
   });
 

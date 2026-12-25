@@ -334,7 +334,7 @@ function renderBlock(block: Block, key: number, streaming: boolean, caret: boole
       );
     case 'table':
       return (
-        <div data-slot="reply-table" className="min-w-0 overflow-x-auto rounded-xl border [scrollbar-width:thin]">
+        <div data-slot="reply-table" className="min-w-0 overflow-x-auto rounded-xl border">
           <table dir="auto" className="w-full border-collapse text-sm">
             <thead className="bg-muted/50">
               <tr>

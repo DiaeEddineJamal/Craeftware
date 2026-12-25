@@ -7,7 +7,19 @@
  * included) with the web pages it opened as Citations, its pictures, what it remembered, and a footer with how
  * the turn ended and what it used. While it works: the thinking orbs (D114) and beUI's Thinking Shimmer.
  */
-import { Brain, DownloadSimple, FloppyDisk, Globe, ListMagnifyingGlass, Trash, Wrench } from '@phosphor-icons/react';
+import {
+  Browser,
+  Brain,
+  ChatCircle,
+  CloudArrowDown,
+  DownloadSimple,
+  FloppyDisk,
+  Globe,
+  ListMagnifyingGlass,
+  Play,
+  Trash,
+  Wrench,
+} from '@phosphor-icons/react';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { AgentActivity, type AgentActivityItem, type AgentActivityMessages } from '@frescokit/ui/agents/agent-activity';
 import type { CitationItem } from '@frescokit/ui/agents/citations';
@@ -26,7 +38,7 @@ import {
 import { ReplyMarkdown, type ReplyMarkdownLabels } from '@frescokit/ui/agents/reply-markdown';
 import { StreamingResponse, type StreamingResponseStatus } from '@frescokit/ui/agents/streaming-response';
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
-import { Commands } from './Commands';
+import { bareCommand, Commands } from './Commands';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
@@ -90,14 +102,27 @@ export const CLI_LABEL: Record<CliName, string> = { claude: 'Claude Code', codex
 // a tool line from the server's activity: Claude Code's "<Tool> <path|pattern|query|url>", Codex's
 // "<kind> <path>" and "$ <command>"; everything else is the AI talking
 const TOOL =
-  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|MCP|add|update|delete|edit)(?: (.*))?$/;
+  /^(Read|Edit|MultiEdit|Write|Glob|Grep|LS|WebSearch|WebFetch|TodoWrite|Task|NotebookEdit|ToolSearch|Skill|ExitPlanMode|Bash|MCP|add|update|delete|edit)(?: (.*))?$/;
+
+/** Sinopis's own tools, said in words (D187): the project's two, its browser, its question. */
+type Own = 'pull' | 'run' | 'browser' | 'ask';
+const OWN: Record<string, Own> = { project_pull: 'pull', project_run: 'run', ask_person: 'ask' };
+/** The tool of an "MCP …" line: ours, or a connector's with its name made readable. */
+export function toolOf(arg = ''): { own: Own } | { name: string } {
+  const [, server = '', tool = ''] = /^mcp__(.+?)__(.+)$/.exec(arg) ?? /^(\S+)(?: (.*))?$/.exec(arg) ?? [];
+  if (server === 'atelier-browser') return { own: OWN[tool] ?? 'browser' };
+  const words = [server.replace(/^claude_ai_/, ''), tool].map((x) => x.replace(/[_-]+/g, ' ').trim());
+  return { name: words.filter(Boolean).join(' · ') };
+}
 
 export type Activity = {
   /** What the AI said, in order: the streamed answer. */
   text: string;
   /** What it is doing now, from its last tool line. */
-  state: 'thinking' | 'researching' | 'analyzing' | 'writing';
-  /** The file or address it is on. */
+  state: 'thinking' | 'researching' | 'analyzing' | 'writing' | 'running' | 'using';
+  /** One of Sinopis's own tools (D187). */
+  own?: Own;
+  /** The file, address, command or tool it is on. */
   detail?: string;
   /** Its last web search, and the pages it opened. */
   query?: string;
@@ -119,6 +144,11 @@ export function readActivity(lines: string[]): Activity {
   let query: string | undefined;
   let state: Activity['state'] = 'thinking';
   let detail: string | undefined;
+  let own: Own | undefined;
+  const using = (arg?: string) => {
+    const x = toolOf(arg);
+    [state, own, detail] = ['using', 'own' in x ? x.own : undefined, 'name' in x ? x.name : undefined];
+  };
   let todos: Activity['todos'];
   const tools: Activity['tools'] = [];
   let queued = false;
@@ -140,13 +170,24 @@ export function readActivity(lines: string[]): Activity {
       continue;
     }
     if (line.startsWith('run ')) queued = false;
+    // what it is at now, until its result comes (D187)
+    if (line.startsWith('doing {')) {
+      try {
+        const x = JSON.parse(line.slice(6));
+        if (x.tool) using(x.tool);
+        else [state, own, detail] = ['running', undefined, bareCommand(String(x.command))];
+      } catch {
+        /* not ours */
+      }
+      continue;
+    }
     if (line.startsWith('tool {')) {
       try {
         const x = JSON.parse(line.slice(5));
         tools.push(x);
         if (x.setup) setup = false;
-        state = 'analyzing';
-        detail = x.command;
+        // it ended: the AI reads what it gave
+        [state, own, detail] = ['thinking', undefined, undefined];
       } catch {
         /* not a command */
       }
@@ -168,8 +209,7 @@ export function readActivity(lines: string[]): Activity {
       continue;
     }
     if (line.startsWith('$ ')) {
-      state = 'analyzing';
-      detail = line.slice(2);
+      [state, own, detail] = ['running', undefined, line.slice(2)];
       continue;
     }
     const tool = TOOL.exec(line);
@@ -184,8 +224,11 @@ export function readActivity(lines: string[]): Activity {
       continue;
     }
     const [, name, arg] = tool as unknown as [string, string, string | undefined];
+    own = undefined;
     detail = arg;
-    if (name === 'WebSearch') {
+    if (name === 'MCP') using(arg);
+    else if (name === 'ToolSearch') [state, detail] = ['thinking', undefined];
+    else if (name === 'WebSearch') {
       state = 'researching';
       query = arg;
     } else if (name === 'WebFetch') {
@@ -194,7 +237,7 @@ export function readActivity(lines: string[]): Activity {
     } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
     else state = 'writing';
   }
-  return { text: said.join('\n\n'), state, detail, query, pages, todos, tools, queued, setup };
+  return { text: said.join('\n\n'), state, own, detail, query, pages, todos, tools, queued, setup };
 }
 
 /**
@@ -206,6 +249,7 @@ export function readActivity(lines: string[]): Activity {
 export type Step =
   | { id: string; kind: 'read' | 'edit' | 'write'; target: string }
   | { id: string; kind: 'grep' | 'list' | 'delete' | 'task' | 'tool' | 'page'; target?: string }
+  | { id: string; kind: 'own'; target: Own }
   | { id: string; kind: 'web'; query: string; pages: string[] };
 
 /** The activity lines as steps, in order; the same step twice in a row counts once. */
@@ -238,7 +282,12 @@ export function stepsOf(lines: string[]): Step[] {
     else if (name === 'Glob' || name === 'Grep') add({ id, kind: 'grep', target: arg });
     else if (name === 'LS') add({ id, kind: 'list', target: arg });
     else if (name === 'Task') add({ id, kind: 'task', target: arg });
-    else if (name !== 'TodoWrite') add({ id, kind: 'tool', target: arg });
+    else if (name === 'MCP') {
+      const x = toolOf(arg);
+      add('own' in x ? { id, kind: 'own', target: x.own } : { id, kind: 'tool', target: x.name });
+    }
+    // looking a tool up is no step of the work
+    else if (name !== 'TodoWrite' && name !== 'ToolSearch') add({ id, kind: 'tool', target: arg });
   }
   return steps;
 }
@@ -259,6 +308,8 @@ export const sourcesOf = (pages: string[]): CitationItem[] =>
     const { host, path } = shortUrl(url);
     return { id: url, title: `${host}${path}`, domain: host, url: /^https?:/i.test(url) ? url : undefined };
   });
+
+const OWN_ICON = { pull: CloudArrowDown, run: Play, browser: Browser, ask: ChatCircle };
 
 function useStepItems(steps: Step[]): AgentActivityItem[] {
   const { t } = useI18n();
@@ -294,6 +345,10 @@ function useStepItems(steps: Step[]): AgentActivityItem[] {
         return trace(s.id, t('ai_act_listed'), <ListMagnifyingGlass className="size-4" />, s.target);
       case 'delete':
         return trace(s.id, t('ai_act_deleted'), <Trash className="size-4" />, s.target);
+      case 'own': {
+        const Icon = OWN_ICON[s.target];
+        return trace(s.id, t(`ai_own_${s.target}`), <Icon className="size-4" />);
+      }
       case 'task':
         return trace(s.id, t('ai_act_task'), <Wrench className="size-4" />, s.target);
       default:
@@ -313,7 +368,9 @@ function useStepSummary(steps: Step[]) {
   const web = steps.filter((s) => s.kind === 'web').length;
   const pages = steps.reduce((n, s) => n + (s.kind === 'web' ? s.pages.length : s.kind === 'page' ? 1 : 0), 0);
   const other = steps.filter((s) => s.kind === 'task' || s.kind === 'tool').length;
+  const own = [...new Set(steps.flatMap((s) => (s.kind === 'own' ? [s.target] : [])))];
   return [
+    ...own.map((o) => t(`ai_own_${o}`)),
     read ? t('ai_act_sum_read', { n: read }) : null,
     edited ? t('ai_act_sum_edit', { n: edited }) : null,
     searched ? t('ai_act_sum_search', { n: searched }) : null,
@@ -749,13 +806,15 @@ export function SavedTurn({
   };
   const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
   // an Apply undone says so beside what it wrote (D129)
-  const end = !settled
-    ? null
-    : turn.undone
-      ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` }
-      : turn.limit && !turn.kept
-        ? { label: t('ai_out_limit'), tone: 'text-foreground-subtle' }
-        : settled;
+  // an answer that changed nothing says nothing of the copy (D187)
+  const end =
+    !settled || (turn.outcome === 'pending' && !turn.files.length)
+      ? null
+      : turn.undone
+        ? { ...settled, label: `${settled.label} · ${t('ai_out_undone')}` }
+        : turn.limit && !turn.kept
+          ? { label: t('ai_out_limit'), tone: 'text-foreground-subtle' }
+          : settled;
   const stopped = turn.outcome === 'failed' || turn.outcome === 'stopped';
   return (
     <MessageGroup
@@ -787,18 +846,18 @@ export function SavedTurn({
         <MessageFooter className="flex-wrap gap-x-2 text-xs">
           {end ? (
             <span className={end.tone}>{end.label}</span>
-          ) : (
+          ) : settled ? null : (
             <ThinkingShimmer>{t('ai_st_thinking')}</ThinkingShimmer>
           )}
           {turn.changed && cid ? (
             <>
-              <span aria-hidden>·</span>
+              {end || !settled ? <span aria-hidden>·</span> : null}
               <TurnChanges projectId={projectId} cid={cid} turn={turn.id} changed={turn.changed} />
             </>
           ) : null}
           {turn.usage ? (
             <>
-              <span aria-hidden>·</span>
+              {end || !settled || (turn.changed && cid) ? <span aria-hidden>·</span> : null}
               <span
                 className="font-mono text-foreground-subtle"
                 title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
@@ -860,6 +919,8 @@ function WorkStatus({
     researching: { label: t('ai_st_researching'), orb: 'searching' },
     analyzing: { label: t('ai_st_analyzing'), orb: 'solving' },
     writing: { label: t('ai_st_writing'), orb: 'composing' },
+    running: { label: t('ai_st_running'), orb: 'solving' },
+    using: { label: activity.own ? t(`ai_own_${activity.own}_now`) : t('ai_st_using'), orb: 'working' },
   };
   const now = states[activity.state];
   return (
