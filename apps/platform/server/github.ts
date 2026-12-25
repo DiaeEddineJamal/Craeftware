@@ -297,7 +297,8 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
       if (!p && !old) throw new AiError(502, 'pr_offline', { output: g.why });
       const r = await call(who(a), 'GET', `${at(a)}/rules/branches/${encodeURIComponent(branch)}`);
       // 403: a plan without them; 404: an older GitHub
-      if (!r.ok && r.status !== 403 && r.status !== 404) throw new AiError(502, 'pr_offline', { output: r.why });
+      const none = r.status === 404 || (r.status === 403 && !/rate limit/i.test(r.why));
+      if (!r.ok && !none) throw new AiError(502, 'pr_offline', { output: r.why });
       const rules: any[] = r.ok && Array.isArray(r.data) ? r.data : [];
       const allowed = rules.flatMap((x) =>
         x?.type === 'pull_request' && Array.isArray(x.parameters?.allowed_merge_methods)
@@ -315,6 +316,13 @@ export function createGithub({ command: gh = ['gh'], address = addressOf }: Gith
       const r = await call(who(a), 'GET', `${at(a)}/pulls?state=open&per_page=1&base=${encodeURIComponent(branch)}`);
       if (!r.ok || !Array.isArray(r.data)) throw new AiError(502, 'pr_offline', { output: r.why });
       return r.data.length > 0;
+    },
+    /** Whether an open pull request other than this one comes from a branch: deleting it would close that one. */
+    async isHead(a: Access, branch: string, but: number): Promise<boolean> {
+      const head = encodeURIComponent(`${a.repo.owner}:${branch}`);
+      const r = await call(who(a), 'GET', `${at(a)}/pulls?state=open&per_page=100&head=${head}`);
+      if (!r.ok || !Array.isArray(r.data)) throw new AiError(502, 'pr_offline', { output: r.why });
+      return r.data.map(pull).some((p) => p.branch === branch && p.state === 'open' && p.number !== but);
     },
     /**
      * Merges a pull request while its last commit is this one. Whatever the answer, GitHub is asked whether it is

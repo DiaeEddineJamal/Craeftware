@@ -121,11 +121,7 @@ async function after(gh: Github, root: string, saved: SavedPull) {
   if (!tip) left = 'gone';
   else if ([state.base, p.a.defaultBranch].includes(state.branch)) left = 'kept';
   else if (tip !== state.sha) left = 'moved';
-  else if (
-    (await gh.isBase(p.a, state.branch)) ||
-    (await gh.ofBranch(p.a, state.branch)).some((x) => x.state === 'open' && x.number !== saved.number)
-  )
-    left = 'used';
+  else if ((await gh.isBase(p.a, state.branch)) || (await gh.isHead(p.a, state.branch, saved.number))) left = 'used';
   const base = await fetchBranch(p.at.top, p.at.remote, p.a, p.url, state.base);
   return { ...p, state, tip, left, base };
 }

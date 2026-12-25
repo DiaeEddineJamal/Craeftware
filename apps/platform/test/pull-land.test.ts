@@ -191,6 +191,19 @@ describe('merging', () => {
     expect(at(hub, 'show', `${next.branch}:notes.txt`)).toBe('one\ntwo\nthree');
   });
 
+  it('lets the AI go on in the lines it sent before the merge', async () => {
+    const c = await p.conversation(pid);
+    await c.ask('append two to notes.txt');
+    await send(c, ['notes.txt', 'core/x.ts']);
+    await c.ask('append three to notes.txt');
+    await landed(c, { branch: true, project: true });
+    const plan = (await p.api(c.at('/pull/plan'), { files: ['notes.txt'] })).body;
+    expect(plan).toMatchObject({ files: [{ path: 'notes.txt', kind: 'changed' }], left: [] });
+    await send(c, ['notes.txt']);
+    const { branch } = (await c.read()).pull;
+    expect(at(hub, 'show', `${branch}:notes.txt`)).toBe('one\ntwo\nthree');
+  });
+
   it('cleans up after a merge made on GitHub, and leaves what is not its own to touch', async () => {
     const c = await p.conversation(pid);
     await c.ask('append two to notes.txt');

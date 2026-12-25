@@ -1304,7 +1304,7 @@ export function createPlatform({
     const copy = live.runId
       ? await ai.follow(live.runId, exclude, settled, carried?.head ?? undefined)
       : { stuck: 'it is not there yet' };
-    if (!carried && copy.stuck === undefined) await landedHere(pid, cid!);
+    if (!carried && copy.stuck === undefined) await landedHere(pid, cid!, copy.clashes);
     if (carried && copy.stuck === undefined)
       conversations.amend(pid, cid!, (x) => {
         if (x.pull?.number === c.pull!.number) x.pull = { ...x.pull, sha: carried.head!, head: carried.head! };
@@ -2520,7 +2520,7 @@ export function createPlatform({
     checking.get(`${pid}:${cid}`)?.();
     const r = await ai.follow(run, effectiveFor(home.read(), entry(pid)).exclude, [], to);
     if (r.stuck !== undefined) return;
-    if (!to) await landedHere(pid, cid);
+    if (!to) await landedHere(pid, cid, r.clashes);
     const left = new Set(ai.changesOf(run)?.map((x) => x.path));
     const files = before.map((x) => x.path).filter((f) => !left.has(f));
     if (!left.size) {
@@ -2539,8 +2539,9 @@ export function createPlatform({
   /**
    * The copy started again from a project that has the merged pull request in it (D185): what was sent is where the
    * AI's next change begins, not work of the conversation any more, or the next pull request would take it back out.
+   * A file that clashed still begins where it did, so what was sent of it is remembered.
    */
-  const landedHere = async (pid: string, cid: string) => {
+  const landedHere = async (pid: string, cid: string, clashes: string[]) => {
     const { pull } = conversations.get(pid, cid);
     if (!pull || !Object.keys(pull.own).length) return;
     const now = pull.merged ? pull : await github.read(await github.access(pull.repo), pull.number).catch(() => null);
@@ -2548,7 +2549,10 @@ export function createPlatform({
     const has = await gitIn(projectRoot(pid))(['merge-base', '--is-ancestor', now.merged, 'HEAD']);
     if (!has.ok) return;
     conversations.amend(pid, cid, (x) => {
-      if (x.pull?.number === now.number) x.pull = { ...x.pull, state: 'merged', merged: now.merged, own: {} };
+      if (x.pull?.number === now.number) {
+        const own = Object.fromEntries(Object.entries(x.pull.own).filter(([f]) => clashes.includes(f)));
+        x.pull = { ...x.pull, state: 'merged', merged: now.merged, own };
+      }
     });
   };
   const pullOf = (pid: string, cid: string): SavedPull => {
