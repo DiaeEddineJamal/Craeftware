@@ -1,6 +1,6 @@
 # Plan: helpers, outputs and activity in Sinopis
 
-Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Not started: it waits for Luzi's answers below.**
+Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Accepted by Luzi on 2026-12-26, with every recommendation below. No code yet.**
 
 ## What was asked
 
@@ -14,7 +14,7 @@ Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Not starte
 - Commands and their outputs are kept with each turn (`Commands.tsx`, D186), cut to a limit.
 - Instructions and memory per project, shared by Claude and Codex (`memory.ts`, D115). There is no memory shared by all projects, and no instructions "for everyone" on the project.
 - Usage and limits (D116), connectors (D115), variables (D136), worktrees and pull requests (D179 to D191) each have a place of their own.
-- Helpers are followed only to be left out: Claude Code marks each line with the helper it came from (`parent_tool_use_id`), and Sinopis drops those lines. Codex describes its helpers in its own protocol (`collabAgentToolCall`); whether `codex exec --json`, which Sinopis uses, passes them on is to be seen on a real run first.
+- Helpers are followed only to be left out: Claude Code marks each line with the helper it came from (`parent_tool_use_id`), and Sinopis drops those lines. What each AI reports is under "Recorded".
 
 ## Proposal
 
@@ -26,9 +26,30 @@ Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Not starte
 
 Order: A, B, C, each tested and shown before the next.
 
-## Questions
+## Questions, answered
+
+Luzi took the recommended answer to all four on 2026-12-26.
 
 1. **Where does Activity go?** Recommended: the project's start page, and a tab of the right panel in a conversation. Or a page of its own only; or the right panel only.
 2. **Who writes in the memory shared by all projects?** Recommended: the AIs propose a note and Luzi accepts it, as a wrong note there reaches every project. Or they write freely, as in a project's memory.
 3. **Claude's own memory files** (`~/.claude`): recommended to show them read-only, marked as Claude's, and never change them. Or copy them into Sinopis's memory once; or leave them out.
 4. **Which version?** Recommended: 0.12.0, so that dictation does not wait. Or 0.11.0 with it.
+
+## Recorded on 2026-12-26
+
+Small real runs, Claude Code 2.1.358 and Codex 0.179.0, with the options Sinopis uses.
+
+**Claude Code** (`--output-format stream-json`) says everything, as `system` lines:
+
+- `task_started`: `task_id`, `tool_use_id` (the call that started it), `description`, `prompt`, `subagent_type`, `is_backgrounded`, `spawn_depth`, `task_type` (`local_agent`, or `local_workflow` with `workflow_name`).
+- `task_progress`: `description` is what it does now ("Reading a.js"), `last_tool_name`, `usage` (`total_tokens`, `tool_uses`, `duration_ms`).
+- `task_updated`: `patch.status`, `patch.end_time`. `task_notification`: `status`, `summary` (its result), `output_file`.
+- The tool is named `Agent` in the stream, though it is allowed as `Task`. A helper's own calls and results come as usual lines whose `parent_tool_use_id` is that `tool_use_id`. Today `activity()` in `server/ai.ts` shows the commands of helpers as the conversation's own: they belong to the helper.
+- A **workflow**'s `task_progress` may carry `workflow_progress`, the whole list again: `workflow_phase` (`index`, `title`) and `workflow_agent` (`label`, `phaseIndex`, `state` such as `start` or `done`, `startedAt`, `model`, `promptPreview`, `resultPreview`, `tokens`, `toolCalls`, `durationMs`). Other lines carry only `workflow_agent_tool_calls`: keep the last list. That is the card and its squares.
+- A workflow runs in the background: Claude answers, then answers again once it has ended, so one message gives two `result` lines. `FOLDED` and `lastSaid()` in `server/ai.ts` have to wait for it.
+
+**Codex** (`exec --json`) says little:
+
+- `collab_tool_call` items: `tool` (`spawn_agent`, `wait`), `receiver_thread_ids` (the helper started), `status`. No name and no task. `sub_agent_activity` with `kind: "completed"` does not say which helper.
+- The rest is in the helper's own session file, `~/.codex/sessions/<date>/rollout-*-<thread id>.jsonl`: `session_meta` has `agent_nickname` and `agent_path` ("/root/a"), `item_completed` its commands and messages, `token_count` its tokens, `task_complete` its last message and `duration_ms`. The task it was given is encrypted there: show its name, not its task.
+- That file begins with a copy of the parent's conversation: read only what comes after the second `task_started`. It exists when the session is kept, which Sinopis's conversations are.

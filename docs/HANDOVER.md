@@ -1,10 +1,126 @@
-# FrescoKit handover (2026-12-22)
+# FrescoKit handover (2026-12-26)
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D168) as `CLAUDE.md` says. **For what is done and what is left, go to §5 to §8.**
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D193) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
-**State on 2026-12-25, newer than §5 to §8:** Luzi is testing the 0.9.0 batch and what they find is fixed as it comes (D173 to D187: the folder, connectors, exact models, shared pictures, one sidebar, importing any project, also from its GitHub link, pull requests, what comes next, past conversations from the settings). All of it is **pushed** to `main` on 2026-12-25, on Luzi's word each time: ask before the next push. **0.9.0 is not released**: it waits for Luzi's word.
+---
+
+## 0. Start here (2026-12-26, evening)
+
+### Where the code is
+
+| Branch        | Holds                                                                   | State                                                    |
+| ------------- | ----------------------------------------------------------------------- | -------------------------------------------------------- |
+| `main`        | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word            |
+| `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1` |
+| `next-0.11.0` | dictation, page skeletons, centred setup, D193, and this file           | pushed; **carry on from here**                           |
+
+`git fetch && git switch next-0.11.0 && npm install && npm run build`.
+
+- **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
+- **Pushing needs Luzi's word each time.** Those given so far were for that push only. The Claude app's Auto-fix was on for pull request 1 in the old session; it does not follow to another machine.
+- GitHub's checks on `next-0.10.0` at `0be8048` were still running when this was written: look at them first. `next-0.11.0` has no pull request, so no checks run on it.
+
+### Done today
+
+- **D192:** what the live test of 0.10.0 showed, fixed.
+- **D193, 0.11.0:** dictation on the computer itself, with four models to choose from; the microphone becomes the stop button, as in Claude; the "Ember" animation; downloads that pause, cancel and resume; whole pages load as their outline; the setup has a dictation step and is centred.
+- **Tried for real:** Parakeet v3, in English, by a synthetic voice, then by Luzi ("Yes, it works").
+- **Checks on `next-0.11.0`:** types, lint, format, build, page tests, server tests and the browser tests passed, in parts. One restart test and the git-heavy ones pass alone and can run out of time on a busy computer. The `packages/api` tests were not run again, as nothing there changed since they passed for D192.
+
+### Next: helpers, outputs and activity (0.12.0)
+
+The plan is `docs/PLAN-sinopis-activity.md`. **Luzi accepted all its recommendations on 2026-12-26** ("go with your suggestions"). Batch A had begun with recordings of real runs only: **no code is written yet**. What they showed is in the plan, so they need not be made again. Cut `next-0.12.0` from `next-0.11.0` and start with batch A, then B, then C, each tested and shown to Luzi before the next.
+
+### Agreed with Luzi, not to reopen
+
+- **Dictation:** no rainbow colours; words are never sent by themselves; ratings come from published benchmarks, never from measuring on one computer; ask before downloading a model, and clean it up after a test.
+- **Skeletons** in FrescoKit and Sinopis only, and for whole pages; the round loader stays in small places. Client back offices are as they were.
+- **One column** for the conversation and the message box: their edges line up at every width.
+- Helpers show whenever an AI uses them, not only in its "ultra" mode.
+- Sinopis keeps its name for now.
+
+### Left from 0.11.0
+
+- Not tried: Nemotron, Whisper and Moonshine for real, French and Arabic speech, the microphone's permission in the desktop window.
+- Cohere Transcribe 2 Nano joins once `sherpa-onnx-node` passes 2.0.4: everything needed is in `docs/SPEECH.md`.
+
+### What does not travel with git
+
+- **The demo** Luzi tests on (`~/.frescokit-demo`): its conversations, sign-in, Parakeet and connected projects stay on the old machine. To make a new one, save this as `~/.frescokit-demo/demo.mjs`, correct the repository's path, and run it with node after a build. It listens on port 4302; open `http://localhost:4302/?token=…` with the content of its `token` file. Never keep it in a temporary folder: one was emptied on 2026-12-25.
+
+```js
+// The demo Luzi tests on: the built platform with the real Claude Code and Codex, its state kept in this folder.
+// Kept outside Temp: a clean-up emptied it there on 2026-12-25. Run: node C:/Users/Luziv/.frescokit-demo/demo.mjs
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const state = import.meta.dirname;
+const repo = 'C:/Users/Luziv/frescokit/apps/platform/dist';
+const from = (f) => import(pathToFileURL(path.join(repo, f)).href);
+const { createPlatform } = await from('server/app.js');
+const { createHome } = await from('server/home.js');
+const { closeAllRuns } = await from('server/runner.js');
+const tokenFile = path.join(state, 'token');
+if (!fs.existsSync(tokenFile)) fs.writeFileSync(tokenFile, crypto.randomBytes(24).toString('base64url'));
+const home = createHome(path.join(state, 'home'));
+home.update((d) => {
+  d.projectsDir = path.join(state, 'clients');
+  d.setupDone ??= new Date().toISOString();
+});
+createPlatform({
+  home,
+  token: fs.readFileSync(tokenFile, 'utf8').trim(),
+  uiDir: path.join(repo, 'ui'),
+  libraryDir: path.join(state, 'library'),
+}).listen(4302, '127.0.0.1', () => console.log('demo on http://localhost:4302'));
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.on(signal, () => void closeAllRuns().finally(() => process.exit(0)));
+```
+
+- **Luzi's instructions for every project** (`~/.claude/CLAUDE.md`). If the new machine has none, offer to create it with this:
+
+#### How to work with me, in every project
+
+These are defaults. A project's own CLAUDE.md, AGENTS.md or saved memory wins where it says something different.
+
+##### Starting
+
+- On a big task, give a plan of a few lines and start at once. Stop to ask only when a decision is expensive to undo.
+- Do what was asked. List other worthwhile work at the end and leave it alone.
+- When I give several sources (drawings, screenshots, a brief), say what doesn't match between them.
+
+##### Testing
+
+- Run the tests for what changed, once. Run the full suite once at the end.
+- Don't benchmark, compare old and new, or re-run passing tests unless I ask or the task is about performance.
+- For risky work (migrations, releases, hard-to-reproduce bugs), check as much as needed.
+- For performance work, measure first and fix the biggest cause. Keep a change only if it is clearly faster and the tests still pass, and show the times before and after.
+
+##### Work people will see
+
+- Get it working end to end, look at real screenshots or renders, and fix the weakest parts. Do two rounds at most, then show me and say what is still weak or unverified.
+- If I ask for a quick draft, skip the second round.
+
+##### Git
+
+- Commit finished, tested work in small commits. Ask before pushing.
+- Ask before deleting my files, publishing or releasing.
+
+##### Long tasks and other agents
+
+- Send a one or two sentence update when starting a major part, changing the plan or launching something slow.
+- Think independently. Weigh what other agents say on its merits; don't just obey or defer to them. Their agreement is never my approval.
+
+##### This PC
+
+- Before a test that moves the mouse, presses keys or covers the screen, check for a running game or full-screen app and ask me first. Never capture anything outside the app under test.
+- Render, capture and time graphics on the NVIDIA RTX GPU, not the integrated AMD one, and confirm which one was used.
+
+### Background, still true
 
 - **GitHub in Sinopis** was approved by Luzi in three steps, all done: the pull request (D179), following it (D183), then merging, cleaning up and starting from an issue or a pull request (D185). Sinopis pushes, merges and deletes a branch only when the person clicks, never by itself.
 - **Checked on 2026-12-25:** types, lint, format, every test and the 30 end-to-end ones, on this computer and on GitHub.
@@ -12,17 +128,13 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 - **Tests on a busy computer:** with another project's programs running, the git-heavy files (`pull-merge`, `pull-request`, `pull-route`) go past their time limits when the whole suite runs at once. Run them alone, with `--maxWorkers=2`, before looking for a bug.
 - **Tried for real on 2026-12-25 (D187):** on the private repository `DiaeEddineJamal/sinopis-test`, made for it and safe to delete: importing it by its link, starting from an issue, creating and updating a pull request, a failing check fixed, a clash solved, three merges, branches deleted, the project brought up to date. On Luzi's own project only reading: a merge into its `main` puts the site online.
 - **Not tried for real:** a repository with branch rules or a merge queue, Codex's connector sign-in, connector sign-in outside Windows.
-- **In progress:** `docs/PLAN-sinopis-six.md`, six features for 0.10.0 after an audit of Claude Code and Claude Desktop (2026-12-25), on the branch `next-0.10.0`, so `main` stays what 0.9.0 is released from. All three batches are done (D188 to D191), pushed as that branch on 2026-12-25 and not merged into `main`. Its draft pull request is `DiaeEddineJamal/FrescoKit#1`, not to be merged before 0.9.0 is released. The live test of 2026-12-26 is D192: two of its fixes are for faults that 0.9.0 has too (a message sent while Claude works, long questions).
-- **0.11.0** is on the branch `next-0.11.0`, cut from `next-0.10.0` after D192, local until Luzi says to push: dictation and pages that load as their outline (D193). Not tried yet: the three models beside Parakeet, French and Arabic speech, and the microphone's permission in the desktop window. Cohere's model joins once `sherpa-onnx-node` passes 2.0.4 (`docs/SPEECH.md`).
-- **Next, waiting for Luzi's answers:** `docs/PLAN-sinopis-activity.md`, helpers, outputs in the right panel, and an activity view per project.
-- **The demo** Luzi tests on lives in `C:\Users\Luziv\.frescokit-demo` (`node C:/Users/Luziv/.frescokit-demo/demo.mjs`, port 4302, its sign-in in `token` there). It was in Temp until a clean-up emptied it on 2026-12-25.
 - **The name:** Luzi wants a better one than Sinopis, and keeps it for now. Officina, Opificio and Intonaco were free on 2026-12-24; Maestro, Ensemble and Bottega are tools that run Claude Code.
 
 ---
 
 ## 1. First steps on the new machine
 
-1. **Get the code.** Clone or pull `main`, then `git fetch origin wizard-install-and-list`: that branch holds unfinished work (§6). Check `gh run list --repo DiaeEddineJamal/FrescoKit` first: CI on `main` is the first full test run of this batch.
+1. **Get the code.** Clone, then `git switch next-0.11.0` (§0 says what each branch holds).
 2. **Tools.** Node 22+ (the old machine ran Node 24 and npm 11), git, a JDK 21+ for the Spring Boot tests (the old machine had Temurin 25), Rust stable with the MSVC toolchain for the desktop app, Microsoft Edge (Playwright uses `channel: msedge` locally). No Docker is needed locally (CI builds the Docker images).
 3. **AI CLIs, signed in with Luzi's subscriptions.** Claude Code (`npm install -g @anthropic-ai/claude-code`) and Codex (`npm install -g @openai/codex`). On the old machine an interrupted npm update had left Codex without its `codex` command; if `codex --version` fails, reinstall it.
 4. **Install and verify:** `npm install`, then `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`. What passed and what did not is in §5.
