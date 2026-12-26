@@ -25,6 +25,8 @@ export default defineConfig({
     baseURL: `http://localhost:${port}/admin/`,
     locale: 'fr-FR',
     trace: 'retain-on-failure',
+    // dictation (D193): the browser's own pretend microphone, which beeps
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   projects: [
     {

@@ -77,3 +77,45 @@
 .fk-line-shown {
   background: color-mix(in oklab, var(--primary) 14%, transparent);
 }
+
+/* a page while it loads (Skeletons.tsx, D193): one soft light crosses the page, and each piece is lit as it passes.
+   The light belongs to the window (fixed), so it reads as one, not as many blinking boxes. */
+.fk-bone {
+  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+  background-image: linear-gradient(
+    100deg,
+    transparent 32%,
+    color-mix(in oklab, var(--foreground) 13%, transparent) 50%,
+    transparent 68%
+  );
+  background-size: 100vw 100vh;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  animation: fk-bone 1.9s cubic-bezier(0.4, 0, 0.4, 1) infinite;
+}
+[dir='rtl'] .fk-bone {
+  animation-direction: reverse;
+}
+@keyframes fk-bone {
+  from {
+    background-position: -100vw 0;
+  }
+  to {
+    background-position: 100vw 0;
+  }
+}
+/* a page that comes at once never shows it */
+.fk-bones {
+  animation: fk-bones 200ms ease-out 150ms both;
+}
+@keyframes fk-bones {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fk-bone {
+    animation: none;
+    background-image: none;
+  }
+}

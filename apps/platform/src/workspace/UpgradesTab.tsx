@@ -17,13 +17,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@frescokit/ui/dialog';
-import { Loader } from '@frescokit/ui/loader';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
+import { TabSkeleton } from '@/Skeletons';
 import { JobLog, useJob } from '@/jobs';
 import { DiffView } from '@/workspace/DiffView';
 import { ProximitySidebar } from '@frescokit/ui/rare/proximity-sidebar';
@@ -71,11 +71,10 @@ export default function UpgradesTab({ projectId, name }: { projectId: string; na
       .catch((e) => toast.error(t(errorKey(e))));
 
   const kind = { added: t('kind_added'), removed: t('kind_removed'), changed: t('kind_changed') };
+  if (plan.isPending) return <TabSkeleton tab="upgrades" />;
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
-      {plan.isPending ? (
-        <Loader className="py-16" />
-      ) : plan.error ? (
+      {plan.error ? (
         <p className="rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">{t(errorKey(plan.error))}</p>
       ) : !plan.data.changes.length && !plan.data.scaffold.length ? (
         <p className="flex items-center gap-2 rounded-lg border p-4 text-sm">

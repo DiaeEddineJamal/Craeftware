@@ -142,6 +142,8 @@ export interface PromptInputProps extends Omit<
   maxRows?: number;
   /** Extra controls placed between the add menu and the model menu. */
   leadingAction?: ReactNode;
+  /** FrescoKit (D193): beside Send, before it (the microphone). */
+  trailingAction?: ReactNode;
   /**
    * Plays beUI's UI sounds from the add and model menus and the send button. Default: true (FrescoKit, D131).
    * A `SoundProvider`, `setSoundsMuted(true)` or reduced motion still silences them.
@@ -185,6 +187,7 @@ export function PromptInput({
   minRows = 2,
   maxRows = 8,
   leadingAction,
+  trailingAction,
   sound = true,
   labels,
   className,
@@ -572,7 +575,8 @@ export function PromptInput({
           </DropdownMenu>
         ) : null}
 
-        <span className="relative ms-auto flex shrink-0">
+        {trailingAction ? <span className="ms-auto flex shrink-0 items-center gap-1">{trailingAction}</span> : null}
+        <span className={cn('relative flex shrink-0', !trailingAction && 'ms-auto')}>
           <Tooltip content={stopping ? t('stop') : t('send')} side="top">
             <Button
               type={stopping ? 'button' : 'submit'}

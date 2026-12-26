@@ -17,13 +17,13 @@ import {
 } from 'react-router';
 import { KitLocale } from '@frescokit/ui/kit';
 import { SoundProvider } from '@frescokit/ui/lib/sound';
-import { Loader } from '@frescokit/ui/loader';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
 import { ThemeProvider } from '@frescokit/ui/theme/theme';
 import { Toaster } from '@frescokit/ui/toast';
 import { TooltipProvider } from '@frescokit/ui/tooltip';
 import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
+import { AppSkeleton } from '@/Skeletons';
 import { Dashboard } from '@/screens/Dashboard';
 import { NewClient } from '@/screens/NewClient';
 import { NewProject, ScratchForm } from '@/screens/NewProject';
@@ -73,7 +73,7 @@ export function Providers({ client, children }: { client: QueryClient; children:
 export function RequireSession({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const session = useSession();
-  if (session.isPending) return <Loader fullscreen />;
+  if (session.isPending) return <AppSkeleton />;
   if (session.error) {
     const missing = session.error instanceof PlatformError && session.error.status === 401;
     return (

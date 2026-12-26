@@ -31,7 +31,6 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
-import { Loader } from '@frescokit/ui/loader';
 import { Button } from '@frescokit/ui/button';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { Tabs, TabsContent } from '@frescokit/ui/tabs';
@@ -44,6 +43,7 @@ import { shortName } from '@/format';
 import { AiButton } from '@/workspace/AiHelper';
 import { BackOfficeButton, BackOfficeTab } from '@/workspace/BackOffice';
 import { useI18n } from '@/i18n/i18n';
+import { TabSkeleton, WorkspaceSkeleton } from '@/Skeletons';
 import { ProjectInstall } from './Install';
 import type { MessageKey } from '@/i18n/messages';
 import {
@@ -172,7 +172,7 @@ export function Workspace() {
     : 'canvas';
   const setTab = (v: string) => setParams(v === 'canvas' ? {} : { tab: v });
 
-  if (project.isPending) return <Loader className="py-24" />;
+  if (project.isPending) return <WorkspaceSkeleton tab={tab} />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
   // a project from scratch has no workspace: an old link or a typed address opens Forge (D126)
@@ -233,7 +233,7 @@ export function Workspace() {
         </TabsContent>
         <TabsContent value="modules" className="flex min-h-0 flex-1 flex-col">
           {tab === 'modules' ? (
-            <Suspense fallback={<Loader className="py-24" />}>
+            <Suspense fallback={<TabSkeleton tab="modules" />}>
               <ModulesTab
                 projectId={p.id}
                 frescokit={p.frescokit}
@@ -246,14 +246,14 @@ export function Workspace() {
         </TabsContent>
         <TabsContent value="brand" className="mt-0 flex flex-1 flex-col rounded-none">
           {tab === 'brand' ? (
-            <Suspense fallback={<Loader className="py-24" />}>
+            <Suspense fallback={<TabSkeleton tab="brand" />}>
               <BrandTab projectId={p.id} />
             </Suspense>
           ) : null}
         </TabsContent>
         <TabsContent value="code" className="flex min-h-0 flex-1 flex-col">
           {tab === 'code' ? (
-            <Suspense fallback={<Loader className="py-24" />}>
+            <Suspense fallback={<TabSkeleton tab="code" />}>
               <CodeTab projectId={p.id} />
             </Suspense>
           ) : null}
@@ -263,14 +263,14 @@ export function Workspace() {
         </TabsContent>
         <TabsContent value="activity" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {tab === 'activity' ? (
-            <Suspense fallback={<Loader className="py-24" />}>
+            <Suspense fallback={<TabSkeleton tab="activity" />}>
               <ActivityTab projectId={p.id} />
             </Suspense>
           ) : null}
         </TabsContent>
         <TabsContent value="upgrades" className="flex min-h-0 flex-1 flex-col">
           {tab === 'upgrades' ? (
-            <Suspense fallback={<Loader className="py-24" />}>
+            <Suspense fallback={<TabSkeleton tab="upgrades" />}>
               <UpgradesTab projectId={p.id} name={p.name} />
             </Suspense>
           ) : null}

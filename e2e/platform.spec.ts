@@ -69,6 +69,11 @@ test('walks through the first-launch setup, accessibly', async () => {
   await expect(page.getByRole('heading', { name: 'Écrire avec l’IA' })).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: /^Suivant/ }).click();
+  // dictation, optional (D193)
+  await expect(page.getByRole('heading', { name: 'Dicter vos messages' })).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Parakeet v3' })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: /^Passer/ }).click();
   await expect(page.getByRole('heading', { name: 'Où vont vos projets' })).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: /^Suivant/ }).click();
@@ -292,6 +297,27 @@ test('makes a project from scratch and opens it in Sinopis, accessibly', async (
   // none of the template's sections under it
   await expect(page.getByRole('button', { name: 'Carte', exact: true })).toHaveCount(0);
   await accessible(page);
+});
+
+// a model installed from the microphone itself, then a real browser's sound turned into words (D193)
+test('dictates a message, once a model is installed, accessibly', async () => {
+  await page.getByRole('button', { name: 'Dicter', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Dicter vos messages' })).toBeVisible();
+  await accessible(page);
+  await dialog.getByRole('button', { name: 'Installer' }).click();
+  await expect(dialog.getByText('Utilisé')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Dicter', exact: true }).click();
+  const box = page.getByRole('textbox', { name: 'Ce que vous voulez' });
+  await expect(box).toHaveValue(/parakeet auto \d+/, { timeout: 20_000 });
+  await expect(page.locator('[data-voice="on"] canvas').first()).toBeAttached();
+  await page.getByRole('button', { name: 'Arrêter la dictée' }).click();
+  await expect(page.getByRole('button', { name: 'Dicter', exact: true })).toBeVisible();
+  // the words stay, to be read and changed
+  await expect(box).toHaveValue(/parakeet auto \d+/);
+  await expect(box).toBeEditable();
+  await accessible(page);
+  await box.fill('');
 });
 
 // a note on a line of the review, sent as a follow-up (D150), then the applied files committed (D148)

@@ -49,6 +49,8 @@ import { Asks, type Ask } from './Asks';
 import { ComposerMenu } from './ComposerMenu';
 import { useActiveConnectors } from './Connectors';
 import { draftKey, putBack, readDraft, updateDraft, useDraft } from './drafts';
+import { useVoice, VoiceButton, VoiceDialog, VoiceGlow } from '@/speech/Voice';
+import { SinopisSkeleton, ThreadSkeleton } from '@/Skeletons';
 import { useForgeMigration, useForgeSettings } from './forge-settings';
 import { notify } from './notify';
 import {
@@ -85,7 +87,6 @@ import {
 } from '@frescokit/ui/dialog';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
-import { Loader } from '@frescokit/ui/loader';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { Badge } from '@frescokit/ui/reui/badge';
@@ -341,7 +342,7 @@ export function AiPage() {
     if (project.data) rememberAtelierProject(project.data.id);
   }, [project.data]);
 
-  if (project.isPending || clis.isPending) return <Loader className="py-24" />;
+  if (project.isPending || clis.isPending) return <SinopisSkeleton begun={!!cid} />;
   if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
   // a folder that went: one message, not every panel failing on its own (D126)
@@ -644,6 +645,9 @@ export function Session({
     description: x.description,
   }));
   const box = useRef<HTMLTextAreaElement>(null);
+  // dictation into the box (D193)
+  const voice = useVoice({ draft, box, max: MAX_MESSAGE });
+  const [mic, setMic] = useState<HTMLElement | null>(null);
   const skillNames = new Set((skills.data?.[cli] ?? []).map((x) => x.name));
   const skillIn = (text: string) => {
     const m = /^\/([\w:.-]+)(?=\s|$)/.exec(text);
@@ -1286,7 +1290,7 @@ export function Session({
     );
   }
 
-  if (cid && conversation.isPending && !live) return <Loader className="flex-1 py-24" />;
+  if (cid && conversation.isPending && !live) return <ThreadSkeleton />;
   if (cid && conversation.error)
     return <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>;
 
@@ -1513,99 +1517,120 @@ export function Session({
         <SkillMenu menu={mentionMenu} prefix="@" label={t('ai_mentions')} />
         {/* beUI's Prompt Input (D133): Enter sends, Shift+Enter breaks the line, / lists the skills; its
             send sound plays (Chat App's sounds are on in Forge, D131) */}
-        <PromptInput
-          textareaRef={box}
-          // what is attached sits inside the box, above the text, as in Claude (D116)
-          header={attachments?.items.length ? <AttachmentCards onOpen={setOpened} /> : undefined}
-          value={prompt}
-          onValueChange={setPrompt}
-          decorate={decorate}
-          onSubmit={(text) => {
-            if (sending && !job.running) return;
-            guard(text, () => {
-              // send() puts the text back if the request fails
-              setPrompt('');
-              void send(text, [], planFirst ? { plan: 'ask' } : {});
-            });
-          }}
-          // while the AI works, a message steers it (D116); Stop when the box is empty
-          loading={job.running || sending}
-          steer
-          onStop={stop}
-          commands={skillCommands}
-          minRows={1}
-          className="shadow-sm"
-          placeholder={
-            plan
-              ? t('plan_placeholder')
-              : empty
-                ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder')
-                : t('ai_placeholder_followup')
-          }
-          aria-label={t('ai_prompt')}
-          autoFocus
-          maxLength={MAX_MESSAGE}
-          onKeyDown={(e) => {
-            mentionMenu.onKeyDown(e);
-            // Up in an empty box: the last message again (D158)
-            if (e.defaultPrevented || e.key !== 'ArrowUp' || prompt || e.shiftKey || e.ctrlKey || e.altKey) return;
-            const before = lastSaid();
-            if (!before) return;
-            e.preventDefault();
-            setPrompt(before);
-            const input = e.currentTarget;
-            requestAnimationFrame(() => input.setSelectionRange(before.length, before.length));
-          }}
-          // an image pasted into the box is attached, as in Claude
-          onPaste={(e) => {
-            const files = Array.from(e.clipboardData.files);
-            if (files.length) {
-              e.preventDefault();
-              return addFiles(files);
+        <div className="relative">
+          <PromptInput
+            textareaRef={box}
+            // what is attached sits inside the box, above the text, as in Claude (D116)
+            header={attachments?.items.length ? <AttachmentCards onOpen={setOpened} /> : undefined}
+            value={voice.shown?.value ?? prompt}
+            onValueChange={setPrompt}
+            decorate={voice.shown?.decorate ?? decorate}
+            // while the person speaks, the words are the microphone's
+            readOnly={voice.on}
+            onSubmit={(text) => {
+              if (sending && !job.running) return;
+              const go = (said: string) =>
+                guard(said, () => {
+                  // send() puts the text back if the request fails
+                  setPrompt('');
+                  void send(said, [], planFirst ? { plan: 'ask' } : {});
+                });
+              // Send while the person speaks: the last words first
+              if (voice.on) voice.finish(go);
+              else go(text);
+            }}
+            // while the AI works, a message steers it (D116); Stop when the box is empty
+            loading={job.running || sending}
+            steer
+            onStop={stop}
+            commands={skillCommands}
+            minRows={1}
+            className="shadow-sm"
+            placeholder={
+              voice.on
+                ? t('dict_listening')
+                : plan
+                  ? t('plan_placeholder')
+                  : empty
+                    ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder')
+                    : t('ai_placeholder_followup')
             }
-            // a large text is attached, to stay out of the way (D152)
-            const pasted = e.clipboardData.getData('text/plain').replace(/\r\n/g, '\n');
-            if (isLargePaste(pasted)) {
+            aria-label={t('ai_prompt')}
+            autoFocus
+            maxLength={MAX_MESSAGE}
+            onKeyDown={(e) => {
+              // Enter ends the dictation, to be read first; the next one sends
+              if (voice.on) {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  voice.finish();
+                }
+                return;
+              }
+              mentionMenu.onKeyDown(e);
+              // Up in an empty box: the last message again (D158)
+              if (e.defaultPrevented || e.key !== 'ArrowUp' || prompt || e.shiftKey || e.ctrlKey || e.altKey) return;
+              const before = lastSaid();
+              if (!before) return;
               e.preventDefault();
-              guard(pasted, () => attachPaste(pasted));
+              setPrompt(before);
+              const input = e.currentTarget;
+              requestAnimationFrame(() => input.setSelectionRange(before.length, before.length));
+            }}
+            // an image pasted into the box is attached, as in Claude
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData.files);
+              if (files.length) {
+                e.preventDefault();
+                return addFiles(files);
+              }
+              // a large text is attached, to stay out of the way (D152)
+              const pasted = e.clipboardData.getData('text/plain').replace(/\r\n/g, '\n');
+              if (isLargePaste(pasted)) {
+                e.preventDefault();
+                guard(pasted, () => attachPaste(pasted));
+              }
+            }}
+            labels={{
+              label: t('ai_prompt'),
+              send: t('ai_start'),
+              stop: t('ai_stop'),
+              commands: t('ai_skills'),
+              addToPrompt: t('ai_add_menu'),
+            }}
+            leadingAction={
+              <>
+                {/* the + : files, a folder, slash commands, connectors and permissions, as in Claude (D116) */}
+                <ComposerMenu
+                  onFiles={addFiles}
+                  onSlash={() => {
+                    setPrompt('/');
+                    requestAnimationFrame(() => box.current?.focus());
+                  }}
+                  connectors={activeConnectors}
+                  permission={permission}
+                  plan={{ on: planFirst, set: (on) => updateDraft(draft, () => ({ plan: on })) }}
+                />
+                {/* the AI, its model and its effort in one menu; web search and commands are theirs to use, as in Claude and Codex (D115) */}
+                <AgentMenu
+                  clis={clis.map((x) => ({ name: x.name, label: x.label }))}
+                  cli={cli}
+                  onCli={(v) => {
+                    cliPicked.current = true;
+                    setCli(v);
+                  }}
+                  models={models.data ?? {}}
+                  choices={choices}
+                  permission={permission}
+                  footer={(name) => <LimitRows cli={name} />}
+                />
+              </>
             }
-          }}
-          labels={{
-            label: t('ai_prompt'),
-            send: t('ai_start'),
-            stop: t('ai_stop'),
-            commands: t('ai_skills'),
-            addToPrompt: t('ai_add_menu'),
-          }}
-          leadingAction={
-            <>
-              {/* the + : files, a folder, slash commands, connectors and permissions, as in Claude (D116) */}
-              <ComposerMenu
-                onFiles={addFiles}
-                onSlash={() => {
-                  setPrompt('/');
-                  requestAnimationFrame(() => box.current?.focus());
-                }}
-                connectors={activeConnectors}
-                permission={permission}
-                plan={{ on: planFirst, set: (on) => updateDraft(draft, () => ({ plan: on })) }}
-              />
-              {/* the AI, its model and its effort in one menu; web search and commands are theirs to use, as in Claude and Codex (D115) */}
-              <AgentMenu
-                clis={clis.map((x) => ({ name: x.name, label: x.label }))}
-                cli={cli}
-                onCli={(v) => {
-                  cliPicked.current = true;
-                  setCli(v);
-                }}
-                models={models.data ?? {}}
-                choices={choices}
-                permission={permission}
-                footer={(name) => <LimitRows cli={name} />}
-              />
-            </>
-          }
-        />
+            trailingAction={<VoiceButton voice={voice} place={setMic} />}
+          />
+          <VoiceGlow voice={voice} target={mic} />
+        </div>
+        <VoiceDialog voice={voice} />
         <SignInHint />
         <div className="@container mt-2 flex items-center justify-center gap-x-3">
           {c && c.turns.length ? (

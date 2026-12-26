@@ -58,6 +58,8 @@ const base = (setup: boolean, list = tools()): Routes => ({
   'GET /api/system?refresh=1': () => [200, list],
   'GET /api/system/installer': () => [200, { winget: true }],
   'GET /api/ai?refresh=1': () => [200, []],
+  // dictation (D193): nothing installed, so its step is skipped
+  'GET /api/speech': () => [200, { models: [], model: null, language: 'auto', fetching: null }],
 });
 
 afterEach(() => {
@@ -110,8 +112,13 @@ describe('the first-launch onboarding', () => {
       },
       '/setup',
     );
-    for (const heading of ['The tools your projects use', 'Writing with AI', 'Where your projects go']) {
-      fireEvent.click(await screen.findByRole('button', { name: /Next/ }));
+    for (const heading of [
+      'The tools your projects use',
+      'Writing with AI',
+      'Dictate your messages',
+      'Where your projects go',
+    ]) {
+      fireEvent.click(await screen.findByRole('button', { name: /^(Next|Skip)/ }));
       await screen.findByRole('heading', { name: heading });
     }
     // chosen with the system's picker, not typed
@@ -127,8 +134,13 @@ describe('the first-launch onboarding', () => {
 describe('the projects folder without a system picker', () => {
   it('is typed instead', async () => {
     mount({ ...base(false), 'POST /api/system/pick-folder': () => [501, { error: 'picker_unsupported' }] }, '/setup');
-    for (const heading of ['The tools your projects use', 'Writing with AI', 'Where your projects go']) {
-      fireEvent.click(await screen.findByRole('button', { name: /Next/ }));
+    for (const heading of [
+      'The tools your projects use',
+      'Writing with AI',
+      'Dictate your messages',
+      'Where your projects go',
+    ]) {
+      fireEvent.click(await screen.findByRole('button', { name: /^(Next|Skip)/ }));
       await screen.findByRole('heading', { name: heading });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Browse…' }));

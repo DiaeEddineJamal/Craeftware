@@ -21,6 +21,7 @@ const stopAll = () => {
   app.previews.closeAll();
   app.watcher.closeAll();
   app.ai.closeAll();
+  app.speech.closeAll();
   closeAllInstalls();
   return closeAllRuns();
 };

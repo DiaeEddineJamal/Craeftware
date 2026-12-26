@@ -12,6 +12,7 @@ import {
   GearSix,
   Info,
   Keyboard,
+  Microphone,
   MagnifyingGlass,
   IntersectThree,
   Palette,
@@ -63,6 +64,7 @@ import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
+import { VoiceSettings } from '@/speech/Voice';
 import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { SinopisNav } from './workspace/Atelier';
@@ -594,6 +596,13 @@ export function Shell() {
             icon: <Plug />,
             content: <ConnectorsSettings />,
           },
+          // dictation: the language spoken and the models (D193)
+          {
+            id: 'voice',
+            label: t('settings_voice'),
+            icon: <Microphone />,
+            content: <VoiceSettings />,
+          },
           {
             id: 'computer',
             label: t('settings_computer'),
@@ -638,6 +647,8 @@ export function Credits() {
     ['ReUI', 'https://reui.io'],
     ['Beautiful UI', 'https://www.beautifului.dev'],
     ['libraries.dev', 'https://libraries.dev'],
+    // the engine dictation runs on (D193)
+    ['sherpa-onnx', 'https://k2-fsa.github.io/sherpa/onnx'],
     ['Phosphor Icons', 'https://phosphoricons.com'],
   ];
   return (

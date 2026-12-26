@@ -53,10 +53,10 @@ import { Link, Navigate, useNavigate } from 'react-router';
 import { buttonClass } from '@frescokit/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { EmptyState } from '@frescokit/ui/empty-state';
-import { Loader } from '@frescokit/ui/loader';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { api, errorKey, PlatformError, projectHome, useProjects, type ProjectSummary } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { PicksSkeleton } from '@/Skeletons';
 import type { MessageKey } from '@/i18n/messages';
 import { ArchivedDialog, useArchive } from './Archived';
 import { draftKey, updateDraft } from './drafts';
@@ -100,7 +100,7 @@ export function ProjectCrumb({ project: p }: { project: ProjectSummary }) {
 export function AtelierHome() {
   const { t } = useI18n();
   const projects = useProjects();
-  if (projects.isPending) return <Loader className="py-24" />;
+  if (projects.isPending) return <PicksSkeleton />;
   const found = (projects.data ?? []).filter((p) => p.found);
   const last = localStorage.getItem(LAST);
   if (last && found.some((p) => p.id === last)) return <Navigate to={`/atelier/${last}`} replace />;

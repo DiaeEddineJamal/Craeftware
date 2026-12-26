@@ -4,11 +4,12 @@
  */
 import { GitCommit } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
+import { EmptyState } from '@frescokit/ui/empty-state';
 import { GitHubActivity } from '@frescokit/ui/rare/github-activity';
 import { api, errorKey } from '@/api';
 import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';
+import { TabSkeleton } from '@/Skeletons';
 
 type Day = { date: string; count: number; level: 0 | 1 | 2 | 3 | 4 };
 type Activity = {
@@ -25,13 +26,7 @@ export default function ActivityTab({ projectId }: { projectId: string }) {
     queryFn: () => api<Activity>(`/api/projects/${projectId}/activity`),
   });
 
-  if (activity.isPending)
-    return (
-      <div className="mx-auto grid w-full max-w-4xl gap-4 p-6">
-        <Skeleton className="h-48 rounded-2xl" />
-        <Skeleton className="h-64 rounded-xl" />
-      </div>
-    );
+  if (activity.isPending) return <TabSkeleton tab="activity" />;
   if (activity.error) return <p className="p-6 text-destructive">{t(errorKey(activity.error))}</p>;
   const a = activity.data;
   if (!a.git)

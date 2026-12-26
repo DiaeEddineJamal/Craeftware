@@ -7,12 +7,12 @@ import { FloppyDisk, Lock } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@frescokit/ui/button';
-import { Loader } from '@frescokit/ui/loader';
 import { FileTree, FileTreeFile, FileTreeFolder } from '@frescokit/ui/motion/file-tree';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { FileSkeleton, TabSkeleton } from '@/Skeletons';
 import FileEditor from './FileEditor';
 import { languageOf } from './monaco';
 import { CodeBlock } from '@frescokit/ui/rare/code-block';
@@ -84,7 +84,7 @@ export default function CodeTab({ projectId }: { projectId: string }) {
     if (selected && draft !== undefined) save.mutate({ path: selected, content: draft });
   };
 
-  if (files.isPending) return <Loader className="py-24" />;
+  if (files.isPending) return <TabSkeleton tab="code" />;
   if (files.error) return <p className="p-6 text-destructive">{t(errorKey(files.error))}</p>;
 
   return (
@@ -122,7 +122,7 @@ export default function CodeTab({ projectId }: { projectId: string }) {
         {!isFile ? (
           <p className="p-6 text-sm text-muted-foreground">{t('choose_file')}</p>
         ) : file.isPending ? (
-          <Loader className="py-24" />
+          <FileSkeleton />
         ) : file.error ? (
           <p className="p-6 text-destructive">{t(errorKey(file.error))}</p>
         ) : file.data.binary ? (

@@ -12,7 +12,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { BRAND_FONTS, BRAND_TEXT_MAX, brandFont, checkBrandAsset, type BrandProblem } from '@frescokit/schema';
 import { Button } from '@frescokit/ui/button';
 import { Input } from '@frescokit/ui/input';
-import { Loader, Spinner } from '@frescokit/ui/loader';
+import { Spinner } from '@frescokit/ui/loader';
 import { Label } from '@frescokit/ui/label';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { HookRail } from '@frescokit/ui/rare/hook-rail';
@@ -25,6 +25,7 @@ import { toast } from '@frescokit/ui/toast';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, PlatformError, useSession } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { SetupSkeleton } from '@/Skeletons';
 import { DatabaseChoice, databaseBody, databaseValid, type DatabaseValue } from './DatabaseChoice';
 import { UI_LOCALES, type MessageKey } from '@/i18n/messages';
 import { InstallPanel, useInstall, working, type InstallStatus } from './Install';
@@ -252,7 +253,7 @@ export function NewClient() {
       <>
         {header}
         <main className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-10">
-          {lost ? lost : install.data ? followed(install.data) : <Loader className="py-24" />}
+          {lost ? lost : install.data ? followed(install.data) : <SetupSkeleton />}
         </main>
       </>
     );

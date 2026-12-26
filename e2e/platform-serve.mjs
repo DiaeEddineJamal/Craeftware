@@ -5,12 +5,14 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPlatform } from '../apps/platform/dist/server/app.js';
 import { createHome } from '../apps/platform/dist/server/home.js';
 import { closeAllRuns } from '../apps/platform/dist/server/runner.js';
+import { SPEECH_MODELS } from '../apps/platform/dist/server/speech-models.js';
 import { fakeAiEnv } from '../apps/platform/test/fake-cli/bin.mjs';
 
 const state = process.env.E2E_PLATFORM_STATE ?? path.join(os.tmpdir(), 'frescokit-e2e-platform');
@@ -28,11 +30,26 @@ home.update((d) => {
 });
 const uiDir = fileURLToPath(new URL('../apps/platform/dist/ui', import.meta.url));
 // fake Claude Code and Codex CLIs (D69): the AI flow runs without a real one or a subscription
+// dictation (D193): one tiny model, from a file server of its own, and an engine that pretends to hear
+const sound = Buffer.from('a model');
+const models = http.createServer((_req, res) => res.end(sound)).listen(0, '127.0.0.1');
 createPlatform({
   home,
   token,
   uiDir,
   libraryDir: path.join(state, 'library'), // the fake CLIs for the tests; E2E_REAL_AI=1 uses this machine's Claude Code and Codex (D108)
+  speech: {
+    models: [
+      {
+        ...SPEECH_MODELS[0],
+        files: [
+          { name: 'm.onnx', size: sound.length, sha256: crypto.createHash('sha256').update(sound).digest('hex') },
+        ],
+      },
+    ],
+    address: () => `http://127.0.0.1:${models.address().port}/`,
+    worker: fileURLToPath(new URL('../apps/platform/test/fake-speech.mjs', import.meta.url)),
+  },
   aiEnv: process.env.E2E_REAL_AI ? undefined : fakeAiEnv().env,
 }).listen(port, '127.0.0.1', () => console.log(`e2e platform on http://localhost:${port}`));
 

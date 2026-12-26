@@ -135,6 +135,7 @@ import { BridgeError, createBridge, forPerson } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unwrapped, unzip, ZipError, zipProject } from './export.js';
 import type { Home, HomeData } from './home.js';
+import { createSpeech, MAX_SPEECH, SpeechError, type SpeechOptions } from './speech.js';
 import { isProject, projectId, summarize, summarizeAll } from './projects.js';
 
 export const COOKIE = 'fk_platform';
@@ -179,6 +180,8 @@ export type PlatformOptions = {
   npmInstall?: string;
   /** The `gh` program and its first arguments (tests give a pretend one). */
   gh?: GithubOptions;
+  /** Speech to text (tests: small models, from a server of their own, and a pretend engine). */
+  speech?: SpeechOptions;
 };
 
 /** An error the UI shows: a code it translates, and a status. */
@@ -237,6 +240,7 @@ export function createPlatform({
   watchTimes,
   npmInstall,
   gh,
+  speech: speechOptions,
 }: PlatformOptions) {
   const app = express();
   const jobs = createJobs();
@@ -253,6 +257,8 @@ export function createPlatform({
   const usage = createUsage(home.dir, harnessEnv);
   const found = createFoundConnectors(harnessEnv, async () => (await ai.detect()).some((c) => c.name === 'claude'));
   const uploads = createUploads(home.dir);
+  // dictation: the speech models of this computer, and what they hear (D193)
+  const speech = createSpeech(home.dir, { read: () => home.read().speech ?? {}, save: home.update }, speechOptions);
   // MCP servers for every project, switched on per conversation (D115)
   const connectors = createConnectors(home.dir);
   // each project's variables for the AI (D136): in their own file, never sent back to the page
@@ -439,6 +445,41 @@ export function createPlatform({
     res.json({ setup: true });
   });
   /** The tools this computer has for FrescoKit (D111): Settings → This computer. */
+  api.get('/speech', (_req, res) => {
+    res.json(speech.state());
+  });
+  api.put('/speech', (req, res) => {
+    speech.set(req.body ?? {});
+    res.json(speech.state());
+  });
+  api.post('/speech/install', (req, res) => {
+    speech.install(req.body?.id);
+    res.json(speech.state());
+  });
+  api.post('/speech/pause', (_req, res) => {
+    speech.pause();
+    res.json(speech.state());
+  });
+  api.post('/speech/cancel', async (req, res) => {
+    await speech.cancel(req.body?.id);
+    res.json(speech.state());
+  });
+  api.delete('/speech/models/:model', (req, res) => {
+    speech.remove(req.params.model);
+    res.json(speech.state());
+  });
+  api.post('/speech/warm', (_req, res) => {
+    speech.warm();
+    res.json({ ok: true });
+  });
+  /** A phrase, as sound: its words. Kept nowhere. */
+  api.post(
+    '/speech/hear',
+    express.raw({ type: 'application/octet-stream', limit: MAX_SPEECH }),
+    async (req: Request, res: Response) => {
+      res.json(await speech.hear(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)));
+    },
+  );
   api.get('/system', (req, res) => {
     res.json(systemTools(req.query.refresh === '1'));
   });
@@ -3518,7 +3559,8 @@ export function createPlatform({
       err instanceof ConnectorError ||
       err instanceof TerminalError ||
       err instanceof BridgeError ||
-      err instanceof IdentityError
+      err instanceof IdentityError ||
+      err instanceof SpeechError
     )
       return res.status(err.status).json({ error: err.code });
     if (err instanceof ModuleProblem)
@@ -3532,5 +3574,5 @@ export function createPlatform({
     console.error(err);
     res.status(500).json({ error: 'server_error', detail: String(err?.message ?? err) });
   });
-  return Object.assign(app, { jobs, terminals, previews, ai, runner, watcher });
+  return Object.assign(app, { jobs, terminals, previews, ai, runner, watcher, speech });
 }

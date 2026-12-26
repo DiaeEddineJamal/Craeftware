@@ -2,6 +2,19 @@
 
 What changes in the FrescoKit desktop app, version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
+## 0.11.0
+
+### Added
+
+- **Dictate your messages:** press the microphone in the message box and speak. Your words appear as you say them, and wait in the box so you can read and change them before sending. Press again to stop, or Escape to drop what you said.
+- **Choose your dictation model:** at the first launch, from the microphone, or in Settings, under Voice. Each one shows its size, its languages and our rating for accuracy, speed and dictation. It runs on your computer: nothing you say leaves it.
+- **Downloads that survive a bad connection:** pause a model's download, cancel it, or lose the connection. It goes on by itself, from where it was, when the connection is back.
+
+### Changed
+
+- **Pages show their outline while they load,** with a soft light crossing it, instead of a spinner on an empty page.
+- **The first-launch setup is centred** in the window.
+
 ## 0.10.0
 
 ### Added

@@ -12,11 +12,11 @@ import { Button } from '@frescokit/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { Input } from '@frescokit/ui/input';
 import { cn } from '@frescokit/ui/lib/utils';
-import { Loader } from '@frescokit/ui/loader';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { FileSkeleton } from '@/Skeletons';
 import { useFileActions } from './FileName';
 
 const FileEditor = lazy(() => import('./FileEditor'));
@@ -280,7 +280,7 @@ export function FilesPanel({
           {file.error && !f ? (
             <p className="p-6 text-sm text-pretty text-muted-foreground">{t(errorKey(file.error))}</p>
           ) : !f ? (
-            <Loader className="py-24" />
+            <FileSkeleton />
           ) : f.kind === 'picture' ? (
             <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4">
               <img src={f.picture} alt={nameOf(f.path)} className="max-h-full max-w-full object-contain" />
@@ -289,7 +289,7 @@ export function FilesPanel({
             <p className="p-6 text-sm text-muted-foreground">{t('file_binary')}</p>
           ) : (
             <div className="min-h-0 flex-1" dir="ltr">
-              <Suspense fallback={<Loader className="py-24" />}>
+              <Suspense fallback={<FileSkeleton />}>
                 <FileEditor
                   key={active}
                   path={`sinopis/${place.replace(':', '/')}/${active}`}

@@ -39,6 +39,7 @@ import { Segmented } from '@frescokit/ui/segmented';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { api, errorKey, PlatformError, uploadBytes } from '@/api';
 import { textIn, useI18n } from '@/i18n/i18n';
+import { TabSkeleton } from '@/Skeletons';
 import type { UiLocale } from '@/i18n/messages';
 import { useInstall, working, type InstallStatus } from '@/screens/Install';
 import type { RunStatus } from '@/workspace/BackOffice';
@@ -100,23 +101,7 @@ export default function BrandTab({ projectId }: { projectId: string }) {
         </Button>
       </div>
     );
-  return (
-    <div className="@container flex flex-1 flex-col" role="status" aria-label={t('loading')}>
-      <div className="grid flex-1 @min-[45rem]:grid-cols-[20rem_minmax(0,1fr)] @min-[60rem]:grid-cols-[26rem_minmax(0,1fr)]">
-        <div className="grid content-start gap-6 p-6 @min-[45rem]:border-e">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="grid gap-2">
-              <span className="h-4 w-24 rounded bg-muted" />
-              <span className="h-8 rounded-md bg-muted" />
-            </div>
-          ))}
-        </div>
-        <div className="bg-background-subtle p-6 @max-[45rem]:hidden">
-          <div className="h-full min-h-96 rounded-lg border bg-background" />
-        </div>
-      </div>
-    </div>
-  );
+  return <TabSkeleton tab="brand" />;
 }
 
 const SECTIONS = {

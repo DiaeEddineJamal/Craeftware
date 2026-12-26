@@ -1955,3 +1955,21 @@ Every new feature used by hand in the running product on 2026-12-26, with the re
 - **One column** for the thread and the message box, so their edges meet at any width, asked by Luzi. The list kept room for its rail on one side only, so the cards sat 20 px off once a conversation was long. A test measures it in three window sizes.
 - **Smaller:** the number of a conversation started again comes first, where a narrow sidebar shows it. An update of a pull request is named after the problem fixed. A file the AI changed is not marked "not saved". Archive's Undo stays 10 seconds. What was done on a pull request before the page opened is not announced as news. "Waiting for your answer" goes once it is given.
 - **Decided by:** Luzi asked for the test; details by Claude, open to review.
+
+## D193. Dictation, and pages that load as their own outline
+
+Two requests of Luzi's on 2026-12-26, for 0.11.0.
+
+- **On this computer:** a speech model the person chose turns what they say into words. The sound goes from the page to the platform on the same machine and is kept nowhere. No account, no key, no cost. Browsers' own recognition was left out: it sends the voice to the browser's maker, and the desktop window does not have it.
+- **The engine** is `sherpa-onnx-node` 2.0.4 (Apache-2.0, 24 MB on Windows), prebuilt, on the processor. It runs in a process of its own, which leaves five minutes after the last word: a model takes up to a gigabyte of memory, and a crash there ends nothing else.
+- **The models** are four, at a fixed revision, each file with its published checksum (`server/speech-models.ts`): Parakeet v3 (recommended in French and English), Nemotron 3.5 (recommended in Arabic), Whisper Turbo, Moonshine Base. They are fetched from Hugging Face when the person asks, never before.
+- **Cohere Transcribe 2 Nano is not offered yet.** It has the best published figures in the three languages, but the engine learnt to run it on 2026-12-12, three days after its last release. Found by running it. `docs/SPEECH.md` keeps its files and figures for that day.
+- **The ratings come from published benchmarks,** as Luzi asked: a measure on one computer says little of another. `docs/SPEECH.md` says whose. A speed with no figure for a processor is marked as estimated.
+- **A download** can be paused, cancelled and taken up again, also after the app was closed. A lost connection, or one silent for 30 seconds, is tried again after 2 s and then up to every 30 s. A damaged file is fetched again once. A full disk, a file that is gone and a disk that refuses each say so. One model at a time.
+- **In the box:** the microphone becomes the stop button and back, as in Claude (Luzi). Phrases are cut at the pauses and heard one by one; the one being said is heard again about every second and shown greyer, since it can still change. Stopping never sends. Send pressed meanwhile takes the last words first. Escape drops it all.
+- **The animation** is libraries.dev's Voice (`voice-glow` 0.5.0, MIT, free tier, already named in the brief), its dither look, chosen by Luzi from a picture. Its colours are ours, "Ember": terracotta, amber, gold, with the hues held still, as Luzi wants no rainbow. It is loaded at the first dictation only.
+- **Skeletons** (`src/Skeletons.tsx`): each whole page loads as its own outline, with one light crossing the window, still under reduced motion, shown after 150 ms. The round loader stays in dialogs, small places and waits without a known shape. FrescoKit and Sinopis only; client back offices are as they were (Luzi).
+- **The setup** has a dictation step that can be skipped, and its steps are centred in the space beside the list (Luzi).
+- **Checked** in a real browser with a pretend engine and download source, in light, dark and Arabic. **Not checked yet:** the four real models heard by the real engine (each is hundreds of megabytes to download), and the microphone's permission in the desktop window.
+- **Alternatives:** a cloud service (a key, a cost, the voice leaves); Whisper alone (slow on a processor); a model shipped with the app (it would weigh ten times more for people who never dictate).
+- **Decided by:** Luzi (the features, the animation and its colours, the models' choice, the ratings from publications, the stop button, 0.11.0); details by Claude, open to review.

@@ -34,6 +34,7 @@ import { Switch } from '@frescokit/ui/switch';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { TabSkeleton } from '@/Skeletons';
 import type { MessageKey } from '@/i18n/messages';
 
 type L10n = Record<string, string>;
@@ -235,7 +236,7 @@ export default function ModulesTab({
     return (
       <p className="m-6 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">{t('modules_need_upgrade')}</p>
     );
-  if (modules.isPending) return <Loader className="py-16" />;
+  if (modules.isPending) return <TabSkeleton tab="modules" />;
   if (modules.error) return <p className="p-6 text-destructive">{t(errorKey(modules.error))}</p>;
   if (editing)
     return (

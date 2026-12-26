@@ -29,7 +29,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@frescokit/ui/input';
 import { Badge } from '@frescokit/ui/reui/badge';
 import { Label } from '@frescokit/ui/label';
-import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
+import { EmptyState } from '@frescokit/ui/empty-state';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { Segmented } from '@frescokit/ui/segmented';
 import { toast } from '@frescokit/ui/toast';
@@ -43,6 +43,7 @@ import { Monogram, pigmentOf } from '@/Monogram';
 import { Folder } from '@frescokit/ui/rare/folder';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
+import { Bone, ClientsSkeleton } from '@/Skeletons';
 import type { MessageKey } from '@/i18n/messages';
 import { foundAnything, ImportStep, scanImport, type ImportScan } from '@/workspace/ImportHistory';
 
@@ -93,14 +94,14 @@ function WorkspaceOutline() {
   return (
     <div className="flex h-full min-h-[28rem] flex-col gap-4 bg-background p-1" aria-hidden>
       <div className="flex gap-3">
-        <Skeleton className="h-6 w-16" />
-        <Skeleton className="h-6 w-16" />
-        <Skeleton className="h-6 w-12" />
-        <Skeleton className="h-6 w-20" />
+        <Bone className="h-6 w-16" />
+        <Bone className="h-6 w-16" />
+        <Bone className="h-6 w-12" />
+        <Bone className="h-6 w-20" />
       </div>
       <div className="grid flex-1 grid-cols-5 gap-3">
         {Array.from({ length: 10 }, (_, i) => (
-          <Skeleton key={i} className="h-16 rounded-xl" />
+          <Bone key={i} className="h-16 rounded-xl" />
         ))}
       </div>
     </div>
@@ -172,22 +173,7 @@ export function Dashboard() {
       />
       <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6">
         {projects.isPending ? (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="flex h-44 flex-col gap-3 rounded-xl border bg-card p-4">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="size-8 rounded-lg" />
-                  <div className="flex flex-1 flex-col gap-1.5">
-                    <Skeleton className="h-3.5 w-28" />
-                    <Skeleton className="h-3 w-40" />
-                  </div>
-                </div>
-                <Skeleton className="mt-2 h-3 w-36" />
-                <Skeleton className="h-3 w-48" />
-                <Skeleton className="mt-auto h-3 w-24" />
-              </li>
-            ))}
-          </ul>
+          <ClientsSkeleton />
         ) : projects.error ? (
           <p className="text-destructive">{t(errorKey(projects.error))}</p>
         ) : !projects.data.length ? (

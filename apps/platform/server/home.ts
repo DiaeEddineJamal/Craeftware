@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ForgeGlobal, ForgeProject } from './forge-settings.js';
 import { replaceFile } from './replace.js';
+import type { SpeechSettings } from './speech.js';
 
 export type ProjectEntry = {
   path: string;
@@ -38,6 +39,8 @@ export type HomeData = {
   setupDone?: string;
   /** Forge's own settings, for all projects (D134). */
   forge?: ForgeGlobal;
+  /** The speech model in use and the language spoken (D193). */
+  speech?: SpeechSettings;
 };
 
 export const defaultHome = () => process.env.FRESCOKIT_HOME ?? path.join(os.homedir(), '.frescokit');

@@ -8,6 +8,7 @@ import { createPlatform } from '../server/app.js';
 import type { GithubOptions } from '../server/github.js';
 import { createHome } from '../server/home.js';
 import type { WatchTimes } from '../server/pull-watch.js';
+import type { SpeechOptions } from '../server/speech.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
@@ -16,7 +17,13 @@ const TOKEN = crypto.randomBytes(16).toString('hex');
 export async function serve(
   dir: string,
   env: NodeJS.ProcessEnv = {},
-  options: { home?: string; limitMargin?: number; gh?: GithubOptions; watchTimes?: Partial<WatchTimes> } = {},
+  options: {
+    home?: string;
+    limitMargin?: number;
+    gh?: GithubOptions;
+    watchTimes?: Partial<WatchTimes>;
+    speech?: SpeechOptions;
+  } = {},
 ) {
   const { home: homeDir = fs.mkdtempSync(path.join(dir, 'home-')), ...rest } = options;
   const home = createHome(homeDir);
@@ -57,6 +64,7 @@ export async function serve(
     app.terminals.closeAll?.();
     app.watcher.closeAll();
     app.ai.closeAll();
+    app.speech.closeAll();
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   };

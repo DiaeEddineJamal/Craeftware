@@ -38,6 +38,7 @@ import { UI_LOCALES, type MessageKey } from '@/i18n/messages';
 import { JobLog, useJob } from '@/jobs';
 import { Logo } from '@/Logo';
 import { installHint, useSystemTools, type Tool } from '@/SettingsExtras';
+import { SpeechModels, useSpeech } from '@/speech/SpeechModels';
 import { SignInButton, type Cli } from '@/workspace/AiHelper';
 
 /** A long folder, shortened in its middle: its first part and its last two folders stay (C:\…\onb\clients). */
@@ -54,6 +55,7 @@ const STEPS: MessageKey[] = [
   'setup_step_welcome',
   'setup_step_computer',
   'setup_step_ai',
+  'setup_step_voice',
   'setup_step_folder',
   'setup_step_ready',
 ];
@@ -204,6 +206,7 @@ export function Onboarding() {
   const session = useSession();
   const [step, setStep] = useState(1);
   const tools = useSystemTools(true);
+  const speech = useSpeech();
   const clis = useQuery({ queryKey: ['ai'], queryFn: () => api<Cli[]>('/api/ai?refresh=1'), staleTime: 60_000 });
   const [folder, setFolder] = useState<string | null>(null);
   const dir = folder ?? session.data?.projectsDir ?? '';
@@ -232,7 +235,7 @@ export function Onboarding() {
     mutationFn: () => api('/api/settings', { method: 'PUT', body: { projectsDir: dir } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['session'] });
-      setStep(5);
+      setStep(6);
     },
   });
   const finish = useMutation({
@@ -248,7 +251,7 @@ export function Onboarding() {
       },
     });
 
-  const next = () => (step === 4 ? saveFolder.mutate() : setStep(step + 1));
+  const next = () => (step === 5 ? saveFolder.mutate() : setStep(step + 1));
 
   // each step's answer under its name in the rail, once known
   const signedIn = (clis.data ?? []).filter((c) => c.signedIn).map((c) => c.label);
@@ -260,6 +263,8 @@ export function Onboarding() {
         ? t('setup_hint_missing', { n: missingRequired.length })
         : t('setup_hint_ready'),
     signedIn.length ? signedIn.join(', ') : t('setup_hint_optional'),
+    speech.data?.models.find((m) => m.id === (speech.data.fetching?.id ?? speech.data.model))?.name ??
+      t('setup_hint_optional'),
     <span key="dir" dir="ltr" title={dir}>
       {shortPath(dir)}
     </span>,
@@ -290,7 +295,7 @@ export function Onboarding() {
 
       <main className="flex min-w-0 flex-col px-6 py-10 md:px-16 md:py-14 lg:px-24" aria-labelledby="setup-step-title">
         <div className="flex flex-1 items-center">
-          <div className="w-full max-w-2xl">
+          <div className="mx-auto w-full max-w-2xl">
             {step === 1 ? (
               <Step title={t('setup_welcome_title')} lead={t('setup_welcome_lead')} art={<AnimatedMark />}>
                 <div className="grid gap-6">
@@ -387,6 +392,13 @@ export function Onboarding() {
                 </ul>
               </Step>
             ) : step === 4 ? (
+              // dictation (D193): a model goes on coming while the person goes on
+              <Step title={t('speech_title')} lead={t('setup_voice_lead')}>
+                <div className="grid gap-3">
+                  <SpeechModels />
+                </div>
+              </Step>
+            ) : step === 5 ? (
               <Step title={t('setup_folder_title')} lead={t('setup_folder_lead')}>
                 {/* chosen with the system's folder picker; typed only where there is none (D114) */}
                 <div className="grid gap-2">
@@ -451,8 +463,8 @@ export function Onboarding() {
             )}
           </div>
         </div>
-        {step < 5 ? (
-          <footer className="mt-10 flex w-full max-w-2xl items-center justify-between gap-2 border-t pt-5">
+        {step < 6 ? (
+          <footer className="mx-auto mt-10 flex w-full max-w-2xl items-center justify-between gap-2 border-t pt-5">
             {step > 1 ? (
               <Button variant="ghost" size="sm" onClick={() => setStep(step - 1)}>
                 <ArrowLeft className="rtl:-scale-x-100" />
@@ -461,8 +473,12 @@ export function Onboarding() {
             ) : (
               <span />
             )}
-            <Button size="sm" disabled={saveFolder.isPending || (step === 4 && !dir.trim())} onClick={next}>
-              {step === 2 && missingRequired.length ? t('setup_continue_anyway') : t('next')}
+            <Button size="sm" disabled={saveFolder.isPending || (step === 5 && !dir.trim())} onClick={next}>
+              {step === 2 && missingRequired.length
+                ? t('setup_continue_anyway')
+                : step === 4 && speech.data && !speech.data.model && !speech.data.fetching
+                  ? t('setup_skip')
+                  : t('next')}
               <ArrowRight className="rtl:-scale-x-100" />
             </Button>
           </footer>
