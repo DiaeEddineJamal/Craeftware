@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, test, vi } from 'vitest';
 import { sizeOf, SPEECH_MODELS, type SpeechModel } from '../server/speech-models.js';
+import { floats } from '../server/speech-sound.js';
 import { serve } from './serve.js';
 
 const sha = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
@@ -97,6 +98,12 @@ test('every published model has its files, sizes and checksums', () => {
     expect(take).toHaveLength(1);
     expect(take[0]!.knows).toContain(l);
   }
+});
+
+test('the sound is read right wherever it lies in a larger buffer', () => {
+  const whole = Buffer.from([9, 0, 64, 0, 192, 9, 9]);
+  // a view starting at an odd byte, as another process sends it
+  expect([...floats(whole.subarray(1, 5))]).toEqual([0.5, -0.5]);
 });
 
 test('installs a model, uses it, hears, changes language, removes it', async () => {

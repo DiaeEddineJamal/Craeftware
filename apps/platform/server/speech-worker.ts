@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import type { SpeechModel } from './speech-models.js';
+import { floats } from './speech-sound.js';
 
 export type SpeechAsk = { id: number; dir: string; kind: SpeechModel['kind']; language: string; samples: Uint8Array };
 export type SpeechAnswer = { id: number; text?: string; error?: string };
@@ -68,10 +69,7 @@ process.on('message', (m: SpeechAsk) => {
       loaded = null;
       loaded = { key, hear: load(m.dir, m.kind, m.language) };
     }
-    // sent as 16-bit samples, half the size of what the engine wants
-    // (copied: what comes from another process may start at an odd byte)
-    const pcm = new Int16Array(m.samples.slice().buffer);
-    const samples = Float32Array.from(pcm, (x) => x / 32768);
+    const samples = floats(m.samples);
     if (samples.length) send({ text: loaded.hear(samples).trim() });
     else send({ text: '' });
   } catch (e) {
