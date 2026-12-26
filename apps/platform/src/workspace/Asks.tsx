@@ -113,7 +113,7 @@ function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; o
 export function Asks({ projectId, asks, onDone }: { projectId: string; asks: Ask[]; onDone(id: string): void }) {
   if (!asks.length) return null;
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       {asks.map((a) =>
         a.action === 'ask' ? (
           <Question key={a.id} projectId={projectId} ask={a} onDone={() => onDone(a.id)} />

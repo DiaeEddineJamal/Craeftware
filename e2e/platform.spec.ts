@@ -335,6 +335,26 @@ test('writes a note on the diff with the keyboard, applies, then commits only th
   expect(committed).not.toContain('mine.txt');
   // what the person had staged still is
   expect(git('diff', '--cached', '--name-only').trim()).toBe('mine.txt');
+
+  // the cards and the message box have the same edges, in a wide window and a narrow one (D192)
+  for (const size of [
+    { width: 1600, height: 900 },
+    { width: 900, height: 500 },
+    { width: 640, height: 700 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect
+      .poll(() =>
+        main.evaluate((m) => {
+          const edges = (e: Element) =>
+            [e.getBoundingClientRect().left, e.getBoundingClientRect().right].map(Math.round);
+          const card = Array.from(m.querySelector('[role=log]')!.children).at(-1)!;
+          return JSON.stringify(edges(card)) === JSON.stringify(edges(m.querySelector('form:has(textarea)')!));
+        }),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
 });
 
 test('reads well in dark mode and in Arabic', async () => {

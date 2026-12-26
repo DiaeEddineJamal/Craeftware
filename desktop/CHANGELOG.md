@@ -14,6 +14,12 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Auto-fix a pull request:** a switch on its card. When a check fails or someone of your team comments, the AI handles it and its changes go to the pull request by themselves. It stops and tells you why after three tries, at a usage limit, or as soon as you write in the conversation.
 - **Merge when ready:** a second switch merges the pull request once every check has passed. If someone else adds a commit first, it is called off. Both switches are off until you turn them on, for one pull request at a time.
 
+### Fixed
+
+- **A message sent while Claude works** no longer leaves the conversation "at work" long after the answer.
+- **Long questions from an AI** wrap, so the answers and the button stay on the screen.
+- **The message box lines up** with the cards of the conversation at any window size.
+
 ## 0.9.0
 
 ### Added

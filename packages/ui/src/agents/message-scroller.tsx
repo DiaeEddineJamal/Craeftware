@@ -481,8 +481,9 @@ export function MessageScroller({
         navigation === 'rail'
           ? '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
           : '[scrollbar-gutter:stable]',
+        // FrescoKit: no room taken on one side for the rail (beUI's pe-10): it moved the messages off the axis of
+        // what is under them, once there were enough of them. The content keeps that room on both sides
         viewportClassName,
-        navigation === 'rail' && railOverflowing && 'pe-10',
       )}
     >
       <div

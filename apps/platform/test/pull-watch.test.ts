@@ -137,6 +137,24 @@ it('answers people of the repository only, and gives up after three tries', asyn
   expect(turns).toHaveLength(4);
 });
 
+it('fixes on though a file could not go before, as long as the AI leaves that one alone', async () => {
+  const c = await opened();
+  // main has another later.txt: the conversation's cannot be put over it
+  await c.ask('write into later.txt please');
+  at(other, 'fetch', '-q');
+  at(other, 'checkout', '-qB', c.branch, `origin/${c.branch}`);
+  fs.writeFileSync(path.join(other, 'later.txt'), 'theirs\n');
+  at(other, 'add', '-A');
+  at(other, '-c', 'user.name=O', '-c', 'user.email=o@o.test', 'commit', '-qm', 'theirs');
+  at(other, 'push', '-q', 'origin', `HEAD:${c.branch}`);
+  const tip = c.tip();
+  world({ follow: { of: { [tip]: { checks: [check(1, 'FAILURE')] } }, checks: [check(2, null)] } });
+  expect((await c.turn(c.words('append fixed to notes.txt'))).status).toBe(200);
+  await until(async () => expect(await c.did()).toEqual(['checks', 'sent']));
+  expect(c.text()).toBe('one\ntwo\nfixed');
+  expect(at(hub, 'show', `${c.branch}:later.txt`)).toBe('theirs');
+});
+
 it('stops when the person writes, when their changes wait, and at a usage limit', async () => {
   const c = await opened();
   world({ follow: { checks: [check(1, null)] } });

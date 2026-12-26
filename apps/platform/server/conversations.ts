@@ -191,6 +191,8 @@ const MAX_ACTIONS = 60;
 export const MAX_CONTEXT = 12_000;
 const ID = /^[0-9a-f]{12}$/;
 
+/** A title without the number of a conversation started again (D190): first, as a narrow list cuts the end. */
+export const untold = (title: string) => title.replace(/^\(\d+\) | \(\d+\)$/g, '');
 /** A title from the first request: its first line, cut at a word. */
 export const titleFrom = (prompt: string) => {
   const line = prompt.trim().split(/\r?\n/)[0] ?? '';
@@ -557,14 +559,14 @@ export function createConversations(homeDir: string) {
      */
     branch(projectId: string, id: string, turns: Turn[], more: Partial<Conversation>): Conversation {
       const c = get(projectId, id);
-      const bare = c.title.replace(/ \(\d+\)$/, '');
+      const bare = untold(c.title);
       const taken = new Set(list(projectId).map((x) => x.title));
       let n = 2;
-      while (taken.has(`${bare} (${n})`)) n++;
+      while (taken.has(`(${n}) ${bare}`)) n++;
       const at = now();
       return write(projectId, {
         id: crypto.randomBytes(6).toString('hex'),
-        title: bare ? `${bare.slice(0, MAX_TITLE - 6)} (${n})` : '',
+        title: bare ? `(${n}) ${bare}`.slice(0, MAX_TITLE) : '',
         ...{ createdAt: at, updatedAt: at, run: null },
         turns: structuredClone(turns),
         ...(c.folder ? { folder: c.folder } : {}),

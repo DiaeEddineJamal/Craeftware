@@ -6,11 +6,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type Editor = { name: string; exe: string };
+export type Editor = { name: string; exe: string; first?: string[] };
 /** The editors that take `--goto file:line`, by their command and their Windows program. */
 const EDITORS = [
   { name: 'VS Code', command: 'code', exe: 'Code.exe' },
-  { name: 'Cursor', command: 'cursor', exe: 'Cursor.exe' },
+  // it opens its agents' window otherwise, without the file; a window of its own, since that one cannot show it. Never
+  // the file's folder with it: Cursor runs what a folder asks for, and nobody has read an AI's copy yet
+  { name: 'Cursor', command: 'cursor', exe: 'Cursor.exe', first: ['--classic', '--new-window'] },
   { name: 'Windsurf', command: 'windsurf', exe: 'Windsurf.exe' },
 ];
 
@@ -37,7 +39,7 @@ export function editor(): Editor | null {
     });
     const exe = editorIn((r.stdout ?? '').split(/\r?\n/).filter(Boolean), e.exe);
     if (r.status === 0 && exe) {
-      editor = { name: e.name, exe };
+      editor = { name: e.name, exe, ...(e.first ? { first: e.first } : {}) };
       break;
     }
   }
@@ -56,9 +58,13 @@ const start = (exe: string, args: string[], verbatim = false) =>
     });
   });
 
+export const editorArgs = (e: Pick<Editor, 'first'>, file: string, line?: number) => [
+  ...(e.first ?? []),
+  ...['--goto', line ? `${file}:${line}` : file],
+];
 export const openInEditor = async (file: string, line?: number) => {
   const e = editor();
-  return !!e && start(e.exe, ['--goto', line ? `${file}:${line}` : file]);
+  return !!e && start(e.exe, editorArgs(e, file, line));
 };
 
 export const showInFolder = (file: string) =>

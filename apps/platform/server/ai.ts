@@ -96,6 +96,11 @@ const IDLE_LIMIT = 15 * 60_000;
 /** How long an answer that is finished waits for a command left in the background (D187), and how often it looks. */
 const LEFT_LIMIT = 2 * 60_000;
 const LEFT_EVERY = 1000;
+/**
+ * A message sent while Claude Code works is often taken into the answer under way, which then is the only one; one it
+ * answers apart begins at once. Silence for this long after an answer: nothing more is coming.
+ */
+const FOLDED = 3000;
 /** The longest another AI reads the changes (D189). */
 const AUDIT_LIMIT = 15 * 60_000;
 const HARD_LIMIT = 4 * 60 * 60_000;
@@ -2238,6 +2243,7 @@ export function createAi(
             let answered = 0;
             let done = false;
             let look: NodeJS.Timeout | undefined;
+            let folded: NodeJS.Timeout | undefined;
             const seeLeft = () => {
               look = undefined;
               if (!answered || run.child !== child) return;
@@ -2248,6 +2254,13 @@ export function createAi(
                 done = true;
                 kill(child);
               } else look = setTimeout(seeLeft, LEFT_EVERY);
+            };
+            /** The last answer is there: the input closes and the CLI finishes, or what it left is looked at. */
+            const lastSaid = () => {
+              pending = 0;
+              if (!child.stdin!.writableEnded) child.stdin!.end();
+              answered = Date.now();
+              look ??= setTimeout(seeLeft, LEFT_EVERY);
             };
             const hard = setTimeout(() => {
               opts = { ...opts, asking: undefined };
@@ -2272,6 +2285,8 @@ export function createAi(
                 if (leaves?.tasks) left = leaves.tasks;
                 // it took up its work again: a command ended, and it goes on from there
                 if (answered && l.includes('"type":"assistant"')) answered = 0;
+                // it answers the next message apart
+                if (/"subtype":"init"|"type":"(assistant|stream_event)"/.test(l)) clearTimeout(folded);
                 // the CLI summed the conversation up to fit: the rules go again with the next message
                 if (l.includes('"compact_boundary"')) keep({ rules: '' });
                 hit = limitIn(l, () => (cli === 'claude' ? limits.claude : codexLimits(envNow()))) ?? hit;
@@ -2280,14 +2295,12 @@ export function createAi(
                 } catch (e) {
                   failure = e;
                 }
-                // each answer ends one message; with none left, the input closes and the CLI finishes
+                // each answer ends one message, or several when it took them in
                 if (cli === 'claude' && l.includes('"type":"result"')) {
                   pending -= 1;
-                  if (pending <= 0 && !child.stdin!.writableEnded) child.stdin!.end();
-                  if (pending <= 0) {
-                    answered = Date.now();
-                    look ??= setTimeout(seeLeft, LEFT_EVERY);
-                  }
+                  clearTimeout(folded);
+                  if (pending <= 0) lastSaid();
+                  else folded = setTimeout(lastSaid, FOLDED);
                 }
               }
             };
@@ -2308,6 +2321,7 @@ export function createAi(
               clearTimeout(idle);
               clearTimeout(hard);
               clearTimeout(look);
+              clearTimeout(folded);
               if (rest.trim() && !done)
                 try {
                   activity(rest, run.copy).forEach(tell);

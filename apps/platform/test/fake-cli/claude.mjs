@@ -543,6 +543,7 @@ if (args[0] === 'update') {
   if (args.includes('--input-format')) {
     // stream-json input (D116): the request first, then messages sent while it works (steering)
     let first = true;
+    let folds = false;
     let done = Promise.resolve();
     readline.createInterface({ input: process.stdin }).on('line', (line) => {
       if (!line.trim()) return;
@@ -550,8 +551,12 @@ if (args[0] === 'update') {
       const text = Array.isArray(content) ? content.map((c) => c.text ?? '').join('') : String(content ?? '');
       if (first) {
         first = false;
+        folds = text.includes('take in what comes');
         done = main(text);
-      } else
+      } else if (folds)
+        // taken into the answer under way, as the real one does during a command: no answer of its own
+        say({ type: 'assistant', message: { content: [{ type: 'text', text: `Taken in: ${text}` }] } });
+      else
         done = done.then(() => {
           say({ type: 'assistant', message: { content: [{ type: 'text', text: `Noted while working: ${text}` }] } });
           say({ type: 'result', subtype: 'success', is_error: false, result: 'Done.' });

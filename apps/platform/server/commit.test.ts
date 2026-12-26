@@ -255,7 +255,14 @@ describe('the suggested message', () => {
   it('leaves out the line that only opens a list of notes', () => {
     const notes = turn('My notes on your changes:\n\nnotes.txt:2\nsay it in French');
     expect(commitMessage('Red button', [turn('add a red button'), notes])).toBe('Add a red button');
-    expect(commitMessage('', [notes])).toBe('My notes on your changes:');
+    // alone, it says what the notes ask
+    expect(commitMessage('', [notes])).toBe('Say it in French');
+    const found = turn('Fix this problem found in the review:\n\nbasket.js:3\nThe total goes up instead of down.');
+    expect(commitMessage('(2) Basket', [found])).toBe('The total goes up instead of down.');
+    expect(commitMessage('(2) Basket', [turn('Look at this:')])).toBe('Look at this:');
+  });
+  it('is not numbered like a conversation started again', () => {
+    expect(commitMessage('(2) Red button', [turn('add it'), turn('larger')])).toBe('Red button\n\n- Add it\n- Larger');
   });
   it('is cut at a word, to what git shows on one line', () => {
     const m = commitMessage('', [turn('word '.repeat(40))]);

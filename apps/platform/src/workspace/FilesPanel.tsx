@@ -170,6 +170,7 @@ export function FilesPanel({
     if (typed[path]) {
       const back = state;
       toast(t('file_closed_unsaved', { name: nameOf(path) }), {
+        duration: 10_000,
         action: { label: t('file_undo'), onClick: () => setState(back) },
       });
     }
@@ -295,17 +296,21 @@ export function FilesPanel({
                   value={mine?.content ?? f.content}
                   readOnly={f.locked ? t(`file_locked_${f.locked}`) : undefined}
                   line={tabs.find((x) => x.path === active)?.line}
-                  onChange={(content) =>
+                  onChange={(content) => {
+                    // the editor tells of a new version it was given too, before this page has drawn it: not typing
+                    const there = qc.getQueryData<Opened>(keyOf(active)) ?? f;
+                    if (there.locked) return;
                     setState((s) => {
                       const was = s.typed[active];
                       // typed back to what is there: nothing to save
-                      if (content === f.content && (!was || was.version === f.version))
+                      if (content === there.content)
                         return was
                           ? { ...s, typed: Object.fromEntries(Object.entries(s.typed).filter(([k]) => k !== active)) }
                           : s;
-                      return { ...s, typed: { ...s.typed, [active]: { content, version: was?.version ?? f.version } } };
-                    })
-                  }
+                      const version = was?.version ?? there.version;
+                      return { ...s, typed: { ...s.typed, [active]: { content, version } } };
+                    });
+                  }}
                   onSave={() => canSave && doSave()}
                 />
               </Suspense>

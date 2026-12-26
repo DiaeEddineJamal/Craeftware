@@ -47,7 +47,7 @@ it.each([true, false])('has the files as they were then, and leaves the first on
   const made = (await s.api(c.at('/again'), { turn: before.turns[1].id })).body;
   const again = await read(pid, made.id);
   expect(again.turns.map((t: any) => t.prompt)).toEqual(['append two to notes.txt', 'append three to notes.txt']);
-  expect(again).toMatchObject({ title: `${before.title} (2)`, again: { cid: c.cid, files: 'then' } });
+  expect(again).toMatchObject({ title: `(2) ${before.title}`, again: { cid: c.cid, files: 'then' } });
   expect(notes(again)).toContain('+three');
   expect(notes(again)).not.toContain('+four');
   // what a turn alone changed is still there to look at

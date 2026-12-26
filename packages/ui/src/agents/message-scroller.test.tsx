@@ -276,8 +276,8 @@ describe('the thread’s navigation rail (beUI’s Preview Rail)', () => {
     expect(rail.className).toMatch(/(^|\s)end-1(\s|$)/);
     // ticks grow from the inline end, so from the left in Arabic
     expect(rail.className).toContain('rtl:[&_[data-slot=preview-rail-tick]]:origin-left');
-    // room for the rail on the inline end of the transcript
-    expect(viewport.className).toMatch(/(^|\s)pe-10(\s|$)/);
+    // no room on that side alone: the messages would leave the axis of what is under them (D192)
+    expect(viewport.className).not.toMatch(/(^|\s)p[se]-/);
     const physical = /(^|\s|:)-?(ml|mr|pl|pr|left|right)-/;
     for (const el of [rail, viewport, ...Array.from(document.querySelectorAll<HTMLElement>('[class]'))]) {
       expect(el.className).not.toMatch(physical);

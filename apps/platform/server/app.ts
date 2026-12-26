@@ -2992,7 +2992,7 @@ export function createPlatform({
     const { run } = conversations.get(pid, cid);
     const all = (run && ai.changesOf(run)) || [];
     const files = all.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path);
-    return { files, others: all.length > files.length };
+    return { files, others: all.length > files.length, diffs: new Map(all.map((x) => [x.path, x.diff])) };
   };
   const watcher = createWatcher(
     home.dir,
@@ -3001,9 +3001,11 @@ export function createPlatform({
       follow: followPull,
       busy: (pid, cid) => [running, reading, sending].some((x) => x.has(`${pid}:${cid}`)),
       async waiting(pid, cid) {
-        const { files, others } = canGo(pid, cid);
-        if (others) return true;
-        return !!files.length && (await planPull(pid, cid, { files })).files.length > 0;
+        const { files, others, diffs } = canGo(pid, cid);
+        if (others) return null;
+        const plan = files.length ? await planPull(pid, cid, { files }) : null;
+        if (plan?.files.length) return null;
+        return new Map((plan?.left ?? []).map((x) => [x.path, diffs.get(x.path) ?? '']));
       },
       async ask(pid, cid, what, ids, words) {
         const { note, files } = await handPull(pid, cid, what, ids, true);
@@ -3023,12 +3025,13 @@ export function createPlatform({
         if (end?.outcome === 'pending') return null;
         return end?.limit ? 'limit' : end?.outcome === 'stopped' ? 'stopped' : 'failed';
       },
-      async send(pid, cid) {
-        const { files, others } = canGo(pid, cid);
+      async send(pid, cid, stays) {
+        const { files, others, diffs } = canGo(pid, cid);
         if (others) return 'left';
         if (!files.length) return 'nothing';
         const plan = await planPull(pid, cid, { files });
-        if (plan.left.length) return 'left';
+        // what the person knew could not go, and the AI did not touch, is as it was
+        if (plan.left.some((x) => stays.get(x.path) !== (diffs.get(x.path) ?? ''))) return 'left';
         // it went to another one, or would open one: never by itself
         if (!plan.update || !plan.files.length) return 'nothing';
         const shown = { base: plan.base, print: plan.print };
@@ -3280,7 +3283,10 @@ export function createPlatform({
     const rules = path.join(root, 'REVIEW.md');
     const own = fs.existsSync(rules) && fs.lstatSync(rules).isFile() ? fs.readFileSync(rules, 'utf8') : undefined;
     const waiting = c.turns.filter((t) => t.outcome === 'pending' || t.kept);
-    const { text, long } = auditRequest({ changes, own, asked: waiting.map((t) => t.prompt) });
+    const { text, long } = auditRequest({
+      ...{ changes, own, asked: waiting.map((t) => t.prompt) },
+      before: c.audit?.findings,
+    });
     const of = markOf(changes);
     auditing.set(key, () => {});
     const job = jobs.start('audit', async (log) => {

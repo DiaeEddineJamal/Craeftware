@@ -147,6 +147,27 @@ describe('changes read by another AI', () => {
     },
   );
 
+  it('is still of the same changes whatever the project gets, and tells the next one what is open', async () => {
+    const c = await s.conversation(pid);
+    await c.ask('append two to notes.txt');
+    await audit(c, 'codex');
+    // the project has a file of that name by now, from another conversation
+    fs.mkdirSync(path.join(root, 'core'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'core', 'x.ts'), 'mine\n');
+    // read again, as after a restart
+    s.app.ai.edited((await c.read()).run);
+    const { audit: a, review } = await c.read();
+    expect(review.changes.find((x: any) => x.path === 'core/x.ts').kind).toBe('changed');
+    expect(a.old).toBe(false);
+    expect(given().prompt).not.toContain('An earlier review');
+    await s.api(c.at('/audit'), { ids: [a.findings[1].id], state: 'dismissed' }, 'PATCH');
+    await audit(c, 'claude');
+    const [, open, dismissed] = given().prompt.split(/An earlier review found|The person dismissed this/);
+    expect(open).toContain('core/x.ts:1: x is wrong');
+    expect(open).not.toContain('Notes are thin');
+    expect(dismissed).toContain('Notes are thin');
+  });
+
   it('says when nothing was found, and when the answer cannot be read', async () => {
     const c = await s.conversation(pid);
     expect((await audit(c, 'codex')).body.error).toBe('audit_nothing');

@@ -139,6 +139,11 @@ type Conversation = {
 
 /** The narrowest the conversation gets beside the browser (D175). */
 const CONVERSATION_MIN = 360;
+/**
+ * The column of the thread and of the box under it, one for both, so their edges meet at any width (D192). The
+ * margins hold the rail of the messages on one side, and as much on the other.
+ */
+const COLUMN = 'mx-auto w-full max-w-[44rem] px-10';
 
 /** The run's id, from its first activity line (`run <id>`), for Stop. */
 export const runOf = (lines: string[]) => lines.find((l) => l.startsWith('run '))?.slice(4) ?? null;
@@ -1330,7 +1335,7 @@ export function Session({
         className="flex-1"
         viewportClassName="overflow-x-hidden"
         viewportProps={{ tabIndex: 0 }}
-        contentClassName="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-8 px-6 py-10 [&>*]:min-w-0"
+        contentClassName={`${COLUMN} flex min-w-0 flex-col gap-8 py-10 [&>*]:min-w-0`}
         label={t('ai_thread')}
         busy={job.running}
         // beUI's rail on the inline end: a tick per message, its preview on hover or focus, a click jumps to it
@@ -1397,6 +1402,7 @@ export function Session({
             running={job.running || sending}
             failed={failed}
             ended={!!live.until}
+            answered={!asks.length}
             projectId={projectId}
           />
         ) : null}
@@ -1502,7 +1508,7 @@ export function Session({
       <QuoteButton onQuote={quote} />
       {secretDialog}
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
-      <div className="relative mx-auto w-full max-w-2xl px-6 pb-6">
+      <div className={`${COLUMN} relative pb-6`}>
         {/* typing @ offers the two AIs, above the box (D116) */}
         <SkillMenu menu={mentionMenu} prefix="@" label={t('ai_mentions')} />
         {/* beUI's Prompt Input (D133): Enter sends, Shift+Enter breaks the line, / lists the skills; its

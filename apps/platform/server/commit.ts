@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { AiError } from './ai.js';
 import { killCommand } from './commands.js';
-import { titleFrom, type Turn } from './conversations.js';
+import { titleFrom, untold, type Turn } from './conversations.js';
 
 /** A file an Apply wrote: as it was (null: not there) and as written (null: no longer known). */
 export type AppliedFile = { path: string; before: Buffer | null; after: Buffer | null };
@@ -321,12 +321,20 @@ const line = (prompt: string) => {
   const said = titleFrom(prompt.replace(/@(claude|codex)\b(?![./\\-]\w)[,:]?\s*/gi, '').trim());
   return said.charAt(0).toUpperCase() + said.slice(1);
 };
+/** What a request that opens a list says first: "Fix this problem:", then a place in the code, then the problem (D189). */
+const inList = (prompt: string) => {
+  const [, ...rest] = prompt.split(/\r?\n/).map((l) => l.trim());
+  const said = rest.find((l) => l && !/^\S+(:\d+(-\d+)?|\.\w+)$/.test(l) && !/[:：]$/.test(l));
+  return said ? line(said) : '';
+};
 /** The message suggested, from the requests that Apply settled; no AI is asked. */
-export function commitMessage(title: string, turns: Pick<Turn, 'prompt'>[]): string {
+export function commitMessage(named: string, turns: Pick<Turn, 'prompt'>[]): string {
+  const title = untold(named);
   const all = [...new Set(turns.map((t) => line(t.prompt)).filter(Boolean))];
   // "My notes on your changes:" opens a list of notes (D150) and says nothing of the change
   const telling = all.filter((a) => !/[:：]$/.test(a));
-  const asked = telling.length ? telling : all;
+  const listed = telling.length ? [] : [...new Set(turns.map((t) => inList(t.prompt)).filter(Boolean))];
+  const asked = telling.length ? telling : listed.length ? listed : all;
   if (asked.length < 2) return asked[0] ?? line(title);
   return `${line(title) || asked[0]}\n\n${asked.map((a) => `- ${a}`).join('\n')}`;
 }

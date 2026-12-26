@@ -109,6 +109,24 @@ it('asks which one when a name can mean several', async () => {
   expect((await editor()).value).toBe('two');
 });
 
+it('does not take a new version of the file for something typed', async () => {
+  const { client, cid } = show('`src/a.ts`');
+  fireEvent.click(screen.getByRole('button', { name: 'src/a.ts' }));
+  const box = await editor();
+  // the AI writes it; the editor is given the new text and tells of it, as Monaco does, before the page knows
+  const key = client
+    .getQueryCache()
+    .findAll()
+    .find((q) => JSON.stringify(q.queryKey).includes('src/a.ts'))!.queryKey;
+  const file = client.getQueryData<object>(key)!;
+  client.setQueryData(key, { ...file, content: 'by the AI', version: 'v2', locked: 'busy' });
+  fireEvent.change(box, { target: { value: 'by the AI' } });
+  client.setQueryData(key, { ...file, content: 'by the AI', version: 'v2' });
+  await waitFor(async () => expect((await editor()).value).toBe('by the AI'));
+  expect(screen.queryByRole('img', { name: 'Not saved yet' })).toBeNull();
+  expect(cid).toBeTruthy();
+});
+
 it('saves what was typed, over what it was typed on', async () => {
   const { cid } = show('`src/a.ts`');
   fireEvent.click(screen.getByRole('button', { name: 'src/a.ts' }));

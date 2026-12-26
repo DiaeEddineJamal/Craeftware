@@ -37,6 +37,8 @@ export function useArchive() {
       toast(t('archive_done', { title: c.title || t('ai_conv_untitled') }), {
         // its copy is kept only for what waits in it
         description: now.run ? t('archive_kept') : undefined,
+        // time to see it, and to reach it
+        duration: 10_000,
         action: { label: t('archive_undo'), onClick: () => back(pid, c.id) },
       });
       return true;

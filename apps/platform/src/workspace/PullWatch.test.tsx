@@ -1,8 +1,8 @@
 /* The switches of a pull request (D191): what turning one on asks and sends, and what was done by itself. */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { A, fakeServer, openSinopis } from '@/test/sinopis';
+import { A, B, fakeServer, openSinopis } from '@/test/sinopis';
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span /> }));
@@ -87,6 +87,22 @@ it('merges later only once the window was seen, which says what it can lead to',
     ]),
   );
 });
+
+it('says what is done while the page is open, and nothing of before', async () => {
+  const { conversations } = open();
+  const news = (at: string) =>
+    Object.assign(conversations[B], { pull: { number: 9, state: 'merged' }, watched: { at, did: 'merged' } });
+  news('2026-12-25T10:00:00.000Z');
+  await fix();
+  // the list is read again each time the page is looked at
+  const look = () => act(async () => void window.dispatchEvent(new Event('focus')));
+  await look();
+  expect(screen.queryByText(/Pull request 9/)).toBeNull();
+  news(new Date(Date.now() + 1000).toISOString());
+  await waitFor(async () => (await look(), expect(screen.getByText(/Pull request 9/)).toBeTruthy()), {
+    timeout: 15_000,
+  });
+}, 20_000);
 
 it('stays while a switch has the AI at work, to be turned off', async () => {
   const { conversations, puts } = open({ fix: true, land: null, log: [] });

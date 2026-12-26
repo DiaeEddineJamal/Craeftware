@@ -325,17 +325,16 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
     wasAsking.current = now;
   });
   // what a watched pull request had done by itself (D191): said where the person is, once
-  const wasDone = useRef<Map<string, string> | null>(null);
+  const [opened] = useState(() => Date.now());
+  const told = useRef(new Set<string>());
   useEffect(() => {
-    if (convs.pending) return;
-    const before = wasDone.current;
-    const now = new Map<string, string>();
     found.forEach((p, i) =>
       (convs.data[i] ?? []).forEach((c) => {
         if (!c.watched || !c.pull) return;
         const key = `${p.id}:${c.id}`;
-        now.set(key, c.watched.at);
-        if (!before || before.get(key) === c.watched.at) return;
+        // what was done before is on its card, not news
+        if (Date.parse(c.watched.at) < opened || told.current.has(key + c.watched.at)) return;
+        told.current.add(key + c.watched.at);
         const title = t('pw_news', { n: c.pull.number, title: c.title || t('ai_conv_untitled') });
         const text = watchText(t, c.watched);
         const open = () => navigate(`/atelier/${p.id}/${c.id}`);
@@ -343,7 +342,6 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
         if (notifications) void notify({ title, body: text, tag: `forge-pull-${key}`, open });
       }),
     );
-    wasDone.current = now;
   });
   // a conversation that ends while another one is open says so (D130): several can run at once
   const wasRunning = useRef<Set<string> | null>(null);

@@ -921,11 +921,14 @@ function WorkStatus({
   failed,
   seconds,
   activity,
+  answered,
 }: {
   running: boolean;
   failed: boolean;
   seconds: number;
   activity: Activity;
+  /** Nothing it asked waits any more. */
+  answered: boolean;
 }) {
   const { t } = useI18n();
   const elapsed = useElapsed();
@@ -953,7 +956,8 @@ function WorkStatus({
     running: { label: t('ai_st_running'), orb: 'solving' },
     using: { label: activity.own ? t(`ai_own_${activity.own}_now`) : t('ai_st_using'), orb: 'working' },
   };
-  const now = states[activity.state];
+  // answered, it is back to thinking, though what it did last is to ask
+  const now = states[activity.own === 'ask' && answered ? 'thinking' : activity.state];
   return (
     <span className="flex h-7 w-full min-w-0 items-center gap-2 text-sm text-muted-foreground">
       <Orb state={now.orb} />
@@ -992,6 +996,7 @@ export function LiveTurn({
   running,
   failed,
   ended,
+  answered = false,
   projectId,
 }: {
   prompt: string;
@@ -1007,6 +1012,8 @@ export function LiveTurn({
   failed: boolean;
   /** The job has ended; the saved turn is on its way. */
   ended: boolean;
+  /** Nothing it asked waits for the person any more. */
+  answered?: boolean;
   projectId: string;
 }) {
   const { t } = useI18n();
@@ -1017,7 +1024,9 @@ export function LiveTurn({
   const summary = useStepSummary(steps);
   const labels = useActivityLabels();
   const seconds = useClock(running);
-  const status = <WorkStatus running={running} failed={failed} seconds={seconds} activity={activity} />;
+  const status = (
+    <WorkStatus running={running} failed={failed} seconds={seconds} activity={activity} answered={answered} />
+  );
   return (
     <MessageGroup spacing="default" role="group" aria-label={prompt} className="min-w-0">
       <Request prompt={prompt} attached={attached} steered={steered} projectId={projectId} />

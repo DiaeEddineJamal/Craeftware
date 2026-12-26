@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { meant, named, openFile, placeOf, saveFile } from '../server/ai-files.js';
-import { editorIn } from '../server/desktop-open.js';
+import { editorArgs, editorIn } from '../server/desktop-open.js';
 import { serve } from './serve.js';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -84,6 +84,9 @@ it('knows the program beside an editor’s command on Windows', () => {
   expect(editorIn([script], 'Cursor.exe', true)).toBe(path.join(app, 'Cursor.exe'));
   expect(editorIn([script], 'Code.exe', true)).toBeNull();
   expect(editorIn(['/usr/bin/code'], 'Code.exe', false)).toBe('/usr/bin/code');
+  // the file alone, never its folder: an editor can run what a folder asks for
+  expect(editorArgs({}, '/x/a.ts', 3)).toEqual(['--goto', '/x/a.ts:3']);
+  expect(editorArgs({ first: ['--classic'] }, '/x/a.ts')).toEqual(['--classic', '--goto', '/x/a.ts']);
 });
 
 describe('a conversation’s files', () => {

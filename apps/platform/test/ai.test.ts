@@ -501,6 +501,22 @@ describe('two AIs in one conversation (D116)', () => {
     p = await platform({ ...fakeAiEnv().env, FAKE_AI_IMAGE_MS: '2500' });
   });
 
+  it('ends when a message sent meanwhile was taken into the same answer', async () => {
+    const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
+    const at = `/api/projects/${p.id}/conversations/${c.id}`;
+    const body = { cli: 'claude', prompt: 'take a moment, and take in what comes' };
+    const { job } = (await p.api(`${at}/turns`, { method: 'POST', body })).body;
+    await new Promise((ok) => setTimeout(ok, 700));
+    expect((await p.api(`${at}/steer`, { method: 'POST', body: { text: 'a word more' } })).body.mode).toBe('live');
+    const from = Date.now();
+    await p.follow(job);
+    // it waited for a second answer, until its silence had it stopped a quarter of an hour later
+    expect(Date.now() - from).toBeLessThan(20_000);
+    const turn = (await p.api(at)).body.turns[0];
+    expect(turn.outcome).toBe('pending');
+    expect(turn.said.join()).toContain('Taken in: a word more');
+  });
+
   it('takes a message while Claude Code works, without stopping it (steering)', async () => {
     const c = (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body;
     const r = await p.api(`/api/projects/${p.id}/conversations/${c.id}/turns`, {

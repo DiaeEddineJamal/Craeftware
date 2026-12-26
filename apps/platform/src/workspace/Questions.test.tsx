@@ -41,6 +41,31 @@ describe('a question', () => {
     expect(screen.queryByText('Which colour?')).toBeNull();
   });
 
+  it('wraps a long question, so its answers stay on the screen', async () => {
+    const question = 'Which of these do you mean? '.repeat(20).trim();
+    fakeServer();
+    openSinopis(A);
+    await screen.findByRole('textbox', { name: 'What you want' });
+    FakeSource.at(stream).send(ask('q1', A, question));
+    const title = await screen.findByRole('heading', { name: question });
+    for (let e: Element | null = title; e; e = e.parentElement) expect(e.className).not.toMatch(/nowrap|truncate/);
+    expect(title.querySelector('[class*=nowrap], [class*=truncate]')).toBeNull();
+  });
+
+  it('is not said to wait once it is answered', async () => {
+    const { conversations } = fakeServer();
+    const turn = { id: 't1', at: '2026-12-26T10:00:00.000Z', cli: 'claude', prompt: 'Build it', web: false };
+    conversations[A].turns = [{ ...turn, said: [], actions: [], files: [], outcome: 'working' }];
+    conversations[A].job = { id: 'j1', turn: 't1' };
+    openSinopis(A);
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
+    FakeSource.at(stream).send(ask('q1', A, 'Which font?'));
+    FakeSource.at('/api/jobs/j1/events').send({ type: 'line', text: 'MCP atelier-browser ask_person' });
+    expect(await screen.findByText('Waiting for your answer')).toBeTruthy();
+    FakeSource.at(stream).send({ type: 'settled', id: 'q1' });
+    await waitFor(() => expect(screen.queryByText('Waiting for your answer')).toBeNull());
+  });
+
   it('is there again after a reload, and goes when it was answered elsewhere', async () => {
     fakeServer();
     openSinopis(A);

@@ -113,12 +113,18 @@ export type Acts = {
   follow(pid: string, cid: string): Promise<Follow | null>;
   /** The AI, a check or a push is at work in the conversation. */
   busy(pid: string, cid: string): boolean;
-  /** Changes in the conversation that its pull request does not have. */
-  waiting(pid: string, cid: string): Promise<boolean>;
+  /**
+   * Null when changes in the conversation wait to be sent; otherwise the files its pull request cannot take, with their
+   * change: the person sent the rest without them.
+   */
+  waiting(pid: string, cid: string): Promise<Map<string, string> | null>;
   /** Hands it to the AI, and waits for its answer: null once it ended well, or why not. */
   ask(pid: string, cid: string, what: 'checks' | 'remarks', ids: string[], words: string): Promise<string | null>;
-  /** Sends what the AI changed: the commit it made, or that there was nothing, or that some of it cannot go. */
-  send(pid: string, cid: string): Promise<{ sha: string } | 'nothing' | 'left'>;
+  /**
+   * Sends what the AI changed: the commit it made, or that there was nothing, or that some of it cannot go, `stays`
+   * aside as long as it is the same.
+   */
+  send(pid: string, cid: string, stays: Map<string, string>): Promise<{ sha: string } | 'nothing' | 'left'>;
   merge(pid: string, cid: string, land: LandWatch): Promise<void>;
   /** GitHub's own merge called off. */
   cancel(pid: string, cid: string): Promise<void>;
@@ -204,8 +210,10 @@ export function createWatcher(dir: string, conversations: Conversations, acts: A
   async function fix(pid: string, cid: string, of: FixWatch, what: 'checks' | 'remarks', ids: string[], sha: string) {
     const still = () => read(pid, cid)?.watch?.fix?.id === of.id;
     const stop = (why: string) => (still() ? off(pid, cid, 'fix', why) : undefined);
+    let stays: Map<string, string> | null;
     try {
-      if (await acts.waiting(pid, cid)) return await stop('waiting');
+      stays = await acts.waiting(pid, cid);
+      if (!stays) return await stop('waiting');
     } catch (e) {
       if (PASSING.has(codeOf(e))) throw e;
       return stop(codeOf(e) || 'failed');
@@ -221,7 +229,7 @@ export function createWatcher(dir: string, conversations: Conversations, acts: A
       const why = await acts.ask(pid, cid, what, ids, of.words[what]);
       if (why) return await stop(why);
       if (!still()) return;
-      const sent = await acts.send(pid, cid);
+      const sent = await acts.send(pid, cid, stays);
       if (sent === 'left') return await stop('left');
       if (sent === 'nothing') {
         // a comment can need no change; a check that fails and that the AI leaves needs the person

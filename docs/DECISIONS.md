@@ -1942,3 +1942,16 @@ Second half of batch C. Two switches on the pull request's card, off until the p
 - **Tried for real** on `sinopis-test`, on 2026-12-25. A check that failed because of something the person had asked for: the AI changed nothing, asked, and the switch went off. Then a plain mistake: handed over, fixed and sent in 28 seconds, merged two minutes later once the check passed, the branch deleted, the project brought up to date and the conversation archived, without a click. Not tried for real: GitHub's own merge, which that repository does not have.
 - **Alternatives:** a workflow on GitHub that runs an AI (it needs an API key, which FrescoKit never asks for); merging as an administrator (it goes around the rules).
 - **Decided by:** Luzi (the features, and that a fix is sent without a click); details by Claude, open to review.
+
+## D192. What the live test of 0.10.0 turned up
+
+Every new feature used by hand in the running product on 2026-12-26, with the real Claude Code, Codex and GitHub, on `sinopis-test`.
+
+- **A message sent while Claude Code works** is often taken into the answer under way, which is then the only one. Sinopis waited for a second one: the turn stayed "at work" for a quarter of an hour, then counted as stopped. An answer that Claude Code gives apart begins at once, so 3 seconds of silence after one mean that nothing more comes. It was there before 0.10.0 (since D116), so 0.9.0 has it.
+- **A long question of an AI wraps.** beUI's title rolls on one line: it pushed the answers and the button off the screen. This one is in 0.9.0 too.
+- **A review stays that of the same changes** when the project gets a file of the same name. The next review is told what the last one left open and what was dismissed: two readings of the same code do not see the same things.
+- **Auto-fix goes on** when a file could not go to the pull request before, and the AI did not touch it. It used to stop at every fix because of a file the person had already sent the rest without.
+- **Cursor** now opens on its agents' window unless told otherwise. Sinopis asks for an editor window with the file alone, never with its folder: Cursor runs what a folder asks for, and nobody has read an AI's copy yet.
+- **One column** for the thread and the message box, so their edges meet at any width, asked by Luzi. The list kept room for its rail on one side only, so the cards sat 20 px off once a conversation was long. A test measures it in three window sizes.
+- **Smaller:** the number of a conversation started again comes first, where a narrow sidebar shows it. An update of a pull request is named after the problem fixed. A file the AI changed is not marked "not saved". Archive's Undo stays 10 seconds. What was done on a pull request before the page opened is not announced as news. "Waiting for your answer" goes once it is given.
+- **Decided by:** Luzi asked for the test; details by Claude, open to review.

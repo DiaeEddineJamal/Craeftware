@@ -366,8 +366,14 @@ export function ApprovalCard({
 
         <div className="relative min-w-0 flex-1">
           <div className="flex min-w-0 items-start gap-3">
-            <h3 className="min-w-0 flex-1 text-base font-medium leading-5 text-foreground">
-              <ActionSwapRollText value={titleKey}>{displayTitle}</ActionSwapRollText>
+            {/* FrescoKit: an AI's question can be long: it wraps, where the rolling text stays on one line and
+                pushed the answers off the screen */}
+            <h3
+              key={titleKey}
+              dir="auto"
+              className="min-w-0 flex-1 text-base font-medium leading-snug text-pretty text-foreground [overflow-wrap:anywhere]"
+            >
+              {displayTitle}
             </h3>
             {questionMode && interactive ? (
               multipleQuestions ? (
