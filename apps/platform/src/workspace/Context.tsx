@@ -103,17 +103,20 @@ function Editor({
 export function ContextPanel({
   projectId,
   open,
+  start = 'instructions',
   onOpenChange,
 }: {
   projectId: string;
   open: boolean;
+  /** What it opens on. */
+  start?: 'instructions' | 'memory';
   onOpenChange(o: boolean): void;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const shared = useShared(projectId);
   // what the right side shows: the instructions, a note, or a new note
-  const [chosen, setChosen] = useState<string>('instructions');
+  const [chosen, setChosen] = useState<string>(start);
   // bringing in the project's earlier AI work (D127), in its own dialog
   const [importing, setImporting] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['atelier-context', projectId] });

@@ -8,6 +8,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 - **See the helpers an AI starts:** when Claude or Codex shares its work among helpers, the conversation shows a card with how many are done and how long it takes. Click it to see what each one was asked, what it did and what it answered. You can stop one of Claude's by itself.
 - **The whole output of a command:** click a command to open its output beside the conversation, where you can search and copy it.
+- **A project's activity:** Sinopis opens a project on what is at work, what waits for your review, its folder, branch and variables, its instructions, memory and connectors, and what was used. In a conversation, Activity shows the same for that conversation. Instructions and memory are now there.
 - **A Tasks panel:** what is at work in a conversation and what is finished, beside the browser and the files.
 
 ### Fixed

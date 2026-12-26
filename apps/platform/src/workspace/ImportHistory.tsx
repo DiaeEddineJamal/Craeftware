@@ -2,7 +2,7 @@
  * Bringing a project's earlier AI work into Forge (DECISIONS.md D127): the Claude Code and Codex
  * sessions started in its folder on this computer, its instruction files, its own skills, and a plain
  * line for what cannot be read (Cursor, Windsurf, claude.ai, ChatGPT). Offered after a folder is added
- * as a project, and from Instructions & memory. Nothing leaves the computer except the optional summary.
+ * as a project, and from the memory of its activity. Nothing leaves the computer except the optional summary.
  */
 import { ClockCounterClockwise, Info } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -366,7 +366,7 @@ export function ImportStep({
   );
 }
 
-/** The step in its own dialog: from Instructions & memory, or after a project from scratch. */
+/** The step in its own dialog: from the memory of its activity, or after a project from scratch. */
 export function ImportHistoryDialog({
   projectId,
   scan,

@@ -1996,3 +1996,14 @@ Batch A of `docs/PLAN-sinopis-activity.md`, for 0.12.0.
 - **The panel** joins the browser and the files as one of the tabs that share a place. The terminal keeps its place under them (D118), so it can still be seen beside another.
 - **Tried for real** on 2026-12-26, with Claude Code 2.1.353 and Codex 0.179.0 on a sample project: two helpers at once, and one each. Claude Code gives a helper's answer in its `SubagentHandback` call or in the notice of its end, and wraps it in notes to the AI elsewhere: the first two are used. **Not tried:** a real workflow, stopping a real helper, one left in the background.
 - **Decided by:** Luzi (the plan and its four answers, 2026-12-26); the terminal's place and the details by Claude, open to review.
+
+## D196. A project's activity in Sinopis
+
+Batch B of `docs/PLAN-sinopis-activity.md`, for 0.12.0.
+
+- **What:** a project's start page in Sinopis was nearly empty. It is now the project's activity, above the message box: what is at work and what waits for a review, the folder, branch, repository and variables, the instructions, memory and connectors, and what was used. In a conversation the same rows are a tab of the right panel, for that conversation: its copy, its tokens and its files.
+- **"Instructions & memory" moved into it.** Each opens on itself. The header's button for it is gone, and Activity takes its place in a conversation.
+- **Variables** are shown by name, never by value (D136).
+- **Known limits:** a conversation shows the project's own branch: the AI's copy has none. What was used counts Sinopis's conversations, not the CLIs' own; archived ones are left out of the project's.
+- **Alternatives:** a page of its own, or the panel only (the plan's question 1).
+- **Decided by:** Luzi (the plan and its answers, 2026-12-26); the rows and their order by Claude, open to review.

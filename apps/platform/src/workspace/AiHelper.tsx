@@ -9,12 +9,12 @@
  */
 import {
   ArrowLeft,
-  Brain,
   Browsers,
   ChatCircle,
   FileCode,
   ListChecks,
   NotePencil,
+  Pulse,
   SidebarSimple,
   TerminalWindow,
 } from '@phosphor-icons/react';
@@ -25,7 +25,7 @@ import { PromptInput, type PromptCommand } from '@frescokit/ui/agents/prompt-inp
 import { AnimatedSidebarTrigger, useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
 import { setSoundsMuted, SoundProvider } from '@frescokit/ui/lib/sound';
 import { ProjectCrumb, rememberAtelierProject } from './Atelier';
-import { ContextPanel } from './Context';
+import { Activity, ActivityPanel } from './Activity';
 import { ProviderIcon } from './ProviderIcons';
 import {
   AttachmentCards,
@@ -240,7 +240,6 @@ export function AiPage() {
     notifyRef.current = { on: forge.notifications, t };
   });
   const [fold, setFold] = useState(0);
-  const [contextOpen, setContextOpen] = useState(false);
   const panel = useStoredWidth('fk-atelier-browser-width', 520, 380, 4000);
   // the browser and the terminal take all the row but what the conversation needs to stay usable (D175)
   const [row, setRow] = useState(0);
@@ -259,7 +258,9 @@ export function AiPage() {
   // the files (D188) share the browser's place, one of the two shown
   const [filesOpen, setFilesOpen] = useState(false);
   // the browser, the files and the tasks share one place, one of them in front
-  const [front, setFront] = useState<'browser' | 'files' | 'tasks'>('browser');
+  const [front, setFront] = useState<'browser' | 'files' | 'tasks' | 'activity'>('browser');
+  // what stands behind the conversation (D196); a project's start page has it already
+  const [activityOpen, setActivityOpen] = useState(false);
   // what the AI's helpers and commands did (D195)
   const [tasksOpen, setTasksOpen] = useState(false);
   const [task, setTask] = useState<{ of?: string; shown: Shown | null }>({ shown: null });
@@ -291,6 +292,7 @@ export function AiPage() {
   const opened = [
     ...(filesOpen ? (['files'] as const) : []),
     ...(tasksOpen ? (['tasks'] as const) : []),
+    ...(activityOpen && cid ? (['activity'] as const) : []),
     ...(browserOpen ? (['browser'] as const) : []),
   ];
   const inFront = opened.includes(front) ? front : opened[0];
@@ -445,14 +447,25 @@ export function AiPage() {
                 <ListChecks />
                 {t('tasks_title')}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setContextOpen(true)}>
-                <Brain />
-                {t('atelier_context')}
-              </Button>
+              {cid ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={activityOpen}
+                  onClick={() => {
+                    setActivityOpen(!activityOpen);
+                    setFront('activity');
+                    if (!activityOpen) setBrowserWide(false);
+                  }}
+                  className={cn(activityOpen && 'bg-accent')}
+                >
+                  <Pulse />
+                  {t('act_title')}
+                </Button>
+              ) : null}
             </span>
           }
         />
-        <ContextPanel projectId={p.id} open={contextOpen} onOpenChange={setContextOpen} />
         {clis.ready.length ? (
           <AttachmentsProvider draft={draftKey(p.id, cid)}>
             <FilesProvider projectId={p.id} cid={cid} onOpen={openFile}>
@@ -542,9 +555,14 @@ export function AiPage() {
                                 options={opened.map((value) => ({
                                   value,
                                   label: t(
-                                    ({ files: 'files_title', tasks: 'tasks_title', browser: 'br_title' } as const)[
-                                      value
-                                    ],
+                                    (
+                                      {
+                                        files: 'files_title',
+                                        tasks: 'tasks_title',
+                                        activity: 'act_title',
+                                        browser: 'br_title',
+                                      } as const
+                                    )[value],
                                   ),
                                 }))}
                               />
@@ -572,6 +590,11 @@ export function AiPage() {
                                   onShow={(shown) => setTask({ of: cid, shown })}
                                   onClose={() => setTasksOpen(false)}
                                 />
+                              </div>
+                            ) : null}
+                            {activityOpen && cid ? (
+                              <div className={cn('flex min-h-0 flex-1 flex-col', inFront !== 'activity' && 'hidden')}>
+                                <ActivityPanel projectId={p.id} cid={cid} onClose={() => setActivityOpen(false)} />
                               </div>
                             ) : null}
                             {browser ? (
@@ -1424,7 +1447,19 @@ export function Session({
           goToMessage: t('ai_rail_message'),
         }}
       >
-        {empty ? (
+        {!cid && !live ? (
+          // a project's start page: its activity (D196), then what a first request can start from
+          <div className="grid gap-8 pt-6">
+            <div className="grid gap-1.5 px-2">
+              <h2 className="text-xl font-medium tracking-tight">{t('act_title')}</h2>
+              <p className="max-w-lg text-pretty text-muted-foreground">
+                {t(scratch ? 'ai_lead_conv_scratch' : 'ai_lead_conv')}
+              </p>
+            </div>
+            <Activity projectId={projectId} />
+            <FromGitHub projectId={projectId} />
+          </div>
+        ) : empty ? (
           // before the first request: the orb, and how it works
           <div className="flex flex-col items-center gap-4 pt-8 text-center">
             <MatrixOrb size={96} dots={11} zoom={1.4} state="thinking" showLabel={false} />
@@ -1436,7 +1471,6 @@ export function Session({
                   : t(scratch ? 'ai_lead_conv_scratch' : 'ai_lead_conv')}
               </p>
             </div>
-            {cid ? null : <FromGitHub projectId={projectId} />}
           </div>
         ) : null}
         {c?.from ? <FromMark from={c.from} /> : null}

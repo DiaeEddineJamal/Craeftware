@@ -71,6 +71,7 @@ import {
   removeModule,
   saveModule,
 } from './modules.js';
+import { gitInfo } from './git-info.js';
 import { createInstalls } from './installs.js';
 import { createJobs, run, type Log } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan, gitIn } from './commit.js';
@@ -1057,6 +1058,42 @@ export function createPlatform({
   api.get('/projects/:id/atelier/context', (req, res) => {
     projectRoot(req.params.id!);
     res.json({ instructions: memory.instructions(req.params.id!), memory: memory.notes(req.params.id!) });
+  });
+  /**
+   * What stands behind a project's conversations, or one of them (D196): where it works, its variables by name, what
+   * was used, and what waits or works. Its instructions, memory and connectors have routes of their own.
+   */
+  api.get('/projects/:id/atelier/activity', async (req, res) => {
+    const pid = req.params.id!;
+    const root = projectRoot(pid);
+    const cid = typeof req.query.conversation === 'string' && req.query.conversation ? req.query.conversation : null;
+    const all = conversations.list(pid).filter((c) => (cid ? c.id === cid : !c.archived));
+    if (cid && !all.length) fail404();
+    const [git, github] = await Promise.all([gitInfo(root, 2000), pullHome(root).catch(() => null)]);
+    const used = { input: 0, output: 0, cost: 0 };
+    const waiting: { id: string; title: string; files: string[] }[] = [];
+    const working: { id: string; title: string }[] = [];
+    for (const { id, title } of all) {
+      const c = conversations.get(pid, id);
+      for (const { usage } of c.turns) {
+        used.input += usage?.input ?? 0;
+        used.output += usage?.output ?? 0;
+        used.cost += usage?.cost ?? 0;
+      }
+      if (running.has(`${pid}:${id}`)) working.push({ id, title });
+      else if (c.run && toReview(c)) waiting.push({ id, title, files: (ai.changesOf(c.run) ?? []).map((x) => x.path) });
+    }
+    const run = cid ? conversations.get(pid, cid).run : null;
+    res.json({
+      project: root,
+      copy: run ? ai.copyOf(run) : null,
+      git: git.git,
+      repo: github ? `${github.repo.owner}/${github.repo.name}` : null,
+      variables: vars.names(pid),
+      used,
+      waiting,
+      working,
+    });
   });
   api.put('/projects/:id/atelier/instructions', (req, res) => {
     projectRoot(req.params.id!);
