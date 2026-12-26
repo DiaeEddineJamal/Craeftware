@@ -12,7 +12,7 @@ You don't need the source code or a build: the app is a Windows installer.
 - Access to the FrescoKit repository on GitHub. It is private: ask Luzi to add your GitHub account as a collaborator, then accept the invitation from GitHub's e-mail or your notifications.
 - The tools the projects use, installed on your computer (the app carries its own Node.js for itself, but projects are built with yours):
   - **Node.js 22 or later** (with npm) and **git**: every project needs them. `winget install OpenJS.NodeJS.LTS` and `winget install Git.Git`.
-  - **Java 21 or later**: only for Spring Boot projects. `winget install EclipseAdoptium.Temurin.21.JDK`.
+  - **Java 25 or later**: only for Spring Boot projects. `winget install EclipseAdoptium.Temurin.25.JDK`.
   - **Claude Code** or **Codex CLI**: optional, for "Write with AI"; the app asks you to sign in to your subscription the first time.
 
   Settings → This computer, in the app, shows what it finds and the command for anything missing.

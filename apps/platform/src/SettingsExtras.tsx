@@ -189,9 +189,9 @@ const INSTALL: Record<string, Record<'windows' | 'mac' | 'linux', string>> = {
   npm: { windows: 'winget install OpenJS.NodeJS.LTS', mac: 'brew install node', linux: 'fnm install --lts' },
   git: { windows: 'winget install Git.Git', mac: 'brew install git', linux: 'sudo apt install git' },
   java: {
-    windows: 'winget install EclipseAdoptium.Temurin.21.JDK',
-    mac: 'brew install --cask temurin@21',
-    linux: 'sudo apt install openjdk-21-jdk',
+    windows: 'winget install EclipseAdoptium.Temurin.25.JDK',
+    mac: 'brew install --cask temurin@25',
+    linux: 'sudo apt install openjdk-25-jdk',
   },
   claude: {
     windows: 'npm install -g @anthropic-ai/claude-code',

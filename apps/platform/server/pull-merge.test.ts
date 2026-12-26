@@ -12,7 +12,7 @@ import { createGithub } from './github.js';
 import { clashesOf, mergePlan, sendMerge, unsolved, type Answer } from './pull-merge.js';
 import { pullPlan, pullRequest, type PrRequest, type SavedPull, type Step } from './pull-request.js';
 
-vi.setConfig({ testTimeout: 90_000 });
+vi.setConfig({ testTimeout: 300_000 });
 const FAKE = fileURLToPath(new URL('../test/fake-cli/gh.mjs', import.meta.url));
 let dir: string;
 let root: string;

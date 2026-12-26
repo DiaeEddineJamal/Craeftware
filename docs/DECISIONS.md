@@ -1973,3 +1973,12 @@ Two requests of Luzi's on 2026-12-26, for 0.11.0.
 - **Checked** in a real browser with a pretend engine and download source, in light, dark and Arabic. Parakeet v3 for real on 2026-12-26: installed in a minute, an English sentence spoken by Windows' own voice came back word for word, 5.3 s of sound in 0.4 s (4.6 s the first time, while the model loads), nothing written on silence. **Not checked yet:** the three other models, French and Arabic, a person's voice, and the microphone's permission in the desktop window.
 - **Alternatives:** a cloud service (a key, a cost, the voice leaves); Whisper alone (slow on a processor); a model shipped with the app (it would weigh ten times more for people who never dictate).
 - **Decided by:** Luzi (the features, the animation and its colours, the models' choice, the ratings from publications, the stop button, 0.11.0); details by Claude, open to review.
+
+## D194. The tools check asks for Java 25
+
+- **What:** the setup and Settings → This computer ask for Java 25 or later and install Temurin 25. They accepted Java 21 (D111, D114), while Spring Boot projects are built for 25 (D73), so a project could pass the check and then fail to build. This replaces "Java 21+" in both.
+- **Installing over an older Java** uses `winget install`, never `upgrade`: each Java version is a package of its own.
+- **The Java that counts** is the one projects start: `JAVA_HOME`'s when it is set, else the one on PATH. The check read PATH alone, so it could refuse a good Java or accept one the project would not use.
+- **Known limit:** a `JAVA_HOME` left on an older Java keeps the check red after 25 is installed. It is the person's setting, so FrescoKit does not change it.
+- **Alternatives:** building the projects for Java 21 (reopens D73, for no client that needs it).
+- **Decided by:** the user asked for the fix; details by Claude, open to review.

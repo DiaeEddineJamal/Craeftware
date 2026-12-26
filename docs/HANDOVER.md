@@ -135,7 +135,7 @@ These are defaults. A project's own CLAUDE.md, AGENTS.md or saved memory wins wh
 ## 1. First steps on the new machine
 
 1. **Get the code.** Clone, then `git switch next-0.11.0` (§0 says what each branch holds).
-2. **Tools.** Node 22+ (the old machine ran Node 24 and npm 11), git, a JDK 21+ for the Spring Boot tests (the old machine had Temurin 25), Rust stable with the MSVC toolchain for the desktop app, Microsoft Edge (Playwright uses `channel: msedge` locally). No Docker is needed locally (CI builds the Docker images).
+2. **Tools.** Node 22+ (the old machine ran Node 24 and npm 11), git, a JDK 25+ for the Spring Boot tests (the old machine had Temurin 25), Rust stable with the MSVC toolchain for the desktop app, Microsoft Edge (Playwright uses `channel: msedge` locally). No Docker is needed locally (CI builds the Docker images).
 3. **AI CLIs, signed in with Luzi's subscriptions.** Claude Code (`npm install -g @anthropic-ai/claude-code`) and Codex (`npm install -g @openai/codex`). On the old machine an interrupted npm update had left Codex without its `codex` command; if `codex --version` fails, reinstall it.
 4. **Install and verify:** `npm install`, then `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`. What passed and what did not is in §5.
 5. **Secrets that do not travel with git:**

@@ -1,9 +1,10 @@
 /*
  * What this computer has for FrescoKit (D111): the tools projects need (Node.js 22+ with npm, git),
- * the ones some need (Java 21+ for Spring Boot), and the optional AIs. Shown in Settings → This
+ * the ones some need (Java 25+ for Spring Boot), and the optional AIs. Shown in Settings → This
  * computer, and on the dashboard when something needed is missing, with how to install it.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import path from 'node:path';
 
 export type Tool = {
   name: 'node' | 'npm' | 'git' | 'java' | 'claude' | 'codex';
@@ -16,7 +17,7 @@ export type Tool = {
 
 const win = process.platform === 'win32';
 
-/** A command's version line: what it prints for --version (java prints to stderr). */
+/** A command's version line: what it prints for --version. */
 function versionOf(cmd: string, args: string[]): string | null {
   // on Windows npm, claude and codex are .cmd shims, which need a shell: one fixed command line (never user text)
   const opts = { encoding: 'utf8' as const, windowsHide: true, timeout: 15_000 };
@@ -26,6 +27,17 @@ function versionOf(cmd: string, args: string[]): string | null {
   const text = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
   if (/not recognized|not found|no such file/i.test(text) && r.status !== 0) return null;
   return /(\d+\.\d+(?:\.\d+)?)/.exec(text)?.[1] ?? null;
+}
+
+/**
+ * The Java a Spring Boot project runs with (D194): JAVA_HOME's when it is set, else the one on PATH, as the
+ * project itself picks it (core-spring/spring.ts). A JAVA_HOME with no Java in it is no Java, whatever PATH has.
+ */
+export function javaVersion(env: NodeJS.ProcessEnv = process.env): string | null {
+  const java = env.JAVA_HOME ? path.join(env.JAVA_HOME, 'bin', 'java') : 'java';
+  const r = spawnSync(java, ['-version'], { encoding: 'utf8', windowsHide: true, timeout: 15_000, env });
+  // a first release says "25" alone, without a dot
+  return /version "(\d+(?:\.\d+)*)/.exec(`${r.stderr ?? ''}\n${r.stdout ?? ''}`)?.[1] ?? null;
 }
 
 const major = (v: string | null) => (v ? Number(v.split('.')[0]) : 0);
@@ -38,14 +50,14 @@ export function systemTools(refresh = false): Tool[] {
   const node = versionOf('node', ['--version']);
   const npm = versionOf('npm', ['--version']);
   const git = versionOf('git', ['--version']);
-  const java = versionOf('java', ['-version']);
+  const java = javaVersion();
   const claude = versionOf('claude', ['--version']);
   const codex = versionOf('codex', ['--version']);
   const tools: Tool[] = [
     { name: 'node', version: node, need: 'required', ok: major(node) >= 22 },
     { name: 'npm', version: npm, need: 'required', ok: !!npm },
     { name: 'git', version: git, need: 'required', ok: !!git },
-    { name: 'java', version: java, need: 'spring', ok: major(java) >= 21 },
+    { name: 'java', version: java, need: 'spring', ok: major(java) >= 25 },
     { name: 'claude', version: claude, need: 'optional', ok: !!claude },
     { name: 'codex', version: codex, need: 'optional', ok: !!codex },
   ];
@@ -91,8 +103,8 @@ export function installCommand(tool: string, installed: boolean): string | null 
   if (tool === 'claude') return 'npm install -g @anthropic-ai/claude-code';
   if (tool === 'codex') return 'npm install -g @openai/codex';
   if (!win) return null;
-  const winget = (id: string) =>
-    `winget ${installed ? 'upgrade' : 'install'} --id ${id} --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity`;
+  const winget = (id: string, upgrade = installed) =>
+    `winget ${upgrade ? 'upgrade' : 'install'} --id ${id} --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity`;
   switch (tool) {
     case 'node':
     case 'npm':
@@ -100,7 +112,8 @@ export function installCommand(tool: string, installed: boolean): string | null 
     case 'git':
       return winget('Git.Git');
     case 'java':
-      return winget('EclipseAdoptium.Temurin.21.JDK');
+      // each Java version is a package of its own: an older one is not upgraded, 25 is installed beside it
+      return winget('EclipseAdoptium.Temurin.25.JDK', false);
     case 'claude':
       return 'npm install -g @anthropic-ai/claude-code';
     case 'codex':

@@ -647,9 +647,9 @@ export const messages = {
   sys_codex: { fr: 'CLI Codex', en: 'Codex CLI', ar: 'Codex CLI' },
   sys_need_required: { fr: 'Nécessaire à chaque projet', en: 'Every project needs it', ar: 'يحتاجه كل مشروع' },
   sys_need_spring: {
-    fr: 'Pour les projets Spring Boot (21 ou plus)',
-    en: 'For Spring Boot projects (21 or later)',
-    ar: 'لمشاريع Spring Boot (الإصدار 21 أو أحدث)',
+    fr: 'Pour les projets Spring Boot (25 ou plus)',
+    en: 'For Spring Boot projects (25 or later)',
+    ar: 'لمشاريع Spring Boot (الإصدار 25 أو أحدث)',
   },
   sys_need_optional: {
     fr: 'Facultatif : pour écrire avec l’IA',

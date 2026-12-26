@@ -2,6 +2,12 @@
 
 What changes in the FrescoKit desktop app, version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
+## 0.12.0
+
+### Fixed
+
+- **Fixed in Setup and Settings:** Spring Boot projects need Java 25, which FrescoKit now asks for and installs, also when an older Java is there. It accepted Java 21, and such a project then failed to build. It also looks at `JAVA_HOME` first, as the projects do.
+
 ## 0.11.0
 
 ### Added
