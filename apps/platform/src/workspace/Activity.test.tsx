@@ -20,6 +20,7 @@ const answer = (c: Call) => {
     return {
       instructions: 'Write in French.\nAlways.',
       memory: [{ id: 'n1', text: 'Likes blue', at: '2026-12-26T10:00:00Z', by: 'ai' }],
+      ...{ shared: [], proposals: [], everyone: null, claude: [] },
     };
   if (c.url.endsWith('/atelier/activity')) return behind;
   if (c.url.includes('/atelier/activity?conversation='))

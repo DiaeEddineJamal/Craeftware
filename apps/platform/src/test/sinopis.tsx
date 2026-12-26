@@ -73,7 +73,8 @@ export function fakeServer(answer: (c: Call) => unknown = () => undefined) {
       if (one && conversations[one]) return json(conversations[one]);
       if (url.endsWith('/ai/skills')) return json({ claude: [], codex: [] });
       if (/connectors|\/folders|terminals/.test(url)) return json([]);
-      if (url.endsWith('/atelier/context')) return json({ instructions: '', memory: [] });
+      if (url.endsWith('/atelier/context'))
+        return json({ instructions: '', memory: [], shared: [], proposals: [], everyone: null, claude: [] });
       if (url.includes('/atelier/activity'))
         return json({
           ...{ project: 'C:/demo', copy: null, git: null, repo: null, variables: [], waiting: [], working: [] },

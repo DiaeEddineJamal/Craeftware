@@ -1,6 +1,6 @@
 # Plan: helpers, outputs and activity in Sinopis
 
-Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Accepted by Luzi on 2026-12-26, with every recommendation below.** Batches A (D195) and B (D196) are built; C is not begun.
+Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Accepted by Luzi on 2026-12-26, with every recommendation below.** Built: batches A (D195), B (D196) and C (D197).
 
 ## What was asked
 

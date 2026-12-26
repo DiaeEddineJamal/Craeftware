@@ -2274,6 +2274,45 @@ export const messages = {
   files_open: { fr: 'Fichiers ouverts', en: 'Open files', ar: 'الملفات المفتوحة' },
   files_close: { fr: 'Fermer les fichiers', en: 'Close the files', ar: 'إغلاق الملفات' },
   panel_shows: { fr: 'Affiché dans le panneau', en: 'Shown in the panel', ar: 'المعروض في اللوحة' },
+  // the instructions for everyone, and the memory of every project (D197)
+  ins_everyone: { fr: 'Pour tous', en: 'For everyone', ar: 'للجميع' },
+  ins_mine: { fr: 'Pour moi seulement', en: 'Only for me', ar: 'لي فقط' },
+  ins_everyone_lead: {
+    fr: 'Dans le fichier AGENTS.md du projet, que toutes les IA de l’équipe lisent. Validez-le (commit) pour le partager. Sinopis ajoute une ligne à CLAUDE.md pour y envoyer Claude Code, sauf dans un projet client FrescoKit.',
+    en: 'In the project’s AGENTS.md file, which every AI of the team reads. Commit it to share it. Sinopis adds a line to CLAUDE.md that sends Claude Code there, except in a FrescoKit client project.',
+    ar: 'في ملف AGENTS.md الخاص بالمشروع، الذي تقرأه كل أدوات الذكاء الاصطناعي لدى الفريق. أودِعه (commit) لمشاركته. يضيف Sinopis سطرًا إلى CLAUDE.md يوجّه Claude Code إليه، إلا في مشروع عميل FrescoKit.',
+  },
+  ins_everyone_placeholder: {
+    fr: 'Par exemple : lancez les tests avec npm test ; les branches partent de main.',
+    en: 'For example: run the tests with npm test; branches start from main.',
+    ar: 'مثلًا: شغّل الاختبارات بالأمر npm test؛ تبدأ الفروع من main.',
+  },
+  mem_project: { fr: 'Ce projet', en: 'This project', ar: 'هذا المشروع' },
+  mem_all: { fr: 'Tous les projets', en: 'All projects', ar: 'كل المشاريع' },
+  mem_all_lead: {
+    fr: 'Lu par les IA dans chacun de vos projets. Elles proposent une note ; rien n’est gardé sans votre accord.',
+    en: 'Read by the AIs in every one of your projects. They propose a note; nothing is kept without your word.',
+    ar: 'تقرأها أدوات الذكاء الاصطناعي في كل مشاريعك. تقترح ملاحظة، ولا يُحفظ شيء دون موافقتك.',
+  },
+  mem_claude: { fr: 'Notes de Claude Code', en: 'Claude Code’s own', ar: 'ملاحظات Claude Code' },
+  mem_claude_lead: {
+    fr: 'Ce que Claude Code garde dans son propre dossier sur cet ordinateur. Sinopis le montre et n’y change rien.',
+    en: 'What Claude Code keeps in its own folder on this computer. Sinopis shows it and never changes it.',
+    ar: 'ما يحتفظ به Claude Code في مجلده الخاص على هذا الحاسوب. يعرضه Sinopis ولا يغيّره أبدًا.',
+  },
+  mem_ask: {
+    fr: 'À retenir pour tous vos projets ?',
+    en: 'Remember this for all your projects?',
+    ar: 'هل نتذكر هذا لكل مشاريعك؟',
+  },
+  mem_keep_all: { fr: 'Pour tous les projets', en: 'For all projects', ar: 'لكل المشاريع' },
+  mem_keep_project: { fr: 'Pour ce projet', en: 'Only its project', ar: 'لمشروعها فقط' },
+  mem_keep_no: { fr: 'Non', en: 'No', ar: 'لا' },
+  mem_waiting: { fr: '{n} à confirmer', en: '{n} to confirm', ar: '{n} بانتظار التأكيد' },
+  mem_to_all: { fr: 'Déplacer vers tous les projets', en: 'Move to all projects', ar: 'نقل إلى كل المشاريع' },
+  mem_to_project: { fr: 'Déplacer vers ce projet', en: 'Move to this project', ar: 'نقل إلى هذا المشروع' },
+  mem_moved_all: { fr: 'Retenu pour tous les projets', en: 'Now for all projects', ar: 'أصبحت لكل المشاريع' },
+  mem_moved_here: { fr: 'Retenu pour ce projet', en: 'Now for this project only', ar: 'أصبحت لهذا المشروع فقط' },
   // a project's activity, and a conversation's (D196)
   act_title: { fr: 'Activité', en: 'Activity', ar: 'النشاط' },
   act_close: { fr: 'Fermer l’activité', en: 'Close activity', ar: 'إغلاق النشاط' },
@@ -4130,6 +4169,21 @@ export const messages = {
     fr: 'Ce projet n’est plus dans la liste.',
     en: 'This project is no longer in the list.',
     ar: 'لم يعد هذا المشروع في القائمة.',
+  },
+  error_everyone_link: {
+    fr: 'AGENTS.md est un lien vers un fichier hors du projet : modifiez-le à sa place.',
+    en: 'AGENTS.md is a link to a file outside the project: change it where it is.',
+    ar: 'الملف AGENTS.md رابط إلى ملف خارج المشروع: عدّله في مكانه.',
+  },
+  error_everyone_changed: {
+    fr: 'AGENTS.md a changé entre-temps. Copiez votre texte, puis rouvrez cette fenêtre.',
+    en: 'AGENTS.md changed meanwhile. Copy your text, then open this window again.',
+    ar: 'تغيّر AGENTS.md في هذه الأثناء. انسخ نصك ثم افتح هذه النافذة من جديد.',
+  },
+  error_everyone_too_long: {
+    fr: 'Ces instructions sont trop longues (20 000 caractères au plus).',
+    en: 'These instructions are too long (20,000 characters at most).',
+    ar: 'هذه التعليمات طويلة جدًا (20,000 حرف على الأكثر).',
   },
   error_memory_empty: { fr: 'La note est vide.', en: 'The note is empty.', ar: 'الملاحظة فارغة.' },
   error_memory_unknown: {

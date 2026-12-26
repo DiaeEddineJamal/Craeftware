@@ -248,19 +248,32 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await expect(tree.getByText(/un hook pour les essais/).first()).toBeVisible();
 });
 
-// the Atelier's panels (D115): instructions and memory, a real terminal, the browser
+// the Atelier's panels (D115): the activity (D196) with its instructions and memory, the tasks (D195), a real
+// terminal, the browser
 test("opens the Atelier's memory, terminal and browser, accessibly", async () => {
   test.setTimeout(2 * 60_000);
-  await page.getByRole('button', { name: 'Instructions et mémoire' }).click();
+  await page.getByRole('button', { name: 'Activité', exact: true }).click();
+  const activity = page.getByRole('region', { name: 'Activité' });
+  await expect(activity.getByText('Branche')).toBeVisible();
+  await accessible(page);
+  await activity.getByRole('button', { name: /^Mémoire/ }).click();
   const panel = page.getByRole('dialog', { name: 'Instructions et mémoire' });
   // the dialog (D116): a note added, then listed and shown
-  await panel.getByRole('button', { name: /^Mémoire/ }).click();
+  await panel.getByRole('button', { name: 'Tous les projets' }).click();
+  await accessible(page);
+  await panel.getByRole('button', { name: /^Ce projet/ }).click();
   await panel.getByRole('button', { name: 'Ajouter une note' }).click();
   await panel.getByRole('textbox').fill('Les prix sont en dirhams.');
   await panel.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(panel.getByRole('heading', { name: 'Les prix sont en dirhams.' })).toBeVisible();
   await accessible(page);
   await page.keyboard.press('Escape');
+  await activity.getByRole('button', { name: 'Fermer l’activité' }).click();
+
+  await page.getByRole('button', { name: 'Tâches', exact: true }).click();
+  const tasks = page.getByRole('region', { name: 'Tâches' });
+  await accessible(page);
+  await tasks.getByRole('button', { name: 'Fermer les tâches' }).click();
 
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   const terminal = page.getByRole('region', { name: 'Terminal' });

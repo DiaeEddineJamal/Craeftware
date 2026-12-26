@@ -120,7 +120,8 @@ import {
   withHomes,
 } from './forge-settings.js';
 import { createFoundConnectors } from './connectors-found.js';
-import { createMemory, createUploads, MemoryError } from './memory.js';
+import { claudeNotes, readEveryone, saveEveryone, toldToClaude } from './everyone.js';
+import { ALL, createMemory, createUploads, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
 import { createForgeVars, ForgeEnvError } from './forge-env.js';
 import { guessDev, pullLatest } from './project-tools.js';
@@ -1056,8 +1057,36 @@ export function createPlatform({
   /* ---------- optional AI (BRIEF §6, D65–D69) */
   /** The Atelier's instructions and memory for a project (D115). */
   api.get('/projects/:id/atelier/context', (req, res) => {
-    projectRoot(req.params.id!);
-    res.json({ instructions: memory.instructions(req.params.id!), memory: memory.notes(req.params.id!) });
+    const root = projectRoot(req.params.id!);
+    let everyone: ReturnType<typeof readEveryone> | null = null;
+    try {
+      everyone = readEveryone(root);
+    } catch (e) {
+      // its file is a link out of the project
+      if (!(e instanceof MemoryError)) throw e;
+    }
+    res.json({
+      instructions: memory.instructions(req.params.id!),
+      memory: memory.notes(req.params.id!),
+      // the memory of every project, and what waits for the person's word (D197)
+      shared: memory.notes(ALL),
+      proposals: memory.proposals(),
+      everyone,
+      claude: claudeNotes(root, claudeHome(aiEnv ?? process.env)),
+    });
+  });
+  /** The project's instructions for everyone: a file of the project, to commit with it (D197). */
+  api.put('/projects/:id/atelier/everyone', (req, res) => {
+    const root = projectRoot(req.params.id!);
+    const template = entry(req.params.id!).kind !== 'scratch';
+    res.json(saveEveryone(root, req.body?.text, req.body?.version, template));
+  });
+  /** The person's word on a note an AI would keep for every project (D197). */
+  api.post('/atelier/proposals/:note', (req, res) => {
+    const keep = req.body?.keep;
+    if (!['all', 'project', 'no'].includes(keep)) throw new PlatformError(400, 'bad_request');
+    memory.settle(req.params.note!, keep);
+    res.json({ ok: true });
   });
   /**
    * What stands behind a project's conversations, or one of them (D196): where it works, its variables by name, what
@@ -1334,17 +1363,25 @@ export function createPlatform({
     projectRoot(req.params.id!);
     res.json(uploads.save(req.params.id!, String(req.query.name ?? 'file'), req.body as Buffer));
   });
+  /** The memory a request is about: every project's with `?of=all`, else the project's. */
+  const memoryOf = (req: Request) => {
+    projectRoot(req.params.id as string);
+    return req.query.of === 'all' ? ALL : (req.params.id as string);
+  };
   api.post('/projects/:id/atelier/memory', (req, res) => {
-    projectRoot(req.params.id!);
-    res.json(memory.add(req.params.id!, req.body?.text, 'you') ?? { duplicate: true });
+    res.json(memory.add(memoryOf(req), req.body?.text, 'you') ?? { duplicate: true });
   });
   api.put('/projects/:id/atelier/memory/:note', (req, res) => {
-    projectRoot(req.params.id!);
-    res.json(memory.update(req.params.id!, req.params.note!, req.body?.text));
+    res.json(memory.update(memoryOf(req), req.params.note!, req.body?.text));
+  });
+  /** A note goes to the other memory: the project's, or every project's (D197). */
+  api.post('/projects/:id/atelier/memory/:note/move', (req, res) => {
+    const from = memoryOf(req);
+    memory.move(from, from === ALL ? req.params.id! : ALL, req.params.note!);
+    res.json({ ok: true });
   });
   api.delete('/projects/:id/atelier/memory/:note', (req, res) => {
-    projectRoot(req.params.id!);
-    memory.remove(req.params.id!, req.params.note!);
+    memory.remove(memoryOf(req), req.params.note!);
     res.json({ ok: true });
   });
   /**
@@ -2271,13 +2308,16 @@ export function createPlatform({
         }
         // a new session gets the conversation as text (D105); one resumed, only what that AI has not seen (D141)
         const now = conversations.get(pid, cid);
-        const context = memory.contextFor(pid) + contextOf(now);
+        // Codex reads the project's own file; so does Claude Code when CLAUDE.md sends it there (D197)
+        const everyone = step.cli === 'claude' && !onPull(now) ? toldToClaude(root) : '';
+        const context = memory.contextFor(pid, everyone) + contextOf(now);
         const prior = now.sessions?.[step.cli];
         // compacted by its CLI: the person's instructions and the memory go again, like the rules
         const news = prior
-          ? (prior.rules ? memory.newsFor(pid, prior) : memory.contextFor(pid)) + newsFor(now.turns, prior.told)
+          ? (prior.rules ? memory.newsFor(pid, prior, everyone) : memory.contextFor(pid, everyone)) +
+            newsFor(now.turns, prior.told)
           : '';
-        const told = { ...memory.known(pid), told: toldOf(now.turns) };
+        const told = { ...memory.known(pid, everyone), told: toldOf(now.turns) };
         // the last files sent or made before this request, so either AI can open what the other was given or made (D175)
         const shared = filesOf(now.turns.filter((t) => t.outcome !== 'working'))
           .slice(-MAX_SHARED)
@@ -2382,6 +2422,8 @@ export function createPlatform({
               // it knows what it just saved
               if (saved && own) Object.assign(own.notes, memory.noteKnown(saved));
             }
+            // for every project, it only proposes (D197)
+            for (const text of split.proposed ?? []) memory.propose(text, { project: pid, conversation: cid });
             c.run = r.run;
           });
           // the clashes it was given, or goes on with in the same copy (D183)

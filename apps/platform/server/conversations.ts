@@ -40,8 +40,9 @@ export type Turn = {
   skill?: string;
   /** What the turn used, as its CLI reported it (D115). */
   usage?: { input: number; output: number; cost?: number; model?: string; window?: number; context?: number };
-  /** What the AI saved to memory in this turn (D115). */
+  /** What the AI saved to memory in this turn (D115), and what it would keep for every project (D197). */
   memory?: string[];
+  proposed?: string[];
   /** The choice it ended with (D180), shown while it is the last turn. */
   next?: Next;
   /** Images it generated, kept by the Atelier until saved (D116). */
@@ -621,6 +622,7 @@ export function createConversations(homeDir: string) {
       actions: string[];
       usage?: Turn['usage'];
       memory?: string[];
+      proposed?: string[];
       next?: Next;
       todos?: Turn['todos'];
       tools?: Turn['tools'];
@@ -629,6 +631,7 @@ export function createConversations(homeDir: string) {
       const said: string[] = [];
       const actions: string[] = [];
       const memory: string[] = [];
+      const proposed: string[] = [];
       let next: Next | undefined;
       let usage: Turn['usage'];
       let context: number | undefined;
@@ -670,8 +673,9 @@ export function createConversations(homeDir: string) {
           continue;
         }
         // memory lines are saved, not shown as part of the answer
-        const { notes, rest } = memoryLines(raw);
+        const { notes, all, rest } = memoryLines(raw);
         memory.push(...notes);
+        proposed.push(...all);
         // and so is the choice it ends with; one said before more work is no longer the question
         const asked = nextIn(rest);
         next = asked.next;
@@ -686,6 +690,7 @@ export function createConversations(homeDir: string) {
         actions: actions.slice(-MAX_ACTIONS),
         ...(usage ? { usage: { ...usage, ...(context !== undefined ? { context } : {}) } } : {}),
         ...(memory.length ? { memory } : {}),
+        ...(proposed.length ? { proposed } : {}),
         ...(next ? { next } : {}),
         ...(todos ? { todos } : {}),
         ...(tools.length ? { tools: tools.slice(-20) } : {}),

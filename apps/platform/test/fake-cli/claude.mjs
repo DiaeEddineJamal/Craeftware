@@ -155,6 +155,24 @@ if (args[0] === 'update') {
         },
       });
     }
+    // a note for every project (D197), and what it was told of the shared ones
+    if (request.includes('know me everywhere'))
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'Understood.\nMEMORY FOR ALL: Prefers short answers.' }] },
+      });
+    if (request.includes('show shared'))
+      say({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: `shared: ${/for every project:\n((?:- .*\n)+)/.exec(prompt)?.[1]?.trim() ?? 'none'} | everyone: ${/for everyone \(AGENTS\.md\)(?: are now)?:\n(.*)/.exec(prompt)?.[1] ?? 'none'}`,
+            },
+          ],
+        },
+      });
     // helpers (D195), as the real one tells of them: two it waits for, or one that goes on after its answer
     const crew = /start (two helpers|a helper behind|a workflow)/.exec(request)?.[1];
     if (crew) {

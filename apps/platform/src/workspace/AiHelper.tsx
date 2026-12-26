@@ -70,6 +70,7 @@ import { AgainNote, type Origin } from './Again';
 import { ArchivedNote } from './Archived';
 import { AuditButton, AuditCard, FindingCard, useAudit, whereOf, type Audit } from './Audit';
 import { PlanBar } from './PlanBar';
+import { ConversationProposals } from './Proposals';
 import { TasksRunning } from './Helpers';
 import { helpersIn, settled, TasksCtx, useTasks, type LiveTasks, type Shown } from './tasks';
 import { TasksPanel } from './TasksPanel';
@@ -848,6 +849,8 @@ export function Session({
     const until = new Set(known.filter((x, i) => x.outcome !== 'working' && (first < 0 || i < first)).map((x) => x.id));
     setLive((l) => (l ? { ...l, until } : l));
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+    // what it noted, or proposes to
+    void qc.invalidateQueries({ queryKey: ['atelier-context'] });
     void qc.refetchQueries({ queryKey: key }).finally(() => {
       // the turns this job made: this page watched them, so their pictures are revealed
       const turns = qc.getQueryData<Conversation>(key)?.turns ?? [];
@@ -1571,6 +1574,7 @@ export function Session({
           />
         ) : null}
         {/* what comes next, as the AI that answered last sees it (D180) */}
+        {cid && !live ? <ConversationProposals projectId={projectId} cid={cid} /> : null}
         {plan && cid ? (
           <PlanBar
             by={plan.cli}

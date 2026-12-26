@@ -28,7 +28,7 @@ import { useI18n } from '@/i18n/i18n';
 import { openSettingsAt } from '@/settings-link';
 import { Bone } from '@/Skeletons';
 import { useActiveConnectors } from './Connectors';
-import { ContextPanel, useShared } from './Context';
+import { ContextPanel, useShared, type ContextPart } from './Context';
 import { FileName } from './FileName';
 import { useTasks } from './tasks';
 import { usageText } from './Thread';
@@ -118,7 +118,7 @@ export function Activity({ projectId, cid }: { projectId: string; cid?: string }
   const tasks = useTasks();
   const shared = useShared(projectId);
   const connectors = useActiveConnectors(projectId);
-  const [context, setContext] = useState<'instructions' | 'memory' | null>(null);
+  const [context, setContext] = useState<ContextPart | null>(null);
   const { data, error } = useQuery({
     queryKey: ['activity', projectId, cid ?? ''],
     queryFn: () => api<Behind>(`/api/projects/${projectId}/atelier/activity${cid ? `?conversation=${cid}` : ''}`),
@@ -130,8 +130,11 @@ export function Activity({ projectId, cid }: { projectId: string; cid?: string }
       () => toast.success(t('copied')),
       () => toast.error(t('act_not_copied')),
     );
-  const said = shared.data?.instructions.trim().split(/\r?\n/)[0];
-  const notes = shared.data?.memory.length ?? 0;
+  const first = (text = '') => text.trim().split(/\r?\n/)[0];
+  const all = first(shared.data?.everyone?.text);
+  const mine = first(shared.data?.instructions);
+  const notes = (shared.data?.memory.length ?? 0) + (shared.data?.shared.length ?? 0);
+  const asked = shared.data?.proposals.length ?? 0;
   const title = (x: { title: string }) => x.title || t('act_untitled');
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -230,14 +233,15 @@ export function Activity({ projectId, cid }: { projectId: string; cid?: string }
       </Section>
 
       <Section title={t('act_knows')}>
-        <button type="button" className={press} onClick={() => setContext('instructions')}>
+        <button type="button" className={press} onClick={() => setContext(all || !mine ? 'everyone' : 'instructions')}>
           <Inside icon={<NotePencil />} label={t('atelier_instructions')} more>
-            <Value>{shared.data ? said || t('act_none') : ''}</Value>
+            {shared.data ? <Value>{all || mine || t('act_none')}</Value> : <Coming />}
           </Inside>
         </button>
-        <button type="button" className={press} onClick={() => setContext('memory')}>
+        <button type="button" className={press} onClick={() => setContext(asked ? 'shared' : 'memory')}>
           <Inside icon={<Brain />} label={t('atelier_memory')} more>
-            <Value>{shared.data ? (notes ? t('act_notes', { n: notes }) : t('act_none')) : ''}</Value>
+            {shared.data ? <Value>{notes ? t('act_notes', { n: notes }) : t('act_none')}</Value> : <Coming />}
+            {asked ? <span className="shrink-0 text-xs text-primary-ink">{t('mem_waiting', { n: asked })}</span> : null}
           </Inside>
         </button>
         <button type="button" className={press} onClick={() => openSettingsAt('connectors')}>

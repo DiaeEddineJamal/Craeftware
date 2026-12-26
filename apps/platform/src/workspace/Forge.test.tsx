@@ -96,6 +96,8 @@ beforeEach(() => {
       if (url.endsWith('/steer')) return json({ mode: 'live' });
       if (url.includes('/atelier/uploads')) return json({ upload: 'u1', name: 'brief.pdf', size: 2048 });
       if (url.startsWith('/api/connectors') || url.endsWith('/conversations')) return json([]);
+      if (url.endsWith('/atelier/context'))
+        return json({ instructions: '', memory: [], shared: [], proposals: [], everyone: null, claude: [] });
       return json({});
     }),
   );

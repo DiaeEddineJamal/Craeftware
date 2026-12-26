@@ -2007,3 +2007,17 @@ Batch B of `docs/PLAN-sinopis-activity.md`, for 0.12.0.
 - **Known limits:** a conversation shows the project's own branch: the AI's copy has none. What was used counts Sinopis's conversations, not the CLIs' own; archived ones are left out of the project's.
 - **Alternatives:** a page of its own, or the panel only (the plan's question 1).
 - **Decided by:** Luzi (the plan and its answers, 2026-12-26); the rows and their order by Claude, open to review.
+
+## D197. A memory for every project, and instructions for everyone
+
+Batch C of `docs/PLAN-sinopis-activity.md`, for 0.12.0.
+
+- **A memory of every project** beside each project's own, read by both AIs in all of them. A note can move from one to the other.
+- **An AI only proposes there.** It writes a `MEMORY FOR ALL:` line; the person keeps the note for all projects, for its project, or not at all. A wrong note there would reach everything. One refused is not asked again.
+- **Instructions for everyone** are the project's `AGENTS.md`, to commit with it. Codex reads it by itself. Claude Code reads `CLAUDE.md`, so saving adds the line `@AGENTS.md` there when it is missing. Those "only for me" stay in Sinopis, as before (D115).
+- **A template project's `CLAUDE.md` is never written:** it is core, and fingerprinted. Until it has that line, Sinopis tells Claude Code the text itself. The template now has the line, for new projects; existing ones get it with their next upgrade.
+- **Nothing is written over:** a save says which version it was typed over, and is refused when the file changed since. A link that leads out of the project is not followed.
+- **Claude Code's own notes** (its `CLAUDE.md` and its memory of the project) are shown to read, never changed.
+- **Known limits:** saving does not commit. A conversation whose AI has a copy already sees a new `AGENTS.md` only in its next copy. Codex keeps no notes to show.
+- **Alternatives:** AIs writing freely in the shared memory; copying Claude's notes into Sinopis (the plan's questions 2 and 3).
+- **Decided by:** Luzi (the plan and its answers, 2026-12-26); the words of the lines, the template's line and the details by Claude, open to review.

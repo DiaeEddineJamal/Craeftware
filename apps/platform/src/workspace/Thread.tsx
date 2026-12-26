@@ -63,7 +63,7 @@ type ChangeKind = 'added' | 'changed' | 'deleted';
 /** 'imported': done outside Forge, in a CLI session brought in (D127); no Apply or Discard. */
 export type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
 /** Lines of a reply that are not part of it: a note for the memory (D115), the choice it ends with (D180). */
-const ASIDE = /^[ \t>*_`-]*(MEMORY|NEXT)[*_`]*:/;
+const ASIDE = /^[ \t>*_`-]*(MEMORY(?: FOR ALL)?|NEXT)[*_`]*:/;
 
 export type Turn = {
   /** Its answer is a plan (D189); `approved`: it was carried out, by whom. */
@@ -975,7 +975,8 @@ export const shownLive = (text: string) =>
     .split(/\r?\n/)
     .filter((l, i, all) => {
       const line = l.trimStart();
-      const begun = i === all.length - 1 && !!line && ['MEMORY:', 'NEXT:'].some((m) => m.startsWith(line));
+      const begun =
+        i === all.length - 1 && !!line && ['MEMORY FOR ALL:', 'MEMORY:', 'NEXT:'].some((m) => m.startsWith(line));
       return !ASIDE.test(line) && !begun;
     })
     .join('\n')
