@@ -44,6 +44,8 @@ Its steps 4 (the packages' half) and 5, built on 2026-12-22: the client's identi
 
 Step 6 of the same plan, what was worth bringing from T3 Code, built on 2026-12-22 as D148 to D158: Commit after Apply, live reply text, notes on the review's lines, the AI's version before Apply, longer messages, better browser tools, usage limits, search in messages, files with @, and smaller things. Going back to an earlier turn is left out, with what it would need (D158).
 
+Helpers, activity and the shared memory (`docs/PLAN-sinopis-activity.md`), built on 2026-12-26 as D195 to D197, for 0.12.0. The plan is done; what was not tried with a real AI is in HANDOVER §0.
+
 Not verified yet: several Claude Code paths were tested only with the fake CLIs, because Claude Code was not signed in on the machine where they were built (D120, D123, D124); D119's model ids were since checked against the real Claude Code (2026-12-20); the Usage window's "Check Claude's limits" was not tried against a real account. Rare UI's Grid Reveal and Scratch Card are Rare UI's own, read from rareui.com's component pages in the integrated browser and copied with Rare UI's notice (D123, D125 amended); neither has been looked at in the built platform yet (D128).
 
 ## Deliberately left for later

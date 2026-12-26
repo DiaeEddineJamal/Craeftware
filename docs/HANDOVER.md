@@ -1,12 +1,12 @@
-# FrescoKit handover (2026-12-26)
+# FrescoKit handover (2026-12-27)
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D193) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D197) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
 ---
 
-## 0. Start here (2026-12-26, evening)
+## 0. Start here (2026-12-27)
 
 ### Where the code is
 
@@ -14,24 +14,41 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 | ------------- | ----------------------------------------------------------------------- | -------------------------------------------------------- |
 | `main`        | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word            |
 | `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1` |
-| `next-0.11.0` | dictation, page skeletons, centred setup, D193, and this file           | pushed; **carry on from here**                           |
+| `next-0.11.0` | dictation, page skeletons, centred setup, D193                          | pushed                                                   |
+| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed at `b01bb45`; **carry on from here**              |
 
-`git fetch && git switch next-0.11.0 && npm install && npm run build`.
+`git fetch && git switch next-0.12.0 && npm install && npm run build`.
 
-- **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
+- **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0, then 0.12.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
 - **Pushing needs Luzi's word each time.** Those given so far were for that push only. The Claude app's Auto-fix was on for pull request 1 in the old session; it does not follow to another machine.
-- GitHub's checks on `next-0.10.0` at `0be8048` were still running when this was written: look at them first. `next-0.11.0` has no pull request, so no checks run on it.
+- GitHub's checks on `next-0.10.0` at `0be8048` were still running on 2026-12-26: look at them first. `next-0.11.0` and `next-0.12.0` have no pull request, so no checks run on them.
 
-### Done today
+### Done in 0.12.0 (2026-12-26 and 27)
 
-- **D192:** what the live test of 0.10.0 showed, fixed.
-- **D193, 0.11.0:** dictation on the computer itself, with four models to choose from; the microphone becomes the stop button, as in Claude; the "Ember" animation; downloads that pause, cancel and resume; whole pages load as their outline; the setup has a dictation step and is centred.
-- **Tried for real:** Parakeet v3, in English, by a synthetic voice, then by Luzi ("Yes, it works").
-- **Checks on `next-0.11.0`:** types, lint, format, build, page tests, server tests and the browser tests passed, in parts. One restart test and the git-heavy ones pass alone and can run out of time on a busy computer. The `packages/api` tests were not run again, as nothing there changed since they passed for D192.
+The plan `docs/PLAN-sinopis-activity.md` is built whole. Each batch was shown in the demo before the next.
 
-### Next: helpers, outputs and activity (0.12.0)
+- **D194:** the setup and Settings ask for Java 25, and look at `JAVA_HOME` before PATH, as the projects do.
+- **D195, batch A:** a card for the helpers an AI starts, the Tasks panel, a command's whole output.
+- **D196, batch B:** a project's start page is its activity; the same is a tab in a conversation. "Instructions & memory" is there now.
+- **D197, batch C:** a memory for every project, where an AI only proposes; instructions for everyone in the project's `AGENTS.md`; Claude Code's own notes, to read.
+- **Tried for real**, with Claude Code 2.1.353 and Codex 0.179.0 on a small sample project: helpers of both, one or several at once; `AGENTS.md` read by both; both proposing a note for every project.
+- **Checks:** types, lint, format and build passed. The full suite had 1,531 passed and 16 failed: 6 from a test's outdated answer, corrected, and 10 from the load of a slow computer. All 16 passed when run again; the whole suite was not run again in one go. All 31 end-to-end tests passed.
 
-The plan is `docs/PLAN-sinopis-activity.md`. **Luzi accepted all its recommendations on 2026-12-26** ("go with your suggestions"). Batch A had begun with recordings of real runs only: **no code is written yet**. What they showed is in the plan, so they need not be made again. Cut `next-0.12.0` from `next-0.11.0` and start with batch A, then B, then C, each tested and shown to Luzi before the next.
+### Next
+
+Nothing else is planned for 0.12.0. What waits is Luzi's: their test of it, then the releases, in order.
+
+- **Not tried for real:** stopping a helper, one left in the background, a workflow (ultracode), the `AGENTS.md` line in a client project after an upgrade.
+- **The client template changed** (`packages/cli/templates/root/CLAUDE.md` has the line `@AGENTS.md`), but the CLI's version and its `UPGRADE.md` were not: do both before 0.12.0 is released, or existing projects are not offered it.
+- **Known and left** (from §7, still true): signing in again after a session ends while editing loses what was not saved in the back office; two filters on Submissions have a name that does not match their text; the Privacy tabs run past a phone's width in French; platform pages nest one `main` in another; an upgrade's `npm install` has no Stop. The code for each was read on 2026-12-26 and nothing was changed.
+- **A native reader** for the new French and Arabic texts.
+
+### Working on a slow Windows computer
+
+- The Spring Boot tests need `JAVA_HOME` on a JDK 25. With an older one there they fail instead of being skipped.
+- The whole suite takes about 30 minutes, and its git-heavy files (`pull-*`, `again`, `plan-audit`) run out of time beside the others. Run those with `--maxWorkers=2`, alone, before looking for a bug.
+- The end-to-end tests use port 4302, as the demo does. Beside a running demo, set `E2E_PORT`, `E2E_PLATFORM_PORT`, `E2E_STATE` and `E2E_PLATFORM_STATE` to others.
+- "Repository not found" from GitHub means the active `gh` account cannot see it: the repository is on the personal account (§1).
 
 ### Agreed with Luzi, not to reopen
 
@@ -39,6 +56,8 @@ The plan is `docs/PLAN-sinopis-activity.md`. **Luzi accepted all its recommendat
 - **Skeletons** in FrescoKit and Sinopis only, and for whole pages; the round loader stays in small places. Client back offices are as they were.
 - **One column** for the conversation and the message box: their edges line up at every width.
 - Helpers show whenever an AI uses them, not only in its "ultra" mode.
+- An AI never writes in the memory of every project by itself: it proposes, the person decides.
+- Claude Code's own memory files are shown and never changed.
 - Sinopis keeps its name for now.
 
 ### Left from 0.11.0
@@ -134,7 +153,7 @@ These are defaults. A project's own CLAUDE.md, AGENTS.md or saved memory wins wh
 
 ## 1. First steps on the new machine
 
-1. **Get the code.** Clone, then `git switch next-0.11.0` (§0 says what each branch holds).
+1. **Get the code.** Clone, then `git switch next-0.12.0` (§0 says what each branch holds).
 2. **Tools.** Node 22+ (the old machine ran Node 24 and npm 11), git, a JDK 25+ for the Spring Boot tests (the old machine had Temurin 25), Rust stable with the MSVC toolchain for the desktop app, Microsoft Edge (Playwright uses `channel: msedge` locally). No Docker is needed locally (CI builds the Docker images).
 3. **AI CLIs, signed in with Luzi's subscriptions.** Claude Code (`npm install -g @anthropic-ai/claude-code`) and Codex (`npm install -g @openai/codex`). On the old machine an interrupted npm update had left Codex without its `codex` command; if `codex --version` fails, reinstall it.
 4. **Install and verify:** `npm install`, then `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`. What passed and what did not is in §5.
