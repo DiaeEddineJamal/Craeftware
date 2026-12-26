@@ -4,6 +4,12 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ## 0.12.0
 
+### Added
+
+- **See the helpers an AI starts:** when Claude or Codex shares its work among helpers, the conversation shows a card with how many are done and how long it takes. Click it to see what each one was asked, what it did and what it answered. You can stop one of Claude's by itself.
+- **The whole output of a command:** click a command to open its output beside the conversation, where you can search and copy it.
+- **A Tasks panel:** what is at work in a conversation and what is finished, beside the browser and the files.
+
 ### Fixed
 
 - **Fixed in Setup and Settings:** Spring Boot projects need Java 25, which FrescoKit now asks for and installs, also when an older Java is there. It accepted Java 21, and such a project then failed to build. It also looks at `JAVA_HOME` first, as the projects do.

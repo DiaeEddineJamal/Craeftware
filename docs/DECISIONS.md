@@ -1982,3 +1982,17 @@ Two requests of Luzi's on 2026-12-26, for 0.11.0.
 - **Known limit:** a `JAVA_HOME` left on an older Java keeps the check red after 25 is installed. It is the person's setting, so FrescoKit does not change it.
 - **Alternatives:** building the projects for Java 21 (reopens D73, for no client that needs it).
 - **Decided by:** the user asked for the fix; details by Claude, open to review.
+
+## D195. Helpers and outputs beside the conversation
+
+Batch A of `docs/PLAN-sinopis-activity.md`, for 0.12.0.
+
+- **What:** the helpers (subagents) an AI starts show as a card in the conversation: their name or how many, how many are done, how long, a square for each. A workflow has a card of its own. A click opens the new Tasks panel: what is at work, what is finished, and each helper with what it was asked, its steps, its commands and its answer. Above the message box, how many are at work.
+- **A helper's work is its own.** Its commands, files and words were mixed into the conversation's; they are now kept with the helper.
+- **Commands** stay one quiet line. A click opens one in the panel with its whole output, search and copy. An output longer than 6,000 characters is kept whole in a file beside the conversation (5 MB at most), and goes with it.
+- **Stop** ends one helper alone (Claude Code's `stop_task`); the AI is told and goes on. Codex has no such way, so it shows no button.
+- **A helper left in the background** is waited for: Claude Code answers, then answers again once it has ended. Until then a message can still be sent.
+- **Codex** says only that a helper was started. The rest is read from the helper's own session file; its task is encrypted there, so its name shows and not its task.
+- **The panel** joins the browser and the files as one of the tabs that share a place. The terminal keeps its place under them (D118), so it can still be seen beside another.
+- **Tried for real** on 2026-12-26, with Claude Code 2.1.353 and Codex 0.179.0 on a sample project: two helpers at once, and one each. Claude Code gives a helper's answer in its `SubagentHandback` call or in the notice of its end, and wraps it in notes to the AI elsewhere: the first two are used. **Not tried:** a real workflow, stopping a real helper, one left in the background.
+- **Decided by:** Luzi (the plan and its four answers, 2026-12-26); the terminal's place and the details by Claude, open to review.

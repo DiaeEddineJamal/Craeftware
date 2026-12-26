@@ -225,6 +225,8 @@ const fail404 = (): never => {
 const LATE = 15 * 60_000;
 /** The most of a turn's own diff that is kept (D158), in characters. */
 const MAX_DIFF = 2_000_000;
+/** The longest output of a command kept whole (D195). */
+const MAX_OUTPUT = 5_000_000;
 /** The files of a conversation an AI is given again, the newest: they are copied into each working copy (D175). */
 const MAX_SHARED = 8;
 
@@ -1988,11 +1990,11 @@ export function createPlatform({
         t.kept = false;
       }
     });
-    for (const t of turns) {
-      const own = turnFile(pid, c.id, t.id);
-      if (!t.changed || !fs.existsSync(own)) continue;
+    const kept = fs.existsSync(turnsDir(pid, c.id)) ? fs.readdirSync(turnsDir(pid, c.id)) : [];
+    // their diffs, and the outputs kept whole
+    for (const f of kept.filter((f) => turns.some((t) => f.startsWith(`${t.id}.`)))) {
       fs.mkdirSync(turnsDir(pid, id), { recursive: true });
-      fs.copyFileSync(own, turnFile(pid, id, t.id));
+      fs.copyFileSync(path.join(turnsDir(pid, c.id), f), path.join(turnsDir(pid, id), f));
     }
     res.json({ id: made.id });
   });
@@ -2007,6 +2009,23 @@ export function createPlatform({
     const file = turnFile(req.params.id!, req.params.cid!, req.params.turn!);
     if (!fs.existsSync(file)) fail404();
     res.json({ diff: fs.readFileSync(file, 'utf8') });
+  });
+  /** A command's whole output (D195), when its line has only the end of it. */
+  api.get('/projects/:id/conversations/:cid/outputs/:name', (req, res) => {
+    const { id: pid, cid, name } = req.params as { id: string; cid: string; name: string };
+    projectRoot(pid);
+    if (!/^[0-9a-f]+$/.test(cid) || !/^[0-9a-f]+\.\d{1,6}$/.test(name)) fail404();
+    const file = path.join(turnsDir(pid, cid), `${name}.out`);
+    if (!fs.existsSync(file)) fail404();
+    res.json({ output: fs.readFileSync(file, 'utf8') });
+  });
+  /** Stops one helper of the AI at work (D195); the AI goes on, and is told. */
+  api.post('/projects/:id/conversations/:cid/helpers/:helper/stop', (req, res) => {
+    const { id: pid, cid, helper } = req.params as { id: string; cid: string; helper: string };
+    projectRoot(pid);
+    const live = running.get(`${pid}:${cid}`);
+    if (!live?.runId || !ai.stopHelper(live.runId, helper)) throw new AiError(409, 'ai_helper_over');
+    res.json({ stopping: true });
   });
   /** Conversations whose clashes are being read from GitHub, before their request starts (D183). */
   const reading = new Map<string, { stopped: boolean }>();
@@ -2231,6 +2250,7 @@ export function createPlatform({
         // what its pull request started from, for the AI to compare with (D185)
         const tree = onPull(now) ? ai.treeAt(root, allowed.exclude, now.pull!.from) : undefined;
         const lines: string[] = [];
+        let outputs = 0;
         let noted = Date.now();
         const tee = (l: string) => {
           lines.push(l);
@@ -2270,6 +2290,14 @@ export function createPlatform({
             browser: { url: `http://127.0.0.1:${port}`, token, projectId: pid, conversation: cid },
             asking: () => bridge.asking(pid, cid),
             live: log.live,
+            // the outputs too long for the conversation, whole, beside it (D195)
+            output: (text) => {
+              if (!conversations.has(pid, cid)) return undefined;
+              const name = `${turn.id}.${++outputs}`;
+              fs.mkdirSync(turnsDir(pid, cid), { recursive: true });
+              fs.writeFileSync(path.join(turnsDir(pid, cid), `${name}.out`), text.slice(-MAX_OUTPUT));
+              return name;
+            },
             files: step.files ?? [],
             shared,
             merge: step.merge,

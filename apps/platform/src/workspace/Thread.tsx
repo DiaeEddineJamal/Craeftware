@@ -20,7 +20,7 @@ import {
   Trash,
   Wrench,
 } from '@phosphor-icons/react';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AgentActivity, type AgentActivityItem, type AgentActivityMessages } from '@frescokit/ui/agents/agent-activity';
 import type { CitationItem } from '@frescokit/ui/agents/citations';
 import { ThinkingShimmer } from '@frescokit/ui/agents/loading-states/thinking-shimmer';
@@ -40,6 +40,8 @@ import { StreamingResponse, type StreamingResponseStatus } from '@frescokit/ui/a
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
 import { bareCommand, Commands } from './Commands';
 import { FileName } from './FileName';
+import { HelperCards } from './Helpers';
+import { helpersIn, OF_HELPER, settled as allOver, useElapsed, type Helper } from './tasks';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
@@ -97,8 +99,10 @@ export type Turn = {
   images?: string[];
   todos?: { text: string; status: string }[];
   /** `setup`: the project's setup command, run by Forge before the AI (D135). */
-  tools?: { command: string; output: string; exit: number | null; setup?: boolean }[];
+  tools?: { command: string; output: string; exit: number | null; setup?: boolean; whole?: string }[];
   steered?: Steered[];
+  /** The helpers its AI started (D195). */
+  helpers?: Helper[];
 };
 
 export const CLI_LABEL: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex CLI' };
@@ -134,7 +138,7 @@ export type Activity = {
   /** Its to-do list as it last stood (D116). */
   todos?: { text: string; status: string }[];
   /** The commands it ran, with their output (D116); Forge's setup command first, when it ran (D135). */
-  tools: { command: string; output: string; exit: number | null; setup?: boolean }[];
+  tools: { command: string; output: string; exit: number | null; setup?: boolean; whole?: string }[];
   /** Waiting for a free slot, other runs being at the platform's cap (D130). */
   queued: boolean;
   /** Forge setting up the new working copy, before the AI starts (D135). */
@@ -158,6 +162,8 @@ export function readActivity(lines: string[]): Activity {
   let queued = false;
   let setup = false;
   for (const line of lines) {
+    // what a helper does is not the conversation's (D195)
+    if (OF_HELPER.test(line)) continue;
     // the setup command at work (D135), until its result comes as a command
     if (line.startsWith('setup {')) {
       setup = true;
@@ -404,19 +410,7 @@ function useActivityLabels(): Partial<AgentActivityMessages> {
   };
 }
 
-/** Seconds in the interface language: "12 s", "1 min 05 s". */
-export function useElapsed() {
-  const { locale } = useI18n();
-  return (seconds: number) => {
-    const unit = (n: number, u: 'second' | 'minute') =>
-      new Intl.NumberFormat(locale, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n);
-    return seconds < 60
-      ? unit(seconds, 'second')
-      : `${unit(Math.floor(seconds / 60), 'minute')} ${unit(seconds % 60, 'second')}`;
-  };
-}
-
-function useReplyLabels(): ReplyMarkdownLabels {
+export function useReplyLabels(): ReplyMarkdownLabels {
   const { t } = useI18n();
   return {
     code: t('code_word'),
@@ -773,7 +767,7 @@ function Reply({ text, status, pages }: { text: string; status: StreamingRespons
 }
 
 /** The folded steps of a finished turn: beUI's Agent Activity. */
-function Steps({ steps }: { steps: Step[] }) {
+export function Steps({ steps }: { steps: Step[] }) {
   const items = useStepItems(steps);
   const summary = useStepSummary(steps);
   const labels = useActivityLabels();
@@ -861,6 +855,9 @@ export function SavedTurn({
       <Answer cli={turn.cli} model={turn.model} at={turn.at}>
         <Steps steps={stepsOf(turn.actions)} />
         {turn.todos?.length ? <Todos items={turn.todos} open={false} /> : null}
+        {turn.helpers?.length ? (
+          <HelperCards helpers={turn.outcome === 'working' ? turn.helpers : allOver(turn.helpers)} />
+        ) : null}
         {turn.tools?.length ? <Commands items={turn.tools} /> : null}
         {text ? <Reply text={text} status={stopped ? 'error' : 'complete'} pages={activity.pages} /> : null}
         <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
@@ -1019,6 +1016,7 @@ export function LiveTurn({
   const { t } = useI18n();
   const activity = readActivity(lines);
   const text = [activity.text, shownLive(live)].filter(Boolean).join('\n\n');
+  const helpers = useMemo(() => helpersIn(lines), [lines]);
   const steps = stepsOf(lines);
   const items = useStepItems(steps);
   const summary = useStepSummary(steps);
@@ -1047,6 +1045,7 @@ export function LiveTurn({
           </div>
         )}
         {activity.todos?.length ? <Todos items={activity.todos} open /> : null}
+        <HelperCards helpers={running ? helpers : allOver(helpers)} />
         {activity.tools.length ? <Commands items={activity.tools} /> : null}
         {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
         {(running || ended) && IMAGE_ASK.test(prompt) ? (

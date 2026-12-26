@@ -155,6 +155,102 @@ if (args[0] === 'update') {
         },
       });
     }
+    // helpers (D195), as the real one tells of them: two it waits for, or one that goes on after its answer
+    const crew = /start (two helpers|a helper behind|a workflow)/.exec(request)?.[1];
+    if (crew) {
+      const system = (subtype, x) => say({ type: 'system', subtype, ...x });
+      const call = (id, name, input, helper = null) =>
+        say({
+          type: 'assistant',
+          parent_tool_use_id: helper,
+          message: { content: [{ type: 'tool_use', id, name, input }], usage: { input_tokens: 9, output_tokens: 1 } },
+        });
+      const result = (id, content, helper = null) =>
+        say({
+          type: 'user',
+          parent_tool_use_id: helper,
+          message: { content: [{ type: 'tool_result', tool_use_id: id, content }] },
+        });
+      const begin = (task_id, tool_use_id, description, more = {}) =>
+        system('task_started', {
+          ...{ task_id, tool_use_id, description, prompt: `Please: ${description}`, task_type: 'local_agent' },
+          ...{ is_backgrounded: false, ...more },
+        });
+      const usage = { total_tokens: 1200, tool_uses: 2, duration_ms: 3400 };
+      if (crew === 'two helpers') {
+        call('h1', 'Agent', { description: 'Read the hooks', prompt: 'Please: Read the hooks' });
+        call('h2', 'Agent', { description: 'Check the texts', prompt: 'Please: Check the texts' });
+        begin('t1', 'h1', 'Read the hooks');
+        begin('t2', 'h2', 'Check the texts');
+        call('r1', 'Read', { file_path: 'custom/hooks.ts' }, 'h1');
+        call('c1', 'Bash', { command: 'ls custom' }, 'h1');
+        result('c1', 'hooks.ts\nroutes.ts', 'h1');
+        say({
+          type: 'assistant',
+          parent_tool_use_id: 'h1',
+          message: { content: [{ type: 'text', text: 'Words of the helper alone.' }] },
+        });
+        system('task_progress', { task_id: 't2', description: 'Reading fr.json', usage });
+        if (request.includes('and hold them')) await new Promise((r) => setTimeout(r, 60_000));
+        call('b1', 'SubagentHandback', { message: 'The hooks are **fine**.' }, 'h1');
+        system('task_notification', { task_id: 't1', status: 'completed', summary: 'done', usage });
+        result('h1', [{ type: 'text', text: 'This report was delivered to you as a message.' }]);
+        system('task_notification', { task_id: 't2', status: 'failed', summary: 'No texts here.', usage });
+        result('h2', '[Subagent hand-back] The text below is for you. No texts here.');
+      } else {
+        const flow = crew === 'a workflow';
+        call('w1', flow ? 'Workflow' : 'Agent', { description: 'Behind', run_in_background: true });
+        begin('t9', 'w1', 'Behind', {
+          is_backgrounded: true,
+          ...(flow ? { task_type: 'local_workflow', workflow_name: 'review-all' } : {}),
+        });
+        result('w1', 'Started in the background.');
+        const agents = (...states) => [
+          { type: 'workflow_phase', index: 0, title: 'Review' },
+          ...states.map((state, index) => ({
+            ...{ type: 'workflow_agent', index, label: `reviewer ${index + 1}`, phaseIndex: 0, state },
+            ...(state === 'queued' ? {} : { startedAt: 1_700_000_000_000, model: 'claude-x', tokens: 50 }),
+            ...(state === 'done' ? { durationMs: 900, resultPreview: 'Nothing wrong.' } : {}),
+          })),
+        ];
+        const progress = (list) =>
+          system('task_progress', { task_id: 't9', description: 'Working', usage, workflow_progress: list });
+        if (flow) progress(agents('start', 'queued'));
+        // stopped from outside, as its control requests ask
+        const stopped = new Promise((r) => {
+          globalThis.stopTask = (id) => id === 't9' && r(true);
+        });
+        later = async () => {
+          let timer;
+          const wait = new Promise((r) => {
+            timer = setTimeout(() => r(false), request.includes('for long') ? 60_000 : 1500);
+          });
+          const by = await Promise.race([wait, stopped]);
+          clearTimeout(timer);
+          if (flow && !by) progress(agents('done', 'done'));
+          system('task_notification', {
+            task_id: 't9',
+            status: by ? 'stopped' : 'completed',
+            summary: 'All read.',
+            usage,
+          });
+          say({
+            type: 'assistant',
+            message: { content: [{ type: 'text', text: by ? 'It was stopped.' : 'What came of it: all is well.' }] },
+          });
+          say({ type: 'result', subtype: 'success', is_error: false, result: 'Done.' });
+        };
+      }
+    }
+    // an output longer than its line takes (D195)
+    if (request.includes('print a lot')) {
+      const long = Array.from({ length: 2000 }, (_, i) => `line ${i + 1}`).join('\n');
+      say({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'big', name: 'Bash', input: { command: 'print a lot' } }] },
+      });
+      say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'big', content: long }] } });
+    }
     // where a variable's value is (D136): `scan for A` says whether the prompt or a file of its folder holds it
     const scan = /scan for ([A-Z0-9_]+)/.exec(request);
     if (scan) {
@@ -303,6 +399,7 @@ if (args[0] === 'update') {
         result: 'Done.',
         usage: { input_tokens: 1, output_tokens: 1 },
       });
+      void later?.();
       return;
     }
     if (!history.includes('You are changing a FrescoKit client project')) process.exit(3);
@@ -547,7 +644,10 @@ if (args[0] === 'update') {
     let done = Promise.resolve();
     readline.createInterface({ input: process.stdin }).on('line', (line) => {
       if (!line.trim()) return;
-      const content = JSON.parse(line).message?.content;
+      const { message, request: control } = JSON.parse(line);
+      // what the platform asks of the program itself, not of the AI (D195)
+      if (control?.subtype === 'stop_task') return void globalThis.stopTask?.(control.task_id);
+      const content = message?.content;
       const text = Array.isArray(content) ? content.map((c) => c.text ?? '').join('') : String(content ?? '');
       if (first) {
         first = false;

@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
+import { OF_HELPER } from './helpers.js';
 
 export type JobEvent =
   /** `said`: the words shown as they were written are in this line now. */
@@ -52,7 +53,7 @@ export function createJobs() {
       jobs.set(job.id, job);
       const log = (text: string) => {
         // what it uses is told before the words themselves
-        const said = !!job.live && !/^(context \d+$|usage \{)/.test(text);
+        const said = !!job.live && !/^(context \d+$|usage \{)/.test(text) && !OF_HELPER.test(text);
         if (said) job.live = '';
         emit(job, { type: 'line', text, ...(said ? { said } : {}) });
       };

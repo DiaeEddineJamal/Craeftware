@@ -9,6 +9,7 @@ import { type KnownMemory, memoryLines } from './memory.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName, CopyState, SessionState } from './ai.js';
+import { type Helper, keptHelpers, OF_HELPER } from './helpers.js';
 import { replaceFile } from './replace.js';
 import { nextIn, type Next } from './harness.js';
 import type { Solved } from './pull-merge.js';
@@ -52,7 +53,10 @@ export type Turn = {
   /** Messages the person sent while it worked (steering, D116), with their files when they had any (D140). */
   steered?: (string | { text: string; attached: NonNullable<Turn['attached']> })[];
   /** The commands it ran and their output (D116), the last ones; `setup`: Sinopis's setup command (D135). */
-  tools?: { command: string; output: string; exit: number | null; setup?: boolean }[];
+  /** `whole`: where the whole output is, when it was too long for its line (D195). */
+  tools?: { command: string; output: string; exit: number | null; setup?: boolean; whole?: string }[];
+  /** The helpers its AI started (D195). */
+  helpers?: Helper[];
   /** The files Apply wrote, once applied. */
   applied?: string[];
   /** Stopped or failed with its work kept for review (D129), until Apply or Discard. */
@@ -620,6 +624,7 @@ export function createConversations(homeDir: string) {
       next?: Next;
       todos?: Turn['todos'];
       tools?: Turn['tools'];
+      helpers?: Turn['helpers'];
     } {
       const said: string[] = [];
       const actions: string[] = [];
@@ -635,7 +640,7 @@ export function createConversations(homeDir: string) {
         if (raw === 'queued') continue;
         // the setup command at work (D135), or what the AI is at (D187): a state; its result comes as a command
         if (raw.startsWith('setup {') || raw.startsWith('doing {')) continue;
-        if (raw.startsWith('image ')) continue;
+        if (raw.startsWith('image ') || OF_HELPER.test(raw)) continue;
         if (raw.startsWith('tool {')) {
           try {
             tools.push(JSON.parse(raw.slice(5)));
@@ -675,6 +680,7 @@ export function createConversations(homeDir: string) {
         if (TOOL.test(l) || l.startsWith('$ ')) actions.push(l);
         else said.push(l);
       }
+      const helpers = keptHelpers(lines);
       return {
         said,
         actions: actions.slice(-MAX_ACTIONS),
@@ -683,6 +689,7 @@ export function createConversations(homeDir: string) {
         ...(next ? { next } : {}),
         ...(todos ? { todos } : {}),
         ...(tools.length ? { tools: tools.slice(-20) } : {}),
+        ...(helpers.length ? { helpers } : {}),
       };
     },
   };

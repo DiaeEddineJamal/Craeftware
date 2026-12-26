@@ -1,6 +1,6 @@
 # Plan: helpers, outputs and activity in Sinopis
 
-Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Accepted by Luzi on 2026-12-26, with every recommendation below. No code yet.**
+Asked by Luzi on 2026-12-26, with three pictures of Claude Desktop. **Accepted by Luzi on 2026-12-26, with every recommendation below.** Batch A is built (D195); B and C are not begun.
 
 ## What was asked
 

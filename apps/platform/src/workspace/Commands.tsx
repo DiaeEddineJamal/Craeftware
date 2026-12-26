@@ -1,6 +1,7 @@
 /*
  * The commands an AI ran in a turn, as Claude's app shows them (DECISIONS.md D186): one quiet line that counts them,
- * which opens into a list; each opens its own output. A single one says itself what it was.
+ * which opens into a list; each opens its own output, in the Tasks panel beside the conversation (D195), or under
+ * itself where there is no panel. A single one says itself what it was.
  */
 import { CaretDown, Check, Copy } from '@phosphor-icons/react';
 import { useId, useState, type ReactNode } from 'react';
@@ -8,8 +9,9 @@ import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
 import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
 import { cn } from '@frescokit/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
+import { useTasks } from './tasks';
 
-export type Ran = { command: string; output: string; exit: number | null; setup?: boolean };
+export type Ran = { command: string; output: string; exit: number | null; setup?: boolean; whole?: string };
 
 /** What the AI asked for, without the shell its CLI wraps it in. */
 export function bareCommand(command: string): string {
@@ -95,7 +97,7 @@ function Output({ ran }: { ran: Ran }) {
   );
 }
 
-function Line({ ran }: { ran: Ran }) {
+export function CommandLine({ ran }: { ran: Ran }) {
   const { t } = useI18n();
   return (
     <>
@@ -112,22 +114,39 @@ function Line({ ran }: { ran: Ran }) {
   );
 }
 
+/** One command: its output opens in the panel, or under it. */
+function One({ ran, inset, children }: { ran: Ran; inset?: boolean; children: ReactNode }) {
+  const tasks = useTasks();
+  if (!tasks)
+    return (
+      <Fold inset={inset} title={children}>
+        {() => <Output ran={ran} />}
+      </Fold>
+    );
+  return (
+    <button
+      type="button"
+      onClick={() => tasks.open({ command: ran })}
+      className={cn(
+        'flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md text-start text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        inset ? 'w-full px-2 hover:bg-accent' : 'font-medium',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function Commands({ items }: { items: Ran[] }) {
   const { t } = useI18n();
   if (!items.length) return null;
   const [first] = items;
   if (items.length === 1)
     return (
-      <Fold
-        title={
-          <>
-            {first!.setup ? null : <span className="shrink-0">{t('ai_ran_one')}</span>}
-            <Line ran={first!} />
-          </>
-        }
-      >
-        {() => <Output ran={first!} />}
-      </Fold>
+      <One ran={first!}>
+        {first!.setup ? null : <span className="shrink-0">{t('ai_ran_one')}</span>}
+        <CommandLine ran={first!} />
+      </One>
     );
   const bad = items.filter(failed).length;
   return (
@@ -143,9 +162,9 @@ export function Commands({ items }: { items: Ran[] }) {
         <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] py-1">
           {items.map((x, i) => (
             <li key={i} className="min-w-0">
-              <Fold inset title={<Line ran={x} />}>
-                {() => <Output ran={x} />}
-              </Fold>
+              <One inset ran={x}>
+                <CommandLine ran={x} />
+              </One>
             </li>
           ))}
         </ul>

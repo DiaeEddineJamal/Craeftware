@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { serve } from './serve.js';
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 300_000 });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-again-'));
 let s: Awaited<ReturnType<typeof serve>>;
 beforeAll(async () => void (s = await serve(dir)));

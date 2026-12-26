@@ -24,6 +24,7 @@ import type { Log } from './jobs.js';
 import type { AppliedFile } from './commit.js';
 import { AUDIT_SCHEMA, findingsIn, type Finding } from './audit.js';
 import { TOOL } from './conversations.js';
+import { claudeHelpers, codexHelpers, HANDBACK, OF_HELPER, ofHelper } from './helpers.js';
 import { alive, runCommand, stopOrphan } from './commands.js';
 import { printed } from './runner.js';
 import { replaceFile } from './replace.js';
@@ -101,6 +102,10 @@ const LEFT_EVERY = 1000;
  * answers apart begins at once. Silence for this long after an answer: nothing more is coming.
  */
 const FOLDED = 3000;
+/** How often the files of Codex's helpers are read for what is new (D195). */
+const LOOK_EVERY = 1500;
+/** The end of a command's output that goes with its line; the whole of it is kept apart when it is longer (D195). */
+const SHOWN = 6000;
 /** The longest another AI reads the changes (D189). */
 const AUDIT_LIMIT = 15 * 60_000;
 const HARD_LIMIT = 4 * 60 * 60_000;
@@ -681,6 +686,8 @@ export function createAi(
     stalled?: boolean;
     /** A message for the AI while it works (D116): true when it got it, false when it cannot take one now. */
     steer?: (text: string) => boolean;
+    /** Stops one of its helpers (D195), while it works. */
+    stopHelper?: (id: string) => boolean;
     /** Its copy being noted, just before its CLI starts (D158): a message sent meanwhile waits for it. */
     starting?: Promise<unknown>;
     /**
@@ -1209,10 +1216,14 @@ export function createAi(
   const oneLine = (s: unknown) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
   /** What it is at now, for the page only: a command's own line comes with its result (D187). */
   const doing = (command: string) => `doing ${JSON.stringify({ command: oneLine(command) })}`;
-  const tool = (command: string, output: string, exit: number | null) =>
-    `tool ${JSON.stringify({ command: command.slice(0, 2000), output: output.slice(-6000), exit })}`;
+  type Keep = (output: string) => string | undefined;
+  const tool = (command: string, output: string, exit: number | null, keep?: Keep) => {
+    const whole = output.length > SHOWN ? keep?.(output) : undefined;
+    return `tool ${JSON.stringify({ command: command.slice(0, 2000), output: output.slice(-SHOWN), exit, ...(whole ? { whole } : {}) })}`;
+  };
 
-  function activity(line: string, copy: string): string[] {
+  /** `keep`: takes an output too long for its line, and says where it is. */
+  function activity(line: string, copy: string, keep?: Keep): string[] {
     let e: any;
     try {
       e = JSON.parse(line);
@@ -1239,7 +1250,7 @@ export function createAi(
         if (c.type === 'tool_use' && c.name === 'Bash') {
           if (c.input?.command) {
             bash.set(c.id, String(c.input.command));
-            if (!e.parent_tool_use_id) out.push(doing(String(c.input.command)));
+            out.push(doing(String(c.input.command)));
           }
           continue;
         }
@@ -1259,9 +1270,11 @@ export function createAi(
           out.push(`MCP ${server} ${tool ?? ''}`.trim());
         } else if (c.type === 'tool_use' && !TOOL.test(String(c.name))) {
           // a tool that came with a new version, by its name: a line of its own would read as the answer (D187)
-          if (/^(Agent|Workflow)$/.test(c.name)) out.push(`Task ${oneLine(c.input?.description ?? '')}`.trim());
-          else out.push(`MCP ${c.name}`);
-        } else if (c.type === 'tool_use')
+          // a helper shows as itself (D195), when its CLI says which it is
+          if (/^(Agent|Workflow)$/.test(c.name)) {
+            if (!c.id) out.push(`Task ${oneLine(c.input?.description ?? '')}`.trim());
+          } else if (c.name !== HANDBACK) out.push(`MCP ${c.name}`);
+        } else if (c.type === 'tool_use' && !(c.name === 'Task' && c.id))
           // a web search keeps its query and a fetch its address, so the page can show what was looked up (D104)
           out.push(
             `${c.name} ${rel(c.input?.file_path) || c.input?.pattern || c.input?.query || c.input?.url || (c.name === 'Task' ? oneLine(c.input?.description ?? '') : '')}`.trim(),
@@ -1276,7 +1289,7 @@ export function createAi(
         const text = Array.isArray(c.content)
           ? c.content.map((x: any) => x.text ?? '').join('\n')
           : String(c.content ?? '');
-        out.push(tool(command, text, c.is_error ? 1 : 0));
+        out.push(tool(command, text, c.is_error ? 1 : 0, keep));
       }
     if (e.type === 'result' && e.is_error) throw new AiError(502, 'ai_failed');
     // what the turn used (D115): Claude Code's result, then Codex's turn below
@@ -1354,6 +1367,7 @@ export function createAi(
             String(e.item.command),
             String(e.item.aggregated_output ?? ''),
             typeof e.item.exit_code === 'number' ? e.item.exit_code : null,
+            keep,
           ),
         );
       // its web search (--search, D114): a query searched or a page opened, read like Claude Code's
@@ -1374,7 +1388,8 @@ export function createAi(
         })}`,
       );
     if (e.type === 'turn.failed' || e.type === 'error') throw new AiError(502, 'ai_failed');
-    return out;
+    // what a helper does and says is its own (D195)
+    return e.parent_tool_use_id ? out.map((l) => ofHelper(e.parent_tool_use_id, l)) : out;
   }
 
   /**
@@ -1903,6 +1918,8 @@ export function createAi(
     },
 
     /** Send a running AI a message (D116): false when it cannot take one now (Codex, or not running). */
+    /** Stops one helper of a run at work (D195); whether it could. */
+    stopHelper: (id: string, helper: string): boolean => runs.get(id)?.stopHelper?.(helper) ?? false,
     steer(id: string, text: string, files: { path: string; name: string; image: boolean }[] = []): boolean {
       const run = runs.get(id);
       if (!run?.steer) return false;
@@ -1983,6 +2000,8 @@ export function createAi(
         asking?: () => boolean;
         /** The words being written, to put at `at` in those given so far (D149). Codex only gives whole messages. */
         live?: (text: string, at: number) => void;
+        /** Takes a command's output too long to go with its line (D195), and says where it is. */
+        output?: (text: string) => string | undefined;
         /** The conversation it runs in (D130): runs in different conversations go side by side. */
         lane?: string;
         /** Stop, also while it waits for its turn to run. */
@@ -2215,12 +2234,28 @@ export function createAi(
               return text.trim();
             };
             const tell = (l: string) => {
+              // a helper at work beside the AI ends none of its words
+              if (OF_HELPER.test(l)) return log(l);
               if (words && !/^context \d+$/.test(l)) written();
               if (l.startsWith('usage {')) return log(`usage ${JSON.stringify(ofThisTurn(l))}`);
               worked = true;
               log(l);
             };
             let pending = 1;
+            // its helpers (D195): Claude Code tells of them here, Codex in files of their own
+            const helpers = cli === 'claude' ? claudeHelpers() : null;
+            const others = cli === 'codex' ? codexHelpers(envNow(), (c, o, x) => tool(c, o, x, opts.output)) : null;
+            const looking = others ? setInterval(() => others.look().forEach(tell), LOOK_EVERY) : undefined;
+            const helperLines = (l: string) => {
+              try {
+                return (helpers ?? others)!.read(JSON.parse(l));
+              } catch {
+                return [];
+              }
+            };
+            /** It has answered and goes on once a helper in the background ends: with an answer more than was asked. */
+            let held = false;
+            let extra = false;
             let rest = '';
             let failure: unknown = null;
             let hit: LimitHit | null = null;
@@ -2291,16 +2326,27 @@ export function createAi(
                 if (l.includes('"compact_boundary"')) keep({ rules: '' });
                 hit = limitIn(l, () => (cli === 'claude' ? limits.claude : codexLimits(envNow()))) ?? hit;
                 try {
-                  if (!writing(l)) activity(l, run.copy).forEach(tell);
+                  if (!writing(l)) {
+                    helperLines(l).forEach(tell);
+                    activity(l, run.copy, opts.output).forEach(tell);
+                  }
                 } catch (e) {
                   failure = e;
                 }
                 // each answer ends one message, or several when it took them in
                 if (cli === 'claude' && l.includes('"type":"result"')) {
-                  pending -= 1;
+                  if (extra) extra = false;
+                  else pending = Math.max(0, pending - 1);
                   clearTimeout(folded);
-                  if (pending <= 0) lastSaid();
+                  if (helpers!.waits()) held = true;
+                  else if (pending <= 0) lastSaid();
                   else folded = setTimeout(lastSaid, FOLDED);
+                } else if (held && !helpers!.waits()) {
+                  // the last of them ended: the AI says what came of it, or has nothing to add
+                  held = false;
+                  extra = true;
+                  clearTimeout(folded);
+                  folded = setTimeout(lastSaid, FOLDED);
                 }
               }
             };
@@ -2322,12 +2368,15 @@ export function createAi(
               clearTimeout(hard);
               clearTimeout(look);
               clearTimeout(folded);
+              clearInterval(looking);
               if (rest.trim() && !done)
                 try {
-                  activity(rest, run.copy).forEach(tell);
+                  activity(rest, run.copy, opts.output).forEach(tell);
                 } catch (e) {
                   failure = e;
                 }
+              others?.look().forEach(tell);
+              (helpers ?? others)!.end().forEach(tell);
               // stopped in the middle of a sentence: what was read stays
               const cut = written();
               if (cut) tell(cut);
@@ -2350,6 +2399,15 @@ export function createAi(
                 if (child.stdin!.writableEnded || run.child !== child) return false;
                 pending += 1;
                 send(text);
+                return true;
+              };
+              run.stopHelper = (id) => {
+                const task_id = helpers!.taskOf(id);
+                if (!task_id || child.stdin!.writableEnded || run.child !== child) return false;
+                const request = { subtype: 'stop_task', task_id };
+                child.stdin!.write(
+                  `${JSON.stringify({ type: 'control_request', request_id: crypto.randomUUID(), request })}\n`,
+                );
                 return true;
               };
             };
@@ -2375,6 +2433,7 @@ export function createAi(
         }
         run.child = null;
         run.steer = undefined;
+        run.stopHelper = undefined;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
         if (cli === 'codex') for (const f of codexImagesSince(startedAt, envNow())) log(`image ${f}`);
         run.changes = changes(run);
@@ -2384,6 +2443,7 @@ export function createAi(
         // only a first turn that changed nothing is cleared away
         run.child = null;
         run.steer = undefined;
+        run.stopHelper = undefined;
         run.stalled = false;
         try {
           run.changes = changes(run);
