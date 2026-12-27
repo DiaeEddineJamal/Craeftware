@@ -207,10 +207,14 @@ export function AiButton({ projectId }: { projectId: string }) {
 }
 
 /** Opening the browser folds the platform's sidebar once, for room (D108, D177); its toggle still works. */
-function FoldWhen({ signal }: { signal: number }) {
+export function FoldWhen({ signal }: { signal: number }) {
   const { setOpen } = useAnimatedSidebar();
+  // once for each signal: setOpen is a new one at every render of the sidebar, and folding draws it again
+  const done = useRef(0);
   useEffect(() => {
-    if (signal) setOpen(false);
+    if (signal === done.current) return;
+    done.current = signal;
+    setOpen(false);
   }, [signal, setOpen]);
   return null;
 }

@@ -2021,3 +2021,19 @@ Batch C of `docs/PLAN-sinopis-activity.md`, for 0.12.0.
 - **Known limits:** saving does not commit. A conversation whose AI has a copy already sees a new `AGENTS.md` only in its next copy. Codex keeps no notes to show.
 - **Alternatives:** AIs writing freely in the shared memory; copying Claude's notes into Sinopis (the plan's questions 2 and 3).
 - **Decided by:** Luzi (the plan and its answers, 2026-12-26); the words of the lines, the template's line and the details by Claude, open to review.
+
+## D198. Chat, beside Code, and Studio
+
+`docs/PLAN-sinopis-chat.md`, for 0.13.0.
+
+- **One switch with three places:** Studio, Chat, Code, a line after Studio. "Projects", as a section, is now Studio; a project keeps its name. The name on top is FrescoKit's in Studio and Sinopis's in the two others. The words are never cut: the sidebar's smallest width goes from 200 to 216 px.
+- **Chat has no project.** Its conversations are served by the same code as a project's, under a fixed identifier that no list of projects shows; the routes of a project that make no sense there answer 404.
+- **A closed set of tools.** Claude Code has no commands, and its file tools are not allowed by name, which keeps them to the chat's folder. Codex has no commands either: its sandbox lets them read any file, and refuses a stricter rule on Windows. It writes with its patches, not even in the temporary folder, and is given in its message the texts it cannot open.
+- **Artifacts, after Claude's desktop app:** the texts an AI leaves in the chat's folder. Each answer that changes one makes a version; so does the person's edit, or an earlier version brought back. They are kept apart from the AI's working copy. A page or a drawing shows in a frame with no origin and no network.
+- **The Artifacts section follows Claude's**, from a picture the person asking gave: seven things to make, cards with a live view, kinds, search, sort, grid or list, folders, picking several. The seven tiles have colours of their own, asked for, an exception to the single accent (D95) for that row alone. Slides, dashboards, designs and animations are pages an AI writes, not editors. Sharing, its tabs and view counts are not there: an artifact stays on this computer.
+- **A memory of its own, filled by the AI** as the person talks, under topics; seen, changed, paused and emptied by the person; off for one chat. The rule of D197 does not change: in the memory of every project, an AI only proposes. Long numbers and passwords are refused by the platform, whatever the AI writes.
+- **Past chats** are looked in with a small tool server that both AIs have. **Private chats** are in no list, search or memory, are not kept by the AI's program, and go when the person leaves them, or at the next start.
+- **Continue in Code** makes a conversation in a project that knows what was said, with the artifacts attached to its first message. The chat stays.
+- **Known limits:** Codex reads no PDF in a chat, has no skills there, and its picture viewer may open a picture whose exact path it knows. A page needs everything inside its file: no outside library. Spaces, office files, slides, research and writing styles are for a second version.
+- **Alternatives:** two switches, one inside the other (two rows of tabs; people lose which one they are in); a free Codex in chats; artifacts as project files.
+- **Decided by:** the switch, "Studio", and Claude's own chat as the model for artifacts and memory by the person asking (2026-12-27); the rest by Claude, open to review.

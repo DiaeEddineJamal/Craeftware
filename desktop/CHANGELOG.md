@@ -2,6 +2,25 @@
 
 What changes in the FrescoKit desktop app, version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
+## 0.13.0
+
+### Added
+
+- **Chat:** talk with Claude or Codex about anything, with no project, on the subscriptions you already use. Files, dictation, web search, connectors and the choice of model are there as in Code. An AI in a chat cannot run commands, and is kept to the chat's own folder.
+- **Artifacts:** the documents, pages, drawings, tables and code made in a chat open beside it. Edit them yourself, select a passage and ask for a change, go back to any version, copy or download. All of them are in Artifacts, in the sidebar, each with a view of itself: start a document, slides, a sheet, a design, a dashboard, a diagram or an animation from there, and sort them into folders.
+- **A memory for your chats:** what the AI learns of you is kept as short notes you can read, change, delete, pause or empty. You can also leave it out of one chat. Your projects keep their own.
+- **Private chats:** in no list, search or memory, and gone when you leave them.
+- **Past chats:** ask about something said in another chat, and the AI looks for it.
+- **Continue in Code:** take a chat to a project, with what was said and what it made.
+
+### Changed
+
+- **One switch for three places: Studio, Chat and Code.** Studio is the new name of the Projects section, and Code is Sinopis as you know it. Its words stay whole however narrow you make the sidebar.
+
+### Fixed
+
+- **After opening the Browser in Sinopis,** the sidebar folded again as soon as you opened it, the app worked for nothing, and going to another page could leave the old one on screen.
+
 ## 0.12.0
 
 ### Added

@@ -396,7 +396,7 @@ export function Shell() {
     <AnimatedSidebarProvider
       open={open[here]}
       onOpenChange={(o) => {
-        setOpen((all) => ({ ...all, [here]: o }));
+        setOpen((all) => (all[here] === o ? all : { ...all, [here]: o }));
         if (here !== 'studio') localStorage.setItem(here === 'chat' ? CHATS_KEY : LIST_KEY, o ? 'open' : 'closed');
       }}
       style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}

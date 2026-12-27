@@ -138,20 +138,6 @@ it('keeps an artifact of an answer that failed', async () => {
   expect(review).toBeNull();
 });
 
-it('shows a page apart from the platform, with no network', async () => {
-  const c = await newChat();
-  await c.ask('write app.html: <title>Dice</title><script>1</script>');
-  const a = (await c.read()).artifacts[0];
-  expect(a).toMatchObject({ kind: 'page', title: 'Dice' });
-  const r = await fetch(`${s.base}/chats/${c.id}/artifacts/${a.id}/1/page`, {
-    headers: { authorization: `Bearer ${s.token}` },
-  });
-  const policy = r.headers.get('content-security-policy')!;
-  expect(policy).toContain('sandbox allow-scripts');
-  expect(policy).not.toContain('allow-same-origin');
-  expect(policy).toContain("default-src 'none'");
-});
-
 it('remembers the person from one chat to the next, and forgets when told', async () => {
   const a = await newChat();
   await a.ask('reply <<Noted.\nMEMORY: [Work] Runs a bakery.\nMEMORY: [Bank] Card 4111 1111 1111 1111>>');
@@ -200,6 +186,28 @@ it('looks in the other chats, never in a private one', async () => {
   await s.api(hidden.at, undefined, 'DELETE');
   expect(fs.existsSync(path.join(s.home.dir, 'chats', hidden.id))).toBe(false);
 }, 60_000);
+
+it('files artifacts in folders, and deletes one for good', async () => {
+  const c = await newChat();
+  await c.ask('write a.md: # A\nwrite b.md: # B');
+  const [a, b] = (await c.read()).artifacts.map((x: { id: string }) => `${c.id}:${x.id}`);
+  const one = (await s.api('/chats/folders', { name: 'Meetings', items: [a, b] })).body;
+  const two = (await s.api('/chats/folders', { name: 'Other', items: [b, '../x:y'] })).body;
+  const items = async () =>
+    Object.fromEntries(
+      (await s.api('/chats/folders')).body.map((f: { id: string; items: string[] }) => [f.id, f.items]),
+    );
+  expect(await items()).toEqual({ [one.id]: [a], [two.id]: [b] });
+  await s.api(`/chats/${c.id}/artifacts/${a.split(':')[1]}`, undefined, 'DELETE');
+  expect(await items()).toEqual({ [one.id]: [], [two.id]: [b] });
+  expect((await c.read()).artifacts.map((x: { path: string }) => x.path)).toEqual(['b.md']);
+  // it does not come back with the next answer
+  await c.ask('hello');
+  expect((await c.read()).artifacts).toHaveLength(1);
+  // a folder that goes leaves what it held
+  await s.api(`/chats/folders/${two.id}`, undefined, 'DELETE');
+  expect((await c.read()).artifacts).toHaveLength(1);
+});
 
 it('goes on in a project, with what was said and its artifacts', async () => {
   const c = await newChat();

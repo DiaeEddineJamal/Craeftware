@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers, routes } from '@/App';
 import { FakeSource, fakeServer, type Call } from '@/test/sinopis';
-import { rowsOf } from './Artifacts';
+import { framed, rowsOf } from './Artifacts';
 import { CHATS } from './chats';
 
 const C = 'c00000000009';
@@ -63,7 +63,15 @@ beforeEach(() => {
         sensitive: false,
         notes: [{ id: 'n1', topic: 'Work', text: 'Runs a bakery.', at: '', by: 'ai' }],
       };
-    if (url === '/api/chats/artifacts') return [{ ...artifact, versions: 1, chat: C, from: 'Plans' }];
+    if (url === '/api/chats/artifacts')
+      return [
+        { ...artifact, versions: 1, chat: C, from: 'Plans' },
+        { ...artifact, id: 'a2', kind: 'page', title: 'Counter', path: 'c.html', versions: 1, chat: C, from: 'Plans' },
+        { ...artifact, id: 'a3', title: 'Filed away', versions: 1, chat: C, from: 'Plans' },
+      ];
+    if (url === '/api/chats/folders' && method === 'GET')
+      return [{ id: 'f1', name: 'Meetings', at: '2026-12-09T10:00:00.000Z', items: [`${C}:a3`] }];
+    if (url.startsWith('/api/chats/folders')) return { id: 'f2' };
     return undefined;
   }));
 });
@@ -108,7 +116,7 @@ it('sends a message, and opens what it makes beside it', async () => {
   FakeSource.at('/api/jobs/j1/events').send({ type: 'done', result: {} });
   const panel = await screen.findByRole('region', { name: 'Artifacts' });
   expect(await within(panel).findByText('Version 1')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Open The plan' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^The plan/ })).toBeTruthy();
 });
 
 it('shows an earlier version and brings it back', async () => {
@@ -143,6 +151,51 @@ it('drops a private chat once it is left', async () => {
   await router.navigate('/chat/memory');
   await waitFor(() => expect(calls.find((c) => c.method === 'DELETE')?.url).toBe(`${at}/${C}`));
   expect(await screen.findByText('Runs a bakery.')).toBeTruthy();
+});
+
+it('shows a page apart from the platform, with no network', async () => {
+  const page = { ...artifact, kind: 'page', path: 'plan.html' };
+  chat = { ...chat, turns: [turn({ artifacts: [{ id: 'a1', n: 1 }] })], artifacts: [page] };
+  open(`/chat/${C}?artifact=a1`);
+  const frame = (await screen.findByTitle('The plan')) as HTMLIFrameElement;
+  expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+  // the policy is first, whatever the page begins with
+  expect(framed(' <!DOCTYPE html>\n<script>1</script>')).toMatch(
+    /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]+">\n<script>/,
+  );
+});
+
+it('is a library: something new, kinds, folders, and picking several', async () => {
+  const router = open('/chat/artifacts');
+  expect(await screen.findByRole('link', { name: /^Counter/ })).toBeTruthy();
+  // what is in a folder is in it, not beside it
+  expect(await screen.findByRole('link', { name: /Meetings/ })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /^Filed away/ })).toBeNull();
+  const kinds = screen.getByRole('group', { name: 'Kinds' });
+  fireEvent.click(within(kinds).getByRole('button', { name: 'Pages' }));
+  expect(screen.queryByRole('link', { name: /^The plan/ })).toBeNull();
+  fireEvent.click(within(kinds).getByRole('button', { name: 'All' }));
+  // several at once, into a folder
+  fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'The plan' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Counter' }));
+  expect(screen.getByText('2 selected')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  const ask = await screen.findByRole('alertdialog');
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+  fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.url)).toEqual([
+      `/api/chats/${C}/artifacts/a1`,
+      `/api/chats/${C}/artifacts/a2`,
+    ]),
+  );
+  await router.navigate('/chat/artifacts?folder=f1');
+  expect(await screen.findByRole('link', { name: /^Filed away/ })).toBeTruthy();
+  await router.navigate('/chat/artifacts');
+  fireEvent.click(await screen.findByRole('button', { name: 'Slides' }));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/chat'));
+  expect(((await box()) as HTMLTextAreaElement).value).toBe('Make slides about ');
 });
 
 it('reads a table as it is written', () => {

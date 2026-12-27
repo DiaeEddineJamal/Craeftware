@@ -130,7 +130,7 @@ import { openItems, pickItem, pullRule } from './github-start.js';
 import { matching } from './mentions.js';
 import { createSearch } from './search.js';
 import { createStorage } from './storage.js';
-import { ARTIFACT_POLICY, ChatError, CHATS, createChats } from './chats.js';
+import { ChatError, CHATS, createChats } from './chats.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
 import { createVersions } from './versions.js';
@@ -1949,15 +1949,6 @@ export function createPlatform({
     const n = req.query.n === undefined ? undefined : Number(req.query.n);
     res.json(chats.read(req.params.cid!, req.params.aid!, n));
   });
-  /** A page or a drawing as it shows: in a frame with its own scripts, no network and nothing of the platform's. */
-  api.get('/chats/:cid/artifacts/:aid/:n/page', (req, res) => {
-    const { artifact, text } = chats.read(req.params.cid!, req.params.aid!, Number(req.params.n));
-    if (artifact.kind !== 'page' && artifact.kind !== 'drawing') fail404();
-    res.setHeader('Content-Security-Policy', ARTIFACT_POLICY);
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.type(artifact.kind === 'page' ? 'html' : 'image/svg+xml').send(text);
-  });
   /** The person's own version of one, over the version they saw. */
   api.put('/chats/:cid/artifacts/:aid', (req, res) => {
     const cid = req.params.cid!;
@@ -1973,6 +1964,39 @@ export function createPlatform({
     }
     conversations.amend(CHATS, cid, (x) => void (x.edited = [...new Set([...(x.edited ?? []), a.path])]));
     res.json(a);
+  });
+
+  api.delete('/chats/:cid/artifacts/:aid', (req, res) => {
+    const cid = req.params.cid!;
+    if (running.has(`${CHATS}:${cid}`)) throw new AiError(409, 'ai_busy');
+    const c = conversations.get(CHATS, cid);
+    const file = chats.remove(cid, req.params.aid!);
+    const copy = c.run ? ai.copyOf(c.run) : null;
+    if (copy) fs.rmSync(path.join(copy, file), { force: true });
+    res.json({ ok: true });
+  });
+  /** The library's folders; what a deleted chat had in them is left out. */
+  api.get('/chats/folders', (_req, res) => {
+    const there = new Set(chats.all(chatList().map((c) => c.id)).map((a) => `${a.chat}:${a.id}`));
+    res.json(chats.folders.all().map((f) => ({ ...f, items: f.items.filter((x) => there.has(x)) })));
+  });
+  api.post('/chats/folders', (req, res) => {
+    const made = chats.folders.make(req.body?.name);
+    chats.folders.file(made.id, req.body?.items);
+    res.json(made);
+  });
+  /** `folder`: its id, or none to take them out of theirs. */
+  api.post('/chats/folders/file', (req, res) => {
+    chats.folders.file(typeof req.body?.folder === 'string' ? req.body.folder : null, req.body?.items);
+    res.json({ ok: true });
+  });
+  api.patch('/chats/folders/:id', (req, res) => {
+    chats.folders.rename(req.params.id!, req.body?.name);
+    res.json({ ok: true });
+  });
+  api.delete('/chats/folders/:id', (req, res) => {
+    chats.folders.remove(req.params.id!);
+    res.json({ ok: true });
   });
 
   api.get('/chats/memory', (_req, res) => void res.json(chats.memory.read()));

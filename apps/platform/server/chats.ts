@@ -74,19 +74,8 @@ const safe = (file: string) =>
   !/^[a-z]:/i.test(file) &&
   file.split(/[\\/]/).every((p) => p && p !== '..' && p !== '.' && !p.startsWith('.'));
 
-/** The policy of an artifact's page: its own scripts and styles, no network, no session, nothing of the platform. */
-export const ARTIFACT_POLICY = [
-  'sandbox allow-scripts',
-  "default-src 'none'",
-  "script-src 'unsafe-inline'",
-  "style-src 'unsafe-inline'",
-  'img-src data: blob:',
-  'font-src data:',
-  'media-src data: blob:',
-  "frame-ancestors 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+/** A folder of the library. */
+export type ArtifactFolder = { id: string; name: string; at: string; items: string[] };
 
 export type ChatNote = { id: string; topic: string; text: string; at: string; by: 'ai' | 'you' };
 type ChatMemory = {
@@ -120,8 +109,9 @@ export function memoryLine(line: string): { topic: string; text: string } | { id
 const CHAT_RULES = `You are talking with a person in Sinopis's Chat. There is no project here: answer questions, write, think things through with them. Answer in the language they write in.
 - Your folder is this chat's own. What the person will keep, reuse or change (a document, a page, a drawing, a table, a piece of code, about 15 lines or more) goes in a file there with a short clear name, and shows beside the chat as an artifact. Short answers, and what is only part of the conversation, stay in your reply. Do not repeat a file's content in the reply: say in a line what it is.
 - To change an artifact, change its file; make a new file only for something new.
-- Documents are Markdown (.md), beginning with a # title. Pages and small apps are one .html file with a <title>, its styles and scripts inside: they run with no network, no storage and no outside library, font or picture. Drawings and diagrams are .svg. Tables of data are .csv.
+- Documents are Markdown (.md), beginning with a # title. Pages and small apps are one .html file with a <title>, its styles and scripts inside: they run with no network, no storage and no outside library, font or picture. Drawings, diagrams and whiteboards are .svg. Tables of data are .csv. Slides are a .html page that shows one slide at a time, with buttons and the arrow keys; a design, a dashboard with charts or an animation is a .html page too, and an animation respects prefers-reduced-motion.
 - Never read or write outside this folder. You cannot run commands here.
+- What your own program tells you of this computer (the git user, an email address, folders, the date of a file) is not something the person said: do not use it, mention it or remember it. What you know of them is what they say here, and your memory below when there is one.
 - When the request needs a project's files changed, or commands run, say what you can do here, and end with one line, exactly: "NEEDS PROJECT: <in one short sentence, what would be done there>". The page then offers to carry on in Code.
 `;
 const CODEX_RULE =
@@ -199,6 +189,53 @@ export function createChats(homeDir: string) {
     write(path.join(dirOf(cid), 'artifacts.json'), JSON.stringify(all, null, 2) + '\n');
     write(path.join(rootOf(cid), file), text);
     return { id, n };
+  };
+
+  /** The library's folders: each artifact in one at most, as `<chat>:<artifact>`. */
+  const foldersFile = path.join(base, 'folders.json');
+  const readFolders = (): ArtifactFolder[] => {
+    try {
+      return JSON.parse(fs.readFileSync(foldersFile, 'utf8'));
+    } catch {
+      return [];
+    }
+  };
+  const saveFolders = (all: ArtifactFolder[]) => write(foldersFile, JSON.stringify(all, null, 2) + '\n');
+  const folders = {
+    all: readFolders,
+    make(name: unknown): ArtifactFolder {
+      const n = flat(name, 80);
+      if (!n) throw new ChatError(400, 'folder_name');
+      const all = readFolders();
+      if (all.length >= 200) throw new ChatError(400, 'folder_limit');
+      const one = { id: crypto.randomBytes(5).toString('hex'), name: n, at: new Date().toISOString(), items: [] };
+      saveFolders([...all, one]);
+      return one;
+    },
+    rename(id: string, name: unknown) {
+      const n = flat(name, 80);
+      if (!n) throw new ChatError(400, 'folder_name');
+      const all = readFolders();
+      const one = all.find((f) => f.id === id);
+      if (!one) throw new ChatError(404, 'folder_unknown');
+      one.name = n;
+      saveFolders(all);
+    },
+    /** Files artifacts in a folder, out of the one they were in; `null`: in none. */
+    file(id: string | null, items: unknown) {
+      const moved = (Array.isArray(items) ? items : [])
+        .map(String)
+        .filter((x) => /^[0-9a-f]{12}:[0-9a-f]{10}$/.test(x));
+      const all = readFolders();
+      if (id && !all.some((f) => f.id === id)) throw new ChatError(404, 'folder_unknown');
+      for (const f of all) {
+        f.items = f.items.filter((x) => !moved.includes(x));
+        if (f.id === id) f.items.push(...new Set(moved));
+      }
+      saveFolders(all);
+    },
+    /** The folder alone: what was in it stays. */
+    remove: (id: string) => saveFolders(readFolders().filter((f) => f.id !== id)),
   };
 
   const memoryFile = path.join(base, 'memory.json');
@@ -299,6 +336,7 @@ export function createChats(homeDir: string) {
     list,
     read,
     save,
+    folders,
     memory,
     /** The rules of a chat, for this AI. `memory` and `past`: whether it has them here. */
     rules: (cli: 'claude' | 'codex', has: { memory: boolean; past: boolean }) =>
@@ -333,6 +371,22 @@ export function createChats(homeDir: string) {
       if (over !== a.versions.at(-1)!.n) throw new ChatError(409, 'artifact_moved');
       save(cid, a.path, t, { by: 'you' });
       return find(cid, id);
+    },
+    /** An artifact and all its versions, for good; its file's name, to take out of the AI's copy too. */
+    remove(cid: string, id: string): string {
+      const a = find(cid, id);
+      write(
+        path.join(dirOf(cid), 'artifacts.json'),
+        JSON.stringify(
+          list(cid).filter((x) => x.id !== id),
+          null,
+          2,
+        ) + '\n',
+      );
+      for (const v of a.versions) fs.rmSync(versionFile(cid, id, v.n), { force: true });
+      fs.rmSync(path.join(rootOf(cid), a.path), { force: true });
+      folders.file(null, [`${cid}:${id}`]);
+      return a.path;
     },
     /** Every artifact, the last changed first, with its chat. */
     all: (cids: string[]) =>

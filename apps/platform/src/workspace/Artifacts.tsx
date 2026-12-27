@@ -16,7 +16,6 @@ import {
   Copy,
   DownloadSimple,
   FileText,
-  MagnifyingGlass,
   PencilSimple,
   Shapes,
   SidebarSimple,
@@ -25,12 +24,9 @@ import {
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
-import { Link } from 'react-router';
 import { ReplyMarkdown } from '@frescokit/ui/agents/reply-markdown';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { Input } from '@frescokit/ui/input';
 import { cn } from '@frescokit/ui/lib/utils';
 import { AnimatedSidebarTrigger } from '@frescokit/ui/motion/animated-sidebar';
 import { PageHeader } from '@frescokit/ui/page-header';
@@ -40,7 +36,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton } from '@/Skeletons';
-import { useArtifacts, useKeptArtifacts, type Artifact, type ArtifactKind } from './chats';
+import { useArtifacts, type Artifact, type ArtifactKind } from './chats';
 import { useReplyLabels } from './Thread';
 
 const FileEditor = lazy(() => import('./FileEditor'));
@@ -67,7 +63,7 @@ export function ArtifactCards({ made }: { made: { id: string; n: number }[] }) {
         <li key={a.id}>
           <button
             type="button"
-            aria-label={t('art_open', { name: a.title })}
+            title={t('art_open', { name: a.title })}
             // the last version, which the person can go on with, unless this one is no longer it
             onClick={() => artifacts.open(a.id, n === a.versions.at(-1)?.n ? undefined : n)}
             className="flex w-full items-center gap-3 rounded-xl border bg-card px-3.5 py-3 text-start outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
@@ -121,7 +117,25 @@ export function rowsOf(text: string, tabs = false): string[][] {
 }
 const MAX_ROWS = 500;
 
-function Preview({ cid, a, n, text }: { cid: string; a: Artifact; n: number; text: string }) {
+/** What a page of an artifact may do: its own scripts and styles, no network, nothing sent anywhere. */
+const POLICY = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  'img-src data: blob:',
+  'font-src data:',
+  'media-src data: blob:',
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+/** A page or a drawing for its frame: the policy comes before anything it holds. */
+/** A drawing whole in its frame, in the middle. */
+const FIT =
+  '<style>body{margin:0;display:grid;place-items:center;min-height:100vh}svg{max-width:100vw;max-height:100vh}</style>';
+export const framed = (text: string, kind: ArtifactKind = 'page') =>
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${POLICY}">${kind === 'drawing' ? FIT : ''}${text.replace(/^\s*<!doctype[^>]*>/i, '')}`;
+
+function Preview({ a, n, text }: { a: Artifact; n: number; text: string }) {
   const { t } = useI18n();
   const labels = useReplyLabels();
   if (a.kind === 'page' || a.kind === 'drawing')
@@ -129,9 +143,10 @@ function Preview({ cid, a, n, text }: { cid: string; a: Artifact; n: number; tex
       <iframe
         key={n}
         title={a.title}
-        // an origin of its own: its scripts reach neither the platform nor the network (the server's policy says so too)
+        // an origin of its own: its scripts reach nothing of the platform's. Its text is given, not asked for: some
+        // browsers block what such a frame asks of a local address
         sandbox="allow-scripts"
-        src={`/api/chats/${cid}/artifacts/${a.id}/${n}/page`}
+        srcDoc={framed(text, a.kind)}
         className="min-h-0 w-full flex-1 border-0 bg-white"
       />
     );
@@ -391,7 +406,7 @@ export function ArtifactPanel({
           </Suspense>
         </div>
       ) : (
-        <Preview cid={cid} a={a} n={n} text={text} />
+        <Preview a={a} n={n} text={text} />
       )}
       {a.versions.length > 1 && !editing ? (
         <div className="flex min-h-11 items-center gap-1 border-t px-2 text-xs text-muted-foreground">
@@ -451,77 +466,5 @@ export function ChatHeader({ title, actions }: { title: React.ReactNode; actions
       title={title}
       actions={actions}
     />
-  );
-}
-
-/** Every artifact of every chat, the last changed first. */
-export function ArtifactsPage() {
-  const { t, locale } = useI18n();
-  const all = useKeptArtifacts();
-  const [words, setWords] = useState('');
-  const q = words.trim().toLowerCase();
-  const shown = (all.data ?? []).filter((a) => !q || `${a.title} ${a.path} ${a.from}`.toLowerCase().includes(q));
-  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
-  return (
-    <>
-      <ChatHeader title={t('art_title')} />
-      <main className="mx-auto grid w-full max-w-4xl content-start gap-6 px-6 py-8">
-        {all.data?.length ? (
-          <>
-            <Input
-              icon={<MagnifyingGlass />}
-              placeholder={t('art_search')}
-              aria-label={t('art_search')}
-              value={words}
-              onChange={(e) => setWords(e.target.value)}
-            />
-            {shown.length ? (
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {shown.map((a) => (
-                  <li key={`${a.chat}:${a.id}`} className="min-w-0">
-                    <Link
-                      to={`/chat/${a.chat}?artifact=${a.id}`}
-                      className="grid h-full content-start gap-3 rounded-xl border bg-card p-4 outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <KindIcon kind={a.kind} className="size-5" />
-                      <span className="grid min-w-0 gap-1">
-                        <span className="truncate text-sm font-medium">
-                          <bdi>{a.title}</bdi>
-                        </span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {t(`art_kind_${a.kind}`)} · {day.format(new Date(a.updatedAt))}
-                        </span>
-                        <span className="truncate text-xs text-foreground-subtle">
-                          <bdi>{a.from || t('chat_untitled')}</bdi>
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p role="status" className="text-sm text-muted-foreground">
-                {t('art_none_found')}
-              </p>
-            )}
-          </>
-        ) : all.isPending ? (
-          <FileSkeleton />
-        ) : all.error ? (
-          <p className="text-sm text-destructive">{t(errorKey(all.error))}</p>
-        ) : (
-          <EmptyState
-            icon={<Shapes />}
-            title={t('art_none_title')}
-            description={t('art_none')}
-            action={
-              <Link to="/chat" className={buttonClass('default', 'sm')}>
-                {t('chat_new')}
-              </Link>
-            }
-          />
-        )}
-      </main>
-    </>
   );
 }

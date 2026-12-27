@@ -473,12 +473,12 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
         ) : null}
       </AnimatedSidebarHeader>
       <AnimatedSidebarContent className="pb-3">
-        <div className="grid gap-4 px-2 pt-2 group-data-[state=collapsed]/sidebar:hidden">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-2 pt-2 group-data-[state=collapsed]/sidebar:hidden">
           {groups.map(([label, list]) =>
             list.length ? (
               <section key={label} aria-label={t(label)}>
                 <h3 className="px-2 pb-1 text-xs font-medium text-muted-foreground">{t(label)}</h3>
-                <ul className="grid gap-px">
+                <ul className="grid grid-cols-[minmax(0,1fr)] gap-px">
                   {list.map((c) =>
                     renaming === c.id ? (
                       <RenameRow key={c.id} c={c} onDone={() => setRenaming(null)} />

@@ -203,10 +203,10 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await page.getByRole('main').getByRole('link', { name: 'Sinopis', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sinopis', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/atelier\//);
-  // one sidebar (D177), on its Sinopis side: the conversations take the projects' place
+  // one sidebar (D177), on its Code side: the conversations take the projects' place
   await expect(page.locator('aside[data-slot="sidebar"]')).toHaveCount(1);
   await expect(
-    page.getByRole('navigation', { name: 'Projets ou Sinopis' }).getByRole('link', { name: 'Sinopis' }),
+    page.getByRole('navigation', { name: 'Studio, Chat ou Code' }).getByRole('link', { name: 'Code' }),
   ).toHaveAttribute('aria-current', 'true');
   await expect(page.getByRole('navigation', { name: 'Conversations' })).toBeVisible();
   const sheet = page.getByRole('main').last();
@@ -288,6 +288,75 @@ test("opens the Atelier's memory, terminal and browser, accessibly", async () =>
   await expect(browser.getByLabel('Adresse locale')).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: 'Navigateur', exact: true }).click();
+});
+
+// Chat (D198): a message with no project, the artifact it makes beside it, its library, its memory, a private chat
+test('chats with no project, and keeps what is made, accessibly', async () => {
+  test.setTimeout(2 * 60_000);
+  await page.getByRole('navigation', { name: 'Studio, Chat ou Code' }).getByRole('link', { name: 'Chat' }).click();
+  await expect(page.getByRole('heading', { name: 'À quoi pensons-nous ?' })).toBeVisible();
+  await accessible(page);
+  await page
+    .getByLabel('Ce que vous voulez')
+    .fill('write plan.md: # Le plan\\nUn pain.\nwrite page.html: <title>Compteur</title><p>Bonjour</p>');
+  await page.getByRole('button', { name: 'Lancer' }).click();
+  const panel = page.getByRole('region', { name: 'Artefacts' });
+  // the document opens by itself; the page from its card
+  await expect(panel.getByText('Un pain.')).toBeVisible({ timeout: 60_000 });
+  await accessible(page);
+  await page.getByRole('button', { name: /^Compteur/ }).click();
+  // in its frame, which has no origin and no network
+  await expect(panel.frameLocator('iframe').getByText('Bonjour')).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: /^Le plan Document/ }).click();
+  await expect(panel.getByText('Un pain.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Modifier' }).click();
+  await panel.getByRole('textbox').fill('# Le plan\n\nDeux pains.');
+  await panel.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(panel.getByText('Version 2 sur 2')).toBeVisible();
+  await expect(panel.getByText('Deux pains.')).toBeVisible();
+  await accessible(page);
+
+  const nav = page.getByRole('navigation', { name: 'Chats' });
+  await nav.getByRole('link', { name: 'Artefacts' }).click();
+  await expect(page.getByRole('link', { name: /Compteur/ })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Sélectionner' }).click();
+  await page.getByRole('checkbox', { name: 'Compteur' }).click();
+  await page.getByRole('button', { name: 'Déplacer' }).click();
+  await page.getByRole('menuitem', { name: 'Nouveau dossier' }).click();
+  await page.getByLabel('Nom du dossier').fill('Essais');
+  await page.getByRole('button', { name: 'Créer', exact: true }).click();
+  await expect(page.getByRole('link', { name: /Essais/ })).toBeVisible();
+  await accessible(page);
+  await page.getByRole('link', { name: /Essais/ }).click();
+  await expect(page.getByRole('link', { name: /Compteur/ })).toBeVisible();
+  await nav.getByRole('link', { name: 'Mémoire' }).click();
+  await page.getByRole('button', { name: 'Ajouter une note' }).click();
+  await page.getByLabel('Ce qu’il faut retenir').fill('Tient une boulangerie.');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Tient une boulangerie.')).toBeVisible();
+  await accessible(page);
+
+  await page.goto('/chat?private');
+  await page.getByLabel('Ce que vous voulez').fill('reply <<Rien de gardé.>>');
+  await page.getByRole('button', { name: 'Lancer' }).click();
+  await expect(page.getByText('Rien de gardé.', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(nav.getByText(/Rien de gardé/)).toHaveCount(0);
+  // the three words are whole at the narrowest the sidebar gets
+  const words = page.getByRole('navigation', { name: 'Studio, Chat ou Code' });
+  await page.evaluate(() => localStorage.setItem('fk-platform-sidebar-width', '100'));
+  await page.goto('/chat');
+  await expect(words).toBeVisible();
+  const cut = await words.evaluate((n) => {
+    const edge = n.getBoundingClientRect();
+    return Array.from(n.querySelectorAll('a')).filter((a) => {
+      const r = a.getBoundingClientRect();
+      return a.scrollWidth > a.clientWidth || r.left < edge.left - 0.5 || r.right > edge.right + 0.5;
+    }).length;
+  });
+  expect(cut).toBe(0);
+  await page.evaluate(() => localStorage.removeItem('fk-platform-sidebar-width'));
 });
 
 // a project from scratch (D126): a name, a new folder, then Sinopis, with no sections under it in the sidebar

@@ -23,6 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { CHATS } from './chats';
 import type { MessageKey } from '@/i18n/messages';
 import { devOf, useForgeSettings } from './forge-settings';
 
@@ -51,7 +52,7 @@ export function useVersion(projectId: string, cid?: string) {
   const status = useQuery({
     queryKey: key,
     queryFn: () => api<VersionStatus>(at(projectId, cid!)),
-    enabled: !!cid,
+    enabled: !!cid && projectId !== CHATS,
     refetchInterval: (q) => {
       const s = q.state.data?.state;
       return s === 'starting' ? 1000 : s === 'running' ? 4000 : false;

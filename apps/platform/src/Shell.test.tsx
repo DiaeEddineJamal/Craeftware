@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from './App';
 import { Shell, SIDEBAR_MIN } from './Shell';
+import { FoldWhen } from './workspace/AiHelper';
 
 const A = 'aaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbb';
@@ -110,5 +111,28 @@ describe('the sidebar', () => {
     open('/');
     const width = document.querySelector<HTMLElement>('[style*="--sidebar-width"]')!.style;
     expect(width.getPropertyValue('--sidebar-width')).toBe(`${SIDEBAR_MIN}px`);
+  });
+
+  it('folds once for the browser, and the toggle still works after', async () => {
+    let renders = 0;
+    const Inside = () => {
+      renders++;
+      return <FoldWhen signal={1} />;
+    };
+    const router = createMemoryRouter([{ element: <Shell />, children: [{ path: '*', element: <Inside /> }] }], {
+      initialEntries: ['/chat'],
+    });
+    render(
+      <Providers client={newQueryClient()}>
+        <RouterProvider router={router} />
+      </Providers>,
+    );
+    const side = document.querySelector('aside')!;
+    await waitFor(() => expect(side.dataset.state).toBe('collapsed'));
+    fireEvent.click(screen.getByTitle(/^Show or hide the menu \(/));
+    // folding again by itself would draw it without end
+    await new Promise((r) => setTimeout(r, 300));
+    expect(side.dataset.state).toBe('expanded');
+    expect(renders).toBeLessThan(20);
   });
 });

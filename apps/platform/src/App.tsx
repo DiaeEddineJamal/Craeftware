@@ -31,7 +31,7 @@ import { Onboarding } from '@/screens/Onboarding';
 import { Workspace } from '@/screens/Workspace';
 import { AiPage } from '@/workspace/AiHelper';
 import { AtelierHome } from '@/workspace/Atelier';
-import { ArtifactsPage } from './workspace/Artifacts';
+import { ArtifactsPage } from './workspace/Library';
 import { ChatPage } from './workspace/Chat';
 import { ChatMemoryPage } from './workspace/ChatMemory';
 import { Shell } from './Shell';
