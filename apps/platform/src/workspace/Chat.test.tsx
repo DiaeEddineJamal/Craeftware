@@ -177,8 +177,8 @@ it('is a library: something new, kinds, folders, and picking several', async () 
   fireEvent.click(within(kinds).getByRole('button', { name: 'All' }));
   // several at once, into a folder
   fireEvent.click(screen.getByRole('button', { name: 'Select' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'The plan' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Counter' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /^The plan/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Counter/ }));
   expect(screen.getByText('2 selected')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   const ask = await screen.findByRole('alertdialog');

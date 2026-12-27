@@ -1,6 +1,6 @@
 # FrescoKit handover (2026-12-27)
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D197) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D198) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
@@ -15,13 +15,24 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 | `main`        | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word            |
 | `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1` |
 | `next-0.11.0` | dictation, page skeletons, centred setup, D193                          | pushed                                                   |
-| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed; **carry on from here**                           |
+| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                   |
+| `next-0.13.0` | Chat, artifacts and Studio, D198                                        | **on this machine only, not pushed**; carry on from here |
 
-`git fetch && git switch next-0.12.0 && npm install && npm run build`.
+`git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
 
-- **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0, then 0.12.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
+- **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0, 0.12.0 and 0.13.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
 - **Pushing needs Luzi's word each time.** Those given so far were for that push only. The Claude app's Auto-fix was on for pull request 1 in the old session; it does not follow to another machine.
 - GitHub's checks on `next-0.10.0` at `0be8048` were still running on 2026-12-26: look at them first. `next-0.11.0` and `next-0.12.0` have no pull request, so no checks run on them.
+
+### Done in 0.13.0 (2026-12-27)
+
+The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
+
+- **The switch** Studio, Chat, Code. **Chat:** either AI with no project, files, web, connectors, private chats, past chats, Continue in Code. **Artifacts:** beside the chat with versions, and their own section after a picture of Claude's. **A memory of its own.**
+- **Fixed on the way, older than this version:** once the Browser had been opened in Sinopis, the sidebar was folded again at every redraw, without end; the next page could stay hidden. `next-0.12.0` and before have it.
+- **Tried for real**, with Claude Code 2.1.353 and Codex 0.179.0: documents, a page, slides, a drawing and a sheet; the memory; past chats; a private chat. Reading and writing outside a chat's folder was refused to both.
+- **Not tried for real:** a connector in a chat, a skill in a chat, Codex in a private chat, Continue in Code with a real project, a page in the desktop window.
+- **Left for a second version:** Spaces, office files, research, writing styles, editors for slides, sheets and whiteboards. No plan yet.
 
 ### Done in 0.12.0 (2026-12-26 and 27)
 

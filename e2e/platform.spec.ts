@@ -322,7 +322,7 @@ test('chats with no project, and keeps what is made, accessibly', async () => {
   await expect(page.getByRole('link', { name: /Compteur/ })).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: 'Sélectionner' }).click();
-  await page.getByRole('checkbox', { name: 'Compteur' }).click();
+  await page.getByRole('checkbox', { name: /^Compteur/ }).click();
   await page.getByRole('button', { name: 'Déplacer' }).click();
   await page.getByRole('menuitem', { name: 'Nouveau dossier' }).click();
   await page.getByLabel('Nom du dossier').fill('Essais');

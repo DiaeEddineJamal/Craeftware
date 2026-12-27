@@ -6,24 +6,17 @@
 import {
   ArrowLeft,
   ArrowsDownUp,
-  ChartBar,
   Check,
-  File,
   Folder,
   FolderSimplePlus,
   GridFour,
   ListBullets,
   MagnifyingGlass,
-  Palette,
   PencilSimple,
   Plus,
-  Presentation,
   Shapes,
   SidebarSimple,
-  Table,
   Trash,
-  Wind,
-  type Icon,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -56,39 +49,8 @@ import { FileSkeleton } from '@/Skeletons';
 import { framed, KindIcon, rowsOf } from './Artifacts';
 import { CHATS, useArtifactFolders, useKeptArtifacts, type ArtifactFolder, type KeptArtifact } from './chats';
 import { draftKey, updateDraft } from './drafts';
+import { MAKES, Miniature } from './Miniatures';
 import { useReplyLabels } from './Thread';
-
-/**
- * What can be made, each in its colour with a line drawn behind it, as in Claude. The only colours of the platform
- * beside its accent: asked for, for this row alone.
- */
-const MAKES: [
-  'doc' | 'slides' | 'sheet' | 'design' | 'data' | 'board' | 'motion',
-  Icon,
-  background: string,
-  ink: string,
-  line: string,
-][] = [
-  ['doc', File, '#0f3f86', '#a9cbff', 'M-4 62 C14 20 22 84 40 48 S62 20 74 66 S104 30 116 58 S136 40 150 66'],
-  ['slides', Presentation, '#66280a', '#ffb58f', 'M8 96 L34 52 L62 78 L96 30 L142 70 M10 24 H60 M10 34 H44'],
-  ['sheet', Table, '#0b4d10', '#97e29a', 'M-4 26 H146 M-4 58 H146 M28 -4 V104 M74 -4 V104 M118 -4 V104'],
-  ['design', Palette, '#3c2788', '#cbbcff', 'M14 16 H124 V84 H14 Z M8 10 h12 v12 h-12 z M118 78 h12 v12 h-12 z'],
-  ['data', ChartBar, '#7a1a1c', '#ffa6a4', 'M14 100 V66 M36 100 V44 M58 100 V74 M80 100 V30 M102 100 V54 M124 100 V18'],
-  [
-    'board',
-    Shapes,
-    '#6a1a3c',
-    '#ffa9cb',
-    'M6 84 C40 88 74 60 128 18 M128 18 l-18 2 M128 18 l-4 18 M22 30 a16 16 0 1 0 1 0',
-  ],
-  [
-    'motion',
-    Wind,
-    '#034840',
-    '#86dccb',
-    'M-6 74 C24 54 44 92 74 72 S122 54 148 74 M-6 88 C24 68 44 106 74 86 S122 68 148 88',
-  ],
-];
 
 function MakeRow() {
   const { t } = useI18n();
@@ -99,7 +61,7 @@ function MakeRow() {
         {t('lib_new')}
       </h2>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2.5">
-        {MAKES.map(([key, Icon, background, ink, line]) => (
+        {MAKES.map((key) => (
           <li key={key}>
             <button
               type="button"
@@ -108,19 +70,13 @@ function MakeRow() {
                 updateDraft(draftKey(CHATS), (d) => ({ text: `${t(`lib_make_${key}_text`)}${d.text}` }));
                 navigate('/chat');
               }}
-              className="group grid w-full gap-2 rounded-xl text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="group grid w-full gap-2.5 rounded-2xl text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              <span
-                aria-hidden
-                className="relative grid h-24 place-items-center overflow-hidden rounded-xl transition-[filter] duration-150 group-hover:brightness-115"
-                style={{ background, color: ink }}
-              >
-                <svg viewBox="0 0 140 96" preserveAspectRatio="none" className="absolute inset-0 size-full opacity-15">
-                  <path d={line} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-                </svg>
-                <Icon className="relative size-11" />
+              {/* the same ground as the cards below */}
+              <span className="relative block h-28 overflow-hidden rounded-2xl bg-muted/60 transition-colors group-hover:bg-muted">
+                <Miniature of={key} />
               </span>
-              <span className="px-0.5">{t(`lib_make_${key}`)}</span>
+              <span className="px-1 text-[13px]">{t(`lib_make_${key}`)}</span>
             </button>
           </li>
         ))}
@@ -324,14 +280,13 @@ export function ArtifactsPage() {
         type="button"
         role="checkbox"
         aria-checked={picked.has(keyOf(a))}
-        aria-label={a.title}
         className={className}
         onClick={() => toggle(a)}
       >
         {inside}
       </button>
     ) : (
-      <Link to={`/chat/${a.chat}?artifact=${a.id}`} aria-label={`${a.title}, ${about(a)}`} className={className}>
+      <Link to={`/chat/${a.chat}?artifact=${a.id}`} className={className}>
         {inside}
       </Link>
     );
