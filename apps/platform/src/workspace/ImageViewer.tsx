@@ -183,12 +183,16 @@ function Viewer({
           </div>
         ) : null}
         <Dialog.Close asChild>
-          <Button variant="ghost" size="icon-lg" aria-label={closeLabel} title={closeLabel}>
+          <Button variant="outline" size="icon-lg" aria-label={closeLabel} title={closeLabel}>
             <X />
           </Button>
         </Dialog.Close>
       </header>
-      <div className="flex min-h-0 flex-1 items-center justify-center px-4 pb-4">
+      <div
+        className="flex min-h-0 flex-1 items-center justify-center px-4 pb-4"
+        // beside a picture only looked at: closes it, as the X does
+        onClick={(e) => !onRequest && e.target === e.currentTarget && onDone()}
+      >
         <div className="relative inline-block max-h-full max-w-full">
           <img
             ref={img}

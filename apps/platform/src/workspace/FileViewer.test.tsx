@@ -103,7 +103,7 @@ it('a picture opens before it is sent, and any file after', async () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Open oven.png full screen' }));
   expect(within(screen.getByTestId('image-viewer')).getByRole('img', { name: 'oven.png' })).toBeTruthy();
-  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  fireEvent.click(within(screen.getByTestId('image-viewer')).getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(screen.queryByTestId('image-viewer')).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: 'list.txt' }));
   expect(await screen.findByText('Sent words')).toBeTruthy();

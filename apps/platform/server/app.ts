@@ -1295,8 +1295,12 @@ export function createPlatform({
     const f = uploads.file(req.params.id!, req.params.img!);
     if (!f || !/\.(png|jpe?g|gif|webp)$/i.test(f)) fail404();
     if (req.query.download) res.attachment(req.params.img!.slice(9));
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.sendFile(f!);
+    // from its folder: given whole, a path through a folder whose name begins with a dot (~/.frescokit) is refused
+    res.sendFile(path.basename(f!), {
+      root: path.dirname(f!),
+      // kept by the browser only once it is given: a failure is asked for again
+      headers: { 'Cache-Control': 'private, max-age=3600' },
+    });
   });
   api.post('/projects/:id/atelier/images/:img/save', (req, res) => {
     const root = projectRoot(req.params.id!);
@@ -4012,7 +4016,7 @@ export function createPlatform({
   if (uiDir && fs.existsSync(path.join(uiDir, 'index.html'))) {
     app.use(express.static(uiDir, { index: false }));
     // a preview that isn't built is missing, not the platform inside itself
-    app.get(/^(?!\/api\/|\/brand-preview\/).*/, (_req, res) => res.sendFile(path.join(uiDir, 'index.html')));
+    app.get(/^(?!\/api\/|\/brand-preview\/).*/, (_req, res) => res.sendFile('index.html', { root: uiDir }));
   }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

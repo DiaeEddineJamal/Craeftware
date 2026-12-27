@@ -143,7 +143,7 @@ function Shown({ projectId, file }: { projectId: string; file: ViewedFile }) {
           <DownloadSimple />
         </a>
         <Dialog.Close asChild>
-          <Button variant="ghost" size="icon-lg" aria-label={t('ai_img_view_close')} title={t('ai_img_view_close')}>
+          <Button variant="outline" size="icon-lg" aria-label={t('ai_img_view_close')} title={t('ai_img_view_close')}>
             <X />
           </Button>
         </Dialog.Close>

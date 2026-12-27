@@ -21,6 +21,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Fixed
 
+- **Pictures in a conversation,** attached or made by an AI, could show as broken once the page was loaded again.
 - **After opening the Browser in Sinopis,** the sidebar folded again as soon as you opened it, the app worked for nothing, and going to another page could leave the old one on screen.
 
 ## 0.12.0

@@ -231,6 +231,22 @@ describe('in a chat', () => {
     expect((await get(`/projects/${CHATS}/atelier/uploads/00000000-no.txt`)).status).toBe(404);
   });
 
+  it('shows a picture kept in a folder whose name begins with a dot, as ~/.frescokit', async () => {
+    const own = await serve(dir, {}, { home: path.join(dir, '.frescokit') });
+    try {
+      const headers = { authorization: `Bearer ${own.token}` };
+      const at = `${own.base}/projects/${CHATS}/atelier`;
+      const up = await fetch(`${at}/uploads?name=dot.png`, { method: 'POST', headers, body: DOT });
+      const r = await fetch(`${at}/images/${((await up.json()) as { upload: string }).upload}`, { headers });
+      expect(r.status).toBe(200);
+      expect(r.headers.get('content-type')).toBe('image/png');
+      expect(r.headers.get('cache-control')).toBe('private, max-age=3600');
+      expect(Buffer.from(await r.arrayBuffer()).equals(DOT)).toBe(true);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('sends back what cannot be made, and gives the real file', async () => {
     const id = (await s.api(`/projects/${CHATS}/conversations`, {})).body.id as string;
     const at = `/projects/${CHATS}/conversations/${id}`;
