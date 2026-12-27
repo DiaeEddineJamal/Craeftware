@@ -154,6 +154,10 @@ it('sends Claude Code to the team’s AGENTS.md from 0.8.0 on, and leaves that f
   expect(compareVersions(p.to, '0.8.0')).toBe(1);
   expect(p.changes).toEqual([{ file: 'CLAUDE.md', kind: 'changed' }]);
   expect(p.diff).toContain('+@AGENTS.md');
+  // its own note, of the versions since alone
+  expect(p.notes).toMatchObject([{ package: '@frescokit/cli', from: '0.8.0', to: p.to }]);
+  expect(p.notes[0]!.text).toContain('AGENTS.md');
+  expect(p.notes[0]!.text).not.toContain('## 0.8.0');
   await applyUpgrade(old);
   expect(text('CLAUDE.md')).toMatch(/^@AGENTS\.md$/m);
   expect(text('AGENTS.md')).toBe('Ours.\n');

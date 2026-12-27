@@ -116,13 +116,15 @@ function plan(root: string, old: Manifest, next: Manifest, tmp: string, services
   for (const file of Object.keys(old.files)) if (!(file in next.files)) changes.push({ file, kind: 'removed' });
 
   const notes: UpgradeNote[] = [];
-  for (const [name, p] of Object.entries(next.packages)) {
-    const from = old.packages[name]?.version ?? null;
-    if (from !== null && compareVersions(p.version, from) <= 0) continue;
+  const note = (name: string, from: string | null, to: string) => {
+    if (from !== null && compareVersions(to, from) <= 0) return;
     const file = path.join(REPO, 'packages', name.split('/')[1]!, 'UPGRADE.md');
-    const text = fs.existsSync(file) ? notesBetween(fs.readFileSync(file, 'utf8'), from, p.version) : '';
-    notes.push({ package: name, from, to: p.version, text });
-  }
+    const text = fs.existsSync(file) ? notesBetween(fs.readFileSync(file, 'utf8'), from, to) : '';
+    notes.push({ package: name, from, to, text });
+  };
+  // FrescoKit's own first: its version is the CLI's, and it says what changes around the engine
+  note('@frescokit/cli', old.frescokit, next.frescokit);
+  for (const [name, p] of Object.entries(next.packages)) note(name, old.packages[name]?.version ?? null, p.version);
   const scaffold = [...CUSTOM_SCAFFOLD.filter((f) => !fs.existsSync(path.join(root, f))), ...Object.keys(services)];
   return { from: old.frescokit, to: next.frescokit, changes, notes, diff: diffs.join('\n').trim(), scaffold };
 }

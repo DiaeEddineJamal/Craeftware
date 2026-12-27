@@ -12,6 +12,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **A memory for all your projects:** what the AIs should know of you everywhere. They propose a note and you decide: for all projects, for this one, or not at all. Notes can move between the two memories.
 - **Instructions for everyone on a project:** write them once in Sinopis. They are saved in the project's AGENTS.md file, which you commit, and both Claude and Codex read them. Those for you alone stay on your computer.
 - **Claude Code's own notes** can be read in Sinopis, beside the project's memory.
+- **The Upgrades view shows FrescoKit's own notes** for a client project, beside those of its engine's packages.
 - **A Tasks panel:** what is at work in a conversation and what is finished, beside the browser and the files.
 
 ### Fixed

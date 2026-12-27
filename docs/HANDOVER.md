@@ -39,7 +39,7 @@ The plan `docs/PLAN-sinopis-activity.md` is built whole. Each batch was shown in
 Nothing else is planned for 0.12.0. What waits is Luzi's: their test of it, then the releases, in order.
 
 - **Not tried for real:** stopping a helper, one left in the background, a workflow (ultracode), the `AGENTS.md` line in a client project after an upgrade.
-- **The CLI is 0.9.0**, with its note in `packages/cli/UPGRADE.md`: client projects made before are offered the `@AGENTS.md` line of `CLAUDE.md`. The upgrades view shows the engine packages' notes, never the CLI's own, so there people see the change in the diff but not its note.
+- **The CLI is 0.9.0**, with its note in `packages/cli/UPGRADE.md`: client projects made before are offered the `@AGENTS.md` line of `CLAUDE.md`. The upgrades view and `frescokit upgrade` show the CLI's own notes too, before the engine packages'.
 - **Known and left** (from §7, still true): signing in again after a session ends while editing loses what was not saved in the back office; two filters on Submissions have a name that does not match their text; the Privacy tabs run past a phone's width in French; platform pages nest one `main` in another; an upgrade's `npm install` has no Stop. The code for each was read on 2026-12-26 and nothing was changed.
 - **A native reader** for the new French and Arabic texts.
 
