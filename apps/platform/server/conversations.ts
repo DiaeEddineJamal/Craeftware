@@ -51,6 +51,8 @@ export type Turn = {
   forgot?: string[];
   artifacts?: { id: string; n: number }[];
   needs?: string;
+  /** Asked by the platform (D199): files its AI had to correct, by their names. */
+  fix?: string[];
   /** The choice it ended with (D180), shown while it is the last turn. */
   next?: Next;
   /** Images it generated, kept by the Atelier until saved (D116). */
@@ -614,7 +616,7 @@ export function createConversations(homeDir: string) {
     begin(
       projectId: string,
       id: string,
-      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill' | 'attached' | 'plan'>,
+      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill' | 'attached' | 'plan' | 'fix'>,
     ): Turn {
       const t: Turn = {
         id: crypto.randomBytes(6).toString('hex'),

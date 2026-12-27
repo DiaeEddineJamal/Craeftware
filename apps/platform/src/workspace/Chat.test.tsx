@@ -11,7 +11,15 @@ const C = 'c00000000009';
 const D = 'd00000000009';
 const at = `/api/projects/${CHATS}/conversations`;
 const artifact = {
-  ...{ id: 'a1', path: 'plan.md', kind: 'document', title: 'The plan', updatedAt: '2026-12-27T10:00:00.000Z' },
+  ...{
+    id: 'a1',
+    path: 'plan.md',
+    name: 'plan.md',
+    formats: ['docx', 'pdf', 'md', 'html'],
+    kind: 'document',
+    title: 'The plan',
+    updatedAt: '2026-12-27T10:00:00.000Z',
+  },
   versions: [{ n: 1, at: '2026-12-27T10:00:00.000Z', by: 'ai' }],
 };
 const turn = (more: object) => ({
@@ -55,6 +63,20 @@ beforeEach(() => {
       ];
     if (url === `${at}/${C}/turns`) return { job: 'j1', turn: 't1' };
     if (url === `${at}/${C}`) return method === 'DELETE' ? { ok: true } : chat;
+    if (url.includes('/look'))
+      return {
+        sheets: [
+          {
+            name: 'Costs',
+            rtl: false,
+            totals: false,
+            head: ['Item', 'Total'],
+            rows: [[{ text: 'Flour' }, { text: '31.50 MAD', number: true, formula: 'B2*C2' }]],
+          },
+          { name: 'Notes', rtl: false, totals: false, head: ['Note'], rows: [[{ text: 'Flour went up' }]] },
+        ],
+      };
+    if (url.includes('/as/')) return new Response('PK');
     if (url.startsWith(`/api/chats/${C}/artifacts/a1`))
       return method === 'PUT' ? {} : { text: `# The plan\n\nVersion ${url.split('n=')[1]}` };
     if (url === '/api/chats/memory')
@@ -196,6 +218,32 @@ it('is a library: something new, kinds, folders, and picking several', async () 
   fireEvent.click(await screen.findByRole('button', { name: 'Slides' }));
   await waitFor(() => expect(router.state.location.pathname).toBe('/chat'));
   expect(((await box()) as HTMLTextAreaElement).value).toBe('Make slides about ');
+});
+
+it('exports a document as Word or PDF, and shows a workbook with its formulas', async () => {
+  const book = {
+    ...artifact,
+    ...{ id: 'a1', kind: 'sheet', path: 'costs.xlsx.json', name: 'costs.xlsx', title: 'costs.xlsx' },
+    formats: ['xlsx', 'csv', 'pdf'],
+  };
+  chat = { ...chat, turns: [turn({ artifacts: [{ id: 'a1', n: 1 }] })], artifacts: [book] };
+  open(`/chat/${C}?artifact=a1`);
+  const panel = await screen.findByRole('region', { name: 'Artifacts' });
+  fireEvent.click(await within(panel).findByText('31.50 MAD'));
+  expect(within(panel).getByText('=B2*C2')).toBeTruthy();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Notes' }));
+  expect(within(panel).getByText('Flour went up')).toBeTruthy();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Export' }));
+  const items = (await screen.findAllByRole('menuitem')).map((x) => x.textContent);
+  expect(items).toEqual(['Excel.xlsx', 'Comma-separated text.csv', 'PDF.pdf']);
+  fireEvent.click(screen.getByRole('menuitem', { name: /Excel/ }));
+  await waitFor(() => expect(calls.some((c) => c.url === `/api/chats/${C}/artifacts/a1/as/xlsx?n=1`)).toBe(true));
+});
+
+it('says in the person’s words that the platform asked for a correction', async () => {
+  chat = { ...chat, turns: [turn({ prompt: 'Correct deck.pptx.', fix: ['deck.pptx'] })] };
+  open(`/chat/${C}`);
+  expect(await screen.findByText('Sinopis asked for a correction: deck.pptx')).toBeTruthy();
 });
 
 it('reads a table as it is written', () => {

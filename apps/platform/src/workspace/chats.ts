@@ -13,12 +13,28 @@ export const CHATS = 'c4a75c4a75c4';
 export const convPath = (projectId: string, cid?: string) =>
   `${projectId === CHATS ? '/chat' : `/atelier/${projectId}`}${cid ? `/${cid}` : ''}`;
 
-export type ArtifactKind = 'document' | 'page' | 'drawing' | 'table' | 'code';
+export type ArtifactKind = 'document' | 'word' | 'pdf' | 'slides' | 'sheet' | 'page' | 'drawing' | 'table' | 'code';
+/** What one can be taken as (D199). */
+export type Format = 'docx' | 'pdf' | 'pptx' | 'xlsx' | 'csv' | 'md' | 'html' | 'svg' | 'png' | 'source';
+export type Look = {
+  page?: string;
+  sheets?: {
+    name: string;
+    rtl: boolean;
+    totals: boolean;
+    head: string[];
+    rows: { text: string; number?: true; bold?: true; formula?: string }[][];
+  }[];
+};
 export type Artifact = {
   id: string;
   path: string;
   kind: ArtifactKind;
   title: string;
+  /** The file it is, `report.docx`; what it is made from is `path`. */
+  name: string;
+  /** What it is first, then what else. */
+  formats: Format[];
   updatedAt: string;
   versions: { n: number; at: string; by: 'ai' | 'you'; turn?: string }[];
 };

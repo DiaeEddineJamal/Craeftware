@@ -14,6 +14,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Change } from './ai.js';
 import { hash, type KnownMemory, MemoryError } from './memory.js';
+import {
+  type Format,
+  formatsOf,
+  kindOf,
+  make,
+  nameOf,
+  OFFICE_RULES,
+  problemOf,
+  titleOf,
+  wordsOf,
+} from './office/index.js';
+import type { Pictures } from './office/text.js';
 import { replaceFile } from './replace.js';
 
 /** In the place of a project's id, for every chat. */
@@ -26,13 +38,11 @@ const MAX_VERSIONS = 100;
 /** What Codex, which opens no file in a chat, is given of them in its message. */
 const MAX_INLINE = 60_000;
 
-export type ArtifactKind = 'document' | 'page' | 'drawing' | 'table' | 'code';
 export type ArtifactVersion = { n: number; at: string; by: 'ai' | 'you'; turn?: string };
 export type Artifact = {
   id: string;
   /** Its file, in the chat's folder. */
   path: string;
-  kind: ArtifactKind;
   title: string;
   updatedAt: string;
   versions: ArtifactVersion[];
@@ -45,27 +55,6 @@ export class ChatError extends Error {
   ) {
     super(code);
   }
-}
-
-export function kindOf(file: string): ArtifactKind {
-  const end = path.extname(file).toLowerCase();
-  if (['.md', '.markdown', '.txt'].includes(end)) return 'document';
-  if (['.html', '.htm'].includes(end)) return 'page';
-  if (end === '.svg') return 'drawing';
-  if (['.csv', '.tsv'].includes(end)) return 'table';
-  return 'code';
-}
-
-/** What it calls itself, else its file's name. */
-export function titleOf(file: string, text: string): string {
-  const kind = kindOf(file);
-  const said =
-    kind === 'document' && /\.(md|markdown)$/i.test(file)
-      ? /^#\s+(.+?)\s*#*$/m.exec(text)?.[1]?.replace(/[*_`]/g, '')
-      : kind === 'page' || kind === 'drawing'
-        ? /<title[^>]*>([^<]+)<\/title>/i.exec(text)?.[1]
-        : undefined;
-  return (said ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) || path.basename(file);
 }
 
 /** A name for an artifact's file, inside the chat's folder and nowhere else. */
@@ -109,8 +98,8 @@ export function memoryLine(line: string): { topic: string; text: string } | { id
 const CHAT_RULES = `You are talking with a person in Sinopis's Chat. There is no project here: answer questions, write, think things through with them. Answer in the language they write in.
 - Your folder is this chat's own. What the person will keep, reuse or change (a document, a page, a drawing, a table, a piece of code, about 15 lines or more) goes in a file there with a short clear name, and shows beside the chat as an artifact. Short answers, and what is only part of the conversation, stay in your reply. Do not repeat a file's content in the reply: say in a line what it is.
 - To change an artifact, change its file; make a new file only for something new.
-- Documents are Markdown (.md), beginning with a # title. Pages and small apps are one .html file with a <title>, its styles and scripts inside: they run with no network, no storage and no outside library, font or picture. Drawings, diagrams and whiteboards are .svg. Tables of data are .csv. Slides are a .html page that shows one slide at a time, with buttons and the arrow keys; a design, a dashboard with charts or an animation is a .html page too, and an animation respects prefers-reduced-motion.
-- Never read or write outside this folder. You cannot run commands here.
+- Documents are Markdown (.md), beginning with a # title. Pages and small apps are one .html file with a <title>, its styles and scripts inside: they run with no network, no storage and no outside library, font or picture; a design, a dashboard with charts or an animation is one too, and an animation respects prefers-reduced-motion. Drawings, diagrams and whiteboards are .svg.
+${OFFICE_RULES}- Never read or write outside this folder. You cannot run commands here.
 - What your own program tells you of this computer (the git user, an email address, folders, the date of a file) is not something the person said: do not use it, mention it or remember it. What you know of them is what they say here, and your memory below when there is one.
 - When the request needs a project's files changed, or commands run, say what you can do here, and end with one line, exactly: "NEEDS PROJECT: <in one short sentence, what would be done there>". The page then offers to carry on in Code.
 `;
@@ -151,6 +140,16 @@ export function createChats(homeDir: string) {
     replaceFile(file, text);
   };
   const versionFile = (cid: string, id: string, n: number) => path.join(dirOf(cid), 'versions', `${id}.${n}`);
+  /** As the page and the answers know them: what each is, its name, and what it can be taken as. */
+  const seen = <A extends Artifact>(a: A) => ({
+    ...a,
+    kind: kindOf(a.path),
+    name: nameOf(a.path),
+    formats: formatsOf(a.path),
+  });
+  /** What was already said to be wrong, by its file: not said again while it stays as it is. */
+  const said = new Map<string, string>();
+  const madeDir = (cid: string) => path.join(dirOf(cid), 'made');
   const find = (cid: string, id: string) => {
     const a = list(cid).find((x) => x.id === id);
     if (!a) throw new ChatError(404, 'artifact_unknown');
@@ -179,7 +178,7 @@ export function createChats(homeDir: string) {
     const last = a?.versions.at(-1);
     if (last && read(cid, id).text === text) return null;
     const at = new Date().toISOString();
-    if (!a) all.push((a = { id, path: file, kind: kindOf(file), title: '', updatedAt: at, versions: [] }));
+    if (!a) all.push((a = { id, path: file, title: '', updatedAt: at, versions: [] }));
     const n = (last?.n ?? 0) + 1;
     write(versionFile(cid, id, n), text);
     a.versions.push({ n, at, ...from });
@@ -333,8 +332,25 @@ export function createChats(homeDir: string) {
 
   return {
     rootOf,
-    list,
-    read,
+    list: (cid: string) => list(cid).map(seen),
+    read: (cid: string, id: string, n?: number) => {
+      const r = read(cid, id, n);
+      return { ...r, artifact: seen(r.artifact) };
+    },
+    /** One version as a file, made once. */
+    async as(cid: string, id: string, n: number | undefined, format: Format, pictures: Pictures) {
+      const { artifact, n: of, text } = read(cid, id, n);
+      const name = `${nameOf(artifact.path).replace(/\.\w+$/, '')}.${format === 'source' ? path.extname(artifact.path).slice(1) || 'txt' : format}`;
+      const file = path.join(madeDir(cid), `${id}.${of}.${format}`);
+      if (fs.existsSync(file)) return { name, bytes: fs.readFileSync(file) };
+      const bytes = await make(artifact.path, text, format, pictures);
+      // deleted meanwhile: nothing of it is left behind
+      if (fs.existsSync(versionFile(cid, id, of))) {
+        fs.mkdirSync(madeDir(cid), { recursive: true });
+        fs.writeFileSync(file, bytes);
+      }
+      return { name, bytes };
+    },
     save,
     folders,
     memory,
@@ -344,23 +360,42 @@ export function createChats(homeDir: string) {
       (cli === 'codex' ? CODEX_RULE : '') +
       (has.past ? PAST_RULE : '') +
       (has.memory && !readMemory().paused ? MEMORY_RULES(readMemory().sensitive) : ''),
-    /** What an answer left in its copy: a version for each file it made or changed. */
-    keep(cid: string, turn: string, changes: Change[], copy: string | null): { id: string; n: number }[] {
-      if (!copy) return [];
-      return changes.flatMap((c) => {
-        if (c.kind === 'deleted' || !c.allowed || !safe(c.path)) return [];
+    /**
+     * What an answer left in its copy: a version for each file it made or changed. One that cannot be made into the
+     * file it is for is not kept, and comes back as a problem for the AI, unless it is the last try.
+     */
+    keep(
+      cid: string,
+      turn: string,
+      changes: Change[],
+      copy: string | null,
+      last = true,
+    ): { made: { id: string; n: number }[]; problems: { name: string; text: string }[] } {
+      const made: { id: string; n: number }[] = [];
+      const problems: { name: string; text: string }[] = [];
+      for (const c of copy ? changes : []) {
+        if (c.kind === 'deleted' || !c.allowed || !safe(c.path)) continue;
         try {
-          const at = path.join(copy, c.path);
-          if (fs.statSync(at).size > MAX_ARTIFACT) return [];
+          const at = path.join(copy!, c.path);
+          if (fs.statSync(at).size > MAX_ARTIFACT) continue;
           const bytes = fs.readFileSync(at);
           // texts only: a picture an AI makes is shown in its answer
-          if (!bytes.length || bytes.includes(0)) return [];
-          const one = save(cid, c.path, bytes.toString('utf8'), { by: 'ai', turn });
-          return one ? [one] : [];
+          if (!bytes.length || bytes.includes(0)) continue;
+          const text = bytes.toString('utf8');
+          const wrong = problemOf(c.path, text);
+          if (wrong && !last) {
+            const key = `${cid}:${c.path}`;
+            if (said.get(key) !== hash(text)) problems.push({ name: nameOf(c.path), text: wrong });
+            said.set(key, hash(text));
+            continue;
+          }
+          const one = save(cid, c.path, text, { by: 'ai', turn });
+          if (one) made.push(one);
         } catch {
-          return [];
+          // gone, or not to be read
         }
-      });
+      }
+      return { made, problems };
     },
     /** The person's own version: their edit, or an earlier version brought back. */
     edit(cid: string, id: string, text: unknown, over: unknown) {
@@ -370,7 +405,7 @@ export function createChats(homeDir: string) {
       // written by an AI meanwhile: not over it without a word
       if (over !== a.versions.at(-1)!.n) throw new ChatError(409, 'artifact_moved');
       save(cid, a.path, t, { by: 'you' });
-      return find(cid, id);
+      return seen(find(cid, id));
     },
     /** An artifact and all its versions, for good; its file's name, to take out of the AI's copy too. */
     remove(cid: string, id: string): string {
@@ -383,7 +418,11 @@ export function createChats(homeDir: string) {
           2,
         ) + '\n',
       );
-      for (const v of a.versions) fs.rmSync(versionFile(cid, id, v.n), { force: true });
+      for (const v of a.versions) {
+        fs.rmSync(versionFile(cid, id, v.n), { force: true });
+        for (const f of a.versions.length && fs.existsSync(madeDir(cid)) ? fs.readdirSync(madeDir(cid)) : [])
+          if (f.startsWith(`${id}.${v.n}.`)) fs.rmSync(path.join(madeDir(cid), f), { force: true });
+      }
       fs.rmSync(path.join(rootOf(cid), a.path), { force: true });
       folders.file(null, [`${cid}:${id}`]);
       return a.path;
@@ -391,10 +430,19 @@ export function createChats(homeDir: string) {
     /** Every artifact, the last changed first, with its chat. */
     all: (cids: string[]) =>
       cids
-        .flatMap((cid) => list(cid).map(({ versions, ...a }) => ({ ...a, chat: cid, versions: versions.length })))
+        .flatMap((cid) =>
+          list(cid).map(({ versions, ...a }) => ({
+            ...seen({ ...a, versions }),
+            chat: cid,
+            versions: versions.length,
+          })),
+        )
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    /** The texts Codex needs in its message: what is attached, and the artifacts, the last changed first. */
-    inline(cid: string, files: { path: string; name: string; image: boolean }[]): string {
+    /**
+     * The texts an AI needs in its message: what is in the Office files attached, which neither opens; and for Codex,
+     * which opens nothing here, the other files and the artifacts, the last changed first.
+     */
+    inline(cid: string, cli: 'claude' | 'codex', files: { path: string; name: string; image: boolean }[]): string {
       let left = MAX_INLINE;
       const parts: string[] = [];
       const put = (what: string, text: string) => {
@@ -404,13 +452,18 @@ export function createChats(homeDir: string) {
         parts.push(`${what}${cut.length < text.length ? ', its beginning' : ''}:\n<<<\n${cut}\n>>>\n`);
       };
       for (const f of files.filter((x) => !x.image)) {
+        const office = /\.(docx|pptx|xlsx)$/i.test(f.name);
+        if (cli === 'claude' && !office) continue;
         const bytes = fs.readFileSync(f.path);
-        if (bytes.includes(0) || /\.pdf$/i.test(f.name))
+        const words = office ? wordsOf(f.name, bytes) : null;
+        if (words !== null) put(`The words of the attached file ${f.name}`, words);
+        else if (office || bytes.includes(0) || /\.pdf$/i.test(f.name))
           parts.push(`The attached file ${f.name} is not a text: you cannot read it here. Say so.\n`);
         else put(`The attached file ${f.name}`, bytes.toString('utf8'));
       }
-      for (const a of list(cid).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)))
-        put(`The artifact ${a.path}, as it is now`, read(cid, a.id).text);
+      if (cli === 'codex')
+        for (const a of list(cid).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)))
+          put(`The artifact ${a.path}, as it is now`, read(cid, a.id).text);
       return parts.length ? `${parts.join('\n')}\n` : '';
     },
     /** The artifacts of a chat, as they were before `until`, in another that starts from there. */

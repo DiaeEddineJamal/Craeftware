@@ -15,8 +15,12 @@ import {
   Code,
   Copy,
   DownloadSimple,
+  Export,
+  FileDoc,
+  FilePdf,
   FileText,
   PencilSimple,
+  Presentation,
   Shapes,
   SidebarSimple,
   Table,
@@ -24,6 +28,7 @@ import {
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
+import { Spinner } from '@frescokit/ui/loader';
 import { ReplyMarkdown } from '@frescokit/ui/agents/reply-markdown';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
@@ -33,15 +38,19 @@ import { PageHeader } from '@frescokit/ui/page-header';
 import { Segmented } from '@frescokit/ui/segmented';
 import { Textarea } from '@frescokit/ui/textarea';
 import { toast } from '@frescokit/ui/toast';
-import { api, errorKey } from '@/api';
+import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton } from '@/Skeletons';
-import { useArtifacts, type Artifact, type ArtifactKind } from './chats';
+import { useArtifacts, type Artifact, type ArtifactKind, type Format } from './chats';
+import { OfficePreview } from './Office';
 import { useReplyLabels } from './Thread';
 
 const FileEditor = lazy(() => import('./FileEditor'));
 
-const ICONS = { document: FileText, page: Browser, drawing: Shapes, table: Table, code: Code };
+const ICONS = {
+  ...{ document: FileText, word: FileDoc, pdf: FilePdf, slides: Presentation, sheet: Table },
+  ...{ page: Browser, drawing: Shapes, table: Table, code: Code },
+};
 export function KindIcon({ kind, className }: { kind: ArtifactKind; className?: string }) {
   const Icon = ICONS[kind];
   return <Icon aria-hidden className={cn('size-4 shrink-0 text-muted-foreground', className)} />;
@@ -135,7 +144,7 @@ const FIT =
 export const framed = (text: string, kind: ArtifactKind = 'page') =>
   `<!doctype html><meta http-equiv="Content-Security-Policy" content="${POLICY}">${kind === 'drawing' ? FIT : ''}${text.replace(/^\s*<!doctype[^>]*>/i, '')}`;
 
-function Preview({ a, n, text }: { a: Artifact; n: number; text: string }) {
+function Preview({ cid, a, n, text }: { cid: string; a: Artifact; n: number; text: string }) {
   const { t } = useI18n();
   const labels = useReplyLabels();
   if (a.kind === 'page' || a.kind === 'drawing')
@@ -150,6 +159,8 @@ function Preview({ a, n, text }: { a: Artifact; n: number; text: string }) {
         className="min-h-0 w-full flex-1 border-0 bg-white"
       />
     );
+  if (a.kind === 'word' || a.kind === 'pdf' || a.kind === 'slides' || a.kind === 'sheet')
+    return <OfficePreview cid={cid} a={a} n={n} />;
   if (a.kind === 'table') {
     const [head = [], ...rows] = rowsOf(text, a.path.endsWith('.tsv'));
     return (
@@ -245,6 +256,25 @@ export function ArtifactPanel({
       return qc.invalidateQueries({ queryKey: ['conversation'] });
     },
     // what is typed stays
+    onError: (e) =>
+      toast.error(t(errorKey(e)), {
+        // what stops the file from being made, as it was found
+        description: e instanceof PlatformError ? (e.details as { why?: string }).why : undefined,
+      }),
+  });
+  /** The file itself; made by the platform, or its text as it is. */
+  const take = useMutation({
+    mutationFn: async (format: Format) => {
+      const r = await fetch(`/api/chats/${cid}/artifacts/${a!.id}/as/${format}?n=${n}`);
+      if (!r.ok) {
+        const e = (await r.json().catch(() => null)) as { error?: string } | null;
+        throw new PlatformError(r.status, e?.error ?? 'server');
+      }
+      const name = `${a!.name.replace(/\.\w+$/, '')}.${format === 'source' ? (a!.path.split('.').at(-1) ?? 'txt') : format}`;
+      const url = URL.createObjectURL(await r.blob());
+      Object.assign(document.createElement('a'), { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    },
     onError: (e) => toast.error(t(errorKey(e))),
   });
   if (!a) return null;
@@ -258,12 +288,6 @@ export function ArtifactPanel({
       () => toast.success(t('copied')),
       () => toast.error(t('error_server')),
     );
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([text ?? '']));
-    const link = Object.assign(document.createElement('a'), { href: url, download: a.path.split('/').at(-1) });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
   const looks = a.kind !== 'code';
   return (
     <section aria-label={t('art_title')} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
@@ -346,15 +370,30 @@ export function ArtifactPanel({
               >
                 <Copy />
               </button>
-              <button
-                type="button"
-                className={iconButton}
-                aria-label={t('ai_img_download')}
-                title={t('ai_img_download')}
-                onClick={download}
-              >
-                <DownloadSimple />
-              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger>
+                  <button
+                    type="button"
+                    className={cn(buttonClass('outline', 'sm'), 'mx-1')}
+                    disabled={take.isPending}
+                    title={t('art_export')}
+                  >
+                    {take.isPending ? <Spinner size={14} className="text-current" /> : <Export />}
+                    {t('art_export')}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {a.formats.map((f) => (
+                    <DropdownMenuItem key={f} onSelect={() => take.mutate(f)}>
+                      <DownloadSimple />
+                      <span className="flex-1">{t(`art_as_${f}`)}</span>
+                      <span dir="ltr" className="ms-4 font-mono text-xs text-muted-foreground">
+                        .{f === 'source' ? a.path.split('.').at(-1) : f}
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           )}
           <button
@@ -383,7 +422,7 @@ export function ArtifactPanel({
         ) : (
           <FileSkeleton />
         )
-      ) : editing && a.kind === 'document' ? (
+      ) : editing && /\.(md|markdown|txt)$/i.test(a.path) ? (
         <Textarea
           autoFocus
           dir="auto"
@@ -406,7 +445,7 @@ export function ArtifactPanel({
           </Suspense>
         </div>
       ) : (
-        <Preview a={a} n={n} text={text} />
+        <Preview cid={cid} a={a} n={n} text={text} />
       )}
       {a.versions.length > 1 && !editing ? (
         <div className="flex min-h-11 items-center gap-1 border-t px-2 text-xs text-muted-foreground">

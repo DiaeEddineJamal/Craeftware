@@ -61,7 +61,7 @@ Read on 2026-12-27: Claude's release notes (claude.com/changelog) from 2026-06-0
 | ------------------------------------------------------------------------ | ----------------------------------------------- |
 | Projects: files, instructions and a memory shared by some chats (Dec 14) | "Spaces" here; they build on the first version  |
 | Slides, Sheets, Whiteboards, Motion (Sep 16 to Dec 17)                   | each is an editor of its own                    |
-| Word, Excel, PowerPoint and PDF files                                    | making them means running programs              |
+| Word, Excel, PowerPoint and PDF files, done since (D199)                 | making them means running programs              |
 | Research with a report; writing styles                                   | after chats are solid                           |
 | Voice conversation (Jul 23, Dec 11)                                      | dictation is there; speaking back needs a voice |
 | A model picked by itself for each chat (Dec 14)                          | useful once both AIs' use can be compared       |

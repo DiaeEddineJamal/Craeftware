@@ -50,6 +50,7 @@ import { framed, KindIcon, rowsOf } from './Artifacts';
 import { CHATS, useArtifactFolders, useKeptArtifacts, type ArtifactFolder, type KeptArtifact } from './chats';
 import { draftKey, updateDraft } from './drafts';
 import { MAKES, Miniature } from './Miniatures';
+import { useLook } from './Office';
 import { useReplyLabels } from './Thread';
 
 function MakeRow() {
@@ -115,6 +116,13 @@ function Sheet({ width, of, tall, children }: { width: number; of: number; tall:
   );
 }
 
+/** A document's words, its settings read: its title on top. */
+const wordsIn = (text: string) => {
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(text.replace(/\r\n/g, '\n'));
+  const title = front && /^title\s*:\s*(.+)$/im.exec(front[1]!)?.[1]!.replace(/^(["'])(.*)\1$/, '$2');
+  return front ? `${title ? `# ${title}\n\n` : ''}${text.replace(/\r\n/g, '\n').slice(front[0].length)}` : text;
+};
+
 /** An artifact as it looks, small; nothing in it can be reached. */
 function View({ a, small = false }: { a: KeptArtifact; small?: boolean }) {
   const [ref, near] = useNear<HTMLSpanElement>();
@@ -125,23 +133,30 @@ function View({ a, small = false }: { a: KeptArtifact; small?: boolean }) {
     enabled: near,
     staleTime: Infinity,
   }).data?.text;
-  const width = small ? 140 : a.kind === 'page' || a.kind === 'drawing' ? 288 : 260;
+  const look = useLook(a.chat, a, undefined, near).data;
+  const page = look?.page ?? (text !== undefined && /\.(html?|svg)$/i.test(a.path) ? framed(text, a.kind) : undefined);
+  const wide = a.kind === 'slides' || /\.(html?|svg)$/i.test(a.path);
+  const width = small ? 140 : wide ? 288 : 260;
   let drawn: ReactNode = null;
   if (near && text !== undefined) {
-    if (a.kind === 'page' || a.kind === 'drawing')
+    if (page !== undefined)
       drawn = (
         <iframe
           title=""
           tabIndex={-1}
-          sandbox="allow-scripts"
-          srcDoc={framed(text, a.kind)}
+          sandbox={a.kind === 'slides' ? '' : 'allow-scripts'}
+          srcDoc={page}
           className="block size-full border-0 bg-white"
         />
       );
-    else if (a.kind === 'table')
+    else if (a.kind === 'slides' || (a.kind === 'sheet' && !look?.sheets)) drawn = null;
+    else if (a.kind === 'table' || a.kind === 'sheet')
       drawn = (
         <span className="grid text-[13px]">
-          {rowsOf(text.slice(0, 4000), a.path.endsWith('.tsv'))
+          {(look?.sheets
+            ? [look.sheets[0]!.head, ...look.sheets[0]!.rows.slice(0, 16).map((r) => r.map((c) => c.text))]
+            : rowsOf(text.slice(0, 4000), a.path.endsWith('.tsv'))
+          )
             .slice(0, 16)
             .map((r, i) => (
               <span key={i} className={cn('flex border-b', i === 0 && 'bg-muted font-medium')}>
@@ -154,10 +169,10 @@ function View({ a, small = false }: { a: KeptArtifact; small?: boolean }) {
             ))}
         </span>
       );
-    else if (a.kind === 'document')
+    else if (/\.(md|markdown|txt)$/i.test(a.path))
       drawn = (
         <div dir="auto" className="px-10 py-8 text-[15px] leading-7">
-          <ReplyMarkdown text={text.slice(0, 2500)} labels={labels} />
+          <ReplyMarkdown text={wordsIn(text).slice(0, 2500)} labels={labels} />
         </div>
       );
     else
@@ -174,7 +189,7 @@ function View({ a, small = false }: { a: KeptArtifact; small?: boolean }) {
     // a picture of it: its links, buttons and scripts are for its own page
     <span ref={ref} aria-hidden inert className="pointer-events-none flex h-full justify-center overflow-hidden">
       {drawn ? (
-        <Sheet tall={small ? 84 : 156} width={width} of={a.kind === 'page' || a.kind === 'drawing' ? 960 : 560}>
+        <Sheet tall={small ? 84 : 156} width={width} of={wide ? 960 : 560}>
           {drawn}
         </Sheet>
       ) : (
@@ -186,6 +201,12 @@ function View({ a, small = false }: { a: KeptArtifact; small?: boolean }) {
   );
 }
 
+/** The tabs: what a person looks for, whatever file it is. */
+type Group = 'document' | 'slides' | 'sheet' | 'page' | 'drawing' | 'code';
+const GROUPS: Record<Group, KeptArtifact['kind'][]> = {
+  ...{ document: ['document', 'word', 'pdf'], slides: ['slides'], sheet: ['sheet', 'table'] },
+  ...{ page: ['page'], drawing: ['drawing'], code: ['code'] },
+};
 const keyOf = (a: KeptArtifact) => `${a.chat}:${a.id}`;
 const cardBox = 'relative block h-48 overflow-hidden rounded-2xl bg-muted/60 transition-colors group-hover:bg-muted';
 const cardLink = 'group block w-full rounded-2xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -199,7 +220,7 @@ export function ArtifactsPage() {
   const [params] = useSearchParams();
   const all = useKeptArtifacts();
   const folders = useArtifactFolders();
-  const [kind, setKind] = useState<KeptArtifact['kind'] | 'all'>('all');
+  const [kind, setKind] = useState<Group | 'all'>('all');
   const [searching, setSearching] = useState(false);
   const [words, setWords] = useState('');
   const [byName, setByName] = useState(false);
@@ -216,14 +237,12 @@ export function ArtifactsPage() {
   const filed = new Set(made.flatMap((f) => f.items));
   const shown = list
     .filter((a) => (folder ? folder.items.includes(keyOf(a)) : q || kind !== 'all' || !filed.has(keyOf(a))))
-    .filter((a) => kind === 'all' || a.kind === kind)
+    .filter((a) => kind === 'all' || GROUPS[kind].includes(a.kind))
     .filter((a) => !q || `${a.title} ${a.path} ${a.from}`.toLowerCase().includes(q));
   if (byName) shown.sort((a, b) => a.title.localeCompare(b.title, locale));
   const shownFolders = folder || kind !== 'all' ? [] : made.filter((f) => !q || f.name.toLowerCase().includes(q));
   if (byName) shownFolders.sort((a, b) => a.name.localeCompare(b.name, locale));
-  const kinds = (['document', 'page', 'drawing', 'table', 'code'] as const).filter((k) =>
-    list.some((a) => a.kind === k),
-  );
+  const kinds = (Object.keys(GROUPS) as Group[]).filter((k) => list.some((a) => GROUPS[k].includes(a.kind)));
 
   const [now] = useState(() => Date.now());
   const day = (iso: string) => {

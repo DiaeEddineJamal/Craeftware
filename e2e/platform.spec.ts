@@ -292,7 +292,7 @@ test("opens the Atelier's memory, terminal and browser, accessibly", async () =>
 
 // Chat (D198): a message with no project, the artifact it makes beside it, its library, its memory, a private chat
 test('chats with no project, and keeps what is made, accessibly', async () => {
-  test.setTimeout(2 * 60_000);
+  test.setTimeout(5 * 60_000);
   await page.getByRole('navigation', { name: 'Studio, Chat ou Code' }).getByRole('link', { name: 'Chat' }).click();
   await expect(page.getByRole('heading', { name: 'À quoi pensons-nous ?' })).toBeVisible();
   await accessible(page);
@@ -316,6 +316,33 @@ test('chats with no project, and keeps what is made, accessibly', async () => {
   await expect(panel.getByText('Version 2 sur 2')).toBeVisible();
   await expect(panel.getByText('Deux pains.')).toBeVisible();
   await accessible(page);
+
+  // a Word document, the very file, shown and taken; a presentation; a workbook
+  const say = async (text: string) => {
+    await page.getByLabel('Ce que vous voulez').fill(text);
+    await page.getByRole('button', { name: 'Lancer' }).click();
+  };
+  await say('write lettre.docx.md: # La lettre\\n\\nBonjour à tous.');
+  await expect(panel.getByText('Bonjour à tous.')).toBeVisible({ timeout: 60_000 });
+  await accessible(page);
+  const taken = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Exporter' }).click();
+  await page.getByRole('menuitem', { name: /Word/ }).click();
+  const file = await taken;
+  expect(file.suggestedFilename()).toBe('lettre.docx');
+  expect(fs.readFileSync(await file.path()).toString('latin1', 0, 2)).toBe('PK');
+  await say(
+    'write deck.pptx.json: {"title":"Le pain","slides":[{"title":"Le pain"},{"title":"Pourquoi","points":["Bon"]}]}',
+  );
+  await expect(panel.frameLocator('iframe').getByText('Pourquoi')).toBeVisible({ timeout: 60_000 });
+  await accessible(page);
+  await say(
+    'write couts.xlsx.json: {"sheets":[{"name":"Couts","columns":["Article","Prix"],"rows":[["Farine",3],["Double","=B2*2"]]}]}',
+  );
+  await expect(panel.getByRole('cell', { name: '6', exact: true })).toBeVisible({ timeout: 60_000 });
+  await accessible(page);
+  await say('write contrat.pdf.md: # Contrat\\n\\nEntre nous.');
+  await expect(panel.locator('canvas').first()).toBeVisible({ timeout: 60_000 });
 
   const nav = page.getByRole('navigation', { name: 'Chats' });
   await nav.getByRole('link', { name: 'Artefacts' }).click();

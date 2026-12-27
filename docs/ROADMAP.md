@@ -44,7 +44,7 @@ Its steps 4 (the packages' half) and 5, built on 2026-12-22: the client's identi
 
 Step 6 of the same plan, what was worth bringing from T3 Code, built on 2026-12-22 as D148 to D158: Commit after Apply, live reply text, notes on the review's lines, the AI's version before Apply, longer messages, better browser tools, usage limits, search in messages, files with @, and smaller things. Going back to an earlier turn is left out, with what it would need (D158).
 
-Chat, beside Code (`docs/PLAN-sinopis-chat.md`), built on 2026-12-27 as D198, for 0.13.0: chats with no project, artifacts, their memory, private chats. Its second version (Spaces, office files, slides, research, styles) has no plan yet.
+Chat, beside Code (`docs/PLAN-sinopis-chat.md`), built on 2026-12-27 as D198, for 0.13.0: chats with no project, artifacts, their memory, private chats. Its second version (Spaces, research, styles) has no plan yet.
 
 Helpers, activity and the shared memory (`docs/PLAN-sinopis-activity.md`), built on 2026-12-26 as D195 to D197, for 0.12.0. The plan is done; what was not tried with a real AI is in HANDOVER §0.
 

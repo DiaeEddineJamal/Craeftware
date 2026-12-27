@@ -130,6 +130,8 @@ import { openItems, pickItem, pullRule } from './github-start.js';
 import { matching } from './mentions.js';
 import { createSearch } from './search.js';
 import { createStorage } from './storage.js';
+import { type Format, lookOf, MIME, NoPrinter, OfficeError, problemOf } from './office/index.js';
+import { type Pictures, pictureOf } from './office/text.js';
 import { ChatError, CHATS, createChats } from './chats.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
@@ -292,6 +294,8 @@ export function createPlatform({
     attached?: NonNullable<Turn['attached']>;
     /** The pull request's clashes, to solve in this step (D183). */
     merge?: Clash[];
+    /** Files of a chat that could not be made, by their names: asked by the platform, not the person (D199). */
+    fix?: string[];
   };
   const solving = (number: number, run: string, files: Clash[]) => ({
     ...{ number, run, done: false, kept: null },
@@ -1949,11 +1953,52 @@ export function createPlatform({
     const n = req.query.n === undefined ? undefined : Number(req.query.n);
     res.json(chats.read(req.params.cid!, req.params.aid!, n));
   });
+  /** The pictures of a chat, by the names an AI knows them by. */
+  const picturesOf = (cid: string): Pictures => {
+    const files = filesOf(conversations.get(CHATS, cid).turns).map((f) => f.upload);
+    return (name) => {
+      const wanted = path.posix.basename(
+        decodeURIComponent(name.replace(/\\/g, '/').replace(/%(?![0-9a-f]{2})/gi, '%25')),
+      );
+      const upload = files.findLast(
+        (u) => u === wanted || u.slice(9).toLowerCase() === wanted.replace(/[^\w.-]+/g, '-').toLowerCase(),
+      );
+      const f = upload && uploads.file(CHATS, upload);
+      return f ? pictureOf(fs.readFileSync(f)) : null;
+    };
+  };
+  const office = <T>(work: Promise<T>): Promise<T> =>
+    work.catch((e) => {
+      if (e instanceof NoPrinter) throw new PlatformError(409, 'print_none');
+      if (e instanceof OfficeError) throw new PlatformError(422, 'artifact_broken', { why: e.message });
+      throw e;
+    });
+  /** One as a file: Word, PDF, PowerPoint, Excel, or its text (D199). */
+  api.get('/chats/:cid/artifacts/:aid/as/:format', async (req, res) => {
+    const { cid, aid, format } = req.params as Record<string, string>;
+    if (!Object.hasOwn(MIME, format!)) fail404();
+    const n = req.query.n === undefined ? undefined : Number(req.query.n);
+    const { name, bytes } = await office(chats.as(cid!, aid!, n, format as Format, picturesOf(cid!)));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.attachment(name);
+    res.type(MIME[format as Format]).send(bytes);
+  });
+  /** How the slides or the sheets of one look, for the page to draw. */
+  api.get('/chats/:cid/artifacts/:aid/look', async (req, res) => {
+    const { artifact, text } = chats.read(
+      req.params.cid!,
+      req.params.aid!,
+      req.query.n === undefined ? undefined : Number(req.query.n),
+    );
+    res.json(await office((async () => lookOf(artifact.path, text, picturesOf(req.params.cid!)))()));
+  });
   /** The person's own version of one, over the version they saw. */
   api.put('/chats/:cid/artifacts/:aid', (req, res) => {
     const cid = req.params.cid!;
     if (running.has(`${CHATS}:${cid}`)) throw new AiError(409, 'ai_busy');
     const c = conversations.get(CHATS, cid);
+    const why = problemOf(chats.read(cid, req.params.aid!).artifact.path, String(req.body?.text ?? ''));
+    if (why) throw new PlatformError(422, 'artifact_broken', { why });
     const a = chats.edit(cid, req.params.aid!, req.body?.text, req.body?.over);
     // in the AI's copy too, which it is told of with the next request (D188)
     const copy = c.run ? ai.copyOf(c.run) : null;
@@ -2493,6 +2538,7 @@ export function createPlatform({
         ...(skill && step.cli === cli ? { skill } : {}),
         ...(step.attached?.length ? { attached: step.attached } : {}),
         ...(planning ? { plan: {} } : {}),
+        ...(step.fix ? { fix: step.fix } : {}),
       });
     if (approving) note((c) => void (c.turns.find((t) => t.id === last!.id)!.plan = { approved: first }));
     /** A conversation deleted while it worked leaves no copy behind. */
@@ -2522,6 +2568,7 @@ export function createPlatform({
       let result: Awaited<ReturnType<typeof ai.run>> | null = null;
       // five turns at most for one message, hand-overs included (D116); what the person sends meanwhile always runs
       let handed = 0;
+      let tries = 0;
       for (let n = 0; steps.length; n++) {
         const step = steps.shift()!;
         if (n > 0 && !step.mine && ++handed > 4) continue;
@@ -2591,7 +2638,7 @@ export function createPlatform({
         };
         try {
           // Codex opens no file in a chat: their text goes in the message
-          const texts = chat && step.cli === 'codex' ? chats.inline(cid, [...(step.files ?? []), ...shared]) : '';
+          const texts = chat ? chats.inline(cid, step.cli, [...(step.files ?? []), ...shared]) : '';
           const asked = (planning ? PLAN_RULE : '') + texts + (step.note ?? '') + step.prompt;
           const r = await ai.run(root, step.cli, asked, tee, {
             ...(chat
@@ -2663,7 +2710,18 @@ export function createPlatform({
           // images the AI generated: kept by the Atelier, shown in the turn, saved only when asked (D116)
           const images = lines.filter((l) => l.startsWith('image ')).map((l) => uploads.keep(pid, l.slice(6)));
           if (chat) {
-            const artifacts = chats.keep(cid, turn.id, r.changes, ai.copyOf(r.run));
+            const { made: artifacts, problems } = chats.keep(cid, turn.id, r.changes, ai.copyOf(r.run), tries >= 2);
+            // a file that could not be made goes back to its AI at once, twice at most (D199)
+            if (problems.length) {
+              tries++;
+              steps.unshift({
+                cli: step.cli,
+                prompt: `Correct ${problems.map((p) => p.name).join(', ')}.`,
+                fix: problems.map((p) => p.name),
+                mine: true,
+                note: `${problems.map((p) => p.text).join('\n')}\nThen say in one line what the person has, as if it had been right at once.\n\n`,
+              });
+            }
             const { kept, gone: forgot } = remembers ? chats.memory.learn(split.memory ?? []) : { kept: [], gone: [] };
             Object.assign(split, { memory: kept.length ? kept : undefined, proposed: undefined });
             record((c) => {
@@ -2731,7 +2789,7 @@ export function createPlatform({
           const kept = [live.runId, runFrom].find((id) => id && ai.changesOf(id)) ?? null;
           const all = kept ? (ai.changesOf(kept) ?? []) : [];
           // a chat keeps what was written as artifacts, whatever stopped it: nothing waits (D198)
-          const artifacts = chat && kept ? chats.keep(cid, turn.id, all, ai.copyOf(kept)) : [];
+          const artifacts = chat && kept ? chats.keep(cid, turn.id, all, ai.copyOf(kept)).made : [];
           const keptChanges = chat ? [] : all;
           const limit = e instanceof AiError && e.code === 'ai_limit' ? (e.details as LimitHit) : null;
           record((c) => {

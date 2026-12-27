@@ -1,6 +1,6 @@
 # FrescoKit handover (2026-12-27)
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D198) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D199) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
@@ -29,10 +29,11 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
 
 - **The switch** Studio, Chat, Code. **Chat:** either AI with no project, files, web, connectors, private chats, past chats, Continue in Code. **Artifacts:** beside the chat with versions, and their own section after a picture of Claude's. **A memory of its own.**
+- **Office files** (D199): real Word, PDF, PowerPoint and Excel, shown and exported. Opened without a complaint in Word, Excel and PowerPoint here, made by both AIs.
 - **Fixed on the way, older than this version:** once the Browser had been opened in Sinopis, the sidebar was folded again at every redraw, without end; the next page could stay hidden. `next-0.12.0` and before have it.
 - **Tried for real**, with Claude Code 2.1.353 and Codex 0.179.0: documents, a page, slides, a drawing and a sheet; the memory; past chats; a private chat. Reading and writing outside a chat's folder was refused to both.
 - **Not tried for real:** a connector in a chat, a skill in a chat, Codex in a private chat, Continue in Code with a real project, a page in the desktop window.
-- **Left for a second version:** Spaces, office files, research, writing styles, editors for slides, sheets and whiteboards. No plan yet.
+- **Left for a second version:** Spaces, research, writing styles, office files with charts in Excel, editors for slides, sheets and whiteboards. No plan yet.
 
 ### Done in 0.12.0 (2026-12-26 and 27)
 

@@ -74,6 +74,8 @@ export type Turn = {
   forgot?: string[];
   artifacts?: { id: string; n: number }[];
   needs?: string;
+  /** Asked by the platform, for files that could not be made (D199). */
+  fix?: string[];
   /** The choice it ended with (D180). */
   next?: Next;
   id: string;
@@ -855,7 +857,7 @@ export function SavedTurn({
       className="min-w-0 group/turn scroll-mt-6 rounded-xl outline-none transition-shadow duration-200 motion-reduce:transition-none data-found:bg-primary/5 data-found:shadow-[0_0_0_10px_color-mix(in_oklab,var(--primary)_5%,transparent)]"
     >
       <Request
-        prompt={turn.prompt}
+        prompt={turn.fix ? t('chat_fix', { names: turn.fix.join(', ') }) : turn.prompt}
         attached={turn.attached}
         steered={turn.steered ?? []}
         projectId={projectId}
