@@ -34,6 +34,7 @@ import {
   AttachmentsProvider,
   attachedFiles,
   sentAttachments,
+  isPasted,
   type SentFile,
   attachmentsText,
   useAttachFiles,
@@ -112,6 +113,7 @@ import { PullButton, type Pull } from './PullRequest';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
 import { LimitCard, type Limited } from '@/workspace/Limit';
+import { FileViewer } from './FileViewer';
 import { isLargePaste, MAX_MESSAGE, PasteDialog, pasteFile } from '@/workspace/Paste';
 import { useTryVersion, VersionButton } from '@/workspace/Version';
 import { NotedDiff, NotesBar, useDiffNotes } from '@/workspace/DiffNotes';
@@ -1643,7 +1645,13 @@ export function Session({
         {version.dialog}
       </MessageScroller>
 
-      {opened ? (
+      {/* what is attached, as it will be sent (D201) */}
+      <FileViewer
+        projectId={projectId}
+        file={opened && !isPasted(opened) ? opened : null}
+        onClose={() => setOpened(null)}
+      />
+      {opened && isPasted(opened) ? (
         <PasteDialog
           projectId={projectId}
           upload={opened.upload}

@@ -22,7 +22,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import { cn } from '@frescokit/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { updateDraft, useDraft } from './drafts';
-import { ImageViewer, type ViewedImage } from './ImageViewer';
+import { drawable, FileViewer, type ViewedFile } from './FileViewer';
 
 type Element = { selector: string; tag: string; text: string; html: string };
 /** A page annotated in the browser (D124): its picture, uploaded, and what was picked and written on it. */
@@ -42,6 +42,8 @@ export type NewAttachment =
   // `pasted`: a large text pasted in the box (D152), to open or put back in it
   { kind: 'file'; name: string; upload: string; size: number; preview?: string; pasted?: true } | Annotation;
 export type Attachment = NewAttachment & { id: string };
+/** A text pasted in the box, which can go back in it. */
+export const isPasted = (a: NewAttachment) => a.kind === 'file' && !!a.pasted;
 
 type Store = {
   items: Attachment[];
@@ -142,8 +144,22 @@ function fileKind(name: string): { icon: typeof File; label: string } {
   return { icon, label: ext.toUpperCase().slice(0, 4) };
 }
 
+/** A card's name, which opens its file from anywhere on the card. */
+function CardButton({ name, onOpen, children }: { name: string; onOpen(): void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={name}
+      onClick={onOpen}
+      className="block max-w-full truncate rounded-sm text-start text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+    >
+      {children}
+    </button>
+  );
+}
+
 /** The attachments, as cards above the message box, drawn like Claude's desktop app (D116). */
-export function AttachmentCards({ onOpen }: { onOpen?(a: Attachment): void }) {
+export function AttachmentCards({ onOpen }: { onOpen(a: Attachment): void }) {
   const { t, locale } = useI18n();
   const store = useAttachments();
   if (!store?.items.length) return null;
@@ -164,23 +180,27 @@ export function AttachmentCards({ onOpen }: { onOpen?(a: Attachment): void }) {
     <div className="flex gap-2 overflow-x-auto px-0.5 pb-1.5 pt-1.5">
       {store.items.map((a) => {
         // an image: its thumbnail, as Claude shows one
-        if (a.preview) {
+        if (a.preview && drawable(a.name)) {
           return (
             <div key={a.id} className="group relative shrink-0" title={a.name}>
-              <img src={a.preview} alt={a.name} className="size-16 rounded-xl object-cover" />
+              <button
+                type="button"
+                aria-label={t('ai_img_open_name', { name: a.name })}
+                onClick={() => onOpen(a)}
+                className="block cursor-zoom-in overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <img src={a.preview} alt="" className="size-16 object-cover" />
+              </button>
               {remove(a.id)}
             </div>
           );
         }
         const kind = fileKind(a.name);
-        const pasted = a.kind === 'file' && a.pasted;
+        const pasted = isPasted(a);
         return (
           <div
             key={a.id}
-            className={cn(
-              'group relative flex h-16 w-60 shrink-0 items-center gap-3 rounded-xl bg-muted/70 px-2.5',
-              pasted && 'hover:bg-muted',
-            )}
+            className="group relative flex h-16 w-60 shrink-0 items-center gap-3 rounded-xl bg-muted/70 px-2.5 transition-colors hover:bg-muted"
           >
             {/* the file's tile: its type's icon, its extension under it */}
             <span className="relative flex h-11 w-9 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border bg-background">
@@ -190,20 +210,9 @@ export function AttachmentCards({ onOpen }: { onOpen?(a: Attachment): void }) {
               </span>
             </span>
             <span className="min-w-0 flex-1">
-              {pasted ? (
-                // the whole card opens it
-                <button
-                  type="button"
-                  onClick={() => onOpen?.(a)}
-                  className="block max-w-full truncate rounded-sm text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                >
-                  {t('ai_paste_title')}
-                </button>
-              ) : (
-                <span className="block truncate text-sm font-medium" title={a.name}>
-                  {a.name}
-                </span>
-              )}
+              <CardButton name={a.name} onOpen={() => onOpen(a)}>
+                {pasted ? t('ai_paste_title') : a.name}
+              </CardButton>
               <span className="block truncate text-xs text-muted-foreground">{size(a.size, locale)}</span>
             </span>
             {remove(a.id)}
@@ -225,10 +234,10 @@ export const sentAttachments = (items: NewAttachment[]): SentFile[] =>
 
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 
-/** The files sent with a request, above it in the conversation, as Claude shows them; a picture opens full screen. */
+/** The files sent with a request, above it in the conversation, as Claude shows them; each opens full screen. */
 export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: string }) {
   const { t, locale } = useI18n();
-  const [open, setOpen] = useState<ViewedImage | null>(null);
+  const [open, setOpen] = useState<ViewedFile | null>(null);
   return (
     <div className="ms-auto flex max-w-[85%] flex-wrap justify-end gap-2">
       {files.map((f) => {
@@ -239,7 +248,7 @@ export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: 
             <button
               key={f.upload}
               type="button"
-              onClick={() => setOpen({ src, name: f.name })}
+              onClick={() => setOpen(f)}
               aria-label={t('ai_img_open_name', { name: f.name })}
               title={f.name}
               className="block cursor-zoom-in overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -252,8 +261,7 @@ export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: 
         return (
           <div
             key={f.upload}
-            className="flex h-14 w-56 items-center gap-3 rounded-xl bg-muted/70 px-2.5"
-            title={f.name}
+            className="relative flex h-14 w-56 items-center gap-3 rounded-xl bg-muted/70 px-2.5 transition-colors hover:bg-muted"
           >
             <span className="flex h-10 w-8 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border bg-background">
               <kind.icon aria-hidden className="size-3.5 text-muted-foreground" />
@@ -262,7 +270,9 @@ export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: 
               </span>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{f.name}</span>
+              <CardButton name={f.name} onOpen={() => setOpen(f)}>
+                {f.name}
+              </CardButton>
               <span className="block truncate text-xs text-muted-foreground">
                 {f.size ? size(f.size, locale) : kind.label}
               </span>
@@ -270,7 +280,7 @@ export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: 
           </div>
         );
       })}
-      <ImageViewer image={open} onClose={() => setOpen(null)} />
+      <FileViewer projectId={projectId} file={open} onClose={() => setOpen(null)} />
     </div>
   );
 }

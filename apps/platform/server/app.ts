@@ -427,7 +427,7 @@ export function createPlatform({
 
   // a chat is no project (D198): of a project's routes, those of its conversations and their files are there
   const OF_CHATS =
-    /^\/(?:conversations(?:\/[0-9a-f]{12}(?:\/(?:turns(?:\/[0-9a-f]{12}\/changes)?|stop|steer|continue|compact|again|outputs\/[\w.-]+))?)?|atelier\/(?:uploads|images\/[\w.-]+|pasted\/[\w.-]+)|ai\/skills)$/;
+    /^\/(?:conversations(?:\/[0-9a-f]{12}(?:\/(?:turns(?:\/[0-9a-f]{12}\/changes)?|stop|steer|continue|compact|again|outputs\/[\w.-]+))?)?|atelier\/(?:uploads(?:\/[\w.-]+)?|images\/[\w.-]+|pasted\/[\w.-]+)|ai\/skills)$/;
   api.use(`/projects/${CHATS}`, (req, _res, next) => {
     if (!OF_CHATS.test(req.path)) fail404();
     next();
@@ -1390,6 +1390,16 @@ export function createPlatform({
   api.post('/projects/:id/atelier/uploads', express.raw({ type: () => true, limit: '26mb' }), (req, res) => {
     projectRoot(req.params.id!);
     res.json(uploads.save(req.params.id!, String(req.query.name ?? 'file'), req.body as Buffer));
+  });
+  /** One of them, to be looked at before or after it is sent (D201): bytes for the page to draw, never a page. */
+  api.get('/projects/:id/atelier/uploads/:file', (req, res) => {
+    projectRoot(req.params.id!);
+    const f = uploads.file(req.params.id!, req.params.file!);
+    if (!f) fail404();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.attachment(req.params.file!.slice(9));
+    res.type('application/octet-stream').send(fs.readFileSync(f!));
   });
   /** The memory a request is about: every project's with `?of=all`, else the project's. */
   const memoryOf = (req: Request) => {

@@ -2066,3 +2066,16 @@ For 0.13.0. The person asked that Export hold more formats, "such as HTML too an
 - **Known limits:** a page keeps its words in Markdown, not its look; one its script draws may keep only its title.
 - **Alternatives:** Word from a designed page (it would lose its design); Markdown for a drawing or for code (nothing to gain).
 - **Decided by:** the formats by the person asking (2026-12-27); the rest by Claude, open to review.
+
+## D201. An attached file opens before it is sent
+
+For 0.13.0. The person asked to tap anything attached in the message box and see what will be sent, whatever its type. Only a pasted text opened there; a picture did once sent.
+
+- **Every card opens its file full screen,** in Chat and in Code, before it is sent and after. Closing it leaves it attached. Its bar has the name, the size and Download.
+- **Shown as they are:** pictures (SVG too), PDF, Word, PowerPoint, Excel (sheets, formats, formulas), CSV, Markdown, web pages, text, code, sound and film the browser plays. **An archive** lists its files. **RTF and LibreOffice files** show their words, and say so.
+- **What cannot be shown says so** and can be downloaded: the Word, Excel and PowerPoint files of before 2007, HEIC and TIFF pictures, programs.
+- **Safe to look at:** the platform gives the bytes, never a page of its own address; a web page is in a frame with no origin and no network, an SVG is a picture, a presentation asks nothing of the network, and only links to sites open, in a new tab. This holds for the documents a chat makes too.
+- **Libraries:** @aiden0z/pptx-renderer 1.4 (Apache-2.0) draws attached presentations; it brings echarts (Apache-2.0), jszip (MIT) and mtx-decompressor (MPL-2.0, unchanged). It loads only when a presentation is opened. Excel files are read here, `read-files.ts`.
+- **Known limits:** 1,000 rows and 200 columns of a sheet, the others counted; no merged cells, colours or charts of Excel; a web page without what it takes from the network; the first 2 million characters of a text.
+- **Alternatives:** only the words of an Office file, as the AI gets them (not what the person attached); opening it with the computer's own program (a file from anyone would run there).
+- **Decided by:** the need by the person asking (2026-12-27); the rest by Claude, open to review.

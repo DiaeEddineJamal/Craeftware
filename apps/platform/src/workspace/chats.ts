@@ -22,6 +22,8 @@ export type Look = {
     name: string;
     rtl: boolean;
     totals: boolean;
+    /** Rows there are after those here. */
+    more?: number;
     head: string[];
     rows: { text: string; number?: true; bold?: true; formula?: string }[][];
   }[];

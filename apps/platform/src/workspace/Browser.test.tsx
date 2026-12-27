@@ -98,7 +98,7 @@ describe('the annotation toolbar', () => {
       <Providers client={newQueryClient()}>
         <AttachmentsProvider>
           <BrowserPanel projectId="p1" expanded={false} onExpand={() => {}} onClose={() => {}} />
-          <AttachmentCards />
+          <AttachmentCards onOpen={() => {}} />
         </AttachmentsProvider>
       </Providers>,
     );

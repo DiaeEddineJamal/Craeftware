@@ -1727,6 +1727,27 @@ export const messages = {
   ai_img_saved_short: { fr: 'Enregistrée', en: 'Saved', ar: 'محفوظة' },
   ai_img_saved: { fr: 'Enregistrée dans {path}', en: 'Saved to {path}', ar: 'حُفظت في {path}' },
   ai_img_open_name: { fr: 'Ouvrir {name} en plein écran', en: 'Open {name} full screen', ar: 'فتح {name} بملء الشاشة' },
+  file_not_shown: {
+    fr: 'Ce type de fichier ne peut pas être affiché ici. Il est envoyé tel quel. Téléchargez-le pour l’ouvrir dans son programme.',
+    en: 'This kind of file cannot be shown here. It is sent as it is. Download it to open it in its own program.',
+    ar: 'لا يمكن عرض هذا النوع من الملفات هنا. يُرسل كما هو. نزّله لفتحه في برنامجه.',
+  },
+  file_words: {
+    fr: 'Seul le texte de ce fichier est affiché, sans sa mise en page.',
+    en: 'Only the words of this file are shown, without its layout.',
+    ar: 'يُعرض نص هذا الملف فقط، دون تنسيقه.',
+  },
+  file_cut: {
+    fr: 'Seul le début est affiché : le fichier est très long.',
+    en: 'Only the beginning is shown: the file is very long.',
+    ar: 'تُعرض البداية فقط: الملف طويل جدًا.',
+  },
+  file_archive: { fr: 'Fichiers contenus : {n}', en: 'Files inside: {n}', ar: 'الملفات بداخله: {n}' },
+  file_as_is: {
+    fr: 'Ce fichier est joint tel quel : il ne se modifie pas ici.',
+    en: 'This file is attached as it is: it cannot be changed here.',
+    ar: 'هذا الملف مرفق كما هو: لا يمكن تعديله هنا.',
+  },
   ai_img_view_close: { fr: 'Fermer', en: 'Close', ar: 'إغلاق' },
   ai_img_tools: { fr: 'Outils de l’image', en: 'Image tools', ar: 'أدوات الصورة' },
   ai_img_tool_select: { fr: 'Sélectionner une zone', en: 'Select an area', ar: 'تحديد منطقة' },

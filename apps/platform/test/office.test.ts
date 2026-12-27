@@ -216,6 +216,21 @@ describe('in a chat', () => {
   });
   const get = (p: string) => fetch(s.base + p, { headers: { authorization: `Bearer ${s.token}` } });
 
+  it('gives an attached file back to be looked at, as bytes and never as a page', async () => {
+    const up = await fetch(`${s.base}/projects/${CHATS}/atelier/uploads?name=page.html`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${s.token}`, 'content-type': 'application/octet-stream' },
+      body: '<script>1</script>',
+    });
+    const { upload } = (await up.json()) as { upload: string };
+    const r = await get(`/projects/${CHATS}/atelier/uploads/${upload}`);
+    expect(await r.text()).toBe('<script>1</script>');
+    expect(r.headers.get('content-type')).toBe('application/octet-stream');
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(r.headers.get('content-disposition')).toContain('attachment');
+    expect((await get(`/projects/${CHATS}/atelier/uploads/00000000-no.txt`)).status).toBe(404);
+  });
+
   it('sends back what cannot be made, and gives the real file', async () => {
     const id = (await s.api(`/projects/${CHATS}/conversations`, {})).body.id as string;
     const at = `/projects/${CHATS}/conversations/${id}`;

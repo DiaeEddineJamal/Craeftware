@@ -3,7 +3,7 @@
  * the very files one takes, drawn page by page; the slides and the sheets, what those files are made of.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Loader } from '@frescokit/ui/loader';
 import { cn } from '@frescokit/ui/lib/utils';
 import { useTheme } from '@frescokit/ui/theme/theme';
@@ -22,7 +22,7 @@ export const useLook = (cid: string, a: Pick<Artifact, 'id' | 'kind'>, n: number
     retry: false,
   });
 
-async function bytesOf(url: string) {
+export async function bytesOf(url: string) {
   const r = await fetch(url);
   if (r.ok) return r.arrayBuffer();
   const e = (await r.json().catch(() => null)) as { error?: string } | null;
@@ -34,7 +34,12 @@ async function drawWord(place: HTMLElement, bytes: ArrayBuffer) {
   const { renderAsync } = await import('docx-preview');
   const root = place.shadowRoot ?? place.attachShadow({ mode: 'open' });
   const [styles, body] = [document.createElement('div'), document.createElement('div')];
-  await renderAsync(bytes, body, styles, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: true });
+  await renderAsync(bytes, body, styles, {
+    inWrapper: true,
+    breakPages: true,
+    ignoreLastRenderedPageBreak: true,
+    renderAltChunks: false,
+  });
   const own = document.createElement('style');
   own.textContent =
     '.docx-wrapper{background:none!important;padding:24px 16px!important;gap:20px}.docx-wrapper>section.docx{box-shadow:0 1px 3px rgb(0 0 0/.25)!important;margin:0!important;max-width:none}';
@@ -108,24 +113,52 @@ async function drawPdf(place: HTMLElement, bytes: ArrayBuffer) {
   };
 }
 
-function Drawn({ cid, a, n }: { cid: string; a: Artifact; n: number }) {
+/** Draws a presentation the person attached, one slide under another. */
+async function drawSlides(place: HTMLElement, bytes: ArrayBuffer) {
+  const { PptxViewer, RECOMMENDED_ZIP_LIMITS } = await import('@aiden0z/pptx-renderer');
+  const inside = document.createElement('div');
+  inside.style.cssText = 'max-inline-size:1100px;margin-inline:auto;padding:24px 16px';
+  const slides = document.createElement('div');
+  inside.append(slides);
+  place.replaceChildren(inside);
+  const viewer = await PptxViewer.open(bytes, slides, {
+    scrollContainer: place,
+    zipLimits: RECOMMENDED_ZIP_LIMITS,
+    // nothing is asked of the network for a file that is only looked at
+    externalMedia: 'block',
+    pdfjs: false,
+    listOptions: { windowed: true, initialSlides: 3 },
+  });
+  if (!viewer.slideCount) throw new Error('no slide');
+  return () => viewer.destroy();
+}
+
+const DRAW = { docx: drawWord, pdf: drawPdf, pptx: drawSlides };
+
+/** A file's pages, drawn from its bytes. A passage selected in one that is `quotable` can be asked about (Quote.tsx). */
+export function DrawnFile({
+  bytes,
+  format,
+  label,
+  quotable,
+  failed,
+}: {
+  bytes: ArrayBuffer | undefined;
+  format: keyof typeof DRAW;
+  label: string;
+  quotable?: string;
+  /** In its place when it cannot be drawn. */
+  failed: ReactNode;
+}) {
   const { t } = useI18n();
   const place = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'drawing' | 'done' | 'failed'>('drawing');
-  const format = a.kind === 'word' ? 'docx' : 'pdf';
-  const file = useQuery({
-    queryKey: ['artifact-file', cid, a.id, n, format],
-    queryFn: () => bytesOf(`${at(cid, a)}/as/${format}?n=${n}`),
-    staleTime: Infinity,
-    gcTime: 60_000,
-    retry: false,
-  });
   useEffect(() => {
-    if (!file.data || !place.current) return;
+    if (!bytes || !place.current) return;
     let gone = false;
     let end: (() => void) | undefined;
     // a copy: the reader of PDFs takes what it is given
-    (format === 'docx' ? drawWord : drawPdf)(place.current, file.data.slice(0)).then(
+    DRAW[format](place.current, bytes.slice(0)).then(
       (stop) => {
         if (gone) return stop();
         end = stop;
@@ -137,13 +170,8 @@ function Drawn({ cid, a, n }: { cid: string; a: Artifact; n: number }) {
       gone = true;
       end?.();
     };
-  }, [file.data, format]);
-  if (file.error || state === 'failed')
-    return (
-      <p className="p-6 text-sm text-pretty text-muted-foreground">
-        {t(file.error ? errorKey(file.error) : 'error_artifact_broken')}
-      </p>
-    );
+  }, [bytes, format]);
+  if (state === 'failed') return failed;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-muted/50">
       {state === 'drawing' ? (
@@ -151,27 +179,55 @@ function Drawn({ cid, a, n }: { cid: string; a: Artifact; n: number }) {
           <Loader />
         </div>
       ) : null}
-      {/* a passage selected in it can be asked about (Quote.tsx) */}
       <div
         ref={place}
-        data-quotable={a.name}
+        data-quotable={quotable}
         tabIndex={0}
         role="region"
-        aria-label={a.title}
+        aria-label={label}
+        // a link of the file opens beside the app, and only one to a site does
+        onClickCapture={(e) => {
+          const link = e.nativeEvent.composedPath().find((x) => x instanceof Element && x.closest('a'));
+          const href = (link as Element | undefined)?.closest('a')?.getAttribute('href');
+          if (!href || href.startsWith('#')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (/^https?:/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer');
+        }}
         className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       />
     </div>
   );
 }
 
+function Drawn({ cid, a, n }: { cid: string; a: Artifact; n: number }) {
+  const { t } = useI18n();
+  const format = a.kind === 'word' ? 'docx' : 'pdf';
+  const file = useQuery({
+    queryKey: ['artifact-file', cid, a.id, n, format],
+    queryFn: () => bytesOf(`${at(cid, a)}/as/${format}?n=${n}`),
+    staleTime: Infinity,
+    gcTime: 60_000,
+    retry: false,
+  });
+  const failed = (
+    <p className="p-6 text-sm text-pretty text-muted-foreground">
+      {t(file.error ? errorKey(file.error) : 'error_artifact_broken')}
+    </p>
+  );
+  if (file.error) return failed;
+  return <DrawnFile bytes={file.data} format={format} label={a.title} quotable={a.name} failed={failed} />;
+}
+
 const letter = (n: number): string =>
   (n < 26 ? '' : letter(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
 const MAX_ROWS = 1000;
-function Sheets({ sheets, title }: { sheets: NonNullable<Look['sheets']>; title: string }) {
+export function Sheets({ sheets, title }: { sheets: NonNullable<Look['sheets']>; title: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(0);
   const [cell, setCell] = useState<[number, number] | null>(null);
   const s = sheets[Math.min(open, sheets.length - 1)]!;
+  const left = Math.max(0, s.rows.length - MAX_ROWS) + (s.more ?? 0);
   const chosen = cell && s.rows[cell[0]]?.[cell[1]];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -246,9 +302,7 @@ function Sheets({ sheets, title }: { sheets: NonNullable<Look['sheets']>; title:
             ))}
           </tbody>
         </table>
-        {s.rows.length > MAX_ROWS ? (
-          <p className="p-3 text-xs text-muted-foreground">{t('art_rows_more', { n: s.rows.length - MAX_ROWS })}</p>
-        ) : null}
+        {left > 0 ? <p className="p-3 text-xs text-muted-foreground">{t('art_rows_more', { n: left })}</p> : null}
       </div>
       {sheets.length > 1 ? (
         <div
