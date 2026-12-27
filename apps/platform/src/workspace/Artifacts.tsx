@@ -67,7 +67,7 @@ export function ArtifactCards({ made }: { made: { id: string; n: number }[] }) {
   });
   if (!shown.length) return null;
   return (
-    <ul className="grid w-full max-w-md gap-2">
+    <ul className="grid w-full max-w-md grid-cols-[minmax(0,1fr)] gap-2">
       {shown.map(({ a, n }) => (
         <li key={a.id}>
           <button
