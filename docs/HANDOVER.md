@@ -32,7 +32,8 @@ The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
 - **Office files** (D199): real Word, PDF, PowerPoint and Excel, shown and exported. Opened without a complaint in Word, Excel and PowerPoint here, made by both AIs.
 - **Fixed on the way, older than this version:** once the Browser had been opened in Sinopis, the sidebar was folded again at every redraw, without end; the next page could stay hidden. `next-0.12.0` and before have it.
 - **Tried for real**, with Claude Code 2.1.353 and Codex 0.179.0: documents, a page, slides, a drawing and a sheet; the memory; past chats; a private chat. Reading and writing outside a chat's folder was refused to both.
-- **Not tried for real:** a connector in a chat, a skill in a chat, Codex in a private chat, Continue in Code with a real project, a page in the desktop window.
+- **Then tried for real (D200)**, all working: a claude.ai connector (Claude) and one of Sinopis's own (both AIs); a skill (Claude; Codex has none in a chat); Codex in a private chat; Word, Excel and PowerPoint files saved by Microsoft Office, read by both; Continue in Code on the demo's project with both, which now gives the real files; every kind of artifact, and Export saving files, in the desktop window (a debug build, not an installer).
+- **Export** has HTML and Markdown for almost everything (D200).
 - **Left for a second version:** Spaces, research, writing styles, office files with charts in Excel, editors for slides, sheets and whiteboards. No plan yet.
 
 ### Done in 0.12.0 (2026-12-26 and 27)

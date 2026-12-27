@@ -40,9 +40,9 @@ describe('the files', () => {
     expect(nameOf('a/report.docx.md')).toBe('report.docx');
     expect(titleOf('report.docx.md', REPORT)).toBe('The report');
     expect(titleOf('report.docx.md', 'No title')).toBe('report.docx');
-    expect(formatsOf('report.md')).toEqual(['docx', 'pdf', 'md', 'html']);
-    expect(formatsOf('deck.pptx.json')).toEqual(['pptx', 'pdf']);
-    expect(formatsOf('x.pdf.html')).toEqual(['pdf', 'html']);
+    expect(formatsOf('report.md')).toEqual(['docx', 'pdf', 'html', 'md']);
+    expect(formatsOf('deck.pptx.json')).toEqual(['pptx', 'pdf', 'html', 'md']);
+    expect(formatsOf('x.pdf.html')).toEqual(['pdf', 'html', 'md']);
   });
 
   it('a Word document has real headings, lists, tables, links and pictures', async () => {
@@ -143,6 +143,47 @@ describe('the files', () => {
     expect(page.match(/<section/g)).toHaveLength(4);
     expect(page).toContain('&lt;b&gt;Costs&lt;/b&gt;');
     expect(page).toContain("default-src 'none'");
+  });
+
+  it('everything can be taken as Markdown and as a page, each whole by itself', async () => {
+    const as = async (file: string, text: string, format: 'md' | 'html') =>
+      String(await make(file, text, format, (n) => (n === 'dot.png' ? pictureOf(DOT) : null)));
+    const md = await as('report.docx.md', REPORT, 'md');
+    expect(md.startsWith('# The report\n\nSara\n\n## Part <one>')).toBe(true);
+    expect(md).toContain('![dot](data:image/png;base64,');
+    expect(md).toContain('| Bread | 5 |');
+    expect(await as('n.md', '# T\n\n*Hi*', 'md')).toBe('# T\n\n*Hi*');
+    expect(await as('report.pdf.md', REPORT, 'html')).toContain('<h1 class="title"');
+    const deck = JSON.stringify({
+      title: 'Bread',
+      slides: [
+        { title: 'Bread', subtitle: 'A plan' },
+        { title: 'Why', points: ['1. One', { text: 'Two', points: ['Inside'] }], notes: 'Smile.' },
+        { title: 'Sales', chart: { type: 'bar', labels: ['Jan'], series: [{ name: 'Loaves', values: [3] }] } },
+        { title: 'Costs', table: { head: ['Item'], rows: [['a|b']] } },
+      ],
+    });
+    const slides = await as('d.pptx.json', deck, 'md');
+    for (const s of [
+      '# Bread',
+      '\n---\n',
+      '## Why',
+      '- 1\\. One',
+      '  - Inside',
+      '| Jan | 3 |',
+      'a\\|b',
+      '<!--\nSmile.',
+    ])
+      expect(slides, s).toContain(s);
+    expect(await as('d.pptx.json', deck, 'html')).toContain('<section');
+    const table = await as('t.csv', 'Item,Price\nBread,3.5\n', 'md');
+    expect(table).toContain('| --- | ---: |\n| Bread | 3.5 |');
+    expect(await as('t.csv', 'Item,Price\nBread,3.5\n', 'html')).toContain('Bread</td>');
+    const page =
+      '<style>p{}</style><h1>Hi</h1><p>A <b>word</b></p><script>x()</script><table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>';
+    expect(await as('p.html', page, 'md')).toBe('# Hi\n\nA **word**\n\n| A |\n| --- |\n| 1 |\n');
+    expect(await as('p.html', '<title>A &amp; B</title><script>draw()</script>', 'md')).toBe('# A & B\n');
+    expect(await as('d.svg', '<svg viewBox="0 0 9 9"></svg>', 'html')).toContain('<svg');
   });
 
   it('what cannot be made is said to the AI, in words it can act on', () => {

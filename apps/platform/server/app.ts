@@ -2100,7 +2100,7 @@ export function createPlatform({
    * A chat goes on in a project (D198): a conversation there that knows what was said, and the chat's artifacts,
    * given back to be attached to its first message. The chat stays as it is.
    */
-  api.post('/chats/:cid/code', (req, res) => {
+  api.post('/chats/:cid/code', async (req, res) => {
     const pid = String(req.body?.project ?? '');
     if (pid === CHATS) fail404();
     projectRoot(pid);
@@ -2121,16 +2121,38 @@ export function createPlatform({
     const turns = c.turns
       .filter((t) => t.outcome !== 'working')
       .map(({ id, at, cli, prompt, web, said, model, attached, images, steered }): Turn => ({
-        ...{ id, at, cli, prompt, web, said, model, actions: [], files: [], outcome: 'imported' },
+        ...{ id, at, cli, prompt, web, said, model, actions: [], files: [], outcome: 'imported', chat: true },
         ...(attached ? { attached: sent(attached) } : {}),
         ...(images ? { images: images.flatMap((i) => move(i) ?? []) } : {}),
         ...(steered
           ? { steered: steered.map((s) => (typeof s === 'string' ? s : { ...s, attached: sent(s.attached) })) }
           : {}),
       }));
-    const files = chats
+    // each as the person knows it: the Word document itself, and its words beside it for the AI, never the text it
+    // is made from. The last changed first, as many as a message takes
+    const wanted = chats
       .list(cid)
-      .map((a) => uploads.save(pid, path.basename(a.path), Buffer.from(chats.read(cid, a.id).text)));
+      .sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))
+      .flatMap((a): { a: typeof a; format: Format | null }[] =>
+        ['word', 'pdf', 'slides', 'sheet'].includes(a.kind)
+          ? [
+              { a, format: a.formats[0]! },
+              { a, format: /\.html?$/i.test(a.path) ? 'html' : 'md' },
+            ]
+          : [{ a, format: null }],
+      )
+      .slice(0, 20);
+    const files = [];
+    for (const { a, format } of wanted) {
+      const made = format
+        ? await chats.as(cid, a.id, undefined, format, picturesOf(cid)).catch((e) => {
+            // no browser here to print a PDF with: its words go alone
+            if (e instanceof NoPrinter || e instanceof OfficeError) return null;
+            throw e;
+          })
+        : { name: path.basename(a.path), bytes: Buffer.from(chats.read(cid, a.id).text) };
+      if (made) files.push(uploads.save(pid, made.name, made.bytes));
+    }
     const made = conversations.create(pid, c.title, {
       turns,
       ...(c.summary ? { summary: c.summary, summaryUpTo: c.summaryUpTo, compactedAt: c.compactedAt } : {}),

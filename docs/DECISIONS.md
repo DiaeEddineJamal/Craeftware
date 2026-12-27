@@ -2052,3 +2052,17 @@ For 0.13.0. Asked for a Word document, an AI of a chat wrote an RTF: it can only
 - **Known limits:** 24 kinds of formula are worked out in the app; any other is worked out by Excel as it opens. No charts in Excel, no merged cells, no animations in PowerPoint. A table of contents has its page numbers in Word once it is updated there, and none in the PDF.
 - **Alternatives:** letting the AI run a program that writes the file, as Claude does in its own cloud: here it would run on the person's computer; converting with Word itself: it is not on every computer.
 - **Decided by:** the need by the person asking (2026-12-27); the rest by Claude, open to review.
+
+## D200. Every artifact as HTML and Markdown too, and what reaches a project from a chat
+
+For 0.13.0. The person asked that Export hold more formats, "such as HTML too and markdown", and that the features of Chat not yet tried be tried.
+
+- **Export, now:** a document or a Word document as Word, PDF, HTML, Markdown; a PDF the same, or without Word when it is a designed page; a presentation as PowerPoint, PDF, HTML, Markdown; a sheet or a table as Excel, CSV, PDF, HTML, Markdown; a page as HTML, PDF, Markdown; a drawing as SVG, PNG, PDF, HTML. Code stays its own file.
+- **Each file stands by itself.** The HTML has its look and its pictures inside. The Markdown has its pictures inside and its title at the top, without the settings only this app reads. Slides become headings, a chart becomes the table of its figures, the speaker's notes a comment; a sheet has its results, not its formulas.
+- **HTML and Markdown are made anew each time**, the slower files are still kept once made.
+- **Continue in Code attaches the real file** (`budget.xlsx`) and its words beside it (`budget.md`), so the AI can read it and put it in the project. Before, it attached `budget.xlsx.json`, which the person never sees elsewhere. The last changed first, 20 files at most, as a message takes.
+- **What came from a chat says "Said in Chat"**, not "Done outside Sinopis", and the AI is told the same.
+- **Libraries:** turndown 7.2 and turndown-plugin-gfm 1.0 (MIT), for a page to Markdown.
+- **Known limits:** a page keeps its words in Markdown, not its look; one its script draws may keep only its title.
+- **Alternatives:** Word from a designed page (it would lose its design); Markdown for a drawing or for code (nothing to gain).
+- **Decided by:** the formats by the person asking (2026-12-27); the rest by Claude, open to review.

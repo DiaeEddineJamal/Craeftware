@@ -515,10 +515,11 @@ export const csvOf = (s: Sheet) =>
 
 export function sheetPage(sheets: Sheet[], title: string): string {
   const many = sheets.length > 1;
-  return `<!doctype html><html><head><meta charset="utf-8">${POLICY(false)}<title>${escapeHtml(title)}</title><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${POLICY(false)}<title>${escapeHtml(title)}</title><style>
 @page{size:A4 ${sheets.some((s) => s.columns.length > 6) ? 'landscape' : 'portrait'};margin:14mm;@bottom-center{content:counter(page);font:9pt Calibri,Arial;color:#767676}}
 html{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font:10pt Calibri,Carlito,Arial,sans-serif}section+section{break-before:page}h2{font-size:14pt;margin:0 0 8pt;color:#1f3a5f}
 table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{break-inside:avoid}th{background:#1f3a5f;color:#fff;text-align:start}th,td{padding:4pt 6pt;border-bottom:.5pt solid #e3e3e3;overflow-wrap:break-word}.n{text-align:end;font-variant-numeric:tabular-nums}.b{font-weight:700}.t td{border-top:1.25pt solid #1f3a5f;border-bottom:0}
+@media screen{body{max-width:75rem;margin-inline:auto;padding:32px 24px;font-size:11pt}section{overflow-x:auto}section+section{margin-top:32px}}
 </style></head><body>${viewOf(sheets)
     .map(
       (s) =>

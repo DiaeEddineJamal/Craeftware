@@ -5,6 +5,7 @@
  */
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
+import { pageMarkdown, sheetMarkdown, slidesMarkdown, textMarkdown } from './markdown.js';
 import { NoPrinter, POLICY, print, textPage } from './page.js';
 import { bookOf, csvOf, makeSheet, readBook, sheetPage, viewOf } from './sheet.js';
 import { makeSlides, readDeck, slidesPage } from './slides.js';
@@ -50,19 +51,18 @@ export function formatsOf(file: string): Format[] {
   switch (kindOf(file)) {
     case 'word':
     case 'document':
-      return ['docx', 'pdf', 'md', 'html'];
+      return ['docx', 'pdf', 'html', 'md'];
     case 'pdf':
-      return /\.md$/i.test(file) ? ['pdf', 'docx', 'md'] : ['pdf', 'html'];
+      return /\.md$/i.test(file) ? ['pdf', 'docx', 'html', 'md'] : ['pdf', 'html', 'md'];
     case 'slides':
-      return ['pptx', 'pdf'];
+      return ['pptx', 'pdf', 'html', 'md'];
     case 'sheet':
-      return ['xlsx', 'csv', 'pdf'];
     case 'table':
-      return ['xlsx', 'csv', 'pdf'];
+      return ['xlsx', 'csv', 'pdf', 'html', 'md'];
     case 'page':
-      return ['html', 'pdf'];
+      return ['html', 'pdf', 'md'];
     case 'drawing':
-      return ['svg', 'png', 'pdf'];
+      return ['svg', 'png', 'pdf', 'html'];
     default:
       return ['source'];
   }
@@ -123,6 +123,22 @@ function sizeOf(svg: string) {
 const drawing = (svg: string, { width, height }: { width: number; height: number }) =>
   `<!doctype html><meta charset="utf-8">${POLICY(false)}<style>@page{size:${width}px ${height}px;margin:0}body{margin:0}svg{display:block;width:${width}px;height:${height}px}</style>${svg.replace(/^\s*<\?xml[^>]*\?>/, '')}`;
 
+/** How the slides and a drawing sit in a browser's window, opened by themselves. */
+const ALONE: Partial<Record<Kind, string>> = {
+  slides:
+    '<style>@media screen{html{max-width:1120px;margin-inline:auto;background:#e8e8e8}body{padding-block:24px;gap:24px}}</style>',
+  drawing:
+    '<style>@media screen{html{background:#fff}body{min-height:100vh;display:grid;place-items:center}svg{max-width:100vw;height:auto}}</style>',
+};
+
+/** One as a page of its own, to print or to open in any browser. */
+function pageOf(file: string, text: string, pictures: Pictures): string {
+  const kind = kindOf(file);
+  if (kind === 'slides') return slidesPage(text, pictures);
+  if (kind === 'sheet' || kind === 'table') return sheetPage(book(file, text), bare(file));
+  return kind === 'drawing' ? drawing(text, sizeOf(text)) : textPage(text, pictures);
+}
+
 export async function make(file: string, text: string, format: Format, pictures: Pictures): Promise<Buffer> {
   if (!formatsOf(file).includes(format)) throw new OfficeError('It cannot be taken as that.');
   const kind = kindOf(file);
@@ -138,19 +154,21 @@ export async function make(file: string, text: string, format: Format, pictures:
     case 'png':
       return print(drawing(text, sizeOf(text)), sizeOf(text));
     case 'pdf':
-      return print(
-        kind === 'slides'
-          ? slidesPage(text, pictures)
-          : kind === 'sheet' || kind === 'table'
-            ? sheetPage(book(file, text), bare(file))
-            : kind === 'drawing'
-              ? drawing(text, sizeOf(text))
-              : /\.html?$/i.test(file)
-                ? own(text)
-                : textPage(text, pictures),
-      );
+      return print(/\.html?$/i.test(file) ? own(text) : pageOf(file, text, pictures));
     case 'html':
-      return Buffer.from(/\.html?$/i.test(file) ? text : textPage(text, pictures));
+      return Buffer.from(/\.html?$/i.test(file) ? text : `${pageOf(file, text, pictures)}${ALONE[kind] ?? ''}`);
+    case 'md':
+      return Buffer.from(
+        kind === 'slides'
+          ? slidesMarkdown(text, pictures)
+          : kind === 'sheet' || kind === 'table'
+            ? sheetMarkdown(book(file, text))
+            : /\.html?$/i.test(file)
+              ? pageMarkdown(text)
+              : /\.txt$/i.test(file)
+                ? text
+                : textMarkdown(text, pictures),
+      );
     default:
       return Buffer.from(text);
   }

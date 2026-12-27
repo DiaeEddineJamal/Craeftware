@@ -25,7 +25,7 @@ export type Meta = {
   numbers: boolean;
   contents: boolean;
 };
-export type Text = { meta: Meta; tokens: Token[]; rtl: boolean };
+export type Text = { meta: Meta; tokens: Token[]; rtl: boolean; settings: boolean };
 
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/g;
 const LTR = /[A-Za-z\u00c0-\u024f\u0370-\u052f]/g;
@@ -86,6 +86,7 @@ export function readText(source: string): Text {
   return {
     tokens,
     rtl,
+    settings,
     meta: {
       ...(title ? { title } : {}),
       ...(said.subtitle ? { subtitle: said.subtitle } : {}),

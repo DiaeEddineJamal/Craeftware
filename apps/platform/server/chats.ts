@@ -342,10 +342,12 @@ export function createChats(homeDir: string) {
       const { artifact, n: of, text } = read(cid, id, n);
       const name = `${nameOf(artifact.path).replace(/\.\w+$/, '')}.${format === 'source' ? path.extname(artifact.path).slice(1) || 'txt' : format}`;
       const file = path.join(madeDir(cid), `${id}.${of}.${format}`);
-      if (fs.existsSync(file)) return { name, bytes: fs.readFileSync(file) };
+      // what takes no time is always made anew
+      const quick = !['docx', 'pptx', 'xlsx', 'pdf', 'png'].includes(format);
+      if (!quick && fs.existsSync(file)) return { name, bytes: fs.readFileSync(file) };
       const bytes = await make(artifact.path, text, format, pictures);
       // deleted meanwhile: nothing of it is left behind
-      if (fs.existsSync(versionFile(cid, id, of))) {
+      if (!quick && fs.existsSync(versionFile(cid, id, of))) {
         fs.mkdirSync(madeDir(cid), { recursive: true });
         fs.writeFileSync(file, bytes);
       }

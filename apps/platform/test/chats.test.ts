@@ -211,14 +211,16 @@ it('files artifacts in folders, and deletes one for good', async () => {
 
 it('goes on in a project, with what was said and its artifacts', async () => {
   const c = await newChat();
+  await c.ask('write costs.xlsx.json: {"sheets":[{"name":"C","columns":["A"],"rows":[[1]]}]}');
   await c.ask('write spec.md: # Spec\nreply <<Here.\nNEEDS PROJECT: Build the page.>>');
-  expect((await c.read()).turns[0]).toMatchObject({ said: ['Here.'], needs: 'Build the page.' });
+  expect((await c.read()).turns[1]).toMatchObject({ said: ['Here.'], needs: 'Build the page.' });
   const { id, files } = (await s.api(`/chats/${c.id}/code`, { project })).body;
-  expect(files[0]).toMatchObject({ name: 'spec.md' });
+  // the workbook itself, and its words, never what it is made from
+  expect(files.map((f: { name: string }) => f.name)).toEqual(['spec.md', 'costs.xlsx', 'costs.md']);
   const made = (await s.api(`/projects/${project}/conversations/${id}`)).body;
   expect(made.chat.cid).toBe(c.id);
-  expect(made.turns[0]).toMatchObject({ outcome: 'imported', said: ['Here.'] });
+  expect(made.turns[1]).toMatchObject({ outcome: 'imported', chat: true, said: ['Here.'] });
   // the chat stays, and the project is not changed
-  expect((await c.read()).turns).toHaveLength(1);
+  expect((await c.read()).turns).toHaveLength(2);
   expect(fs.readdirSync(path.join(dir, 'shop')).filter((f) => f !== '.git')).toEqual(['index.js']);
 });

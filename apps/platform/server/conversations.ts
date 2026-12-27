@@ -61,6 +61,8 @@ export type Turn = {
   todos?: { text: string; status: string }[];
   /** The files the person attached to the request (D116), as they named them. */
   attached?: { upload: string; name: string; size: number }[];
+  /** Said in a chat, before the conversation went on in a project (D200). */
+  chat?: true;
   /** Messages the person sent while it worked (steering, D116), with their files when they had any (D140). */
   steered?: (string | { text: string; attached: NonNullable<Turn['attached']> })[];
   /** The commands it ran and their output (D116), the last ones; `setup`: Sinopis's setup command (D135). */
@@ -252,6 +254,7 @@ function fate(t: Turn): string {
   if (t.outcome === 'answered') return 'in your folder';
   if (t.outcome === 'discarded') return 'discarded by the person, not in the project';
   if (t.outcome === 'pending') return 'on the working copy you are in now, not applied yet';
+  if (t.chat) return 'said in a chat, outside any project; what it made is not in the project';
   if (t.outcome === 'imported')
     return 'done outside Sinopis, in its own session; may or may not still be in the project';
   // stopped or failed: its work may have been kept, then settled (D129)

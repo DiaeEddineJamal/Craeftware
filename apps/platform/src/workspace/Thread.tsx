@@ -82,6 +82,8 @@ export type Turn = {
   at: string;
   cli: CliName;
   attached?: SentFile[];
+  /** Said in a chat, before it went on here. */
+  chat?: true;
   prompt: string;
   web: boolean;
   said: string[];
@@ -819,7 +821,7 @@ export function SavedTurn({
       label: turn.kept ? t('ai_out_stopped_kept', { n: turn.files.length }) : t('ai_out_stopped'),
       tone: turn.kept ? 'text-primary' : 'text-foreground-subtle',
     },
-    imported: { label: t('ai_out_imported'), tone: 'text-foreground-subtle' },
+    imported: { label: t(turn.chat ? 'ai_out_chat' : 'ai_out_imported'), tone: 'text-foreground-subtle' },
     answered: null,
   };
   const settled = turn.outcome === 'working' ? null : ended[turn.outcome];

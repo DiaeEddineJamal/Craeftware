@@ -251,7 +251,7 @@ export const messages = {
   art_as_xlsx: { fr: 'Excel', en: 'Excel', ar: 'Excel' },
   art_as_csv: { fr: 'Texte séparé par des virgules', en: 'Comma-separated text', ar: 'نص مفصول بفواصل' },
   art_as_md: { fr: 'Markdown', en: 'Markdown', ar: 'Markdown' },
-  art_as_html: { fr: 'Page web', en: 'Web page', ar: 'صفحة ويب' },
+  art_as_html: { fr: 'Page web (HTML)', en: 'Web page (HTML)', ar: 'صفحة ويب (HTML)' },
   art_as_svg: { fr: 'Dessin SVG', en: 'SVG drawing', ar: 'رسم SVG' },
   art_as_png: { fr: 'Image PNG', en: 'PNG picture', ar: 'صورة PNG' },
   art_as_source: { fr: 'Fichier', en: 'File', ar: 'ملف' },
@@ -4732,6 +4732,7 @@ export const messages = {
     en: 'Imported from {cli}, {date}',
     ar: 'مستوردة من {cli}، {date}',
   },
+  ai_out_chat: { fr: 'Dit dans Chat', en: 'Said in Chat', ar: 'قيل في المحادثة' },
   ai_out_imported: { fr: 'Fait hors de Sinopis', en: 'Done outside Sinopis', ar: 'أُنجز خارج سينوبيس' },
   error_ai_import_unknown: {
     fr: 'Cette session n’est plus sur cet ordinateur.',
