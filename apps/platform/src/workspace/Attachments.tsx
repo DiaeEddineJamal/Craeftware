@@ -189,7 +189,7 @@ export function AttachmentCards({ onOpen }: { onOpen(a: Attachment): void }) {
                 onClick={() => onOpen(a)}
                 className="block cursor-zoom-in overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <img src={a.preview} alt="" className="size-16 object-cover" />
+                <img src={a.preview} alt={a.name} className="size-16 object-cover" />
               </button>
               {remove(a.id)}
             </div>
