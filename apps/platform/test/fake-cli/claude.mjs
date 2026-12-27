@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { chat, isChat } from './chat.mjs';
 import { review } from './review.mjs';
 
 const args = process.argv.slice(2);
@@ -118,6 +119,20 @@ if (args[0] === 'update') {
       const text = `1. Write core/x.ts.\n2. ${'Look at it again. '.repeat(120)}\n3. The last step.\nNEXT: Go? | Yes | No`;
       say({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
       return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
+    // a chat, with no project (D198)
+    if (isChat(history) || args.includes('--no-session-persistence')) {
+      const config = args.includes('--mcp-config')
+        ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1]))
+        : {};
+      const { written, said, failed } = await chat(prompt, args, process.cwd(), config.mcpServers?.['past-chats']);
+      for (const file_path of written)
+        say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path } }] } });
+      for (const text of said) await write(text);
+      const usage = { input_tokens: 10, output_tokens: 5 };
+      say({ type: 'result', subtype: failed ? 'error' : 'success', is_error: !!failed, result: 'Done.', usage });
+      if (failed) process.exit(1);
+      return;
     }
     // its usage limit (D154), as the real one says it: "hit the limit for 3 seconds"; reached until then only,
     // so the same request goes through afterwards

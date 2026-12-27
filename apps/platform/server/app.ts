@@ -121,7 +121,7 @@ import {
 } from './forge-settings.js';
 import { createFoundConnectors } from './connectors-found.js';
 import { claudeNotes, readEveryone, saveEveryone, toldToClaude } from './everyone.js';
-import { ALL, createMemory, createUploads, MemoryError } from './memory.js';
+import { ALL, createMemory, createUploads, type KnownMemory, MemoryError } from './memory.js';
 import { ConnectorError, createConnectors, forPage } from './connectors.js';
 import { createForgeVars, ForgeEnvError } from './forge-env.js';
 import { guessDev, pullLatest } from './project-tools.js';
@@ -130,13 +130,14 @@ import { openItems, pickItem, pullRule } from './github-start.js';
 import { matching } from './mentions.js';
 import { createSearch } from './search.js';
 import { createStorage } from './storage.js';
+import { ARTIFACT_POLICY, ChatError, CHATS, createChats } from './chats.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
 import { createVersions } from './versions.js';
 import { BridgeError, createBridge, forPerson } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unwrapped, unzip, ZipError, zipProject } from './export.js';
-import type { Home, HomeData } from './home.js';
+import type { Home, HomeData, ProjectEntry } from './home.js';
 import { createSpeech, MAX_SPEECH, SpeechError, type SpeechOptions } from './speech.js';
 import { isProject, projectId, summarize, summarizeAll } from './projects.js';
 
@@ -261,6 +262,8 @@ export function createPlatform({
   const usage = createUsage(home.dir, harnessEnv);
   const found = createFoundConnectors(harnessEnv, async () => (await ai.detect()).some((c) => c.name === 'claude'));
   const uploads = createUploads(home.dir);
+  // conversations with no project (D198)
+  const chats = createChats(home.dir);
   // dictation: the speech models of this computer, and what they hear (D193)
   const speech = createSpeech(home.dir, { read: () => home.read().speech ?? {}, save: home.update }, speechOptions);
   // MCP servers for every project, switched on per conversation (D115)
@@ -329,9 +332,18 @@ export function createPlatform({
       found.known().catch(() => {});
     const { all, whole } = conversations.everything();
     const roots = new Map(home.read().projects.map((p) => [projectId(p.path), p.path]));
-    const used = new Map(all.flatMap(({ project, c }) => (c.run ? [[c.run, roots.get(project) ?? '']] : [])));
+    const used = new Map(
+      all.flatMap(({ project, c }) =>
+        c.run ? [[c.run, project === CHATS ? chats.rootOf(c.id) : (roots.get(project) ?? '')]] : [],
+      ),
+    );
     ai.sweep([...roots.values()], whole ? used : null);
     for (const { project, c } of all) {
+      // nobody is in it any more (D198)
+      if (c.private && !running.has(`${project}:${c.id}`) && !(c.run && ai.elsewhere(c.run))) {
+        dropPrivate(c);
+        continue;
+      }
       // one whose time passed meanwhile stays as it is: the page asks (D154)
       if (c.limited?.at && c.limited.at > Date.now()) schedule(project, c.id, c.limited.at);
       watcher.resume(project, c);
@@ -348,7 +360,7 @@ export function createPlatform({
           t.outcome = 'stopped';
           t.files = changes.map(({ path: p, kind }) => ({ path: p, kind }));
           if (changes.length) t.kept = true;
-          for (const note of t.memory ?? []) memory.add(project, note, 'ai');
+          if (project !== CHATS) for (const note of t.memory ?? []) memory.add(project, note, 'ai');
         }
       });
     }
@@ -409,7 +421,17 @@ export function createPlatform({
   });
   api.use(express.json({ limit: '2mb' }));
 
-  const entry = (id: string) => {
+  // a chat is no project (D198): of a project's routes, those of its conversations and their files are there
+  const OF_CHATS =
+    /^\/(?:conversations(?:\/[0-9a-f]{12}(?:\/(?:turns(?:\/[0-9a-f]{12}\/changes)?|stop|steer|continue|compact|again|outputs\/[\w.-]+))?)?|atelier\/(?:uploads|images\/[\w.-]+|pasted\/[\w.-]+)|ai\/skills)$/;
+  api.use(`/projects/${CHATS}`, (req, _res, next) => {
+    if (!OF_CHATS.test(req.path)) fail404();
+    next();
+  });
+
+  const entry = (id: string): ProjectEntry => {
+    if (id === CHATS)
+      return { path: path.join(home.dir, 'chats'), kind: 'scratch', name: 'Chat', forge: home.read().chats };
     const e = home.read().projects.find((p) => projectId(p.path) === id);
     if (!e) throw new PlatformError(404, 'project_unknown');
     return e;
@@ -568,6 +590,7 @@ export function createPlatform({
     const values = await checkedValues(project ? 'project' : 'global', req.body?.values, forgeCheck());
     home.update((d) => {
       if (!project) d.forge = applyValues(d.forge, values);
+      else if (scope === CHATS) d.chats = applyValues(d.chats, values);
       else {
         const p = d.projects.find((x) => projectId(x.path) === scope)!;
         p.forge = applyValues(p.forge, values);
@@ -841,6 +864,7 @@ export function createPlatform({
   const projectRoot = (id: string) => {
     const e = entry(id);
     const root = path.resolve(e.path);
+    if (id === CHATS) fs.mkdirSync(root, { recursive: true });
     // a project from scratch is any folder that is still there (D126); a template one needs its manifest
     const there = e.kind === 'scratch' ? fs.existsSync(root) && fs.statSync(root).isDirectory() : isProject(root);
     if (!there) throw new PlatformError(404, 'project_missing');
@@ -1643,7 +1667,9 @@ export function createPlatform({
   });
   /** The skills each CLI can use for this project, offered from / (D115). */
   api.get('/projects/:id/ai/skills', (req, res) => {
-    res.json(aiSkills(projectRoot(req.params.id!), harnessEnv()));
+    const skills = aiSkills(projectRoot(req.params.id!), harnessEnv());
+    // Codex reads a skill's file with a command, which a chat does not give it (D198)
+    res.json(req.params.id === CHATS ? { ...skills, codex: [] } : skills);
   });
   api.get('/ai', async (req, res) => {
     res.json(await ai.detect(req.query.refresh === '1'));
@@ -1788,7 +1814,8 @@ export function createPlatform({
       });
     // an Apply whose undo is gone (its files cleared away) can no longer be undone
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
-    const changes = c.run && settled ? ai.changesOf(c.run) : null;
+    // a chat's files are artifacts, with nothing to review (D198)
+    const changes = c.run && settled && pid !== CHATS ? ai.changesOf(c.run) : null;
     const live = running.get(`${pid}:${c.id}`);
     const {
       sessions: _sessions,
@@ -1842,6 +1869,7 @@ export function createPlatform({
       review: c.run && changes ? { run: c.run, changes } : null,
       // read by another AI (D189); `old`: what waits is not what it read
       ...(auditing.has(`${pid}:${c.id}`) ? { auditing: true } : {}),
+      ...(pid === CHATS ? { artifacts: chats.list(c.id) } : {}),
       ...(audit && changes?.length ? { audit: { ...audit, old: audit.of !== markOf(changes) } } : {}),
       // at work now: a page that opens it follows the job, so Stop and steering work there too (D139)
       ...(live?.job ? { job: { id: live.job, turn: live.first } } : {}),
@@ -1884,33 +1912,192 @@ export function createPlatform({
     return { c, settled };
   };
 
+  /** What a chat leaves beside its file (D198); a private one, what was sent and made in it too. */
+  const forgetChat = (c: Conversation) => {
+    chats.forget(c.id);
+    if (!c.private) return;
+    for (const { upload } of filesOf(c.turns)) {
+      const f = uploads.file(CHATS, upload);
+      if (f) fs.rmSync(f, { force: true });
+    }
+  };
+  const dropPrivate = (c: Conversation) => {
+    conversations.remove(CHATS, c.id);
+    fs.rmSync(turnsDir(CHATS, c.id), { recursive: true, force: true });
+    if (c.run) ai.discard(c.run);
+    forgetChat(c);
+  };
+  /** The chats the person has, private ones apart. */
+  const chatList = () => conversations.list(CHATS).filter((c) => !conversations.get(CHATS, c.id).private);
+
   /** What was said in every project's conversations (D155), read on this computer only. */
   const search = createSearch(home.dir);
+  /** `in`: the chats, the projects' conversations (as before there were chats), or `all` of them (D198). */
   api.get('/conversations/search', (req, res) => {
-    res.json(
-      search(
-        home.read().projects.map((p) => projectId(p.path)),
-        String(req.query.q ?? '').slice(0, 200),
-      ),
-    );
+    const where = String(req.query.in ?? '');
+    const projects = where === 'chat' ? [] : home.read().projects.map((p) => projectId(p.path));
+    const hits = search([...projects, ...(where ? [CHATS] : [])], String(req.query.q ?? '').slice(0, 200));
+    res.json(hits.filter((h) => h.project !== CHATS || !conversations.get(CHATS, h.conversation).private));
   });
+
+  /** Every artifact of the chats, the last changed first. */
+  api.get('/chats/artifacts', (_req, res) => {
+    const titles = new Map(chatList().map((c) => [c.id, c.title]));
+    res.json(chats.all([...titles.keys()]).map((a) => ({ ...a, from: titles.get(a.chat) })));
+  });
+  api.get('/chats/:cid/artifacts/:aid', (req, res) => {
+    const n = req.query.n === undefined ? undefined : Number(req.query.n);
+    res.json(chats.read(req.params.cid!, req.params.aid!, n));
+  });
+  /** A page or a drawing as it shows: in a frame with its own scripts, no network and nothing of the platform's. */
+  api.get('/chats/:cid/artifacts/:aid/:n/page', (req, res) => {
+    const { artifact, text } = chats.read(req.params.cid!, req.params.aid!, Number(req.params.n));
+    if (artifact.kind !== 'page' && artifact.kind !== 'drawing') fail404();
+    res.setHeader('Content-Security-Policy', ARTIFACT_POLICY);
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.type(artifact.kind === 'page' ? 'html' : 'image/svg+xml').send(text);
+  });
+  /** The person's own version of one, over the version they saw. */
+  api.put('/chats/:cid/artifacts/:aid', (req, res) => {
+    const cid = req.params.cid!;
+    if (running.has(`${CHATS}:${cid}`)) throw new AiError(409, 'ai_busy');
+    const c = conversations.get(CHATS, cid);
+    const a = chats.edit(cid, req.params.aid!, req.body?.text, req.body?.over);
+    // in the AI's copy too, which it is told of with the next request (D188)
+    const copy = c.run ? ai.copyOf(c.run) : null;
+    if (copy) {
+      const at = path.join(copy, a.path);
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, String(req.body.text));
+    }
+    conversations.amend(CHATS, cid, (x) => void (x.edited = [...new Set([...(x.edited ?? []), a.path])]));
+    res.json(a);
+  });
+
+  api.get('/chats/memory', (_req, res) => void res.json(chats.memory.read()));
+  api.patch('/chats/memory', (req, res) => void res.json(chats.memory.set(req.body ?? {})));
+  api.delete('/chats/memory', (_req, res) => void res.json(chats.memory.reset()));
+  api.post('/chats/memory', (req, res) => {
+    res.json(chats.memory.add(req.body ?? {}, 'you') ?? { duplicate: true });
+  });
+  api.put('/chats/memory/:note', (req, res) => {
+    res.json(chats.memory.update(req.params.note!, req.body ?? {}));
+  });
+  api.delete('/chats/memory/:note', (req, res) => {
+    chats.memory.remove(req.params.note!);
+    res.json({ ok: true });
+  });
+
+  /** The past-chats tools of an AI (chats-mcp.ts): the person's other chats, never a private one. */
+  api.post('/chats/past', (req, res) => {
+    const from = String(req.body?.from ?? '');
+    const others = chatList().filter((c) => c.id !== from);
+    if (req.body?.action === 'read_past_chat') {
+      const c = others.find((x) => x.id === req.body?.chat);
+      if (!c) return void res.json({ text: 'There is no such chat.' });
+      return void res.json({
+        text: `"${c.title}", ${c.updatedAt.slice(0, 10)}\n\n${contextOf(conversations.get(CHATS, c.id))}`,
+      });
+    }
+    const words = String(req.body?.words ?? '').slice(0, 200);
+    const known = new Set(others.map((c) => c.id));
+    const look = (w: string) => search([CHATS], w).filter((h) => known.has(h.conversation));
+    // all the words together first, then any of the longer ones
+    let hits = look(words);
+    if (!hits.length)
+      hits = words
+        .split(/\s+/)
+        .filter((w) => w.length > 3)
+        .flatMap(look);
+    const lines = hits
+      .slice(0, 12)
+      .map(
+        (h) =>
+          `- chat ${h.conversation} "${h.title}" (${h.at.slice(0, 10)}, ${h.from}): ${h.before}${h.match}${h.after}`,
+      );
+    res.json({
+      text:
+        lines.join('\n') ||
+        'Nothing found. The last chats:\n' +
+          others
+            .slice(0, 10)
+            .map((c) => `- chat ${c.id} "${c.title}" (${c.updatedAt.slice(0, 10)})`)
+            .join('\n'),
+    });
+  });
+
+  /**
+   * A chat goes on in a project (D198): a conversation there that knows what was said, and the chat's artifacts,
+   * given back to be attached to its first message. The chat stays as it is.
+   */
+  api.post('/chats/:cid/code', (req, res) => {
+    const pid = String(req.body?.project ?? '');
+    if (pid === CHATS) fail404();
+    projectRoot(pid);
+    const cid = req.params.cid!;
+    if (running.has(`${CHATS}:${cid}`)) throw new AiError(409, 'ai_busy');
+    const c = conversations.get(CHATS, cid);
+    const moved = new Map<string, string>();
+    const move = (upload: string) => {
+      const f = uploads.file(CHATS, upload);
+      if (f && !moved.has(upload)) moved.set(upload, uploads.save(pid, upload.slice(9), fs.readFileSync(f)).upload);
+      return moved.get(upload);
+    };
+    const sent = (list: NonNullable<Turn['attached']>) =>
+      list.flatMap((a) => {
+        const upload = move(a.upload);
+        return upload ? [{ ...a, upload }] : [];
+      });
+    const turns = c.turns
+      .filter((t) => t.outcome !== 'working')
+      .map(({ id, at, cli, prompt, web, said, model, attached, images, steered }): Turn => ({
+        ...{ id, at, cli, prompt, web, said, model, actions: [], files: [], outcome: 'imported' },
+        ...(attached ? { attached: sent(attached) } : {}),
+        ...(images ? { images: images.flatMap((i) => move(i) ?? []) } : {}),
+        ...(steered
+          ? { steered: steered.map((s) => (typeof s === 'string' ? s : { ...s, attached: sent(s.attached) })) }
+          : {}),
+      }));
+    const files = chats
+      .list(cid)
+      .map((a) => uploads.save(pid, path.basename(a.path), Buffer.from(chats.read(cid, a.id).text)));
+    const made = conversations.create(pid, c.title, {
+      turns,
+      ...(c.summary ? { summary: c.summary, summaryUpTo: c.summaryUpTo, compactedAt: c.compactedAt } : {}),
+      // a private chat leaves no trace of itself
+      ...(c.private ? {} : { chat: { cid, title: c.title } }),
+    });
+    res.json({ id: made.id, files });
+  });
+
   api.get('/projects/:id/conversations', (req, res) => {
     const pid = req.params.id!;
     projectRoot(pid);
     // where each stands (D130): running now, or with changes waiting for review
     res.json(
-      conversations.list(pid).map((c) => ({
-        ...c,
-        running: running.has(`${pid}:${c.id}`),
-        // its AI waits for the person's answer (D139)
-        asking: bridge.asking(pid, c.id),
-        review: !running.has(`${pid}:${c.id}`) && toReview(conversations.get(pid, c.id)),
-      })),
+      conversations
+        .list(pid)
+        .filter((c) => pid !== CHATS || !conversations.get(pid, c.id).private)
+        .map((c) => ({
+          ...c,
+          running: running.has(`${pid}:${c.id}`),
+          // its AI waits for the person's answer (D139)
+          asking: bridge.asking(pid, c.id),
+          review: pid !== CHATS && !running.has(`${pid}:${c.id}`) && toReview(conversations.get(pid, c.id)),
+        })),
     );
   });
   api.post('/projects/:id/conversations', (req, res) => {
     projectRoot(req.params.id!);
-    res.json(conversations.create(req.params.id!, String(req.body?.title ?? '')));
+    const own =
+      req.params.id === CHATS
+        ? {
+            ...(req.body?.private === true ? { private: true } : {}),
+            ...(req.body?.forgetful === true ? { forgetful: true } : {}),
+          }
+        : {};
+    res.json(conversations.create(req.params.id!, String(req.body?.title ?? ''), own));
   });
   api.get('/projects/:id/conversations/:cid', (req, res) => {
     projectRoot(req.params.id!);
@@ -1986,6 +2173,7 @@ export function createPlatform({
     unschedule(req.params.id!, req.params.cid!);
     fs.rmSync(turnsDir(req.params.id!, c.id), { recursive: true, force: true });
     applied.forget(req.params.id!, c.id);
+    if (req.params.id === CHATS) forgetChat(c);
     // one at work is stopped first; its copy goes once it has ended (the turns route)
     if (live) {
       live.steps.length = 0;
@@ -2031,6 +2219,16 @@ export function createPlatform({
     const before = req.body?.before === true;
     if (!before && c.turns[i]!.outcome === 'working') throw new AiError(409, 'ai_busy');
     const turns = c.turns.slice(0, before ? i : i + 1);
+    if (pid === CHATS) {
+      // its artifacts are kept with their versions: as they were then, whatever became of the copy (D198)
+      const { id } = conversations.branch(pid, c.id, turns, {
+        again: { cid: c.id, title: c.title, turn: c.turns[i]!.id, files: 'then' },
+        ...(c.private ? { private: true } : {}),
+        ...(c.forgetful ? { forgetful: true } : {}),
+      });
+      chats.fork(c.id, id, c.turns[turns.length]?.at);
+      return void res.json({ id });
+    }
     // an answer of before its files were noted: after the last one, they are still in the copy
     const here = turns.length === c.turns.length && c.run && !turns.at(-1)?.state ? await ai.stateOf(c.run) : null;
     const state = here ?? turns.findLast((t) => t.state)?.state;
@@ -2107,7 +2305,18 @@ export function createPlatform({
   const sending = new Set<string>();
   /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
   const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false) => {
-    const root = projectRoot(pid);
+    const chat = pid === CHATS;
+    // its own folder, with its artifacts (D198); it may do there what its closed tools can, and nothing asks for more
+    const root = chat ? chats.rootOf(cid) : projectRoot(pid);
+    if (chat)
+      body = {
+        ...body,
+        permission: undefined,
+        plan: undefined,
+        approve: undefined,
+        merge: undefined,
+        ultracode: undefined,
+      };
     // a plan first (D189): nothing can be changed, whatever is allowed otherwise
     const planning = body?.plan === true;
     if (planning) body = { ...body, permission: 'read', approve: undefined };
@@ -2123,7 +2332,7 @@ export function createPlatform({
     // one off; the model, effort and skill are checked (D115)
     const allowed = effectiveFor(home.read(), entry(pid));
     const web = allowed.web && body?.web !== false;
-    const commands = allowed.commands && body?.commands !== false;
+    const commands = !chat && allowed.commands && body?.commands !== false;
     const choice = checkedChoice(cli as CliName, body?.model, body?.effort, harnessEnv(), {
       speed: body?.speed,
       permission: body?.permission,
@@ -2310,14 +2519,24 @@ export function createPlatform({
         const now = conversations.get(pid, cid);
         // Codex reads the project's own file; so does Claude Code when CLAUDE.md sends it there (D197)
         const everyone = step.cli === 'claude' && !onPull(now) ? toldToClaude(root) : '';
-        const context = memory.contextFor(pid, everyone) + contextOf(now);
+        // a chat has its own memory, off in a private one and where the person said so (D198)
+        const remembers = chat && !now.private && !now.forgetful;
+        const notes = chat
+          ? {
+              all: chats.memory.contextFor(remembers),
+              since: (k: KnownMemory) => chats.memory.newsFor(remembers, k),
+              known: chats.memory.known(remembers),
+            }
+          : {
+              all: memory.contextFor(pid, everyone),
+              since: (k: KnownMemory) => memory.newsFor(pid, k, everyone),
+              known: memory.known(pid, everyone),
+            };
+        const context = notes.all + contextOf(now);
         const prior = now.sessions?.[step.cli];
         // compacted by its CLI: the person's instructions and the memory go again, like the rules
-        const news = prior
-          ? (prior.rules ? memory.newsFor(pid, prior, everyone) : memory.contextFor(pid, everyone)) +
-            newsFor(now.turns, prior.told)
-          : '';
-        const told = { ...memory.known(pid, everyone), told: toldOf(now.turns) };
+        const news = prior ? (prior.rules ? notes.since(prior) : notes.all) + newsFor(now.turns, prior.told) : '';
+        const told = { ...notes.known, told: toldOf(now.turns) };
         // the last files sent or made before this request, so either AI can open what the other was given or made (D175)
         const shared = filesOf(now.turns.filter((t) => t.outcome !== 'working'))
           .slice(-MAX_SHARED)
@@ -2347,24 +2566,38 @@ export function createPlatform({
           log(l);
         };
         try {
-          const r = await ai.run(root, step.cli, (planning ? PLAN_RULE : '') + (step.note ?? '') + step.prompt, tee, {
+          // Codex opens no file in a chat: their text goes in the message
+          const texts = chat && step.cli === 'codex' ? chats.inline(cid, [...(step.files ?? []), ...shared]) : '';
+          const asked = (planning ? PLAN_RULE : '') + texts + (step.note ?? '') + step.prompt;
+          const r = await ai.run(root, step.cli, asked, tee, {
+            ...(chat
+              ? {
+                  chat: {
+                    rules: chats.rules(step.cli, { memory: remembers, past: remembers }),
+                    private: now.private === true,
+                    ...(remembers ? { past: { url: `http://127.0.0.1:${port}`, token, conversation: cid } } : {}),
+                  },
+                }
+              : {}),
             web,
             context,
             rules: HANDOFF_RULE + NEXT_RULE + (tree !== undefined ? pullRule(now.pull!, tree) : ''),
             foreign: onPull(now),
             start: n === 0 ? start : undefined,
-            session: {
-              resume: prior,
-              news,
-              keep: (s) => note((c) => void (c.sessions = { ...c.sessions, [step.cli]: { ...s, ...told } })),
-            },
+            session: now.private
+              ? undefined
+              : {
+                  resume: prior,
+                  news,
+                  keep: (s) => note((c) => void (c.sessions = { ...c.sessions, [step.cli]: { ...s, ...told } })),
+                },
             continue: runFrom,
             ...choiceOf(step.cli),
             skill: n === 0 ? skill : undefined,
             connectors: conns,
             account,
             commands,
-            browser: { url: `http://127.0.0.1:${port}`, token, projectId: pid, conversation: cid },
+            browser: chat ? undefined : { url: `http://127.0.0.1:${port}`, token, projectId: pid, conversation: cid },
             asking: () => bridge.asking(pid, cid),
             live: log.live,
             // the outputs too long for the conversation, whole, beside it (D195)
@@ -2385,7 +2618,7 @@ export function createPlatform({
             exclude: allowed.exclude,
             setup: allowed.setupCommand || undefined,
             checks: allowed.checkCommand || undefined,
-            dev: entry(pid).kind === 'scratch' ? devOf(allowed) : null,
+            dev: !chat && entry(pid).kind === 'scratch' ? devOf(allowed) : null,
             // its variables and the commands Claude Code may run (D136)
             vars: vars.values(pid),
             allowedCommands: allowed.allowedCommands,
@@ -2405,18 +2638,30 @@ export function createPlatform({
           const split = conversations.split(lines);
           // images the AI generated: kept by the Atelier, shown in the turn, saved only when asked (D116)
           const images = lines.filter((l) => l.startsWith('image ')).map((l) => uploads.keep(pid, l.slice(6)));
+          if (chat) {
+            const artifacts = chats.keep(cid, turn.id, r.changes, ai.copyOf(r.run));
+            const { kept, gone: forgot } = remembers ? chats.memory.learn(split.memory ?? []) : { kept: [], gone: [] };
+            Object.assign(split, { memory: kept.length ? kept : undefined, proposed: undefined });
+            record((c) => {
+              const t = c.turns.find((x) => x.id === turn.id);
+              if (t) Object.assign(t, { artifacts, ...(forgot.length ? { forgot } : {}) });
+              const own = c.sessions?.[step.cli];
+              // it knows what it just saved
+              if (own) own.notes = chats.memory.known(remembers).notes;
+            });
+          }
           record((c) => {
             const t = c.turns.find((x) => x.id === turn.id);
             if (t)
               Object.assign(t, split, {
                 files: r.changes.map(({ path: p, kind }) => ({ path: p, kind })),
-                outcome: 'pending',
+                outcome: chat ? 'answered' : 'pending',
                 ...(images.length ? { images } : {}),
               });
             // approving it is what comes next
             if (t?.plan) delete t.next;
             // what it chose to remember, kept for every later request (D115)
-            for (const text of t?.memory ?? []) {
+            for (const text of chat ? [] : (t?.memory ?? [])) {
               const saved = memory.add(pid, text, 'ai');
               const own = c.sessions?.[step.cli];
               // it knows what it just saved
@@ -2460,7 +2705,10 @@ export function createPlatform({
           bridge.drop(pid, cid);
           // a run that stops or fails keeps what it did (D129): its copy, with this turn's changes, waits for review
           const kept = [live.runId, runFrom].find((id) => id && ai.changesOf(id)) ?? null;
-          const keptChanges = kept ? (ai.changesOf(kept) ?? []) : [];
+          const all = kept ? (ai.changesOf(kept) ?? []) : [];
+          // a chat keeps what was written as artifacts, whatever stopped it: nothing waits (D198)
+          const artifacts = chat && kept ? chats.keep(cid, turn.id, all, ai.copyOf(kept)) : [];
+          const keptChanges = chat ? [] : all;
           const limit = e instanceof AiError && e.code === 'ai_limit' ? (e.details as LimitHit) : null;
           record((c) => {
             const t = c.turns.find((x) => x.id === turn.id);
@@ -2493,6 +2741,8 @@ export function createPlatform({
                   e instanceof AiError && (e.code === 'ai_stopped' || e.code === 'ai_stalled') ? 'stopped' : 'failed',
                 files: keptChanges.map(({ path: p, kind }) => ({ path: p, kind })),
                 ...(keptChanges.length ? { kept: true } : {}),
+                ...(artifacts.length ? { artifacts } : {}),
+                ...(chat ? { memory: undefined } : {}),
                 ...(limit ? { limit: true } : {}),
               });
             // a session that failed may fail again: the next turn starts a new one, with the text (D141). One
@@ -3663,6 +3913,7 @@ export function createPlatform({
       err instanceof FileError ||
       err instanceof ConversationError ||
       err instanceof MemoryError ||
+      err instanceof ChatError ||
       err instanceof ConnectorError ||
       err instanceof TerminalError ||
       err instanceof BridgeError ||

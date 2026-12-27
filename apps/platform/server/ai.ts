@@ -172,6 +172,15 @@ export const withSkill = (cli: CliName, skill: string | undefined, prompt: strin
  */
 type Account = { use: string[]; others: string[]; off?: string[] };
 
+/** What a chat gives its AI beyond its message (D198). */
+export type ChatRun = {
+  rules: string;
+  /** Nothing of it is kept by the CLI. */
+  private: boolean;
+  /** The way to the person's other chats, when it may look there. */
+  past?: { url: string; token: string; conversation: string };
+};
+
 /** Images Codex generated during a run, in its own folder: shown in the conversation, saved only when asked (D116). */
 function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
   const dir = codexImagesDir(env);
@@ -301,6 +310,16 @@ function browserConnector(
     enabled: true,
     // a little over the time the person has to answer
     waits: WAIT_PERSON / 1000 + 60,
+  };
+}
+
+/** The past-chats server (D198), as a connector. */
+function pastConnector(p: NonNullable<ChatRun['past']>): Connector {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const script = ['chats-mcp.js', 'chats-mcp.ts'].map((f) => path.join(here, f)).find((f) => fs.existsSync(f))!;
+  return {
+    ...{ name: 'past-chats', kind: 'stdio', command: 'node', args: [script], enabled: true },
+    env: { FK_URL: p.url, FK_TOKEN: p.token, FK_CONVERSATION: p.conversation },
   };
 }
 
@@ -1537,6 +1556,85 @@ export function createAi(
     return ['--settings', file];
   }
 
+  /**
+   * The arguments of a chat (D198): a closed set of tools, so neither AI reaches the person's files. Claude Code reads
+   * and writes in its folder only, as it does by itself with no wider permission, and has no commands. Codex's sandbox
+   * lets its commands read any file, and refuses a stricter rule on Windows: it has no commands, writes with its
+   * patches, not even in the temporary folder, and is given in its message what it cannot open.
+   */
+  function chatArgs(
+    cli: CliName,
+    copy: string,
+    web: boolean,
+    choice: Choice,
+    mcp: { claude?: ReturnType<typeof claudeMcp>; codex?: ReturnType<typeof codexMcp> },
+    images: string[],
+    skill: boolean,
+    account: Account,
+    session: { resume?: string } | null,
+  ): string[] {
+    const prefix = (name: string) => `mcp__claude_ai_${name.replace(/[^A-Za-z0-9]+/g, '_')}`;
+    const useAccount = account.use.length > 0;
+    const servers = mcp.claude?.allowed ?? [];
+    const onDemand = useAccount || servers.some((n) => n !== 'mcp__past-chats');
+    const webTools = web ? ['WebSearch', 'WebFetch'] : [];
+    const allowed = [...webTools, ...servers, ...account.use.map(prefix)];
+    const off = (names: string[]) => names.flatMap((n) => ['-c', `features.${n}=false`]);
+    return cli === 'claude'
+      ? [
+          '-p',
+          ...['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
+          '--include-partial-messages',
+          ...['--permission-mode', 'acceptEdits'],
+          ...claudeSettings(
+            { ...choice, ultracode: undefined },
+            useAccount ? [...account.others.map((n) => `claude.ai ${n}`), ...(account.off ?? [])] : [],
+          ),
+          '--tools',
+          [
+            ...['Read', 'Edit', 'Write', 'Glob', 'Grep', 'TodoWrite'],
+            ...webTools,
+            ...(skill ? ['Skill'] : []),
+            ...(onDemand ? ['ToolSearch'] : []),
+          ].join(','),
+          ...['--setting-sources', skill ? 'user' : ''],
+          // never Read, Edit or Write here: allowed by name, they would be allowed everywhere
+          ...(allowed.length ? ['--allowedTools', allowed.join(',')] : []),
+          '--disallowedTools',
+          ['Bash', 'Task', ...(web ? [] : ['WebFetch', 'WebSearch']), ...account.others.map(prefix)].join(','),
+          ...(choice.model ? ['--model', choice.model] : []),
+          ...(choice.effort ? ['--effort', choice.effort] : []),
+          ...(mcp.claude?.args.length
+            ? mcp.claude.args.filter((a) => !(useAccount && a === '--strict-mcp-config'))
+            : useAccount
+              ? []
+              : ['--strict-mcp-config']),
+          ...(session ? [] : ['--no-session-persistence']),
+          ...(session?.resume ? ['--resume', session.resume] : []),
+        ]
+      : [
+          ...(web ? ['--search'] : []),
+          ...['exec', '--json'],
+          ...(choice.model ? ['-m', choice.model] : []),
+          ...(choice.effort ? ['-c', `model_reasoning_effort=${choice.effort}`] : []),
+          ...(choice.speed === 'fast' ? ['-c', 'service_tier=priority'] : []),
+          ...off(['shell_tool', 'unified_exec', 'apps', 'plugins', 'hooks', 'multi_agent']),
+          ...off(['browser_use', 'computer_use', 'in_app_browser']),
+          ...['-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true'],
+          ...['-c', 'sandbox_workspace_write.exclude_slash_tmp=true'],
+          ...(mcp.codex?.args ?? []),
+          ...images.flatMap((i) => ['-i', i]),
+          // always: the person's own setup could give the commands back
+          '--ignore-user-config',
+          ...(session ? [] : ['--ephemeral']),
+          ...['-c', 'approval_policy=never'],
+          ...(process.platform === 'win32' ? ['-c', 'windows.sandbox=unelevated'] : []),
+          ...['--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', copy],
+          ...(session?.resume ? ['resume', session.resume] : []),
+          '-',
+        ];
+  }
+
   /** The CLI's arguments. The web stays off unless the request asks for it, and then only search and fetch (D104). */
   function argsFor(
     cli: CliName,
@@ -1969,6 +2067,8 @@ export function createAi(
         web?: boolean;
         /** The conversation so far, written before the request (D105). */
         context?: string;
+        /** A chat, with no project (D198): its own rules and a closed set of tools. */
+        chat?: ChatRun;
         /** Rules of the conversation's own, given with the project's (how the two AIs work together, D116). */
         rules?: string;
         /**
@@ -2091,13 +2191,17 @@ export function createAi(
         const attached = attachFiles(run.copy, opts.files ?? []);
         const shared = shareFiles(run.copy, opts.shared ?? []);
         if (opts.merge) putMerge(run.copy, opts.merge);
-        const conns = [...(opts.connectors ?? []), ...(opts.browser ? [browserConnector(opts.browser, cli)] : [])];
+        const conns = [
+          ...(opts.connectors ?? []),
+          ...(opts.browser ? [browserConnector(opts.browser, cli)] : []),
+          ...(opts.chat?.past ? [pastConnector(opts.chat.past)] : []),
+        ];
         mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
         if (opts.setup && (!carried || run.setupFailed || run.bare)) await setUp(run, opts.setup, log, opts.vars);
         const commands = opts.commands === true;
         const rules =
-          rulesFor(commands, template) +
+          (opts.chat?.rules ?? rulesFor(commands, template)) +
           (opts.browser ? (template ? BROWSER_RULE : BROWSER_RULE_SCRATCH + (opts.dev ? devRule(opts.dev) : '')) : '') +
           (opts.checks ? checksRule(opts.checks, commands) : '') +
           (cli === 'codex' && commands && opts.browser && opts.permission !== 'full' && opts.permission !== 'read'
@@ -2139,28 +2243,37 @@ export function createAi(
             });
         const attempt = (resumed?: SessionState) =>
           new Promise<void>((resolve, reject) => {
+            const picked = {
+              model: opts.model,
+              effort: opts.effort,
+              speed: opts.speed,
+              permission: opts.permission,
+              ultracode: opts.ultracode,
+            };
+            const account = cli === 'claude' ? opts.account : undefined;
+            const kept = opts.session ? { resume: resumed?.id } : null;
             const child = start(
               exec,
-              argsFor(
-                cli,
-                run.copy,
-                opts.web === true,
-                {
-                  model: opts.model,
-                  effort: opts.effort,
-                  speed: opts.speed,
-                  permission: opts.permission,
-                  ultracode: opts.ultracode,
-                },
-                mcp,
-                opts.commands === true,
-                attached.images,
-                !!opts.skill,
-                cli === 'claude' ? opts.account : undefined,
-                cli === 'claude' ? opts.allowedCommands : undefined,
-                opts.session ? { resume: resumed?.id } : null,
-                opts.foreign,
-              ),
+              opts.chat
+                ? chatArgs(
+                    ...([cli, run.copy, opts.web === true, picked, mcp, attached.images, !!opts.skill] as const),
+                    account ?? { use: [], others: [] },
+                    kept,
+                  )
+                : argsFor(
+                    cli,
+                    run.copy,
+                    opts.web === true,
+                    picked,
+                    mcp,
+                    opts.commands === true,
+                    attached.images,
+                    !!opts.skill,
+                    account,
+                    cli === 'claude' ? opts.allowedCommands : undefined,
+                    kept,
+                    opts.foreign,
+                  ),
               run.copy,
               { ...opts.vars, ...mcp.codex?.env },
             );

@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { chat, isChat } from './chat.mjs';
 import { review } from './review.mjs';
 
 // top-level switches (--search) come before the command, as with the real one
@@ -99,6 +100,17 @@ if (args[0] === '--version') {
             .join(' ')}`,
         },
       });
+    // a chat, with no project (D198)
+    if (isChat(history)) {
+      const { written, said } = await chat(prompt, args, cwd);
+      if (written.length)
+        say({
+          type: 'item.completed',
+          item: { type: 'file_change', changes: written.map((p) => ({ path: p, kind: 'add' })) },
+        });
+      for (const text of said) say({ type: 'item.completed', item: { type: 'agent_message', text } });
+      return finish();
+    }
     // a project from scratch (D126): neutral rules; it writes one file of its own
     if (!fs.existsSync(path.join(cwd, 'core', 'manifest.json'))) {
       if (!history.includes('You are working on the project in this folder')) process.exit(3);

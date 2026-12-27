@@ -18,8 +18,12 @@ import type { From } from './github-start.js';
 import type { Audit } from './audit.js';
 import type { Watch, WatchNote } from './pull-watch.js';
 
-/** 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127). */
-export type TurnOutcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
+/**
+ * 'imported': done outside Sinopis, in a Claude Code or Codex session brought in (D127), or in a chat; 'answered': an
+ * answer of a chat, where nothing waits to be applied (D198).
+ */
+export type TurnOutcome =
+  'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported' | 'answered';
 
 export type Turn = {
   id: string;
@@ -43,6 +47,10 @@ export type Turn = {
   /** What the AI saved to memory in this turn (D115), and what it would keep for every project (D197). */
   memory?: string[];
   proposed?: string[];
+  /** In a chat (D198): what it forgot, the versions it made of the artifacts, and what it would need a project for. */
+  forgot?: string[];
+  artifacts?: { id: string; n: number }[];
+  needs?: string;
   /** The choice it ended with (D180), shown while it is the last turn. */
   next?: Next;
   /** Images it generated, kept by the Atelier until saved (D116). */
@@ -148,6 +156,12 @@ export type Conversation = {
   archived?: string;
   /** Its waiting changes read by another AI (D189), until they are applied or discarded. */
   audit?: Audit;
+  /** A chat (D198) that is not kept: in no list, search or memory, and gone when the person leaves it. */
+  private?: boolean;
+  /** A chat that neither uses nor fills the memory. */
+  forgetful?: boolean;
+  /** The chat it carries on, in a project. */
+  chat?: { cid: string; title: string };
   /** Files of its copy the person changed themselves (D188), which its AI has not been told of yet. */
   edited?: string[];
 };
@@ -233,6 +247,7 @@ function fate(t: Turn): string {
     return `sent to pull request ${t.sent}, whose branch your folder holds: ${(t.applied ?? []).join(', ')}${left.length ? `; discarded by the person, not there: ${left.join(', ')}` : ''}`;
   }
   if (t.outcome === 'applied') return t.applied ? written() : 'applied to the project';
+  if (t.outcome === 'answered') return 'in your folder';
   if (t.outcome === 'discarded') return 'discarded by the person, not in the project';
   if (t.outcome === 'pending') return 'on the working copy you are in now, not applied yet';
   if (t.outcome === 'imported')
@@ -468,7 +483,7 @@ export function createConversations(homeDir: string) {
       return write(projectId, c);
     },
 
-    create(projectId: string, title = ''): Conversation {
+    create(projectId: string, title = '', more: Partial<Conversation> = {}): Conversation {
       const at = now();
       return write(projectId, {
         id: crypto.randomBytes(6).toString('hex'),
@@ -477,6 +492,7 @@ export function createConversations(homeDir: string) {
         updatedAt: at,
         turns: [],
         run: null,
+        ...more,
       });
     },
 
@@ -623,6 +639,7 @@ export function createConversations(homeDir: string) {
       usage?: Turn['usage'];
       memory?: string[];
       proposed?: string[];
+      needs?: string;
       next?: Next;
       todos?: Turn['todos'];
       tools?: Turn['tools'];
@@ -632,6 +649,7 @@ export function createConversations(homeDir: string) {
       const actions: string[] = [];
       const memory: string[] = [];
       const proposed: string[] = [];
+      let needs: string | undefined;
       let next: Next | undefined;
       let usage: Turn['usage'];
       let context: number | undefined;
@@ -679,8 +697,9 @@ export function createConversations(homeDir: string) {
         // and so is the choice it ends with; one said before more work is no longer the question
         const asked = nextIn(rest);
         next = asked.next;
-        if (!asked.rest) continue;
-        const l = asked.rest;
+        // what a chat would need a project for (D198)
+        const l = asked.rest.replace(NEEDS, (_, why: string) => ((needs = why.trim().slice(0, 300)), '')).trim();
+        if (!l) continue;
         if (TOOL.test(l) || l.startsWith('$ ')) actions.push(l);
         else said.push(l);
       }
@@ -691,6 +710,7 @@ export function createConversations(homeDir: string) {
         ...(usage ? { usage: { ...usage, ...(context !== undefined ? { context } : {}) } } : {}),
         ...(memory.length ? { memory } : {}),
         ...(proposed.length ? { proposed } : {}),
+        ...(needs ? { needs } : {}),
         ...(next ? { next } : {}),
         ...(todos ? { todos } : {}),
         ...(tools.length ? { tools: tools.slice(-20) } : {}),
@@ -700,6 +720,9 @@ export function createConversations(homeDir: string) {
   };
 }
 export type Conversations = ReturnType<typeof createConversations>;
+
+/** The line of a chat's answer that asks for a project (D198). */
+const NEEDS = /^[ \t>*_`-]*NEEDS PROJECT[*_`]*:[*_`\s]*(.+?)[*_`]*$/m;
 
 /** A tool line of the activity (ai.ts): Claude Code's "<Tool> <arg>", Codex's "<kind> <path>". */
 export const TOOL =

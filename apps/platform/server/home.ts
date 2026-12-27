@@ -39,6 +39,8 @@ export type HomeData = {
   setupDone?: string;
   /** Forge's own settings, for all projects (D134). */
   forge?: ForgeGlobal;
+  /** What Chat starts with (D198): its AI, models and connectors, as a project's. */
+  chats?: ForgeProject;
   /** The speech model in use and the language spoken (D193). */
   speech?: SpeechSettings;
 };
