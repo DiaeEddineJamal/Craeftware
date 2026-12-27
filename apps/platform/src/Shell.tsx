@@ -1,12 +1,14 @@
 /*
  * The frame around every screen (D96): beUI's animated sidebar with the logo and its collapse toggle
- * at the top (Linear), Usage and Settings at the bottom. Between them, one of the platform's two places,
- * picked with the switch under the logo (D177): the projects, or Sinopis's conversations. Each screen draws its own PageHeader; there is no empty top bar.
+ * at the top (Linear), Usage and Settings at the bottom. Between them, one of the platform's three places,
+ * picked with the switch under the logo (D177, D198): Studio's projects, Sinopis's chats, or its code. Each screen draws its own PageHeader; there is no empty top bar.
  */
 import {
   ArrowsClockwise,
   ChatCircle,
+  ChatsCircle,
   Code,
+  CodeSimple,
   Desktop,
   ChartLine,
   GearSix,
@@ -24,13 +26,14 @@ import {
   Plug,
   Moon,
   Plus,
+  Shapes,
   SidebarSimple,
   SlidersHorizontal,
   SquaresFour,
   Sun,
   Translate,
 } from '@phosphor-icons/react';
-import { useCallback, useEffect, useState, type ReactNode, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode, type CSSProperties } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import {
@@ -68,6 +71,7 @@ import { VoiceSettings } from '@/speech/Voice';
 import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { SinopisNav } from './workspace/Atelier';
+import { ChatNav } from './workspace/Chat';
 import { hitPath, useMessageSearch } from './workspace/Search';
 import { ConnectorsSettings } from './workspace/Connectors';
 import { ForgeSettings } from './workspace/ForgeSettings';
@@ -88,6 +92,8 @@ const SECTIONS = [
 
 /** Whether Sinopis's conversations were folded away last time (D108). */
 const LIST_KEY = 'fk-platform-ai-list';
+/** And Chat's (D198). */
+const CHATS_KEY = 'fk-platform-chat-list';
 
 /** A sidebar entry: a real link (new tab works) that routes inside the app on a plain click. */
 function NavButton({
@@ -106,8 +112,8 @@ function NavButton({
   return <AnimatedSidebarMenuButton href={href} navigate={() => navigate(to)} {...rest} />;
 }
 
-/** The sidebar's top row: the product and the toggle; folded, only the toggle. */
-function SidebarTop() {
+/** The sidebar's top row: whose place this is (FrescoKit, or Sinopis for Chat and Code) and the toggle; folded, only it. */
+function SidebarTop({ here }: { here: Place }) {
   const { t } = useI18n();
   const { state } = useAnimatedSidebar();
   const folded = state === 'collapsed';
@@ -115,11 +121,15 @@ function SidebarTop() {
     <div className="flex h-9 items-center gap-1">
       {folded ? null : (
         <Link
-          to="/"
+          to={START[here]}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Logo className="size-4 shrink-0" />
-          <span className="truncate">{t('app_name')}</span>
+          {here === 'studio' ? (
+            <Logo className="size-4 shrink-0" />
+          ) : (
+            <IntersectThree aria-hidden weight="fill" className="size-4 shrink-0 text-primary-ink" />
+          )}
+          <span className="truncate">{t(here === 'studio' ? 'app_name' : 'ai_page_title')}</span>
         </Link>
       )}
       <AnimatedSidebarTrigger
@@ -132,25 +142,43 @@ function SidebarTop() {
   );
 }
 
+type Place = 'studio' | 'chat' | 'code';
+/** Which of the three places an address is in (D198); Sinopis is the last two. */
+const placeOf = (pathname: string): Place =>
+  /^\/chat(?:\/|$)/.test(pathname) ? 'chat' : /^\/atelier(?:\/|$)/.test(pathname) ? 'code' : 'studio';
+const PLACES = [
+  ['studio', 'nav_studio', SquaresFour],
+  ['chat', 'nav_chat', ChatsCircle],
+  ['code', 'nav_code', CodeSimple],
+] as const;
+/** Where each place starts. */
+const START = { studio: '/', chat: '/chat', code: '/atelier' };
 /**
- * Between the platform's two places (D177), each going back to where it was left. Folded, two entries of
- * the rail.
+ * The narrowest the sidebar gets: its margins and the switch's three words, whole in every language (D198). They
+ * take 191 px in Arabic, the widest; a longer word one day needs more, and its test says so.
  */
-function PlaceSwitch({ inSinopis, projects, sinopis }: { inSinopis: boolean; projects: string; sinopis: string }) {
+export const SIDEBAR_MIN = 216;
+
+/**
+ * Between the platform's three places (D177, D198), each going back to where it was left; from a place, its own
+ * entry goes to its start. A line sets Studio apart from Sinopis's two. Folded, three entries of the rail.
+ */
+function PlaceSwitch({ here, left }: { here: Place; left: Record<Place, string> }) {
   const { t } = useI18n();
   const { state, isMobile, setOpenMobile } = useAnimatedSidebar();
-  const places = [
-    { to: projects, on: !inSinopis, label: t('nav_clients'), Icon: SquaresFour },
-    { to: sinopis, on: inSinopis, label: t('ai_page_title'), Icon: IntersectThree },
-  ];
+  const to = (place: Place) => (place === here ? START[place] : left[place]);
   if (state === 'collapsed' && !isMobile)
     return (
       <nav aria-label={t('nav_places')}>
         <AnimatedSidebarMenu>
-          {places.map(({ to, on, label, Icon }) => (
-            <AnimatedSidebarMenuItem key={label}>
-              <NavButton to={to} isActive={on} icon={<Icon weight={on ? 'fill' : 'regular'} />}>
-                {label}
+          {PLACES.map(([place, label, Icon]) => (
+            <AnimatedSidebarMenuItem key={place}>
+              <NavButton
+                to={to(place)}
+                isActive={place === here}
+                icon={<Icon weight={place === here ? 'fill' : 'regular'} />}
+              >
+                {t(label)}
               </NavButton>
             </AnimatedSidebarMenuItem>
           ))}
@@ -158,21 +186,23 @@ function PlaceSwitch({ inSinopis, projects, sinopis }: { inSinopis: boolean; pro
       </nav>
     );
   return (
-    <nav aria-label={t('nav_places')} className="mb-1 grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
-      {places.map(({ to, on, label, Icon }) => (
-        <Link
-          key={label}
-          to={to}
-          aria-current={on ? 'true' : undefined}
-          onClick={() => isMobile && setOpenMobile(false)}
-          className={cn(
-            'flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-            on && 'bg-background text-foreground shadow-sm',
-          )}
-        >
-          <Icon aria-hidden weight={on ? 'fill' : 'regular'} className="size-4 shrink-0" />
-          <span className="truncate">{label}</span>
-        </Link>
+    <nav aria-label={t('nav_places')} className="mb-1 flex items-center rounded-lg bg-muted p-0.5">
+      {PLACES.map(([place, label]) => (
+        <Fragment key={place}>
+          <Link
+            to={to(place)}
+            aria-current={place === here ? 'true' : undefined}
+            onClick={() => isMobile && setOpenMobile(false)}
+            // never cut short: each word keeps its room, and the sidebar stops before they meet
+            className={cn(
+              'flex h-7 flex-auto shrink-0 items-center justify-center rounded-md px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              place === here && 'bg-background text-foreground shadow-sm',
+            )}
+          >
+            {t(label)}
+          </Link>
+          {place === 'studio' ? <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border-strong" /> : null}
+        </Fragment>
       ))}
     </nav>
   );
@@ -203,18 +233,18 @@ export function Shell() {
   const { mode, setMode } = useTheme();
   const { pathname, search } = useLocation();
   // where each place was left, for the switch to go back to (D177)
-  const inSinopis = pathname === '/atelier' || pathname.startsWith('/atelier/');
-  const [left, setLeft] = useState({ projects: '/', sinopis: '/atelier' });
-  const here = inSinopis ? 'sinopis' : 'projects';
+  const here = placeOf(pathname);
+  const [left, setLeft] = useState<Record<Place, string>>(START);
   // a form being filled or a setup is not a place to go back to
-  const at = here === 'projects' && !/^\/(projects\/|$)/.test(pathname) ? '/' : pathname + search;
+  const at = here === 'studio' && !/^\/(projects\/|$)/.test(pathname) ? '/' : pathname + search;
   if (left[here] !== at) setLeft({ ...left, [here]: at });
-  // open or folded, each place its own; Sinopis's is kept for next time (D108)
-  const [open, setOpen] = useState(() => ({
-    projects: true,
-    sinopis: localStorage.getItem(LIST_KEY) !== 'closed',
+  // open or folded, each place its own; Sinopis's are kept for next time (D108)
+  const [open, setOpen] = useState<Record<Place, boolean>>(() => ({
+    studio: true,
+    chat: localStorage.getItem(CHATS_KEY) !== 'closed',
+    code: localStorage.getItem(LIST_KEY) !== 'closed',
   }));
-  const [, , projectId, cid] = inSinopis ? pathname.split('/') : [];
+  const [, , projectId, cid] = here === 'code' ? pathname.split('/') : [];
   const projectSection = new URLSearchParams(search).get('tab');
   const navigate = useNavigate();
   const session = useSession();
@@ -222,8 +252,8 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   // Ctrl+K looks in the conversations' messages too (D155)
   const [typed, setTyped] = useState('');
-  const { words, hits } = useMessageSearch(palette ? typed : '');
-  const sidebar = useStoredWidth('fk-platform-sidebar-width', 240, 200, 360);
+  const { words, hits } = useMessageSearch(palette ? typed : '', 'all');
+  const sidebar = useStoredWidth('fk-platform-sidebar-width', 240, SIDEBAR_MIN, 360);
   const [settings, setSettings] = useState(false);
   const [usage, setUsage] = useState(false);
   const [section, setSection] = useState('general');
@@ -270,7 +300,9 @@ export function Shell() {
   const go = t('palette_go');
   const actions = t('palette_actions');
   const items: CommandItem[] = [
-    { id: 'go:clients', label: t('nav_clients'), group: go, icon: SquaresFour, onSelect: () => navigate('/') },
+    { id: 'go:clients', label: t('nav_studio'), group: go, icon: SquaresFour, onSelect: () => navigate('/') },
+    { id: 'go:chat', label: t('chat_new'), group: go, icon: ChatsCircle, onSelect: () => navigate('/chat') },
+    { id: 'go:artifacts', label: t('art_title'), group: go, icon: Shapes, onSelect: () => navigate('/chat/artifacts') },
     ...found.map((p) => ({
       id: `project:${p.id}`,
       label: p.name,
@@ -365,27 +397,26 @@ export function Shell() {
       open={open[here]}
       onOpenChange={(o) => {
         setOpen((all) => ({ ...all, [here]: o }));
-        if (here === 'sinopis') localStorage.setItem(LIST_KEY, o ? 'open' : 'closed');
+        if (here !== 'studio') localStorage.setItem(here === 'chat' ? CHATS_KEY : LIST_KEY, o ? 'open' : 'closed');
       }}
       style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}
     >
       <AnimatedSidebar collapsible="icon" ariaLabel={t('app_name')}>
         <AnimatedSidebarHeader>
-          <SidebarTop />
-          <PlaceSwitch
-            inSinopis={inSinopis}
-            // from a place, its own entry goes to its start
-            projects={inSinopis ? left.projects : '/'}
-            sinopis={inSinopis ? pathname : left.sinopis}
-          />
+          <SidebarTop here={here} />
+          <PlaceSwitch here={here} left={left} />
         </AnimatedSidebarHeader>
-        {inSinopis ? (
+        {here !== 'studio' ? (
           // Chat App's sounds are Sinopis's only (D131)
           <SoundProvider enabled>
-            <SinopisNav projectId={projectId} cid={cid} />
+            {here === 'chat' ? (
+              <ChatNav pathname={pathname} cid={/^\/chat\/([0-9a-f]{12})$/.exec(pathname)?.[1]} />
+            ) : (
+              <SinopisNav projectId={projectId} cid={cid} />
+            )}
           </SoundProvider>
         ) : (
-          <nav aria-label={t('nav_clients')} className="flex min-h-0 flex-1 flex-col">
+          <nav aria-label={t('nav_studio')} className="flex min-h-0 flex-1 flex-col">
             <AnimatedSidebarHeader className="pt-0">
               <AnimatedSidebarMenu>
                 <AnimatedSidebarMenuItem>

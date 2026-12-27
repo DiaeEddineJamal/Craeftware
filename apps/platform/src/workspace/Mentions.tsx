@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/api';
+import { CHATS } from './chats';
 
 /** An AI named in a message; `@claude.md` or `@codex/…` is a file. The server reads them the same way. */
 export const AI_MENTION = /(@(?:claude|codex)\b(?![./\\-]\w))/gi;
@@ -22,7 +23,8 @@ export function useMentions(
     queryKey: ['paths', projectId, typed],
     queryFn: () => api<string[]>(`/api/projects/${projectId}/atelier/paths?q=${encodeURIComponent(typed!)}`),
     // from the @ alone, so the project's files are listed by the time a name is typed
-    enabled: typed !== undefined,
+    // a chat has no project to name files of (D198)
+    enabled: typed !== undefined && projectId !== CHATS,
     staleTime: 10_000,
     placeholderData: (before) => before,
   });

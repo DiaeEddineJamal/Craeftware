@@ -1,10 +1,10 @@
-/* The platform's one sidebar (D177): it switches between the projects and Sinopis's conversations, goes back
+/* The platform's one sidebar (D177): it switches between Studio, Chat and Code (D198), goes back
  * to where each was left, and folds to a single rail. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from './App';
-import { Shell } from './Shell';
+import { Shell, SIDEBAR_MIN } from './Shell';
 
 const A = 'aaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbb';
@@ -50,7 +50,7 @@ function open(path: string) {
     </Providers>,
   );
 }
-const places = () => within(screen.getByRole('navigation', { name: 'Projects or Sinopis' }));
+const places = () => within(screen.getByRole('navigation', { name: 'Studio, Chat or Code' }));
 const where = () => screen.getByLabelText('where').textContent;
 
 describe('the sidebar', () => {
@@ -62,17 +62,17 @@ describe('the sidebar', () => {
     // a project from scratch says it opens in Sinopis
     expect(screen.getByRole('img', { name: 'Opens in Sinopis' })).toBeTruthy();
 
-    fireEvent.click(places().getByRole('link', { name: 'Sinopis' }));
+    fireEvent.click(places().getByRole('link', { name: 'Code' }));
     expect(where()).toBe('/atelier');
     expect(document.querySelectorAll('aside')).toHaveLength(1);
-    expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Studio' })).toBeNull();
     fireEvent.click(within(await screen.findByRole('treeitem', { name: /Alpha/ })).getByText('Alpha'));
     fireEvent.click(within(await screen.findByRole('treeitem', { name: /Hero idea/ })).getByText('Hero idea'));
     await waitFor(() => expect(where()).toBe(`/atelier/${A}/c1`));
 
-    fireEvent.click(places().getByRole('link', { name: 'Projects' }));
+    fireEvent.click(places().getByRole('link', { name: 'Studio' }));
     expect(where()).toBe(`/projects/${A}?tab=code`);
-    fireEvent.click(places().getByRole('link', { name: 'Sinopis' }));
+    fireEvent.click(places().getByRole('link', { name: 'Code' }));
     expect(where()).toBe(`/atelier/${A}/c1`);
   });
 
@@ -84,7 +84,31 @@ describe('the sidebar', () => {
     expect(side.dataset.state).toBe('collapsed');
     expect(localStorage.getItem('fk-platform-ai-list')).toBe('closed');
     expect(within(side).getByRole('link', { name: 'New conversation' })).toBeTruthy();
-    fireEvent.click(places().getByRole('link', { name: 'Projects' }));
+    fireEvent.click(places().getByRole('link', { name: 'Studio' }));
     expect(side.dataset.state).toBe('expanded');
+  });
+
+  it('has three places, whole words in every language, and Sinopis’s name in two of them', async () => {
+    for (const [locale, names] of [
+      ['en', ['Studio', 'Chat', 'Code']],
+      ['fr', ['Studio', 'Chat', 'Code']],
+      ['ar', ['الاستوديو', 'محادثة', 'برمجة']],
+    ] as const) {
+      localStorage.setItem('fk-platform-locale', locale);
+      open('/chat');
+      const nav = screen.getAllByRole('navigation')[0]!;
+      const links = within(nav).getAllByRole('link');
+      expect(links.map((l) => l.textContent)).toEqual(names);
+      expect(links[1]!.getAttribute('aria-current')).toBe('true');
+      for (const l of links) expect(l.className).toMatch(/shrink-0.*whitespace-nowrap/);
+      expect(document.querySelector('aside')!.textContent).toContain(locale === 'ar' ? 'سينوبيس' : 'Sinopis');
+      cleanup();
+    }
+    // a width kept from before is brought up to where the words are whole
+    localStorage.setItem('fk-platform-locale', 'en');
+    localStorage.setItem('fk-platform-sidebar-width', '200');
+    open('/');
+    const width = document.querySelector<HTMLElement>('[style*="--sidebar-width"]')!.style;
+    expect(width.getPropertyValue('--sidebar-width')).toBe(`${SIDEBAR_MIN}px`);
   });
 });

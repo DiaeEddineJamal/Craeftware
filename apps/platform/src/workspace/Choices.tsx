@@ -312,7 +312,8 @@ export function AgentMenu({
   onCli(cli: CliName): void;
   models: Partial<Record<CliName, ModelChoice[]>>;
   choices: ReturnType<typeof useAtelierChoice>;
-  permission: ReturnType<typeof useAtelierPermission>;
+  /** Not in a chat, whose tools are closed; neither is ultracode, which starts helpers (D198). */
+  permission?: ReturnType<typeof useAtelierPermission>;
   /** Under the reasoning: the usage and limits of the provider shown. */
   footer?: (cli: CliName) => React.ReactNode;
 }) {
@@ -389,7 +390,7 @@ export function AgentMenu({
     });
     if (shownTab !== cli) onCli(shownTab);
   };
-  const PermIcon = PERMISSION_ICONS[permission.permission];
+  const PermIcon = PERMISSION_ICONS[permission?.permission ?? 'edit'];
   return (
     <Popover
       open={open}
@@ -415,7 +416,7 @@ export function AgentMenu({
           {fastOn(cli) ? (
             <Lightning weight="fill" aria-label={t('ai_speed_fast')} className="size-3.5 text-primary" />
           ) : null}
-          {choice.ultracode ? (
+          {choice.ultracode && permission ? (
             <UsersThree weight="fill" aria-label={t('ai_ultracode')} className="size-3.5 text-primary" />
           ) : null}
           <CaretDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -576,26 +577,28 @@ export function AgentMenu({
               })}
             </div>
             {/* ultracode (D120): on top of the effort picked, never instead of it */}
-            <div className="mx-1.5 flex items-start justify-between gap-3 border-t px-2.5 py-2.5">
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-sm">
-                  <UsersThree aria-hidden className="size-3.5 text-muted-foreground" />
-                  {t('ai_ultracode')}
-                </p>
-                <p className="mt-0.5 text-xs text-pretty text-muted-foreground">
-                  {t(shownTab === 'claude' ? 'ai_ultracode_desc_claude' : 'ai_ultracode_desc_codex')}
-                </p>
+            {permission ? (
+              <div className="mx-1.5 flex items-start justify-between gap-3 border-t px-2.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-sm">
+                    <UsersThree aria-hidden className="size-3.5 text-muted-foreground" />
+                    {t('ai_ultracode')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-pretty text-muted-foreground">
+                    {t(shownTab === 'claude' ? 'ai_ultracode_desc_claude' : 'ai_ultracode_desc_codex')}
+                  </p>
+                </div>
+                <Switch
+                  checked={!!tabChoice.ultracode}
+                  onCheckedChange={(on) => choices.set(shownTab, { ...tabChoice, ultracode: on || undefined })}
+                  aria-label={t('ai_ultracode')}
+                  className="mt-0.5 shrink-0"
+                />
               </div>
-              <Switch
-                checked={!!tabChoice.ultracode}
-                onCheckedChange={(on) => choices.set(shownTab, { ...tabChoice, ultracode: on || undefined })}
-                aria-label={t('ai_ultracode')}
-                className="mt-0.5 shrink-0"
-              />
-            </div>
+            ) : null}
             {footer ? <div className="mt-auto border-t p-2.5">{footer(shownTab)}</div> : null}
           </div>
-          {permsOpen ? (
+          {permsOpen && permission ? (
             <PermissionsCard
               value={permission.permission}
               onChange={(p) => {
@@ -635,23 +638,25 @@ export function AgentMenu({
               );
             })}
           </div>
-          <button
-            type="button"
-            aria-expanded={permsOpen}
-            onClick={() => setPermsOpen((o) => !o)}
-            className={cn(
-              'flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors hover:bg-accent',
-              permsOpen && 'bg-accent',
-              permission.permission === 'full' && 'border-primary/40 text-primary',
-            )}
-          >
-            <PermIcon aria-hidden className="size-3.5" />
-            {t(`ai_perm_${permission.permission}` as MessageKey)}
-            <CaretUp
-              aria-hidden
-              className={cn('size-3 text-muted-foreground transition-transform', !permsOpen && 'rotate-180')}
-            />
-          </button>
+          {permission ? (
+            <button
+              type="button"
+              aria-expanded={permsOpen}
+              onClick={() => setPermsOpen((o) => !o)}
+              className={cn(
+                'flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors hover:bg-accent',
+                permsOpen && 'bg-accent',
+                permission.permission === 'full' && 'border-primary/40 text-primary',
+              )}
+            >
+              <PermIcon aria-hidden className="size-3.5" />
+              {t(`ai_perm_${permission.permission}` as MessageKey)}
+              <CaretUp
+                aria-hidden
+                className={cn('size-3 text-muted-foreground transition-transform', !permsOpen && 'rotate-180')}
+              />
+            </button>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>

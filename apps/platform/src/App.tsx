@@ -31,6 +31,9 @@ import { Onboarding } from '@/screens/Onboarding';
 import { Workspace } from '@/screens/Workspace';
 import { AiPage } from '@/workspace/AiHelper';
 import { AtelierHome } from '@/workspace/Atelier';
+import { ArtifactsPage } from './workspace/Artifacts';
+import { ChatPage } from './workspace/Chat';
+import { ChatMemoryPage } from './workspace/ChatMemory';
 import { Shell } from './Shell';
 
 export const newQueryClient = () =>
@@ -121,6 +124,11 @@ export const routes: RouteObject[] = [
           { path: 'projects/:id', element: <Workspace /> },
           // the Atelier, the AI harness, has its own place (D115); a conversation has its own address (D105)
           { path: 'atelier', element: <AtelierHome /> },
+          // Chat, with no project (D198)
+          { path: 'chat', element: <ChatPage /> },
+          { path: 'chat/artifacts', element: <ArtifactsPage /> },
+          { path: 'chat/memory', element: <ChatMemoryPage /> },
+          { path: 'chat/:cid', element: <ChatPage /> },
           { path: 'atelier/:id', element: <AiPage /> },
           { path: 'atelier/:id/:cid', element: <AiPage /> },
           // where Write with AI was (D103): the same conversation in the Atelier

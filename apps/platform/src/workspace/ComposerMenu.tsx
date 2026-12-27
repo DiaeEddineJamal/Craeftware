@@ -8,6 +8,7 @@
  */
 import {
   ArrowUpRight,
+  Brain,
   CaretRight,
   FolderSimple,
   ListChecks,
@@ -63,13 +64,17 @@ export function ComposerMenu({
   connectors,
   permission,
   plan,
+  memory,
 }: {
   onFiles(files: File[]): void;
   onSlash(): void;
   connectors: ReturnType<typeof useActiveConnectors>;
-  permission: ReturnType<typeof useAtelierPermission>;
+  /** Neither is in a chat, whose tools are closed (D198). */
+  permission?: ReturnType<typeof useAtelierPermission>;
   /** Whether the next request wants a plan first (D189). */
-  plan: { on: boolean; set(on: boolean): void };
+  plan?: { on: boolean; set(on: boolean): void };
+  /** Whether a chat that has not begun uses the memory (D198). */
+  memory?: { on: boolean; set(on: boolean): void };
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -109,7 +114,7 @@ export function ComposerMenu({
           },
         }
       : { saved: managed };
-  const PermIcon = PERMISSION_ICONS[permission.permission];
+  const PermIcon = permission ? PERMISSION_ICONS[permission.permission] : ShieldCheck;
 
   return (
     <>
@@ -216,35 +221,51 @@ export function ComposerMenu({
               </span>
               <CaretRight aria-hidden className="size-3 text-muted-foreground rtl:-scale-x-100" />
             </button>
-            <label className={cn(row, 'cursor-pointer')} onMouseEnter={() => setSide(null)}>
-              <ListChecks aria-hidden className="size-4 text-muted-foreground" />
-              {t('plan_first')}
-              <Switch
-                className="ms-auto"
-                checked={plan.on}
-                onCheckedChange={(on) => plan.set(on)}
-                aria-label={t('plan_first')}
-              />
-            </label>
-            <button
-              type="button"
-              aria-expanded={side === 'permission'}
-              className={cn(row, side === 'permission' && 'bg-accent')}
-              onMouseEnter={() => setSide('permission')}
-              onClick={() => setSide((s) => (s === 'permission' ? null : 'permission'))}
-            >
-              <ShieldCheck aria-hidden className="size-4 text-muted-foreground" />
-              {t('ai_permission_mode')}
-              <span
-                className={cn(
-                  'ms-auto truncate text-xs',
-                  permission.permission === 'full' ? 'text-primary' : 'text-foreground-subtle',
-                )}
+            {memory ? (
+              <label className={cn(row, 'cursor-pointer')} onMouseEnter={() => setSide(null)}>
+                <Brain aria-hidden className="size-4 text-muted-foreground" />
+                {t('chat_mem_here')}
+                <Switch
+                  className="ms-auto"
+                  checked={memory.on}
+                  onCheckedChange={(on) => memory.set(on)}
+                  aria-label={t('chat_mem_here')}
+                />
+              </label>
+            ) : null}
+            {plan ? (
+              <label className={cn(row, 'cursor-pointer')} onMouseEnter={() => setSide(null)}>
+                <ListChecks aria-hidden className="size-4 text-muted-foreground" />
+                {t('plan_first')}
+                <Switch
+                  className="ms-auto"
+                  checked={plan.on}
+                  onCheckedChange={(on) => plan.set(on)}
+                  aria-label={t('plan_first')}
+                />
+              </label>
+            ) : null}
+            {permission ? (
+              <button
+                type="button"
+                aria-expanded={side === 'permission'}
+                className={cn(row, side === 'permission' && 'bg-accent')}
+                onMouseEnter={() => setSide('permission')}
+                onClick={() => setSide((s) => (s === 'permission' ? null : 'permission'))}
               >
-                {t(`ai_perm_${permission.permission}` as MessageKey)}
-              </span>
-              <CaretRight aria-hidden className="size-3 text-muted-foreground rtl:-scale-x-100" />
-            </button>
+                <ShieldCheck aria-hidden className="size-4 text-muted-foreground" />
+                {t('ai_permission_mode')}
+                <span
+                  className={cn(
+                    'ms-auto truncate text-xs',
+                    permission.permission === 'full' ? 'text-primary' : 'text-foreground-subtle',
+                  )}
+                >
+                  {t(`ai_perm_${permission.permission}` as MessageKey)}
+                </span>
+                <CaretRight aria-hidden className="size-3 text-muted-foreground rtl:-scale-x-100" />
+              </button>
+            ) : null}
 
             {side === 'connectors' ? (
               <div className="absolute bottom-0 start-[calc(100%+0.75rem)] w-72 rounded-xl border bg-popover p-1.5 shadow-lg">
@@ -302,7 +323,7 @@ export function ComposerMenu({
               </div>
             ) : null}
 
-            {side === 'permission' ? (
+            {side === 'permission' && permission ? (
               <div
                 role="radiogroup"
                 aria-label={t('ai_permission_mode')}
@@ -345,7 +366,7 @@ export function ComposerMenu({
         </PopoverContent>
       </Popover>
       <ConnectorDialog shown={managedNow} onClose={() => setManaged(null)} />
-      {plan.on ? (
+      {plan?.on ? (
         <button
           type="button"
           title={t('plan_off')}
@@ -359,7 +380,13 @@ export function ComposerMenu({
         </button>
       ) : null}
       {/* the permission, when it is not the usual one, stays in sight beside the +; a plan has its own */}
-      {permission.permission !== 'edit' && !plan.on ? (
+      {memory && !memory.on ? (
+        <span className="flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground">
+          <Brain aria-hidden className="size-3.5" />
+          {t('chat_mem_off')}
+        </span>
+      ) : null}
+      {permission && permission.permission !== 'edit' && !plan?.on ? (
         <span
           className={cn(
             'flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs',

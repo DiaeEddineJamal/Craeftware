@@ -2,7 +2,7 @@
  * Start again from a message (DECISIONS.md D190): another conversation that knows this one up to there, with the files
  * as they were. This one stays whole, so nothing is ever lost by going back.
  */
-import { ArrowBendUpLeft, GitFork } from '@phosphor-icons/react';
+import { ArrowBendUpLeft, ChatsCircle, GitFork } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -22,6 +22,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { SentFile } from './Attachments';
+import { CHATS, convPath } from './chats';
 import { draftKey, updateDraft } from './drafts';
 
 export type Origin = { cid: string; title: string; turn: string; files: 'then' | 'now' };
@@ -56,7 +57,7 @@ export function AgainButton({
           items: (turn.attached ?? []).map((f) => ({ ...f, id: f.upload, kind: 'file' as const })),
         }));
       void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
-      navigate(`/atelier/${projectId}/${id}`);
+      navigate(convPath(projectId, id));
     } catch (e) {
       if (e instanceof PlatformError && e.code === 'again_files') setGone(true);
       else toast.error(t(errorKey(e)));
@@ -96,6 +97,22 @@ export function AgainButton({
   );
 }
 
+/** Over a conversation that carries on a chat (D198). */
+export function FromChat({ chat }: { chat: { cid: string; title: string } }) {
+  const { t } = useI18n();
+  return (
+    <p className="flex items-start gap-1.5 text-xs text-pretty text-muted-foreground">
+      <ChatsCircle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {t('chat_from')}{' '}
+        <Link to={convPath(CHATS, chat.cid)} className="underline underline-offset-2 hover:text-foreground">
+          <bdi>{chat.title || t('chat_untitled')}</bdi>
+        </Link>
+      </span>
+    </p>
+  );
+}
+
 /** Over a conversation started again from another: which one, a click away. */
 export function AgainNote({ projectId, from }: { projectId: string; from: Origin }) {
   const { t } = useI18n();
@@ -105,7 +122,7 @@ export function AgainNote({ projectId, from }: { projectId: string; from: Origin
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {t('again_from')}{' '}
         <Link
-          to={`/atelier/${projectId}/${from.cid}#t-${from.turn}`}
+          to={`${convPath(projectId, from.cid)}#t-${from.turn}`}
           className="underline underline-offset-2 hover:text-foreground"
         >
           <bdi>{from.title || t('ai_conv_untitled')}</bdi>

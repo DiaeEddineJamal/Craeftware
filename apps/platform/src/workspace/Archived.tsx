@@ -13,6 +13,7 @@ import { Loader } from '@frescokit/ui/loader';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { CHATS, convPath } from './chats';
 import type { ConvSummary } from './Atelier';
 
 /** Puts a conversation away, with the way back in the message that follows, or brings it back. */
@@ -65,14 +66,27 @@ export function ArchivedNote({ projectId, cid }: { projectId: string; cid: strin
   );
 }
 
-export function ArchivedDialog({ open, onClose, cid }: { open: boolean; onClose(): void; cid?: string }) {
+/** `chats`: those of Chat, instead of the projects' (D198). */
+export function ArchivedDialog({
+  open,
+  onClose,
+  cid,
+  chats = false,
+}: {
+  open: boolean;
+  onClose(): void;
+  cid?: string;
+  chats?: boolean;
+}) {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { back } = useArchive();
   const [words, setWords] = useState('');
   const projects = useProjects();
-  const found = (projects.data ?? []).filter((p) => p.found);
+  const found: { id: string; name: string }[] = chats
+    ? [{ id: CHATS, name: '' }]
+    : (projects.data ?? []).filter((p) => p.found);
   const lists = useQueries({
     queries: found.map((p) => ({
       queryKey: ['conversations', p.id],
@@ -90,7 +104,7 @@ export function ArchivedDialog({ open, onClose, cid }: { open: boolean; onClose(
     void api(`/api/projects/${pid}/conversations/${id}`, { method: 'DELETE' })
       .then(() => {
         void qc.invalidateQueries({ queryKey: ['conversations', pid] });
-        if (id === cid) navigate(`/atelier/${pid}`, { replace: true });
+        if (id === cid) navigate(convPath(pid), { replace: true });
       })
       .catch((e) => toast.error(t(errorKey(e))));
   return (
@@ -122,7 +136,7 @@ export function ArchivedDialog({ open, onClose, cid }: { open: boolean; onClose(
                     type="button"
                     onClick={() => {
                       onClose();
-                      navigate(`/atelier/${p.id}/${c.id}`);
+                      navigate(convPath(p.id, c.id));
                     }}
                     className="grid min-w-0 flex-1 gap-0.5 rounded-lg px-3 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
@@ -130,7 +144,12 @@ export function ArchivedDialog({ open, onClose, cid }: { open: boolean; onClose(
                       <bdi>{c.title || t('ai_conv_untitled')}</bdi>
                     </span>
                     <span className="truncate text-xs text-muted-foreground">
-                      <bdi>{p.name}</bdi> · {day.format(new Date(c.archived!))}
+                      {p.name ? (
+                        <>
+                          <bdi>{p.name}</bdi> ·{' '}
+                        </>
+                      ) : null}
+                      {day.format(new Date(c.archived!))}
                       {c.review ? ` · ${t('atelier_conv_review')}` : ''}
                     </span>
                   </button>

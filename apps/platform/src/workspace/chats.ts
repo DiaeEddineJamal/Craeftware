@@ -1,0 +1,38 @@
+/*
+ * Chat on the page (DECISIONS.md D198): its conversations are read and sent as a project's, under `CHATS`, and have
+ * addresses of their own.
+ */
+import { useQuery } from '@tanstack/react-query';
+import { createContext, useContext } from 'react';
+import { api } from '@/api';
+
+/** In the place of a project's id (server/chats.ts). */
+export const CHATS = 'c4a75c4a75c4';
+
+/** Where a conversation is, or a new one of its place: a project's in Code, the others in Chat. */
+export const convPath = (projectId: string, cid?: string) =>
+  `${projectId === CHATS ? '/chat' : `/atelier/${projectId}`}${cid ? `/${cid}` : ''}`;
+
+export type ArtifactKind = 'document' | 'page' | 'drawing' | 'table' | 'code';
+export type Artifact = {
+  id: string;
+  path: string;
+  kind: ArtifactKind;
+  title: string;
+  updatedAt: string;
+  versions: { n: number; at: string; by: 'ai' | 'you'; turn?: string }[];
+};
+/** One of the library: how many versions it has, and its chat. */
+export type KeptArtifact = Omit<Artifact, 'versions'> & { versions: number; chat: string; from: string };
+
+/** The artifacts of the open chat, for its answers to name and open. */
+export const ArtifactsCtx = createContext<{ list: Artifact[]; open(id: string, n?: number): void } | null>(null);
+export const useArtifacts = () => useContext(ArtifactsCtx);
+
+export const useKeptArtifacts = () =>
+  useQuery({ queryKey: ['chat-artifacts'], queryFn: () => api<KeptArtifact[]>('/api/chats/artifacts') });
+
+export type ChatNote = { id: string; topic: string; text: string; at: string; by: 'ai' | 'you' };
+export type ChatMemory = { paused: boolean; sensitive: boolean; notes: ChatNote[] };
+export const useChatMemory = () =>
+  useQuery({ queryKey: ['chat-memory'], queryFn: () => api<ChatMemory>('/api/chats/memory') });

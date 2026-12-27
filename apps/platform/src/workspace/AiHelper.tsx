@@ -66,7 +66,7 @@ import {
 import { CLI_LABEL, LiveTurn, readActivity, SavedTurn, usageText, watchTurn, type Steered, type Turn } from './Thread';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { PanelSplit } from './PanelSplit';
-import { AgainNote, type Origin } from './Again';
+import { AgainNote, FromChat, type Origin } from './Again';
 import { ArchivedNote } from './Archived';
 import { AuditButton, AuditCard, FindingCard, useAudit, whereOf, type Audit } from './Audit';
 import { PlanBar } from './PlanBar';
@@ -79,6 +79,9 @@ import { FilesPanel, type AskedFile } from './FilesPanel';
 import { Segmented } from '@frescokit/ui/segmented';
 import { useMentions } from './Mentions';
 import { QuoteButton } from './Quote';
+import { ChatStart } from './ChatStart';
+import { convPath } from './chats';
+import { NeedsProject } from './ToCode';
 import { secretIn, WentBack } from './secrets';
 import {
   AlertDialog,
@@ -126,6 +129,8 @@ type Conversation = {
   archived?: string;
   /** The conversation it was started again from (D190). */
   again?: Origin;
+  /** The chat it carries on (D198). */
+  chat?: { cid: string; title: string };
   /** What another AI found in the changes that wait (D189), and whether one is reading them. */
   audit?: Audit;
   auditing?: boolean;
@@ -163,7 +168,7 @@ export function ageOf(iso: string, now = Date.now()): 'today' | 'week' | 'older'
   return now - d.getTime() < 7 * 86_400_000 ? 'week' : 'older';
 }
 
-const useClis = () => {
+export const useClis = () => {
   const clis = useQuery({ queryKey: ['ai'], queryFn: () => api<Cli[]>('/api/ai'), staleTime: 60_000 });
   return { ...clis, ready: (clis.data ?? []).filter((c) => c.signedIn) };
 };
@@ -625,6 +630,17 @@ export function AiPage() {
   );
 }
 
+type ChatOptions = {
+  /** Where what is written is kept: a private one's own. */
+  draft: string;
+  private: boolean;
+  /** Without the memory; it can be changed before the first message. */
+  forgetful: boolean;
+  setForgetful?(on: boolean): void;
+  /** What its AI would need a project for. */
+  onCode(ask: string): void;
+};
+
 /** The open conversation: the thread, the review, and the composer (exported for tests). */
 export function Session({
   projectId,
@@ -635,10 +651,13 @@ export function Session({
   asks = [],
   onAsked,
   scratch = false,
+  chat,
 }: {
   projectId: string;
   /** A project from scratch (D126): no FrescoKit core, so the texts say nothing of one. */
   scratch?: boolean;
+  /** A chat, with no project (D198): nothing to review or apply, and what it makes is shown beside it. */
+  chat?: ChatOptions;
   cid?: string;
   clis: Cli[];
   onApplied?(): void;
@@ -657,7 +676,7 @@ export function Session({
     arrivalCli && clis.some((x) => x.name === arrivalCli) ? arrivalCli : clis[0]!.name,
   );
   // what is written and not sent, kept per conversation (D140)
-  const draft = draftKey(projectId, cid);
+  const draft = chat?.draft ?? draftKey(projectId, cid);
   const prompt = useDraft(draft).text;
   const setPrompt = (text: string) => updateDraft(draft, () => ({ text }));
   const notes = useDiffNotes(draft);
@@ -819,7 +838,8 @@ export function Session({
   const planned = c?.turns.at(-1);
   const waits = planned?.plan && !planned.plan.approved && !['working', 'failed', 'stopped'].includes(planned.outcome);
   const plan = !live && waits ? planned : null;
-  const planFirst = useDraft(draft).plan ?? !!plan;
+  const asksPlan = useDraft(draft).plan ?? !!plan;
+  const planFirst = asksPlan && !chat;
   const cliPicked = useRef(false);
   useEffect(() => {
     if (!cliPicked.current && lastCli && clis.some((x) => x.name === lastCli)) setCli(lastCli);
@@ -851,6 +871,7 @@ export function Session({
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
     // what it noted, or proposes to
     void qc.invalidateQueries({ queryKey: ['atelier-context'] });
+    if (chat) for (const key of ['chat-artifacts', 'chat-memory']) void qc.invalidateQueries({ queryKey: [key] });
     void qc.refetchQueries({ queryKey: key }).finally(() => {
       // the turns this job made: this page watched them, so their pictures are revealed
       const turns = qc.getQueryData<Conversation>(key)?.turns ?? [];
@@ -1035,7 +1056,13 @@ export function Session({
     const here = window.location.pathname;
     try {
       // the first request makes the conversation
-      const id = cid ?? (await api<Conversation>(`/api/projects/${projectId}/conversations`, { body: {} })).id;
+      const id =
+        cid ??
+        (
+          await api<Conversation>(`/api/projects/${projectId}/conversations`, {
+            body: chat ? { private: chat.private, forgetful: chat.forgetful } : {},
+          })
+        ).id;
       const skill = skillIn(text);
       const asked = skill ? text.slice(skill.length + 1).trim() : text;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
@@ -1071,8 +1098,7 @@ export function Session({
         updateDraft(draftKey(projectId, id), () => rest);
         updateDraft(draft, () => ({ text: '', items: [] }));
         // unless the person went elsewhere meanwhile: it is in the list
-        if (window.location.pathname === here)
-          navigate(`/atelier/${projectId}/${id}`, { state: { job: r.job, live: next } });
+        if (window.location.pathname === here) navigate(convPath(projectId, id), { state: { job: r.job, live: next } });
       }
     } catch (e) {
       setLive(null);
@@ -1418,10 +1444,13 @@ export function Session({
   // until its run starts, a request has said nothing: what is there is the last run's
   const lines = sending ? [] : failed ? job.lines.slice(0, -1) : job.lines;
   const empty = !saved.length && !live;
+  const needs = chat && !live ? c?.turns.at(-1)?.needs : undefined;
   const last = c?.turns.at(-1);
   // a stopped or failed turn asks nothing any more, and one waiting on a limit has its own card
   const next =
-    last && ['pending', 'applied', 'discarded'].includes(last.outcome) && !c?.limited ? last.next : undefined;
+    last && !needs && ['pending', 'applied', 'discarded', 'answered'].includes(last.outcome) && !c?.limited
+      ? last.next
+      : undefined;
 
   return (
     // files can be dropped anywhere on the conversation (D116)
@@ -1450,7 +1479,18 @@ export function Session({
           goToMessage: t('ai_rail_message'),
         }}
       >
-        {!cid && !live ? (
+        {chat && empty ? (
+          <ChatStart
+            isPrivate={chat.private}
+            onPick={(text) => {
+              setPrompt(text);
+              requestAnimationFrame(() => {
+                box.current?.focus();
+                box.current?.setSelectionRange(text.length, text.length);
+              });
+            }}
+          />
+        ) : !cid && !live ? (
           // a project's start page: its activity (D196), then what a first request can start from
           <div className="grid gap-8 pt-6">
             <div className="grid gap-1.5 px-2">
@@ -1488,6 +1528,7 @@ export function Session({
           </MessageMarker>
         ) : null}
         {c?.again ? <AgainNote projectId={projectId} from={c.again} /> : null}
+        {c?.chat ? <FromChat chat={c.chat} /> : null}
         {saved.map((x) => (
           <SavedTurn
             key={x.id}
@@ -1574,7 +1615,8 @@ export function Session({
           />
         ) : null}
         {/* what comes next, as the AI that answered last sees it (D180) */}
-        {cid && !live ? <ConversationProposals projectId={projectId} cid={cid} /> : null}
+        {cid && !live && !chat ? <ConversationProposals projectId={projectId} cid={cid} /> : null}
+        {needs ? <NeedsProject why={needs} onGo={() => chat!.onCode(needs)} /> : null}
         {plan && cid ? (
           <PlanBar
             by={plan.cli}
@@ -1660,7 +1702,7 @@ export function Session({
                 : plan
                   ? t('plan_placeholder')
                   : empty
-                    ? t(scratch ? 'ai_placeholder_scratch' : 'ai_placeholder')
+                    ? t(chat ? 'chat_placeholder' : scratch ? 'ai_placeholder_scratch' : 'ai_placeholder')
                     : t('ai_placeholder_followup')
             }
             aria-label={t('ai_prompt')}
@@ -1716,8 +1758,9 @@ export function Session({
                     requestAnimationFrame(() => box.current?.focus());
                   }}
                   connectors={activeConnectors}
-                  permission={permission}
-                  plan={{ on: planFirst, set: (on) => updateDraft(draft, () => ({ plan: on })) }}
+                  {...(chat
+                    ? { memory: chat.setForgetful && { on: !chat.forgetful, set: (on) => chat.setForgetful!(!on) } }
+                    : { permission, plan: { on: planFirst, set: (on) => updateDraft(draft, () => ({ plan: on })) } })}
                 />
                 {/* the AI, its model and its effort in one menu; web search and commands are theirs to use, as in Claude and Codex (D115) */}
                 <AgentMenu
@@ -1729,7 +1772,7 @@ export function Session({
                   }}
                   models={models.data ?? {}}
                   choices={choices}
-                  permission={permission}
+                  permission={chat ? undefined : permission}
                   footer={(name) => <LimitRows cli={name} />}
                 />
               </>
@@ -1826,7 +1869,7 @@ export function SignInButton({ cli, size = 'sm', again = false }: { cli: Cli; si
 }
 
 /** When no CLI is signed in: each one, signed out (sign in) or missing (how to install it). */
-function Setup({ clis }: { clis: Cli[] }) {
+export function Setup({ clis }: { clis: Cli[] }) {
   const { t } = useI18n();
   const all: CliName[] = ['claude', 'codex'];
   return (

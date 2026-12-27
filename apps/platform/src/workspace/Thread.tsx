@@ -57,17 +57,23 @@ import { ImageViewer, type ViewedImage } from './ImageViewer';
 import type { Next } from './NextStep';
 import { AI_MENTION } from './Mentions';
 import { TurnChanges, type Changed } from './TurnChanges';
+import { ArtifactCards } from './Artifacts';
+import { CHATS } from './chats';
 import { ProviderIcon } from './ProviderIcons';
 
 type ChangeKind = 'added' | 'changed' | 'deleted';
 /** 'imported': done outside Forge, in a CLI session brought in (D127); no Apply or Discard. */
-export type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported';
+export type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported' | 'answered';
 /** Lines of a reply that are not part of it: a note for the memory (D115), the choice it ends with (D180). */
-const ASIDE = /^[ \t>*_`-]*(MEMORY(?: FOR ALL)?|NEXT)[*_`]*:/;
+const ASIDE = /^[ \t>*_`-]*(MEMORY(?: FOR ALL)?|NEXT|NEEDS PROJECT)[*_`]*:/;
 
 export type Turn = {
   /** Its answer is a plan (D189); `approved`: it was carried out, by whom. */
   plan?: { approved?: CliName };
+  /** In a chat (D198): what it forgot, what it made, and what it would need a project for. */
+  forgot?: string[];
+  artifacts?: { id: string; n: number }[];
+  needs?: string;
   /** The choice it ended with (D180). */
   next?: Next;
   id: string;
@@ -626,7 +632,7 @@ function TurnImages({
                 <DownloadSimple />
                 {t('ai_img_download')}
               </a>
-              {img.id ? (
+              {img.id && projectId !== CHATS ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -796,7 +802,7 @@ export function SavedTurn({
   const { t, locale } = useI18n();
   const activity = readActivity(turn.actions);
   const text = turn.said.join('\n\n');
-  const ended: Record<Exclude<Outcome, 'working'>, { label: string; tone: string }> = {
+  const ended: Record<Exclude<Outcome, 'working'>, { label: string; tone: string } | null> = {
     pending: { label: t('ai_out_pending', { n: turn.files.length }), tone: 'text-primary' },
     applied: {
       label: turn.sent ? t('ai_out_sent', { n: turn.sent }) : t('ai_out_applied', { n: turn.applied?.length ?? 0 }),
@@ -812,8 +818,11 @@ export function SavedTurn({
       tone: turn.kept ? 'text-primary' : 'text-foreground-subtle',
     },
     imported: { label: t('ai_out_imported'), tone: 'text-foreground-subtle' },
+    answered: null,
   };
   const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
+  // what an answer changed is a chat's artifacts, shown as they are
+  const inProject = !!cid && projectId !== CHATS;
   const stopped = turn.outcome === 'failed' || turn.outcome === 'stopped';
   const plan = turn.plan
     ? {
@@ -861,6 +870,15 @@ export function SavedTurn({
         {turn.tools?.length ? <Commands items={turn.tools} /> : null}
         {text ? <Reply text={text} status={stopped ? 'error' : 'complete'} pages={activity.pages} /> : null}
         <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
+        {turn.artifacts?.length ? <ArtifactCards made={turn.artifacts} /> : null}
+        {turn.forgot?.length ? (
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {t('chat_forgot')} {turn.forgot.join(' · ')}
+            </span>
+          </p>
+        ) : null}
         {turn.memory?.length ? (
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <Brain aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -873,18 +891,18 @@ export function SavedTurn({
         <MessageFooter className="flex-wrap gap-x-2 text-xs">
           {end ? (
             <span className={end.tone}>{end.label}</span>
-          ) : settled ? null : (
+          ) : turn.outcome !== 'working' ? null : (
             <ThinkingShimmer>{t('ai_st_thinking')}</ThinkingShimmer>
           )}
-          {turn.changed && cid ? (
+          {turn.changed && inProject ? (
             <>
-              {end || !settled ? <span aria-hidden>·</span> : null}
-              <TurnChanges projectId={projectId} cid={cid} turn={turn.id} changed={turn.changed} />
+              {end || turn.outcome === 'working' ? <span aria-hidden>·</span> : null}
+              <TurnChanges projectId={projectId} cid={cid!} turn={turn.id} changed={turn.changed} />
             </>
           ) : null}
           {turn.usage ? (
             <>
-              {end || !settled || (turn.changed && cid) ? <span aria-hidden>·</span> : null}
+              {end || turn.outcome === 'working' || (turn.changed && inProject) ? <span aria-hidden>·</span> : null}
               <span
                 className="font-mono text-foreground-subtle"
                 title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
@@ -893,7 +911,7 @@ export function SavedTurn({
               </span>
             </>
           ) : null}
-          {cid && settled ? <AgainButton {...{ projectId, cid, turn }} /> : null}
+          {cid && turn.outcome !== 'working' ? <AgainButton {...{ projectId, cid, turn }} /> : null}
         </MessageFooter>
       </Answer>
     </MessageGroup>
@@ -976,7 +994,9 @@ export const shownLive = (text: string) =>
     .filter((l, i, all) => {
       const line = l.trimStart();
       const begun =
-        i === all.length - 1 && !!line && ['MEMORY FOR ALL:', 'MEMORY:', 'NEXT:'].some((m) => m.startsWith(line));
+        i === all.length - 1 &&
+        !!line &&
+        ['MEMORY FOR ALL:', 'MEMORY:', 'NEXT:', 'NEEDS PROJECT:'].some((m) => m.startsWith(line));
       return !ASIDE.test(line) && !begun;
     })
     .join('\n')

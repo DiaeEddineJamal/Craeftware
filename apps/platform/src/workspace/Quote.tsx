@@ -10,16 +10,19 @@ import { useI18n } from '@/i18n/i18n';
 
 const LONGEST = 2000;
 /** The words selected in one reply, and where they are. */
-function selected(): { text: string; x: number; y: number } | null {
+function selected(): { text: string; of?: string; x: number; y: number } | null {
   const s = getSelection();
   const text = s && !s.isCollapsed ? String(s).trim() : '';
   if (!s || !text) return null;
+  // an answer, or an artifact shown beside it (D198)
   const replyOf = (n: Node | null) =>
-    (n instanceof Element ? n : n?.parentElement)?.closest('[data-slot="message"][data-from="assistant"]');
+    (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>(
+      '[data-slot="message"][data-from="assistant"], [data-quotable]',
+    );
   const reply = replyOf(s.anchorNode);
   if (!reply || reply !== replyOf(s.focusNode)) return null;
   const r = s.getRangeAt(0).getBoundingClientRect();
-  return { text, x: r.left + r.width / 2, y: r.top };
+  return { text, of: reply.dataset.quotable, x: r.left + r.width / 2, y: r.top };
 }
 export const asQuote = (text: string) =>
   `${(text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text)
@@ -39,7 +42,7 @@ export function QuoteButton({ onQuote }: { onQuote(quote: string): void }) {
     if (!now) return false;
     getSelection()?.removeAllRanges();
     setAt(null);
-    latest.current(asQuote(now.text));
+    latest.current((now.of ? `${now.of}:\n` : '') + asQuote(now.text));
     return true;
   }, []);
   useEffect(() => {
@@ -73,7 +76,7 @@ export function QuoteButton({ onQuote }: { onQuote(quote: string): void }) {
     <Button
       size="sm"
       variant="outline"
-      title={`${t('ai_quote')} (Ctrl Shift 9)`}
+      title={`${t(at.of ? 'art_ask' : 'ai_quote')} (Ctrl Shift 9)`}
       // a point on the screen, the same in both directions of writing
       style={{ position: 'fixed', left: at.x, top: Math.max(8, at.y - 40), transform: 'translateX(-50%)' }}
       className="z-40 bg-popover shadow-md"
@@ -85,7 +88,7 @@ export function QuoteButton({ onQuote }: { onQuote(quote: string): void }) {
       onClick={quote}
     >
       <Quotes />
-      {t('ai_quote')}
+      {t(at.of ? 'art_ask' : 'ai_quote')}
     </Button>,
     document.body,
   );

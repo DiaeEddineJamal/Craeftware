@@ -7,6 +7,7 @@ import { useDeferredValue, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { convPath } from './chats';
 
 export type Hit = {
   project: string;
@@ -22,10 +23,11 @@ export type Hit = {
 
 /** The address of a message; its conversation scrolls to it. */
 export const hitPath = (h: Pick<Hit, 'project' | 'conversation' | 'turn'>) =>
-  `/atelier/${h.project}/${h.conversation}#t-${h.turn}`;
+  `${convPath(h.project, h.conversation)}#t-${h.turn}`;
 
 /** The messages holding these words, asked once the typing pauses. */
-export function useMessageSearch(query: string) {
+/** `where`: the projects' conversations unless said (D198). */
+export function useMessageSearch(query: string, where?: 'chat' | 'all') {
   const [words, setWords] = useState('');
   useEffect(() => {
     const id = setTimeout(() => setWords(query.trim()), 150);
@@ -33,8 +35,8 @@ export function useMessageSearch(query: string) {
   }, [query]);
   const asked = useDeferredValue(words);
   const hits = useQuery({
-    queryKey: ['message-search', asked],
-    queryFn: () => api<Hit[]>(`/api/conversations/search?q=${encodeURIComponent(asked)}`),
+    queryKey: ['message-search', asked, where],
+    queryFn: () => api<Hit[]>(`/api/conversations/search?q=${encodeURIComponent(asked)}${where ? `&in=${where}` : ''}`),
     enabled: asked.length > 1,
     placeholderData: (before) => before,
   });
@@ -45,9 +47,9 @@ export function useMessageSearch(query: string) {
   };
 }
 
-export function MessageHits({ query }: { query: string }) {
+export function MessageHits({ query, where }: { query: string; where?: 'chat' }) {
   const { t, locale } = useI18n();
-  const { hits, done } = useMessageSearch(query);
+  const { hits, done } = useMessageSearch(query, where);
   if (query.trim().length < 2) return null;
   const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
   return (
