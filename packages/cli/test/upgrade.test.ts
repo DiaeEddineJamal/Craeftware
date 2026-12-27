@@ -131,3 +131,31 @@ describe('frescokit upgrade', () => {
     expect((await planUpgrade(root)).changes).toEqual([]);
   }, 120_000);
 });
+
+it('sends Claude Code to the team’s AGENTS.md from 0.8.0 on, and leaves that file to the client (D197)', async () => {
+  const old = (await create(path.join(dir, 'from-0.8.0'), { from: 'starter', git: false })).root;
+  const at = (f: string) => path.join(old, f);
+  const text = (f: string) => fs.readFileSync(at(f), 'utf8');
+  // CLAUDE.md as 0.8.0 wrote it
+  fs.writeFileSync(
+    at('CLAUDE.md'),
+    text('CLAUDE.md').replace(/The team's own instructions[\s\S]*?@AGENTS\.md\n\n/, ''),
+  );
+  expect(text('CLAUDE.md')).not.toContain('AGENTS.md');
+  const { fingerprint, checkCore } = await checkModule();
+  const m = readManifest(old);
+  m.files['CLAUDE.md'] = fingerprint(at('CLAUDE.md'));
+  m.frescokit = '0.8.0';
+  fs.writeFileSync(at('core/manifest.json'), JSON.stringify(m, null, 2));
+  fs.writeFileSync(at('AGENTS.md'), 'Ours.\n');
+  expect(checkCore(old)).toEqual([]);
+
+  const p = await planUpgrade(old);
+  expect(compareVersions(p.to, '0.8.0')).toBe(1);
+  expect(p.changes).toEqual([{ file: 'CLAUDE.md', kind: 'changed' }]);
+  expect(p.diff).toContain('+@AGENTS.md');
+  await applyUpgrade(old);
+  expect(text('CLAUDE.md')).toMatch(/^@AGENTS\.md$/m);
+  expect(text('AGENTS.md')).toBe('Ours.\n');
+  expect(checkCore(old)).toEqual([]);
+}, 120_000);

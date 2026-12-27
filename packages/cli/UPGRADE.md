@@ -2,6 +2,13 @@
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
 
+## 0.9.0
+
+- **Instructions for the whole team:** `CLAUDE.md` now sends Claude Code to the project's `AGENTS.md` (the line `@AGENTS.md`), which Codex reads by itself. Write there what every AI on the project should know, in Sinopis (Instructions, For everyone) or by hand, and commit it. The file is the client's: an upgrade never creates or changes it, and a project without one goes on as before.
+- `CLAUDE.md` itself stays FrescoKit's: instructions written in it are refused by the core check. Put them in `AGENTS.md`.
+- Only `CLAUDE.md` and the core's manifest change: no package of the engine moves, and the database is not migrated.
+- To do: `frescokit upgrade --yes`, then commit.
+
 ## 0.8.0
 
 ### Security

@@ -2015,7 +2015,7 @@ Batch C of `docs/PLAN-sinopis-activity.md`, for 0.12.0.
 - **A memory of every project** beside each project's own, read by both AIs in all of them. A note can move from one to the other.
 - **An AI only proposes there.** It writes a `MEMORY FOR ALL:` line; the person keeps the note for all projects, for its project, or not at all. A wrong note there would reach everything. One refused is not asked again.
 - **Instructions for everyone** are the project's `AGENTS.md`, to commit with it. Codex reads it by itself. Claude Code reads `CLAUDE.md`, so saving adds the line `@AGENTS.md` there when it is missing. Those "only for me" stay in Sinopis, as before (D115).
-- **A template project's `CLAUDE.md` is never written:** it is core, and fingerprinted. Until it has that line, Sinopis tells Claude Code the text itself. The template now has the line, for new projects; existing ones get it with their next upgrade.
+- **A template project's `CLAUDE.md` is never written:** it is core, and fingerprinted. Until it has that line, Sinopis tells Claude Code the text itself. The template now has the line, for new projects; existing ones are offered it as the upgrade to CLI 0.9.0.
 - **Nothing is written over:** a save says which version it was typed over, and is refused when the file changed since. A link that leads out of the project is not followed.
 - **Claude Code's own notes** (its `CLAUDE.md` and its memory of the project) are shown to read, never changed.
 - **Known limits:** saving does not commit. A conversation whose AI has a copy already sees a new `AGENTS.md` only in its next copy. Codex keeps no notes to show.

@@ -15,7 +15,7 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 | `main`        | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word            |
 | `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1` |
 | `next-0.11.0` | dictation, page skeletons, centred setup, D193                          | pushed                                                   |
-| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed at `b01bb45`; **carry on from here**              |
+| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed; **carry on from here**                           |
 
 `git fetch && git switch next-0.12.0 && npm install && npm run build`.
 
@@ -39,7 +39,7 @@ The plan `docs/PLAN-sinopis-activity.md` is built whole. Each batch was shown in
 Nothing else is planned for 0.12.0. What waits is Luzi's: their test of it, then the releases, in order.
 
 - **Not tried for real:** stopping a helper, one left in the background, a workflow (ultracode), the `AGENTS.md` line in a client project after an upgrade.
-- **The client template changed** (`packages/cli/templates/root/CLAUDE.md` has the line `@AGENTS.md`), but the CLI's version and its `UPGRADE.md` were not: do both before 0.12.0 is released, or existing projects are not offered it.
+- **The CLI is 0.9.0**, with its note in `packages/cli/UPGRADE.md`: client projects made before are offered the `@AGENTS.md` line of `CLAUDE.md`. The upgrades view shows the engine packages' notes, never the CLI's own, so there people see the change in the diff but not its note.
 - **Known and left** (from §7, still true): signing in again after a session ends while editing loses what was not saved in the back office; two filters on Submissions have a name that does not match their text; the Privacy tabs run past a phone's width in French; platform pages nest one `main` in another; an upgrade's `npm install` has no Stop. The code for each was read on 2026-12-26 and nothing was changed.
 - **A native reader** for the new French and Arabic texts.
 
