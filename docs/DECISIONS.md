@@ -2097,3 +2097,22 @@ For 0.13.0. The first group of `docs/AUDIT-harness-2026-12-27.md` (1 to 8, and 1
 - **Alternatives:** a guard in our own approve tool (it is not asked for what is already allowed); a backup of every memory (what the person deleted would stay in it).
 - **Known limits:** a real update was not tried, as none is published. A name such as `nul`, which Windows refuses, is never offered.
 - **Decided by:** the group by the person asking (2026-12-27); the rest by Claude, open to review.
+
+## D203. The window's own bar, tabs beside the conversation, and a sidebar that goes completely
+
+For 0.13.0. The person asked for the layout of Claude's desktop app, from two pictures of it: no Windows title bar, what stands beside the conversation opened as tabs, and no strip left of a closed sidebar. The drawing was agreed before it was built.
+
+- **One bar.** The system's title bar is off (`decorations(false)`). Each page's header is the bar: at its start the menu, the sidebar's button, back and forward; at its end, in the desktop app, minimize, maximize and close. An empty part moves the window, a double click fills the screen. They are drawn once, over the page, which leaves them room (`--bar-start`, `--bar-end`), so nothing jumps between screens. In a browser it is the same without the window's buttons.
+- **If the page is not there** (it could not start, or its server stopped) the system's bar comes back: a window can always be moved and closed.
+- **The right panel is tabs** (replaces the stacked panes of D118 and the switch of D188): Browser, Files, Terminal, Side chat, Background tasks, Changes, Activity. Its button opens the choice, then hides and shows the panel; + opens another. Several browsers, terminals and side chats; one of the others. Hidden or behind, each goes on. Tabs and their terminals are there again after a reload. A terminal ends with its tab.
+- **The AI's browser** is one tab, from its first command until that tab closes, whatever the person looks at. It comes in front when the AI begins to look, unless the person is busy in the panel or the window is narrow; behind, it keeps its size, so the AI still sees the page.
+- **Each project has its own tabs.** In a narrow window the panel is all there is, so another conversation, or a question from its AI, puts it aside.
+- **Ticks are kept** in Changes when the AI goes on, and nothing can be applied or discarded meanwhile.
+- **Changes** are reviewed in a tab, beside the conversation, which stays in view. Before, the review took its place.
+- **The sidebar closed is gone whole** (replaces the icon rail). The pointer at the window's edge brings it over the page; it goes when the pointer leaves. Its button keeps it open. Closed, it is out of the keyboard's way.
+- **Side chat:** a question beside the work, to either AI, read only, gone with its tab. Claude goes on from a copy of the conversation's session (`--fork-session`), with all it read and did, while the conversation may be at work; Codex is told what was said. What happened in the conversation since is told with each question. Its sessions are removed from where the AIs keep them when the tab closes. An answer can be put in the message box.
+- **Kept from before:** Studio, Chat and Code stay as words in the sidebar (D198), not icons as in Claude. The place's name above them is gone, as the bar's buttons are there.
+- **Tried** in the desktop window (a debug build) and in the browser, in dark, light and Arabic, from 390 to 1440 px, and a side chat with the real Claude Code while it wrote a long file.
+- **Known limits:** Windows 11's layout menu on the maximize button does not show, as the button is ours. A page opened in its own window keeps the system's bar. With the same project open in two windows, the last one to change its tabs is what is kept: a terminal opened in the other may have to be stopped by closing the app.
+- **Alternatives:** Tauri's title bar overlay (macOS only); a library of dock layouts (a second look beside ours, for one row of tabs).
+- **Decided by:** the layout by the person asking (2026-12-28); the rest by Claude, open to review.

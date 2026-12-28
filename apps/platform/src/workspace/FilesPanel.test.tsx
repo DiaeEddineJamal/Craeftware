@@ -64,7 +64,7 @@ function Page({ text, cid }: { text: string; cid: string }) {
   return (
     <FilesProvider projectId="p" cid={cid} onOpen={(name) => setAsked({ name, at: ++n })}>
       <ReplyMarkdown text={text} labels={labels} />
-      <FilesPanel projectId="p" cid={cid} asked={asked} onAsked={() => setAsked(null)} onClose={() => {}} />
+      <FilesPanel projectId="p" cid={cid} asked={asked} onAsked={() => setAsked(null)} />
     </FilesProvider>
   );
 }

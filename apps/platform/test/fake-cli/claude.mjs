@@ -119,6 +119,17 @@ if (args[0] === 'update') {
       say({ type: 'user', message: { role: 'user', content: `This session is being continued.\n${summary}` } });
       return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
     }
+    // a question beside the work (D203): what it knows, and that it only reads
+    const beside = /The question:\n([\s\S]*)$/.exec(prompt)?.[1] ?? (resumeId ? prompt : '');
+    if (beside && !args.includes('--input-format')) {
+      const knows = resumeId ? JSON.parse(fs.readFileSync(sessionFile(resumeId), 'utf8')) : null;
+      const own = args.includes('--fork-session') ? crypto.randomUUID() : session.id;
+      if (knows || !resumeId) fs.writeFileSync(sessionFile(own), JSON.stringify({ ...(knows ?? session), id: own }));
+      say({ type: 'system', subtype: 'init', session_id: own });
+      const text = `Beside: ${beside} (${knows ? `${knows.messages.length} known` : 'told'}, ${args[args.indexOf('--tools') + 1]})`;
+      say({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+      return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
     // another AI's changes to review (D189), with the same answers from either
     if (prompt.startsWith('Review the changes below')) return review('claude', args, prompt, say);
     const history = remember(prompt);

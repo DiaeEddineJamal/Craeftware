@@ -15,7 +15,6 @@ import {
   PencilSimple,
   Plus,
   Shapes,
-  SidebarSimple,
   Trash,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -41,7 +40,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { EmptyState } from '@frescokit/ui/empty-state';
 import { Input } from '@frescokit/ui/input';
 import { cn } from '@frescokit/ui/lib/utils';
-import { AnimatedSidebarTrigger } from '@frescokit/ui/motion/animated-sidebar';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
@@ -313,7 +311,9 @@ export function ArtifactsPage() {
 
   return (
     <>
-      <main className="mx-auto grid w-full max-w-6xl content-start gap-8 px-6 pt-8 pb-28">
+      {/* its own large title is under the window's bar, which only holds the buttons here (D203) */}
+      <div aria-hidden className="sticky top-0 z-20 h-12 shrink-0 bg-background" />
+      <main className="mx-auto grid w-full max-w-6xl content-start gap-8 px-6 pt-4 pb-28">
         <div className="grid gap-4">
           {folder ? (
             <Link
@@ -325,10 +325,6 @@ export function ArtifactsPage() {
             </Link>
           ) : null}
           <h1 className="flex items-center gap-2 text-2xl font-medium tracking-tight">
-            {/* on a phone the sidebar is a drawer: its way in */}
-            <AnimatedSidebarTrigger title={t('toggle_sidebar')} className={cn(icon(), '-ms-2 md:hidden')}>
-              <SidebarSimple className="size-4 rtl:-scale-x-100" />
-            </AnimatedSidebarTrigger>
             <bdi className="min-w-0 truncate">{folder ? folder.name : t('art_title')}</bdi>
           </h1>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">

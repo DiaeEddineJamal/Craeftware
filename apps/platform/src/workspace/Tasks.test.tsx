@@ -56,15 +56,15 @@ it('shows a card for the helpers of a turn, and each in the panel', async () => 
   openSinopis(A);
   // the turn is over: nothing in it still works
   fireEvent.click(await screen.findByRole('button', { name: /2 helpers.*1 of 2 done · 1 stopped/ }));
-  const panel = screen.getByRole('region', { name: 'Tasks' });
+  const panel = screen.getByRole('region', { name: 'Background tasks' });
   fireEvent.click(within(panel).getByRole('button', { name: /Read the hooks/ }));
   expect(within(panel).getByText('Please read')).toBeTruthy();
   expect(within(panel).getByText('fine')).toBeTruthy();
   expect(within(panel).queryByRole('button', { name: 'Stop' })).toBeNull();
   fireEvent.click(within(panel).getByRole('button', { name: 'ls' }));
   expect(within(panel).getByLabelText('Command output').textContent).toBe('one');
-  fireEvent.click(within(panel).getByRole('button', { name: 'Close tasks' }));
-  expect(screen.queryByRole('region', { name: 'Tasks' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Background tasks' }));
+  expect(screen.queryByRole('region', { name: 'Background tasks' })).toBeNull();
 });
 
 it('opens a command there with its whole output, and finds words in it', async () => {
@@ -92,7 +92,7 @@ it('says how many work, and stops one alone', async () => {
   const say = (text: string) => FakeSource.at('/api/jobs/j1/events').send({ type: 'line', text });
   say(helper({ id: 'h1', kind: 'agent', name: 'Read the hooks', state: 'working', at: Date.now(), stops: true }));
   fireEvent.click(screen.getByRole('button', { name: '1 task running' }));
-  const panel = screen.getByRole('region', { name: 'Tasks' });
+  const panel = screen.getByRole('region', { name: 'Background tasks' });
   fireEvent.click(within(panel).getByRole('button', { name: /Read the hooks/ }));
   fireEvent.click(within(panel).getByRole('button', { name: 'Stop' }));
   await waitFor(() => expect(s.calls.some((c) => c.url.endsWith('/helpers/h1/stop'))).toBe(true));

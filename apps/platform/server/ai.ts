@@ -448,6 +448,18 @@ function skillFiles(home: string): string[] {
   return [at, path.join(home, 'plugins'), ...linkedTo].map(ruleFor);
 }
 
+/** The words of an answer in a CLI's line: Claude Code's text, Codex's message; null in any other line. */
+function answerIn(line: string): string | null {
+  if (!/"type":"(assistant|agent_message)"/.test(line)) return null;
+  const e = JSON.parse(line);
+  if (e.type === 'item.completed' && e.item?.type === 'agent_message') return String(e.item.text ?? '').trim() || null;
+  if (e.type !== 'assistant' || e.parent_tool_use_id || !Array.isArray(e.message?.content)) return null;
+  const text = e.message.content.flatMap((c: { type: string; text?: string }) =>
+    c.type === 'text' ? [c.text ?? ''] : [],
+  );
+  return text.join('\n\n').trim() || null;
+}
+
 /** The session a CLI says it started or resumed: Claude Code's init, Codex's thread. */
 function sessionIn(line: string): string | null {
   if (!/"init"|"thread\.started"/.test(line)) return null;
@@ -2160,6 +2172,133 @@ export function createAi(
         return found;
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+
+    /**
+     * A question beside the work (D203): an AI that only reads, in `cwd`, a session of its own. `from`: the session it
+     * goes on from: its own, or a copy of the conversation's (`fork`, Claude Code), which is not touched and may be at
+     * work. Returns its answer and its session.
+     */
+    async side(
+      cli: CliName,
+      opts: {
+        cwd: string;
+        text: string;
+        from?: { id: string; fork: boolean };
+        web: boolean;
+        model?: string;
+        effort?: string;
+        foreign?: boolean;
+        /** Told the id of each session made. */
+        made?(id: string): void;
+      },
+      log: Log & { live?(text: string, at: number): void },
+      started: (stop: () => void) => void,
+    ): Promise<{ answer: string; session: string | null }> {
+      const exec = which(cli);
+      if (!exec) throw new AiError(400, 'ai_unavailable');
+      const { cwd, from } = opts;
+      const args =
+        cli === 'claude'
+          ? [
+              ...['-p', '--output-format', 'stream-json', '--verbose'],
+              ...['--include-partial-messages', '--permission-mode', 'plan'],
+              ...['--tools', ['Read', 'Glob', 'Grep', ...(opts.web ? ['WebSearch', 'WebFetch'] : [])].join(',')],
+              ...(opts.web ? ['--allowedTools', 'WebSearch,WebFetch'] : []),
+              ...['--setting-sources', opts.foreign ? '' : 'project,local', '--strict-mcp-config'],
+              ...(opts.model ? ['--model', opts.model] : []),
+              ...(opts.effort ? ['--effort', opts.effort] : []),
+              ...(from ? ['--resume', from.id, ...(from.fork ? ['--fork-session'] : [])] : []),
+            ]
+          : [
+              ...(opts.web ? ['--search'] : []),
+              ...['exec', '--json'],
+              ...(opts.model ? ['-m', opts.model] : []),
+              ...(opts.effort ? ['-c', `model_reasoning_effort=${opts.effort}`] : []),
+              ...(settings().codexUserConfig ? [] : ['--ignore-user-config', '-c', 'features.plugins=false']),
+              ...['-c', 'approval_policy=never'],
+              ...(win ? ['-c', 'windows.sandbox=unelevated'] : []),
+              ...['--sandbox', 'read-only', '--skip-git-repo-check', '-C', cwd],
+              ...(from ? ['resume', from.id] : []),
+              '-',
+            ];
+      return new Promise((resolve, reject) => {
+        const child = start(exec, args, cwd);
+        audits.add(child);
+        let stopped: AiError | null = null;
+        const stop = (why: AiError) => {
+          stopped ??= why;
+          kill(child);
+        };
+        started(() => stop(new AiError(499, 'ai_stopped')));
+        const timer = setTimeout(() => stop(new AiError(499, 'side_long')), AUDIT_LIMIT);
+        const over = () => (clearTimeout(timer), audits.delete(child));
+        let rest = '';
+        let session: string | null = null;
+        const said: string[] = [];
+        let hit: LimitHit | null = null;
+        let failure: unknown = null;
+        let words = '';
+        child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
+          const lines = (rest + chunk).split(/\r?\n/);
+          rest = lines.pop() ?? '';
+          for (const l of lines) {
+            session = sessionIn(l) ?? session;
+            if (session) opts.made?.(session);
+            hit = limitIn(l, () => (cli === 'claude' ? limits.claude : codexLimits(envNow()))) ?? hit;
+            try {
+              if (l.includes('"type":"stream_event"')) {
+                const { event: e } = JSON.parse(l);
+                if (e.type === 'content_block_start' && e.content_block?.type === 'text') words = '';
+                if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') {
+                  log.live?.(e.delta.text, words.length);
+                  words += e.delta.text;
+                }
+                continue;
+              }
+              // its words as it gives them, whatever they begin with; the rest shows that it works
+              const own = answerIn(l);
+              if (own) {
+                said.push(own);
+                log(`said ${JSON.stringify(own)}`);
+              }
+              for (const x of activity(l, cwd)) if (TOOL.test(x) && x !== own) log(`doing ${x}`);
+            } catch (e) {
+              failure = e;
+            }
+          }
+        });
+        child.stdin!.on('error', () => {});
+        child.on('error', (e) => (over(), reject(e)));
+        child.on('close', (code) => {
+          over();
+          if (stopped) return reject(stopped);
+          if (hit) return reject(new AiError(429, 'side_limit'));
+          if (code !== 0) return reject(failure ?? new AiError(502, 'ai_failed'));
+          if (!said.length) return reject(new AiError(502, 'side_empty'));
+          resolve({ answer: said.join('\n\n'), session });
+        });
+        child.stdin!.end(opts.text);
+      });
+    },
+
+    /** Removes sessions made for a side chat, by their ids, from where the CLI keeps them: they go with its tab (D203). */
+    forgetSessions(sessions: { cli: CliName; id: string }[]) {
+      const roots = {
+        claude: path.join(claudeHome(envNow()), 'projects'),
+        codex: path.join(envNow().CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'),
+      };
+      for (const { cli, id } of sessions) {
+        // an id of theirs only: it names the file
+        if (!/^[0-9a-f-]{20,80}$/i.test(id)) continue;
+        try {
+          const named = (f: string) => path.basename(f) === `${id}.jsonl` || f.endsWith(`-${id}.jsonl`);
+          for (const f of (fs.readdirSync(roots[cli], { recursive: true }) as string[]).filter(named))
+            fs.rmSync(path.join(roots[cli], f), { force: true });
+        } catch {
+          // none kept
+        }
       }
     },
 

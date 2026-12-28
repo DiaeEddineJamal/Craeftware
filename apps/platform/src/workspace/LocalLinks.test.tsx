@@ -71,15 +71,7 @@ it('goes where the link says, again on a second click', async () => {
   const panel = (at: number) => (
     <Providers client={client}>
       <AttachmentsProvider>
-        <BrowserPanel
-          projectId="p1"
-          scratch
-          expanded={false}
-          onExpand={() => {}}
-          onClose={() => {}}
-          visit={{ port: 8080, path: '/films', at }}
-          onVisited={onVisited}
-        />
+        <BrowserPanel projectId="p1" scratch visit={{ port: 8080, path: '/films', at }} onVisited={onVisited} />
       </AttachmentsProvider>
     </Providers>
   );
@@ -131,9 +123,6 @@ it('tells the AI what it opened, or at once that nothing answers there', async (
           <BrowserPanel
             projectId="p1"
             scratch
-            expanded={false}
-            onExpand={() => {}}
-            onClose={() => {}}
             commands={[{ id, action: 'open', args: { target }, agent: 'Codex' }] as never}
           />
         </AttachmentsProvider>

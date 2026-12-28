@@ -7,22 +7,15 @@
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
  */
-import {
-  ArrowLeft,
-  Browsers,
-  ChatCircle,
-  FileCode,
-  ListChecks,
-  NotePencil,
-  Pulse,
-  SidebarSimple,
-  TerminalWindow,
-} from '@phosphor-icons/react';
+import { ArrowLeft, ChatCircle, FileCode, GitDiff, NotePencil, TerminalWindow } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { MessageMarker, MessageScroller } from '@frescokit/ui/agents/message';
 import { PromptInput, type PromptCommand } from '@frescokit/ui/agents/prompt-input';
-import { AnimatedSidebarTrigger, useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
+import { EmptyState } from '@frescokit/ui/empty-state';
+import { Spinner } from '@frescokit/ui/loader';
+import { useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
 import { setSoundsMuted, SoundProvider } from '@frescokit/ui/lib/sound';
 import { ProjectCrumb, rememberAtelierProject } from './Atelier';
 import { Activity, ActivityPanel } from './Activity';
@@ -46,7 +39,8 @@ import {
 import { FromGitHub, FromMark, type From } from './FromGitHub';
 import { BrowserPanel, localVisit, type BrowserCommand, type Visit } from './Browser';
 import { ContextMeter, LimitRows } from './Usage';
-import { TerminalDock } from './Terminal';
+import { TerminalView } from './Terminal';
+import { ConversationMenu, ConversationTitle } from './ConversationHead';
 import { Asks, type Ask } from './Asks';
 import { ComposerMenu } from './ComposerMenu';
 import { useActiveConnectors } from './Connectors';
@@ -66,7 +60,6 @@ import {
 } from './Choices';
 import { CLI_LABEL, LiveTurn, readActivity, SavedTurn, usageText, watchTurn, type Steered, type Turn } from './Thread';
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
-import { PanelSplit } from './PanelSplit';
 import { AgainNote, FromChat, type Origin } from './Again';
 import { ArchivedNote } from './Archived';
 import { AuditButton, AuditCard, FindingCard, useAudit, whereOf, type Audit } from './Audit';
@@ -75,9 +68,10 @@ import { ConversationProposals } from './Proposals';
 import { TasksRunning } from './Helpers';
 import { helpersIn, settled, TasksCtx, useTasks, type LiveTasks, type Shown } from './tasks';
 import { TasksPanel } from './TasksPanel';
+import { ChangesCtx, PanelBody, PanelButton, PanelTabs, useChangesTab, usePanel, type PanelTab } from './SidePanel';
+import { SideChat } from './SideChat';
 import { FileName, FilesProvider } from './FileName';
 import { FilesPanel, type AskedFile } from './FilesPanel';
-import { Segmented } from '@frescokit/ui/segmented';
 import { useMentions } from './Mentions';
 import { QuoteButton } from './Quote';
 import { ChatStart } from './ChatStart';
@@ -95,7 +89,7 @@ import {
   AlertDialogTitle,
 } from '@frescokit/ui/dialog';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Button, buttonClass } from '@frescokit/ui/button';
+import { Button } from '@frescokit/ui/button';
 import { Checkbox } from '@frescokit/ui/motion/checkbox';
 import { Crumb, PageHeader } from '@frescokit/ui/page-header';
 import { Badge } from '@frescokit/ui/reui/badge';
@@ -211,7 +205,7 @@ export function AiButton({ projectId }: { projectId: string }) {
   );
 }
 
-/** Opening the browser folds the platform's sidebar once, for room (D108, D177); its toggle still works. */
+/** Giving the panel the whole window closes the sidebar once, for room (D108, D203); its button still works. */
 export function FoldWhen({ signal }: { signal: number }) {
   const { setOpen } = useAnimatedSidebar();
   // once for each signal: setOpen is a new one at every render of the sidebar, and folding draws it again
@@ -231,6 +225,11 @@ export function FoldWhen({ signal }: { signal: number }) {
  */
 export function AiPage() {
   const { id = '', cid } = useParams();
+  // another project starts afresh: what stands beside its conversations is its own (D203)
+  return <ProjectPage key={id} id={id} cid={cid} />;
+}
+
+function ProjectPage({ id, cid }: { id: string; cid?: string }) {
   const { t } = useI18n();
   const project = useQuery({
     queryKey: ['project', id],
@@ -255,8 +254,8 @@ export function AiPage() {
     notifyRef.current = { on: forge.notifications, t };
   });
   const [fold, setFold] = useState(0);
-  const panel = useStoredWidth('fk-atelier-browser-width', 520, 380, 4000);
-  // the browser and the terminal take all the row but what the conversation needs to stay usable (D175)
+  const width = useStoredWidth('fk-atelier-browser-width', 520, 380, 4000);
+  // the browser and the others take all the row but what the conversation needs to stay usable (D175)
   const [row, setRow] = useState(0);
   const watchRow = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
@@ -264,53 +263,72 @@ export function AiPage() {
     seen.observe(el);
     return () => seen.disconnect();
   }, []);
-  const panelMax = Math.max(panel.min, (row || window.innerWidth) - CONVERSATION_MIN);
-  const panelWidth = Math.min(panel.width, panelMax);
-  // the terminal and the browser (D115): their state is kept for next time
-  const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem('fk-atelier-terminal') === 'open');
-  const [browserOpen, setBrowserOpen] = useState(() => localStorage.getItem('fk-atelier-browser') === 'open');
-  const [browserWide, setBrowserWide] = useState(false);
-  // the files (D188) share the browser's place, one of the two shown
-  const [filesOpen, setFilesOpen] = useState(false);
-  // the browser, the files and the tasks share one place, one of them in front
-  const [front, setFront] = useState<'browser' | 'files' | 'tasks' | 'activity'>('browser');
-  // what stands behind the conversation (D196); a project's start page has it already
-  const [activityOpen, setActivityOpen] = useState(false);
+  const room = row || window.innerWidth;
+  const widthMax = Math.max(width.min, room - CONVERSATION_MIN);
+  const panelWidth = Math.min(width.width, widthMax);
+  // what stands beside the conversation, each in a tab (D203)
+  const panel = usePanel(id);
+  const { show, close, closeKind, know, drive } = panel;
+  const standAside = panel.yield;
+  const [asWide, setAsWide] = useState(false);
+  // too narrow for the two: the panel alone, its button goes back to the conversation
+  const narrow = room < width.min + CONVERSATION_MIN;
+  const wide = panel.open && (asWide || narrow);
+  // links and the AI's version go to the browser that was in front last; the AI's commands to the one it drives
+  const browsers = panel.tabs.filter((x) => x.kind === 'browser');
+  const mainBrowser = (browsers.find((x) => x.id === panel.browser) ?? browsers.at(-1))?.id;
+  const drivenBrowser = browsers.some((x) => x.id === panel.driven) ? panel.driven : mainBrowser;
+  const [handled] = useState(() => new Set<string>());
+  // in a narrow window the panel is all there is: another conversation, or a question of its AI, shows over it
+  const covers = useRef(false);
+  useEffect(() => {
+    covers.current = narrow;
+  }, [narrow]);
+  const measured = row > 0;
+  useEffect(() => {
+    if (measured && covers.current) standAside();
+  }, [cid, measured, standAside]);
+  const [wideIn, setWideIn] = useState(cid);
+  if (wideIn !== cid) {
+    setWideIn(cid);
+    setAsWide(false);
+  }
   // what the AI's helpers and commands did (D195)
-  const [tasksOpen, setTasksOpen] = useState(false);
   const [task, setTask] = useState<{ of?: string; shown: Shown | null }>({ shown: null });
   const [atWork, setAtWork] = useState<LiveTasks | null>(null);
   const tasks = useMemo(
     () => ({
       open: (shown?: Shown) => {
         setTask({ of: cid, shown: shown ?? null });
-        setTasksOpen(true);
-        setFront('tasks');
-        setBrowserWide(false);
+        setAsWide(false);
+        show('tasks');
       },
       publish: setAtWork,
     }),
-    [cid],
+    [cid, show],
   );
   const [asked, setAsked] = useState<AskedFile | null>(null);
-  const openBrowser = () => {
-    localStorage.setItem('fk-atelier-browser', 'open');
-    setBrowserOpen(true);
-    setFront('browser');
+  const openBrowser = useCallback(() => show('browser'), [show]);
+  const openFile = useCallback(
+    (name: string) => {
+      setAsked({ name, at: Date.now() });
+      setAsWide(false);
+      show('files');
+    },
+    [show],
+  );
+  // the AI's changes are drawn there by the conversation, which holds what is ticked and noted
+  const [changesHost, setChangesHost] = useState<HTMLElement | null>(null);
+  const changes = useMemo(
+    () => ({ host: changesHost, show: () => show('changes'), close: () => closeKind('changes') }),
+    [changesHost, show, closeKind],
+  );
+  const closeTab = (tab: PanelTab) => {
+    // what runs in a terminal ends with its tab
+    if (tab.terminal) void api(`/api/terminals/${tab.terminal}`, { method: 'DELETE' }).catch(() => {});
+    close(tab.id);
+    if (panel.tabs.length === 1) setAsWide(false);
   };
-  const openFile = useCallback((name: string) => {
-    setAsked({ name, at: Date.now() });
-    setFilesOpen(true);
-    setFront('files');
-    setBrowserWide(false);
-  }, []);
-  const opened = [
-    ...(filesOpen ? (['files'] as const) : []),
-    ...(tasksOpen ? (['tasks'] as const) : []),
-    ...(activityOpen && cid ? (['activity'] as const) : []),
-    ...(browserOpen ? (['browser'] as const) : []),
-  ];
-  const inFront = opened.includes(front) ? front : opened[0];
   // a link to a local address opens beside the conversation, not in a tab of the person's browser (D184)
   const [visit, setVisit] = useState<Visit | null>(null);
   const followLink = (e: React.MouseEvent) => {
@@ -327,6 +345,12 @@ export function AiPage() {
   // the AI's commands go to one page only, the one that shows its conversation
   const [view] = useState(() => Math.random().toString(36).slice(2));
   const shows = useRef(() => {});
+  const openCid = useRef(cid);
+  useEffect(() => {
+    openCid.current = cid;
+  }, [cid]);
+  // the AI's last command: a first one after a while shows its page, the next ones leave the person where they are
+  const drove = useRef(0);
   useEffect(() => {
     shows.current = () =>
       void api(`/api/projects/${id}/browser/view`, { body: { view, conversation: cid ?? '' } }).catch(() => {});
@@ -349,6 +373,7 @@ export function AiPage() {
       const c = e;
       if (c.action === 'ask' || c.action === 'approve') {
         const ask = c as Ask;
+        if (covers.current && ask.conversation === openCid.current) standAside();
         setAsks((all) => [...all.filter((x) => x.id !== ask.id), ask]);
         mark();
         // with Forge in the background, a system notification when the person is turned on to it (D136)
@@ -363,130 +388,54 @@ export function AiPage() {
         return;
       }
       setCommands((all) => [...all, c]);
-      // the AI looks at its page: a page hidden behind the files has nothing to look at
-      setFront('browser');
-      setBrowserOpen((open) => {
-        if (!open) localStorage.setItem('fk-atelier-browser', 'open');
-        return true;
-      });
+      // its page comes in front when it begins to look, unless the person is at something in the panel, or there is
+      // no room for the two; after that they are left where they are
+      const begins = Date.now() - drove.current > 60_000;
+      drove.current = Date.now();
+      const busy = !!document.activeElement?.closest('[role="tabpanel"]');
+      drive(begins && !busy && !covers.current);
     };
     return () => {
       events.close();
       setAsks([]);
     };
-  }, [id, qc, view]);
-  const flip = (key: string, set: (f: (o: boolean) => boolean) => void) =>
-    set((o) => {
-      localStorage.setItem(key, o ? 'closed' : 'open');
-      return !o;
-    });
-
+  }, [id, qc, view, drive, standAside]);
   useEffect(() => {
     if (project.data) rememberAtelierProject(project.data.id);
   }, [project.data]);
 
   if (project.isPending || clis.isPending) return <SinopisSkeleton begun={!!cid} />;
-  if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
+  if (project.error) return <p className="p-6 pt-16 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
   // a folder that went: one message, not every panel failing on its own (D126)
-  if (!p.found) return <p className="p-6 text-destructive">{t('error_project_missing')}</p>;
+  if (!p.found) return <p className="p-6 pt-16 text-destructive">{t('error_project_missing')}</p>;
+  const beside = panel.open && clis.ready.length > 0;
   return (
     <SoundProvider enabled>
-      {/* exactly one window tall: the thread scrolls, the composer stays in view */}
-      <div className="flex h-svh w-full min-w-0 flex-col overflow-hidden">
-        <FoldWhen signal={fold} />
-        <PageHeader
-          crumbs={
-            <>
-              {/* on a phone the sidebar is a drawer: its way in */}
-              <AnimatedSidebarTrigger
-                title={t('toggle_sidebar')}
-                className={buttonClass('ghost', 'icon-sm', '-ms-2 text-muted-foreground md:hidden')}
-              >
-                <SidebarSimple className="size-4 rtl:-scale-x-100" />
-              </AnimatedSidebarTrigger>
-              <Crumb>
-                <ProjectCrumb project={p} />
-              </Crumb>
-            </>
-          }
-          title={t('ai_page_title')}
-          actions={
-            <span className="flex flex-wrap items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={terminalOpen}
-                onClick={() => flip('fk-atelier-terminal', setTerminalOpen)}
-                className={cn(terminalOpen && 'bg-accent')}
-              >
-                <TerminalWindow />
-                {t('term_title')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={browserOpen}
-                onClick={() => {
-                  // opening the browser folds the column once, for room; its toggle still works
-                  if (!browserOpen) setFold((n) => n + 1);
-                  setFront('browser');
-                  flip('fk-atelier-browser', setBrowserOpen);
-                }}
-                className={cn(browserOpen && 'bg-accent')}
-              >
-                <Browsers />
-                {t('br_title')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={filesOpen}
-                onClick={() => {
-                  setFilesOpen(!filesOpen);
-                  setFront('files');
-                  if (!filesOpen) setBrowserWide(false);
-                }}
-                className={cn(filesOpen && 'bg-accent')}
-              >
-                <FileCode />
-                {t('files_title')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={tasksOpen}
-                onClick={() => (tasksOpen ? setTasksOpen(false) : tasks.open())}
-                className={cn(tasksOpen && 'bg-accent')}
-              >
-                <ListChecks />
-                {t('tasks_title')}
-              </Button>
-              {cid ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={activityOpen}
-                  onClick={() => {
-                    setActivityOpen(!activityOpen);
-                    setFront('activity');
-                    if (!activityOpen) setBrowserWide(false);
-                  }}
-                  className={cn(activityOpen && 'bg-accent')}
+      <AttachmentsProvider draft={draftKey(p.id, cid)}>
+        <FilesProvider projectId={p.id} cid={cid} onOpen={openFile}>
+          <TasksCtx.Provider value={tasks}>
+            <ChangesCtx.Provider value={changes}>
+              {/* exactly one window tall: the thread scrolls, the composer stays in view */}
+              <div ref={watchRow} className="relative flex h-svh w-full min-w-0 overflow-hidden">
+                <FoldWhen signal={fold} />
+                {/* kept while the panel takes all the room: what it is doing goes on */}
+                <div
+                  className={cn('flex min-h-0 min-w-0 flex-1 flex-col', beside && wide && 'hidden')}
+                  // the panel stands between it and the window's buttons
+                  style={beside ? ({ '--bar-end': '0px' } as CSSProperties) : undefined}
                 >
-                  <Pulse />
-                  {t('act_title')}
-                </Button>
-              ) : null}
-            </span>
-          }
-        />
-        {clis.ready.length ? (
-          <AttachmentsProvider draft={draftKey(p.id, cid)}>
-            <FilesProvider projectId={p.id} cid={cid} onOpen={openFile}>
-              <TasksCtx.Provider value={tasks}>
-                <div ref={watchRow} className="flex min-h-0 flex-1">
-                  {browserOpen && browserWide ? null : (
+                  <PageHeader
+                    crumbs={
+                      <Crumb>
+                        <ProjectCrumb project={p} />
+                      </Crumb>
+                    }
+                    title={<ConversationTitle projectId={p.id} cid={cid} />}
+                    after={cid ? <ConversationMenu key={cid} projectId={p.id} cid={cid} /> : null}
+                    actions={!beside && clis.ready.length ? <PanelButton panel={panel} /> : null}
+                  />
+                  {clis.ready.length ? (
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col" onClick={followLink}>
                       {/* a new key for each conversation: its thread, its job and its composer start afresh */}
                       <Session
@@ -505,136 +454,109 @@ export function AiPage() {
                         onBrowser={openBrowser}
                       />
                     </div>
+                  ) : (
+                    <main className="flex-1 overflow-y-auto">
+                      <Setup clis={clis.data ?? []} />
+                    </main>
                   )}
-                  {/* the right panel: the browser and the terminal, stacked when both are open (D116) */}
-                  {opened.length || terminalOpen ? (
-                    <div
-                      className={cn(
-                        'relative flex min-h-0 min-w-0 flex-col border-s',
-                        browserOpen && browserWide ? 'flex-1' : 'shrink-0',
-                      )}
-                      style={browserOpen && browserWide ? undefined : { width: panelWidth }}
-                    >
-                      {browserOpen && browserWide ? null : (
-                        <ResizeHandle
-                          edge="start"
-                          width={panelWidth}
-                          min={panel.min}
-                          max={panelMax}
-                          onResize={panel.setWidth}
-                          onReset={panel.reset}
-                          label={t('br_resize')}
-                          className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
-                        />
-                      )}
-                      {(() => {
-                        const browser = browserOpen ? (
+                </div>
+                {/* the right panel (D203): out of sight, what is in it goes on */}
+                {clis.ready.length && panel.tabs.length ? (
+                  <aside
+                    aria-label={t('panel_label')}
+                    className={cn(
+                      'relative flex min-h-0 min-w-0 flex-col',
+                      // the page the AI looks at keeps its size while the panel is hidden
+                      !panel.open && (panel.driven ? 'invisible absolute inset-y-0 end-0 -z-10' : 'hidden'),
+                      wide ? 'flex-1' : 'shrink-0 border-s',
+                    )}
+                    // beside the conversation, nothing of the bar's start stands over it
+                    style={wide ? undefined : ({ width: panelWidth, '--bar-start': '0px' } as CSSProperties)}
+                  >
+                    {wide ? null : (
+                      <ResizeHandle
+                        edge="start"
+                        width={panelWidth}
+                        min={width.min}
+                        max={widthMax}
+                        onResize={width.setWidth}
+                        onReset={width.reset}
+                        label={t('panel_resize')}
+                        className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
+                      />
+                    )}
+                    <PanelTabs
+                      panel={panel}
+                      onClose={closeTab}
+                      wide={wide}
+                      onWide={
+                        narrow
+                          ? undefined
+                          : () => {
+                              // the whole window for it: the sidebar closes once, its button still works
+                              if (!asWide) setFold((n) => n + 1);
+                              setAsWide(!asWide);
+                            }
+                      }
+                    />
+                    {panel.tabs.map((tab) => (
+                      <PanelBody key={tab.id} panel={panel} tab={tab}>
+                        {tab.kind === 'browser' ? (
                           <BrowserPanel
                             projectId={p.id}
                             cid={cid}
                             scratch={p.kind === 'scratch'}
-                            expanded={browserWide}
-                            onExpand={() => {
-                              // the whole row for it: the sidebar folds once, as when it opens
-                              if (!browserWide) setFold((n) => n + 1);
-                              setBrowserWide((w) => !w);
-                            }}
-                            onClose={() => {
-                              setBrowserWide(false);
-                              flip('fk-atelier-browser', setBrowserOpen);
-                            }}
+                            onWhere={(address) => know(tab.id, { label: address ?? undefined })}
                             reloadKey={applied}
-                            commands={commands}
-                            visit={visit}
+                            follows={tab.id === mainBrowser}
+                            handled={handled}
+                            {...(tab.id === drivenBrowser ? { commands } : {})}
+                            {...(tab.id === mainBrowser ? { visit } : {})}
                             onVisited={() => setVisit(null)}
                             onHandled={(done) => setCommands((all) => all.filter((x) => x.id !== done))}
                           />
-                        ) : null;
-                        const terminal = terminalOpen ? (
-                          <TerminalDock
+                        ) : tab.kind === 'terminal' ? (
+                          <TerminalView
                             projectId={p.id}
                             conversation={cid}
-                            fill={!opened.length}
-                            onClose={() => flip('fk-atelier-terminal', setTerminalOpen)}
+                            id={tab.terminal}
+                            onOpen={(terminal) => know(tab.id, { terminal })}
                           />
-                        ) : null;
-                        // the browser and the files keep what they show while the other is in front (D188)
-                        const top = opened.length ? (
-                          <>
-                            {opened.length > 1 ? (
-                              <Segmented
-                                className="m-2 mb-0 self-start"
-                                label={t('panel_shows')}
-                                value={inFront!}
-                                onChange={(v) => setFront(v)}
-                                options={opened.map((value) => ({
-                                  value,
-                                  label: t(
-                                    (
-                                      {
-                                        files: 'files_title',
-                                        tasks: 'tasks_title',
-                                        activity: 'act_title',
-                                        browser: 'br_title',
-                                      } as const
-                                    )[value],
-                                  ),
-                                }))}
-                              />
-                            ) : null}
-                            {filesOpen ? (
-                              <div className={cn('flex min-h-0 flex-1 flex-col', inFront !== 'files' && 'hidden')}>
-                                <FilesPanel
-                                  key={`files:${cid ?? 'new'}`}
-                                  projectId={p.id}
-                                  cid={cid}
-                                  asked={asked}
-                                  onAsked={() => setAsked(null)}
-                                  onClose={() => setFilesOpen(false)}
-                                />
-                              </div>
-                            ) : null}
-                            {tasksOpen ? (
-                              <div className={cn('flex min-h-0 flex-1 flex-col', inFront !== 'tasks' && 'hidden')}>
-                                <TasksPanel
-                                  projectId={p.id}
-                                  cid={cid}
-                                  live={atWork}
-                                  // what was open of another conversation is not this one's
-                                  shown={task.of === cid ? task.shown : null}
-                                  onShow={(shown) => setTask({ of: cid, shown })}
-                                  onClose={() => setTasksOpen(false)}
-                                />
-                              </div>
-                            ) : null}
-                            {activityOpen && cid ? (
-                              <div className={cn('flex min-h-0 flex-1 flex-col', inFront !== 'activity' && 'hidden')}>
-                                <ActivityPanel projectId={p.id} cid={cid} onClose={() => setActivityOpen(false)} />
-                              </div>
-                            ) : null}
-                            {browser ? (
-                              <div className={cn('flex min-h-0 flex-1 flex-col', inFront !== 'browser' && 'hidden')}>
-                                {browser}
-                              </div>
-                            ) : null}
-                          </>
-                        ) : null;
-                        // always the split, the closed pane as null: neither pane remounts when the other
-                        // opens or closes; both open, a handle between them shares the height (D118)
-                        return <PanelSplit top={top} bottom={terminal} />;
-                      })()}
-                    </div>
-                  ) : null}
-                </div>
-              </TasksCtx.Provider>
-            </FilesProvider>
-          </AttachmentsProvider>
-        ) : (
-          <main className="flex-1 overflow-y-auto">
-            <Setup clis={clis.data ?? []} />
-          </main>
-        )}
-      </div>
+                        ) : tab.kind === 'files' ? (
+                          <FilesPanel
+                            key={cid ?? 'new'}
+                            projectId={p.id}
+                            cid={cid}
+                            asked={asked}
+                            onAsked={() => setAsked(null)}
+                          />
+                        ) : tab.kind === 'tasks' ? (
+                          <TasksPanel
+                            projectId={p.id}
+                            cid={cid}
+                            live={atWork}
+                            // what was open of another conversation is not this one's
+                            shown={task.of === cid ? task.shown : null}
+                            onShow={(shown) => setTask({ of: cid, shown })}
+                          />
+                        ) : tab.kind === 'activity' ? (
+                          <ActivityPanel projectId={p.id} cid={cid} />
+                        ) : tab.kind === 'changes' ? (
+                          <div ref={setChangesHost} className="@container flex min-h-0 flex-1 flex-col" />
+                        ) : (
+                          <div className="flex min-h-0 flex-1 flex-col" onClick={followLink}>
+                            <SideChat projectId={p.id} cid={cid} clis={clis.ready} />
+                          </div>
+                        )}
+                      </PanelBody>
+                    ))}
+                  </aside>
+                ) : null}
+              </div>
+            </ChangesCtx.Provider>
+          </TasksCtx.Provider>
+        </FilesProvider>
+      </AttachmentsProvider>
     </SoundProvider>
   );
 }
@@ -815,8 +737,16 @@ export function Session({
   const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
   const [live, setLive] = useState<Live | null>(arrival?.job ? (arrival.live ?? null) : null);
   const [failed, setFailed] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
-  const [chosen, setChosen] = useState<Set<string> | null>(null);
+  // the changes in a tab beside the conversation (D203); in its place where there is no panel
+  const changesTab = useChangesTab();
+  const [reviewingHere, setReviewingHere] = useState(false);
+  const setReviewing = (on: boolean) => {
+    if (!changesTab) setReviewingHere(on);
+    else if (on) changesTab.show();
+    else changesTab.close();
+  };
+  // what the person ticked or unticked themselves: kept when the AI goes on, until it is applied or discarded
+  const [decided, setDecided] = useState<Record<string, boolean>>({});
   // files the project changed since the copy was made, where the AI's changes clash with them (D129)
   const [conflicts, setConflicts] = useState<string[] | null>(null);
   const [shown, setShown] = useState<string | null>(null);
@@ -871,7 +801,6 @@ export function Session({
     }
     // the turn is saved by now: the thread shows it from the conversation once that is read again. Until
     // then the live turn stays, its image grid included, so nothing blinks out between the two (D128)
-    setChosen(null);
     const key = ['conversation', projectId, cid];
     const known = qc.getQueryData<Conversation>(key)?.turns ?? [];
     const first = live?.from ? known.findIndex((x) => x.id === live.from) : -1;
@@ -1052,7 +981,7 @@ export function Session({
       ...(sentFiles.length ? { attached: sentFiles } : {}),
     };
     setFailed(false);
-    setReviewing(false);
+    setReviewingHere(false);
     if (by !== cli) {
       cliPicked.current = true;
       setCli(by);
@@ -1127,7 +1056,7 @@ export function Session({
     await guarded([text, ...notes.notes.map((n) => n.text)].join('\n'));
     try {
       await send(text, [], { note, viewer: true });
-      setReviewing(false);
+      setReviewingHere(false);
     } catch (e) {
       setReviewing(true);
       toast.error(t(errorKey(e)));
@@ -1143,7 +1072,7 @@ export function Session({
     onFix: async (text, note) => {
       try {
         await send(text, [], { note, viewer: true, alone: true, cli: author });
-        setReviewing(false);
+        setReviewingHere(false);
       } catch (e) {
         setReviewing(true);
         toast.error(t(errorKey(e)));
@@ -1193,8 +1122,11 @@ export function Session({
   // it carries on a pull request (D185): what the AI changes goes there
   const carried = c?.pull?.carries ? c.pull : null;
   // a core change waits for a deliberate tick (D116): it is allowed, but an upgrade replaces it
-  const picked =
-    chosen ?? new Set(review?.changes.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path));
+  const picked = new Set(
+    review?.changes.filter((x) => x.allowed && (decided[x.path] ?? x.reason !== 'file_core')).map((x) => x.path),
+  );
+  // the AI goes on from these changes: they are not to be applied or thrown away under it
+  const moving = job.running || sending || !!live;
   const apply = (force = false) =>
     void api<{ applied: string[]; merged: string[]; unread?: boolean }>(
       `/api/projects/${projectId}/conversations/${cid}/apply`,
@@ -1212,7 +1144,7 @@ export function Session({
         for (const key of ['files', 'file', 'project', 'modules'])
           void qc.invalidateQueries({ queryKey: [key, projectId] });
         setReviewing(false);
-        setChosen(null);
+        setDecided({});
         refresh();
       })
       .catch((e) => {
@@ -1293,29 +1225,40 @@ export function Session({
     </AlertDialog>
   );
 
-  // review: the files on one side, the chosen file's diff on the other
-  if (review && reviewing) {
+  const dialogs = (
+    <>
+      {conflictDialog}
+      {secretDialog}
+      {discardDialog}
+      {version.dialog}
+    </>
+  );
+  // review: the files on one side, the chosen file's diff on the other; one over the other in a narrow tab
+  const drawReview = () => {
+    if (!review?.changes.length) return null;
     const file =
       shown && review.changes.some((x) => x.path === shown)
         ? shown
         : (review.changes.find((x) => x.allowed) ?? review.changes[0])?.path;
     const diff = review.changes.find((x) => x.path === file)?.diff ?? '';
     return (
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {conflictDialog}
-        {secretDialog}
-        {discardDialog}
-        {version.dialog}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b px-6 py-3">
-          <Button variant="ghost" size="sm" className="-ms-2" onClick={() => setReviewing(false)}>
-            <ArrowLeft className="rtl:-scale-x-100" />
-            {t('ai_back_to_conv')}
-          </Button>
+      <section aria-label={t('ai_review')} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b px-4 py-3">
+          {changesTab ? null : (
+            <Button variant="ghost" size="sm" className="-ms-2" onClick={() => setReviewing(false)}>
+              <ArrowLeft className="rtl:-scale-x-100" />
+              {t('ai_back_to_conv')}
+            </Button>
+          )}
           {/* a row of its own when the panel beside leaves too little (D187) */}
           <div className="min-w-0 flex-[1_1_18rem]">
             <h2 className="font-medium">{t('ai_review')}</h2>
             <p className="text-sm text-muted-foreground">
-              {carried ? t('gh_review_lead', { n: carried.number }) : t('ai_review_lead')}
+              {moving
+                ? t('changes_moving')
+                : carried
+                  ? t('gh_review_lead', { n: carried.number })
+                  : t('ai_review_lead')}
             </p>
           </div>
           <VersionButton version={version} onOpen={onBrowser} />
@@ -1325,7 +1268,7 @@ export function Session({
             author={author}
             disabled={job.running || sending}
           />
-          <Button variant="outline" onClick={discard}>
+          <Button variant="outline" onClick={discard} disabled={moving}>
             {t('ai_discard')}
           </Button>
           {cid ? (
@@ -1334,13 +1277,13 @@ export function Session({
               cid={cid}
               files={[...picked]}
               pull={c?.pull}
-              disabled={!picked.size}
+              disabled={!picked.size || moving}
               variant={carried ? 'default' : 'outline'}
               onDone={refresh}
             />
           ) : null}
           {carried ? null : (
-            <Button onClick={() => apply()} disabled={!picked.size}>
+            <Button onClick={() => apply()} disabled={!picked.size || moving}>
               {t('ai_apply', { n: picked.size })}
             </Button>
           )}
@@ -1362,8 +1305,8 @@ export function Session({
             }, 50);
           }}
         />
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <ul className="grid shrink-0 content-start gap-1 border-b p-3 md:w-[min(20rem,38%)] md:overflow-y-auto md:border-e md:border-b-0">
+        <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
+          <ul className="grid max-h-[35%] shrink-0 content-start gap-1 overflow-y-auto border-b p-3 @3xl:max-h-none @3xl:w-[min(20rem,38%)] @3xl:border-e @3xl:border-b-0">
             {review.changes.map((x) => (
               <li key={x.path} className={cn('grid gap-1 rounded-lg px-2 py-2', file === x.path && 'bg-accent')}>
                 <div className="flex items-center gap-2">
@@ -1371,12 +1314,7 @@ export function Session({
                     checked={picked.has(x.path)}
                     disabled={!x.allowed}
                     aria-label={x.path}
-                    onCheckedChange={(on) => {
-                      const n = new Set(picked);
-                      if (on) n.add(x.path);
-                      else n.delete(x.path);
-                      setChosen(n);
-                    }}
+                    onCheckedChange={(on) => setDecided((d) => ({ ...d, [x.path]: on === true }))}
                   />
                   <button
                     type="button"
@@ -1423,13 +1361,33 @@ export function Session({
           </div>
         </div>
         <NotesBar store={notes} onSend={sendNotes} />
+      </section>
+    );
+  };
+  if (reviewingHere && review?.changes.length)
+    return (
+      <main className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+        {dialogs}
+        {drawReview()}
       </main>
     );
-  }
 
-  if (cid && conversation.isPending && !live) return <ThreadSkeleton />;
+  /** Beside a conversation that is not there to look at yet, or could not be read, the tab says as much. */
+  const inChanges = (what: ReactNode) => (changesTab?.host ? createPortal(what, changesTab.host) : null);
+  if (cid && conversation.isPending && !live)
+    return (
+      <>
+        <ThreadSkeleton />
+        {inChanges(<Spinner size={20} className="m-auto text-muted-foreground" />)}
+      </>
+    );
   if (cid && conversation.error)
-    return <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>;
+    return (
+      <>
+        <p className="flex-1 p-6 text-destructive">{t(errorKey(conversation.error))}</p>
+        {inChanges(<p className="p-6 text-destructive">{t(errorKey(conversation.error))}</p>)}
+      </>
+    );
 
   // a job taken up again shows its own turns live, the ones it already ended included
   const own = live?.from && !live.until ? (c?.turns ?? []).findIndex((x) => x.id === live.from) : -1;
@@ -1660,7 +1618,6 @@ export function Session({
           />
         ) : null}
         <div ref={bottom} />
-        {version.dialog}
       </MessageScroller>
 
       {/* what is attached, as it will be sent (D201) */}
@@ -1689,7 +1646,20 @@ export function Session({
         />
       ) : null}
       <QuoteButton onQuote={quote} />
-      {secretDialog}
+      {dialogs}
+      {changesTab?.host
+        ? createPortal(
+            drawReview() ?? (
+              <EmptyState
+                className="m-auto"
+                icon={<GitDiff />}
+                title={t('changes_none')}
+                description={t(live ? 'changes_none_live' : 'changes_none_lead')}
+              />
+            ),
+            changesTab.host,
+          )
+        : null}
       {/* the composer stays at the bottom, as in a chat; follow-ups carry on the same working copy */}
       <div className={`${COLUMN} relative pb-6`}>
         <TasksRunning helpers={working?.helpers ?? []} />

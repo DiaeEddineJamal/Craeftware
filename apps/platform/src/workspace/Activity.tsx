@@ -16,12 +16,10 @@ import {
   PencilSimpleLine,
   Plugs,
   Pulse,
-  X,
 } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Button } from '@frescokit/ui/button';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
@@ -268,19 +266,11 @@ export function Activity({ projectId, cid }: { projectId: string; cid?: string }
 }
 
 /** The activity of a conversation, in the right panel. */
-export function ActivityPanel({ projectId, cid, onClose }: { projectId: string; cid?: string; onClose(): void }) {
+export function ActivityPanel({ projectId, cid }: { projectId: string; cid?: string }) {
   const { t } = useI18n();
   return (
-    <section aria-label={t('act_title')} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
-        <h2 className="min-w-0 flex-1 truncate px-1.5 text-sm font-medium">{t('act_title')}</h2>
-        <Button size="icon-sm" variant="ghost" aria-label={t('act_close')} title={t('act_close')} onClick={onClose}>
-          <X />
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        <Activity projectId={projectId} cid={cid} />
-      </div>
+    <section aria-label={t('act_title')} className="min-h-0 flex-1 overflow-y-auto p-3">
+      <Activity projectId={projectId} cid={cid} />
     </section>
   );
 }

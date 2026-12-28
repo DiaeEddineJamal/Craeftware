@@ -2,6 +2,7 @@
  * The one header every screen shares (D96): a 48 px row with the page's title (or its breadcrumb) at
  * the start and the page's actions at the end, always in the same place, as in Linear. An optional
  * second row holds the page's tabs. It replaces the empty top bar and the repeated page title.
+ * `--bar-start` and `--bar-end`: the room an app keeps at its ends for buttons of its own (D203).
  */
 import type { ReactNode } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';
@@ -31,7 +32,7 @@ export function PageHeader({
 }) {
   return (
     <header className={cn('sticky top-0 z-20 shrink-0 border-b bg-background', className)}>
-      <div className="flex min-h-12 flex-wrap items-center gap-x-3 px-4 md:h-12 md:flex-nowrap md:px-6">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-3 ps-[calc(1rem+var(--bar-start,0px))] pe-[calc(1rem+var(--bar-end,0px))] md:h-12 md:flex-nowrap md:ps-[calc(1.5rem+var(--bar-start,0px))]">
         <div className="flex h-12 min-w-0 max-w-[70%] shrink-0 items-center gap-2 text-sm">
           {crumbs}
           <h1 className="flex min-w-0 items-center gap-2 truncate font-medium">{title}</h1>

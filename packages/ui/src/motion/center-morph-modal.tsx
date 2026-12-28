@@ -234,6 +234,8 @@ export function CenterMorphModalContent({
               <motion.button
                 type="button"
                 aria-label={t('dismiss')}
+                // FrescoKit (D203): behind a dialog, the top of the window still moves it
+                data-window-drag
                 tabIndex={-1}
                 disabled={!dismissible}
                 initial={{ opacity: 0 }}

@@ -316,6 +316,9 @@ export function newsFor(turns: Turn[], told: Record<string, string>): string {
   );
 }
 
+/** What begins every side question (D203); a session that begins so is no work of the person's to import. */
+export const SIDE_RULE =
+  'This is a side question from the person, beside the work. Answer it and nothing else: change no file, run nothing, do not go on with the work and do not plan it. Read files only when the answer needs them. Be brief. Answer in the language of the question.\n\n';
 const HEAD = 'The conversation so far (the same for every AI that takes part, oldest first):\n';
 
 /** Everything said in a conversation, nothing cut (D202): what Compact sums up, and what another chat reads by pages. */

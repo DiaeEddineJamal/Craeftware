@@ -14,7 +14,7 @@ import readline from 'node:readline';
 import type { Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import type { Change, CliName } from './ai.js';
-import { titleFrom, type Conversation, type Turn } from './conversations.js';
+import { SIDE_RULE, titleFrom, type Conversation, type Turn } from './conversations.js';
 import { claudeHome, codexHome, skillsUnder, type Skill } from './harness.js';
 
 export type FoundSession = {
@@ -199,7 +199,8 @@ export async function claudeSessionsFor(root: string, env: NodeJS.ProcessEnv = p
         const cwd = records.find((r) => r?.type === 'user' && typeof r.cwd === 'string')?.cwd;
         if (!samePlace(root, cwd)) continue;
         const first = records.map(plainClaude).find((t) => t);
-        if (!first) continue;
+        // a question asked beside some work is not work to bring in (D203)
+        if (!first || first.startsWith(SIDE_RULE.slice(0, 60))) continue;
         let title = '';
         try {
           title = String(
@@ -283,7 +284,7 @@ export async function codexSessionsFor(root: string, env: NodeJS.ProcessEnv = pr
       const meta = records.find((r) => r?.type === 'session_meta')?.payload;
       if (!samePlace(root, meta?.cwd)) continue;
       const first = records.map(plainCodex).find((t) => t);
-      if (!first) continue;
+      if (!first || first.startsWith(SIDE_RULE.slice(0, 60))) continue;
       const id = String(meta?.id ?? fallbackId);
       out.push({
         cli: 'codex',

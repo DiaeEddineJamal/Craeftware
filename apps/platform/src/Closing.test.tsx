@@ -10,6 +10,8 @@ let close: () => Promise<boolean>;
 vi.mock('@/desktop', async (real) => ({
   ...(await real<typeof Desktop>()),
   inDesktop: () => true,
+  windowIs: () => () => {},
+  windowDo: () => {},
   beforeClose: async (may: () => Promise<boolean>) => {
     close = may;
     return () => {};

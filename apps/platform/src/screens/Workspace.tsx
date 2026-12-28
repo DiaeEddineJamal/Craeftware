@@ -173,7 +173,7 @@ export function Workspace() {
   const setTab = (v: string) => setParams(v === 'canvas' ? {} : { tab: v });
 
   if (project.isPending) return <WorkspaceSkeleton tab={tab} />;
-  if (project.error) return <p className="p-6 text-destructive">{t(errorKey(project.error))}</p>;
+  if (project.error) return <p className="p-6 pt-16 text-destructive">{t(errorKey(project.error))}</p>;
   const p = project.data;
   // a project from scratch has no workspace: an old link or a typed address opens Forge (D126)
   if (p.kind === 'scratch') return <Navigate to={projectHome(p)} replace />;

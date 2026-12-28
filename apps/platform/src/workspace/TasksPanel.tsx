@@ -3,7 +3,7 @@
  * conversation's AI has at work, then what is finished; and one of them in full: a helper with what it was asked,
  * its steps, its commands and its answer, or a command with its whole output, to search and copy.
  */
-import { ArrowLeft, Check, Copy, MagnifyingGlass, StopCircle, Terminal, UsersThree, X } from '@phosphor-icons/react';
+import { ArrowLeft, Check, Copy, MagnifyingGlass, StopCircle, Terminal, UsersThree } from '@phosphor-icons/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ReplyMarkdown } from '@frescokit/ui/agents/reply-markdown';
@@ -31,14 +31,12 @@ export function TasksPanel({
   live,
   shown,
   onShow,
-  onClose,
 }: {
   projectId: string;
   cid?: string;
   live: LiveTasks | null;
   shown: Shown | null;
   onShow(shown: Shown | null): void;
-  onClose(): void;
 }) {
   const { t } = useI18n();
   // read by the conversation, beside
@@ -65,19 +63,17 @@ export function TasksPanel({
   const back = helper?.group ? { helper: helper.group } : null;
   return (
     <section aria-label={t('tasks_title')} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
-        {helper || command ? (
+      {/* the tab says what the list is; one of them has its own name, and the way back */}
+      {helper || command ? (
+        <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
           <Button size="icon-sm" variant="ghost" aria-label={t('tasks_back')} onClick={() => onShow(back)}>
             <ArrowLeft className="rtl:-scale-x-100" />
           </Button>
-        ) : null}
-        <h2 className="min-w-0 flex-1 truncate px-1.5 text-sm font-medium" dir="auto">
-          {title}
-        </h2>
-        <Button size="icon-sm" variant="ghost" aria-label={t('tasks_close')} title={t('tasks_close')} onClick={onClose}>
-          <X />
-        </Button>
-      </div>
+          <h2 className="min-w-0 flex-1 truncate px-1.5 text-sm font-medium" dir="auto">
+            {title}
+          </h2>
+        </div>
+      ) : null}
       {command ? (
         <CommandView key={command.whole ?? command.command} projectId={projectId} cid={cid} ran={command} />
       ) : helper ? (

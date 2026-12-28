@@ -1,7 +1,7 @@
 /* A project's activity (D196): its start page, and the tab of a conversation. */
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { A, B, fakeServer, openSinopis, P, type Call } from '@/test/sinopis';
+import { A, B, fakeServer, openSinopis, P, type Call, openTab } from '@/test/sinopis';
 
 beforeEach(() => localStorage.setItem('fk-platform-locale', 'en'));
 afterEach(() => {
@@ -53,11 +53,11 @@ it('holds the instructions and the memory, each opening on itself', async () => 
 it('is a tab of the panel in a conversation, for that one alone', async () => {
   const { calls } = fakeServer(answer);
   openSinopis(A);
-  fireEvent.click(await screen.findByRole('button', { name: 'Activity' }));
+  await openTab('Activity');
   const panel = screen.getByRole('region', { name: 'Activity' });
   expect(await within(panel).findByText('C:/copies/x')).toBeTruthy();
   expect(within(panel).getByText('a.css')).toBeTruthy();
   expect(calls.some((c) => c.url.endsWith(`?conversation=${A}`))).toBe(true);
-  fireEvent.click(within(panel).getByRole('button', { name: 'Close activity' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close Activity' }));
   expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
 });

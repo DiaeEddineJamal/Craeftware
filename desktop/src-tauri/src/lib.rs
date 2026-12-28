@@ -72,6 +72,8 @@ fn quit_server(port: u16, token: &str) {
 }
 
 fn show_failure(window: &WebviewWindow, text: &str) {
+    // the platform's own bar is not there to close the window with
+    let _ = window.set_decorations(true);
     let text = serde_json::to_string(text).unwrap_or_default();
     let _ = window.eval(&format!("window.fkFailed && window.fkFailed({text})"));
 }
@@ -106,7 +108,12 @@ fn grant_platform(app: &tauri::AppHandle, port: u16) {
         .permission("core:webview:allow-create-webview-window")
         .permission("core:window:allow-create")
         // the page asks before the window closes while an AI is at work, then closes it (D202)
-        .permission("core:window:allow-destroy");
+        .permission("core:window:allow-destroy")
+        // its bar is the page's own (D203)
+        .permission("core:window:allow-close")
+        .permission("core:window:allow-minimize")
+        .permission("core:window:allow-toggle-maximize")
+        .permission("core:window:allow-start-dragging");
     let _ = app.add_capability(capability);
 }
 
@@ -147,6 +154,17 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     app.state::<Server>().child.lock().unwrap().replace(child);
 
+    // slow to start, or stuck: the splash gets the system's bar, to be moved or closed with (D203)
+    let slow = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(15));
+        if slow.state::<Server>().address.lock().unwrap().is_none() {
+            if let Some(w) = slow.get_webview_window("main") {
+                let _ = w.set_decorations(true);
+            }
+        }
+    });
+
     let handle = app.clone();
     let started = std::time::Instant::now();
     tauri::async_runtime::spawn(async move {
@@ -173,6 +191,7 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
                                 std::thread::spawn(move || {
                                     std::thread::sleep(wait);
                                     if let (Some(w), Ok(u)) = (window, Url::parse(&url)) {
+                                        let _ = w.set_decorations(false);
                                         let _ = w.navigate(u);
                                     }
                                 });
@@ -184,7 +203,12 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
                     }
                 }
                 CommandEvent::Terminated(status) => {
-                    if !opened {
+                    if opened {
+                        // the page may not come back: the window keeps a way to be moved and closed (D203)
+                        if let Some(w) = handle.get_webview_window("main") {
+                            let _ = w.set_decorations(true);
+                        }
+                    } else {
                         if let Some(w) = handle.get_webview_window("main") {
                             let code = status.code.map(|c| c.to_string()).unwrap_or_default();
                             show_failure(
@@ -242,6 +266,8 @@ pub fn run() {
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(960.0, 600.0)
                 .center()
+                // no system title bar: the platform draws its own (D203)
+                .decorations(false)
                 .on_navigation(move |url| {
                     if is_platform(url) {
                         true

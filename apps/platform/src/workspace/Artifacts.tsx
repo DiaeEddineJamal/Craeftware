@@ -22,7 +22,6 @@ import {
   PencilSimple,
   Presentation,
   Shapes,
-  SidebarSimple,
   Table,
   X,
 } from '@phosphor-icons/react';
@@ -33,7 +32,6 @@ import { ReplyMarkdown } from '@frescokit/ui/agents/reply-markdown';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
 import { cn } from '@frescokit/ui/lib/utils';
-import { AnimatedSidebarTrigger } from '@frescokit/ui/motion/animated-sidebar';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { Segmented } from '@frescokit/ui/segmented';
 import { Textarea } from '@frescokit/ui/textarea';
@@ -291,7 +289,7 @@ export function ArtifactPanel({
   const looks = a.kind !== 'code';
   return (
     <section aria-label={t('art_title')} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-      <div className="flex min-h-12 items-center gap-1 border-b ps-3 pe-2">
+      <div className="flex min-h-12 items-center gap-1 border-b ps-[calc(0.75rem+var(--bar-start,0px))] pe-[calc(0.5rem+var(--bar-end,0px))]">
         {list.length > 1 && !editing ? (
           <DropdownMenu>
             <DropdownMenuTrigger>
@@ -489,21 +487,6 @@ export function ArtifactPanel({
   );
 }
 
-/** The way back to the sidebar on a phone, where it is a drawer. */
 export function ChatHeader({ title, actions }: { title: React.ReactNode; actions?: React.ReactNode }) {
-  const { t } = useI18n();
-  return (
-    <PageHeader
-      crumbs={
-        <AnimatedSidebarTrigger
-          title={t('toggle_sidebar')}
-          className={buttonClass('ghost', 'icon-sm', '-ms-2 text-muted-foreground md:hidden')}
-        >
-          <SidebarSimple className="size-4 rtl:-scale-x-100" />
-        </AnimatedSidebarTrigger>
-      }
-      title={title}
-      actions={actions}
-    />
-  );
+  return <PageHeader title={title} actions={actions} />;
 }

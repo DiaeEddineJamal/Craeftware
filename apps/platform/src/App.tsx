@@ -24,6 +24,7 @@ import { TooltipProvider } from '@frescokit/ui/tooltip';
 import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { AskBeforeClosing } from '@/Closing';
+import { WindowControls } from '@/WindowBar';
 import { AppSkeleton } from '@/Skeletons';
 import { Dashboard } from '@/screens/Dashboard';
 import { NewClient } from '@/screens/NewClient';
@@ -62,6 +63,7 @@ export function Providers({ client, children }: { client: QueryClient; children:
               <Kit>
                 <TooltipProvider delay={500} skipDelay={400}>
                   {children}
+                  <WindowControls />
                   <Toaster />
                 </TooltipProvider>
               </Kit>

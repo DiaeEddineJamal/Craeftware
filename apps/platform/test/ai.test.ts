@@ -276,6 +276,10 @@ describe('a run', () => {
     expect(lines).toContain('features: features.multi_agent_v2=true,features.plugins=false');
   }, 90_000);
 
+  /** What was picked, as the CLI got it, without the settings file every run has (D202). */
+  const linesOf = (events: any[]): string[] =>
+    events.filter((e) => e.type === 'line').map((e) => e.text.replace(/ \| --settings \S+\.json(?= \|)/, ''));
+
   it('passes a Claude version Claude Code caches, and refuses one it does not (D119)', async () => {
     const state = path.join(dir, 'claude-home', '.claude.json');
     fs.writeFileSync(state, JSON.stringify({ additionalModelCostsCache: { 'claude-opus-5-5': { inputTokens: 5 } } }));
@@ -287,7 +291,7 @@ describe('a run', () => {
           method: 'POST',
           body: { cli: 'claude', prompt: 'show choices', model, effort: 'high' },
         });
-        return (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+        return linesOf(await p.follow(r.body.job));
       };
       expect(await run('claude-opus-5-5')).toContain(
         '--model claude-opus-5-5 | --effort high | --permission-mode acceptEdits | no skill',
@@ -324,13 +328,13 @@ describe('a run', () => {
       method: 'POST',
       body: { cli: 'claude', prompt: 'show choices', model: 'opus', effort: 'high', skill: 'frescokit-test-skill' },
     });
-    const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    const lines = linesOf(await p.follow(r.body.job));
     expect(lines).toContain('--model opus | --effort high | --permission-mode acceptEdits | /frescokit-test-skill');
     const bad = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',
       body: { cli: 'claude', prompt: 'show choices', model: 'opus; rm -rf', effort: 'huge', skill: 'not-installed' },
     });
-    const plain = (await p.follow(bad.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
+    const plain = linesOf(await p.follow(bad.body.job));
     expect(plain).toContain('--permission-mode acceptEdits | no skill');
   });
 

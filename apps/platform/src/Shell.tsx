@@ -27,15 +27,14 @@ import {
   Moon,
   Plus,
   Shapes,
-  SidebarSimple,
   SlidersHorizontal,
   SquaresFour,
   Sun,
   Translate,
 } from '@phosphor-icons/react';
-import { Fragment, useCallback, useEffect, useState, type ReactNode, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
-import { Button, buttonClass } from '@frescokit/ui/button';
+import { Button } from '@frescokit/ui/button';
 import {
   AnimatedSidebar,
   AnimatedSidebarContent,
@@ -50,8 +49,6 @@ import {
   AnimatedSidebarMenuSubButton,
   AnimatedSidebarMenuSubItem,
   AnimatedSidebarProvider,
-  AnimatedSidebarRail,
-  AnimatedSidebarTrigger,
   useAnimatedSidebar,
 } from '@frescokit/ui/motion/animated-sidebar';
 import { CommandPalette, type CommandItem } from '@frescokit/ui/motion/command-palette';
@@ -68,7 +65,6 @@ import { toast } from '@frescokit/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { VoiceSettings } from '@/speech/Voice';
-import { Logo } from './Logo';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { SinopisNav } from './workspace/Atelier';
 import { ChatNav } from './workspace/Chat';
@@ -76,6 +72,7 @@ import { hitPath, useMessageSearch } from './workspace/Search';
 import { ConnectorsSettings } from './workspace/Connectors';
 import { ForgeSettings } from './workspace/ForgeSettings';
 import { Monogram } from './Monogram';
+import { barRoom, useLeadRoom, WindowLead } from './WindowBar';
 import { OPEN_SETTINGS } from './settings-link';
 import { UsageWindow } from './UsageWindow';
 
@@ -112,36 +109,6 @@ function NavButton({
   return <AnimatedSidebarMenuButton href={href} navigate={() => navigate(to)} {...rest} />;
 }
 
-/** The sidebar's top row: whose place this is (FrescoKit, or Sinopis for Chat and Code) and the toggle; folded, only it. */
-function SidebarTop({ here }: { here: Place }) {
-  const { t } = useI18n();
-  const { state } = useAnimatedSidebar();
-  const folded = state === 'collapsed';
-  return (
-    <div className="flex h-9 items-center gap-1">
-      {folded ? null : (
-        <Link
-          to={START[here]}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {here === 'studio' ? (
-            <Logo className="size-4 shrink-0" />
-          ) : (
-            <IntersectThree aria-hidden weight="fill" className="size-4 shrink-0 text-primary-ink" />
-          )}
-          <span className="truncate">{t(here === 'studio' ? 'app_name' : 'ai_page_title')}</span>
-        </Link>
-      )}
-      <AnimatedSidebarTrigger
-        className={buttonClass('ghost', 'icon-sm', folded ? 'mx-auto text-muted-foreground' : 'text-muted-foreground')}
-        title={`${t('toggle_sidebar')} ([)`}
-      >
-        <SidebarSimple className="size-4 rtl:-scale-x-100" />
-      </AnimatedSidebarTrigger>
-    </div>
-  );
-}
-
 type Place = 'studio' | 'chat' | 'code';
 /** Which of the three places an address is in (D198); Sinopis is the last two. */
 const placeOf = (pathname: string): Place =>
@@ -161,30 +128,12 @@ export const SIDEBAR_MIN = 216;
 
 /**
  * Between the platform's three places (D177, D198), each going back to where it was left; from a place, its own
- * entry goes to its start. A line sets Studio apart from Sinopis's two. Folded, three entries of the rail.
+ * entry goes to its start. A line sets Studio apart from Sinopis's two.
  */
 function PlaceSwitch({ here, left }: { here: Place; left: Record<Place, string> }) {
   const { t } = useI18n();
-  const { state, isMobile, setOpenMobile } = useAnimatedSidebar();
+  const { isMobile, setOpenMobile } = useAnimatedSidebar();
   const to = (place: Place) => (place === here ? START[place] : left[place]);
-  if (state === 'collapsed' && !isMobile)
-    return (
-      <nav aria-label={t('nav_places')}>
-        <AnimatedSidebarMenu>
-          {PLACES.map(([place, label, Icon]) => (
-            <AnimatedSidebarMenuItem key={place}>
-              <NavButton
-                to={to(place)}
-                isActive={place === here}
-                icon={<Icon weight={place === here ? 'fill' : 'regular'} />}
-              >
-                {t(label)}
-              </NavButton>
-            </AnimatedSidebarMenuItem>
-          ))}
-        </AnimatedSidebarMenu>
-      </nav>
-    );
   return (
     <nav aria-label={t('nav_places')} className="mb-1 flex items-center rounded-lg bg-muted p-0.5">
       {PLACES.map(([place, label]) => (
@@ -208,11 +157,11 @@ function PlaceSwitch({ here, left }: { here: Place; left: Record<Place, string> 
   );
 }
 
-/** The sidebar's edge: drag to resize, click to fold (D115); folded, the plain rail unfolds it. */
+/** The sidebar's edge: drag to resize, click to close (D115). */
 function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
   const { t } = useI18n();
   const { state, toggleSidebar } = useAnimatedSidebar();
-  if (state === 'collapsed') return <AnimatedSidebarRail />;
+  if (state === 'collapsed') return null;
   return (
     <ResizeHandle
       width={width.width}
@@ -226,6 +175,91 @@ function SidebarEdge({ width }: { width: ReturnType<typeof useStoredWidth> }) {
       className="start-full hidden -translate-x-1/2 md:block rtl:translate-x-1/2"
     />
   );
+}
+
+/** The page beside the sidebar; its header leaves the window's buttons their room (D203). */
+function Page() {
+  const room = useLeadRoom();
+  return (
+    <AnimatedSidebarInset style={barRoom(room, true)}>
+      <div className="flex min-h-svh flex-1 flex-col">
+        <Outlet />
+      </div>
+    </AnimatedSidebarInset>
+  );
+}
+
+/** The window's edge while the sidebar is closed (D203): the pointer that touches it brings the sidebar over the page. */
+function Edge({ onReach }: { onReach(): void }) {
+  const { isMobile, open } = useAnimatedSidebar();
+  if (open || isMobile) return null;
+  return (
+    <div
+      aria-hidden
+      data-testid="sidebar-edge"
+      onPointerEnter={(e) => e.pointerType === 'mouse' && !e.buttons && onReach()}
+      className="fixed inset-y-0 start-0 z-30 w-2"
+    />
+  );
+}
+
+/** What belongs to the sidebar though it is drawn elsewhere: its menus and dialogs, and the bar's buttons over it. */
+const OF_SIDEBAR =
+  '[data-slot="sidebar"], [data-window-lead], [role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
+
+/** While the sidebar is over the page: it goes once the pointer has left it, or on Escape. */
+function Peeking({ on, onEnd }: { on: boolean; onEnd(): void }) {
+  const { open } = useAnimatedSidebar();
+  const end = useRef(onEnd);
+  useEffect(() => {
+    end.current = onEnd;
+  });
+  // kept open with its button, it is not over the page any more
+  useEffect(() => {
+    if (on && open) end.current();
+  }, [on, open]);
+  useEffect(() => {
+    if (!on) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stay = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
+    const leave = () => {
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        // a menu opened from it is still there, or something is being typed in it: it waits
+        const typing = document.activeElement?.matches('[data-slot="sidebar"] :is(input, textarea)');
+        if (!typing && !document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) end.current();
+      }, 250);
+    };
+    const onMove = (e: PointerEvent) =>
+      e.buttons || (e.target instanceof Element && e.target.closest(OF_SIDEBAR)) ? stay() : leave();
+    // over a frame no move is heard: leaving the sidebar is enough
+    // a conversation dragged to a folder: the browser says the pointer is gone when it takes the drag over
+    let dragging = false;
+    const onDrag = (e: DragEvent) => {
+      dragging = e.type === 'dragstart';
+      stay();
+    };
+    const onOut = (e: PointerEvent) => {
+      const to = e.relatedTarget;
+      if (!dragging && !e.buttons && !(to instanceof Element && to.closest(OF_SIDEBAR))) leave();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && end.current();
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerout', onOut);
+    for (const type of ['dragstart', 'dragend'] as const) document.addEventListener(type, onDrag);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      stay();
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerout', onOut);
+      for (const type of ['dragstart', 'dragend'] as const) document.removeEventListener(type, onDrag);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [on]);
+  return null;
 }
 
 export function Shell() {
@@ -296,6 +330,14 @@ export function Shell() {
   }, [openShortcuts]);
   const found = (projects.data ?? []).filter((p) => p.found);
   const current = found.find((p) => pathname.startsWith(`/projects/${p.id}`));
+
+  const [peek, setPeek] = useState(false);
+  const lead = {
+    search: () => setPalette(true),
+    settings: openSettings,
+    shortcuts: openShortcuts,
+    usage: () => setUsage(true),
+  };
 
   const go = t('palette_go');
   const actions = t('palette_actions');
@@ -401,9 +443,12 @@ export function Shell() {
       }}
       style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}
     >
-      <AnimatedSidebar collapsible="icon" ariaLabel={t('app_name')}>
-        <AnimatedSidebarHeader>
-          <SidebarTop here={here} />
+      <WindowLead actions={lead} />
+      <Edge onReach={() => setPeek(true)} />
+      <AnimatedSidebar collapsible="offcanvas" peek={peek} ariaLabel={t('app_name')}>
+        <Peeking on={peek} onEnd={() => setPeek(false)} />
+        {/* under the bar's buttons */}
+        <AnimatedSidebarHeader className="pt-12">
           <PlaceSwitch here={here} left={left} />
         </AnimatedSidebarHeader>
         {here !== 'studio' ? (
@@ -519,11 +564,7 @@ export function Shell() {
         <SidebarEdge width={sidebar} />
         <UsageWindow open={usage} onOpenChange={setUsage} />
       </AnimatedSidebar>
-      <AnimatedSidebarInset>
-        <div className="flex min-h-svh flex-1 flex-col">
-          <Outlet />
-        </div>
-      </AnimatedSidebarInset>
+      <Page />
       <CommandPalette
         items={items}
         open={palette}

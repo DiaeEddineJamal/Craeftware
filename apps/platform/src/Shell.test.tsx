@@ -77,19 +77,34 @@ describe('the sidebar', () => {
     expect(where()).toBe(`/atelier/${A}/c1`);
   });
 
-  it('folds to one rail, remembered for Sinopis alone', async () => {
+  it('goes completely when closed, remembered for Sinopis alone, and comes back over the page at the edge', async () => {
     open(`/atelier/${A}/c1`);
     await screen.findByRole('treeitem', { name: /Hero idea/ });
-    fireEvent.click(screen.getByTitle(/^Show or hide the menu \(/));
+    fireEvent.click(screen.getByTitle(/^Show or hide the sidebar \(/));
     const side = document.querySelector('aside')!;
     expect(side.dataset.state).toBe('collapsed');
     expect(localStorage.getItem('fk-platform-ai-list')).toBe('closed');
-    expect(within(side).getByRole('link', { name: 'New conversation' })).toBeTruthy();
+    // nothing of it is left to see or to reach with the keyboard (D203)
+    const inside = side.firstElementChild as HTMLElement;
+    expect(inside.inert).toBe(true);
+    expect(side.dataset.collapsible).toBe('offcanvas');
+    // the pointer at the window's edge brings it over the page, whole, and it goes once the pointer has left
+    fireEvent.pointerEnter(screen.getByTestId('sidebar-edge'), { pointerType: 'mouse' });
+    expect(inside.inert).toBe(false);
+    expect(within(side).getByRole('treeitem', { name: /Hero idea/ })).toBeTruthy();
+    fireEvent.pointerMove(inside);
+    await new Promise((r) => setTimeout(r, 350));
+    expect(inside.inert).toBe(false);
+    fireEvent.pointerMove(document.body);
+    await waitFor(() => expect(inside.inert).toBe(true));
+    // it was not opened for good
+    expect(localStorage.getItem('fk-platform-ai-list')).toBe('closed');
+    fireEvent.pointerEnter(screen.getByTestId('sidebar-edge'), { pointerType: 'mouse' });
     fireEvent.click(places().getByRole('link', { name: 'Studio' }));
     expect(side.dataset.state).toBe('expanded');
   });
 
-  it('has three places, whole words in every language, and Sinopis’s name in two of them', async () => {
+  it('has three places, whole words in every language', async () => {
     for (const [locale, names] of [
       ['en', ['Studio', 'Chat', 'Code']],
       ['fr', ['Studio', 'Chat', 'Code']],
@@ -97,12 +112,11 @@ describe('the sidebar', () => {
     ] as const) {
       localStorage.setItem('fk-platform-locale', locale);
       open('/chat');
-      const nav = screen.getAllByRole('navigation')[0]!;
+      const nav = document.querySelector<HTMLElement>('aside nav')!;
       const links = within(nav).getAllByRole('link');
       expect(links.map((l) => l.textContent)).toEqual(names);
       expect(links[1]!.getAttribute('aria-current')).toBe('true');
       for (const l of links) expect(l.className).toMatch(/shrink-0.*whitespace-nowrap/);
-      expect(document.querySelector('aside')!.textContent).toContain(locale === 'ar' ? 'سينوبيس' : 'Sinopis');
       cleanup();
     }
     // a width kept from before is brought up to where the words are whole
@@ -113,7 +127,7 @@ describe('the sidebar', () => {
     expect(width.getPropertyValue('--sidebar-width')).toBe(`${SIDEBAR_MIN}px`);
   });
 
-  it('folds once for the browser, and the toggle still works after', async () => {
+  it('closes once for a panel that takes the window, and its button still works after', async () => {
     let renders = 0;
     const Inside = () => {
       renders++;
@@ -129,7 +143,7 @@ describe('the sidebar', () => {
     );
     const side = document.querySelector('aside')!;
     await waitFor(() => expect(side.dataset.state).toBe('collapsed'));
-    fireEvent.click(screen.getByTitle(/^Show or hide the menu \(/));
+    fireEvent.click(screen.getByTitle(/^Show or hide the sidebar \(/));
     // folding again by itself would draw it without end
     await new Promise((r) => setTimeout(r, 300));
     expect(side.dataset.state).toBe('expanded');

@@ -105,7 +105,9 @@ export function FileViewer({
             e.preventDefault();
             opener.current?.focus();
           }}
-          className="fixed inset-0 z-50 flex flex-col outline-none"
+          // under the window's own buttons, in the desktop app (D203)
+          data-window-drag
+          className="fixed inset-0 z-50 flex flex-col pt-[var(--window-bar,0px)] outline-none"
           data-testid="file-viewer"
         >
           {file ? <Shown key={file.upload} projectId={projectId} file={file} /> : null}

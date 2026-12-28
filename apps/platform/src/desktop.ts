@@ -59,6 +59,31 @@ export async function beforeClose(may: () => Promise<boolean>): Promise<() => vo
   });
 }
 
+/** Minimize, maximize, close or move the window (D203): its bar is the page's own. */
+export function windowDo(what: 'minimize' | 'toggleMaximize' | 'close' | 'startDragging') {
+  void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow()[what]());
+}
+
+/** Tells whether the window fills the screen, now and at each change; returns how to stop. */
+export function windowIs(maximized: (yes: boolean) => void): () => void {
+  let stopped = false;
+  let stop = () => {};
+  void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+    const w = getCurrentWindow();
+    const look = async () => {
+      const yes = await w.isMaximized();
+      if (!stopped) maximized(yes);
+    };
+    await look();
+    stop = await w.onResized(() => void look());
+    if (stopped) stop();
+  });
+  return () => {
+    stopped = true;
+    stop();
+  };
+}
+
 /** Restarts the app on its new version. */
 export async function relaunch() {
   const { relaunch: again } = await import('@tauri-apps/plugin-process');

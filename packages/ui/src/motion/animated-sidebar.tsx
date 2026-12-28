@@ -192,6 +192,8 @@ export interface AnimatedSidebarProps extends Omit<HTMLMotionProps<'aside'>, 'ch
   variant?: SidebarVariant;
   /** How it collapses: to an icon rail, fully off canvas, or never. Default: "icon" */
   collapsible?: SidebarCollapsible;
+  /** FrescoKit (D203): closed off canvas, it slides over the page without taking room from it. */
+  peek?: boolean;
   /** Accessible name for the sidebar landmark. Default: "Sidebar" */
   ariaLabel?: string;
   /** Classes merged onto the inner panel that holds the content. */
@@ -203,6 +205,7 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(fun
     side = 'start',
     variant = 'sidebar',
     collapsible = 'icon',
+    peek = false,
     ariaLabel: ariaLabelProp,
     children,
     className,
@@ -216,6 +219,7 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(fun
   const ariaLabel = ariaLabelProp ?? context.t('label');
   const collapsed = collapsible !== 'none' && !context.open;
   const offcanvas = collapsed && collapsible === 'offcanvas';
+  const over = offcanvas && peek;
   const width = offcanvas ? '0px' : collapsed ? 'var(--sidebar-width-icon)' : 'var(--sidebar-width)';
 
   if (context.isMobile) {
@@ -233,7 +237,8 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(fun
       initial={false}
       aria-label={ariaLabel}
       data-slot="sidebar"
-      data-state={collapsed ? 'collapsed' : 'expanded'}
+      // over the page it is drawn whole, as when it is open
+      data-state={collapsed && !over ? 'collapsed' : 'expanded'}
       data-collapsible={collapsible}
       data-variant={variant}
       data-side={side}
@@ -244,26 +249,30 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(fun
         'group/sidebar relative hidden h-auto shrink-0 md:block will-change-[width]',
         'peer',
         side === 'end' && 'order-last',
+        over && 'z-40',
         className,
       )}
     >
       <motion.div
         initial={false}
+        // out of sight, it is out of the keyboard's way too
+        inert={offcanvas && !peek}
         animate={{
-          opacity: offcanvas ? 0 : 1,
-          x: offcanvas ? (isPhysicalLeft(side) ? '-100%' : '100%') : '0%',
+          opacity: offcanvas && !peek ? 0 : 1,
+          x: offcanvas && !peek ? (isPhysicalLeft(side) ? '-100%' : '100%') : '0%',
         }}
         transition={context.reduce ? REDUCED_TRANSITION : PANEL_TRANSITION}
         className={cn(
           'sticky top-0 flex h-svh w-full flex-col overflow-hidden bg-sidebar',
           collapsible === 'offcanvas' && 'w-[var(--sidebar-width)]',
           variant === 'sidebar' && (side === 'start' ? 'border-border border-e' : 'border-border border-s'),
+          over && 'shadow-2xl',
           variant === 'floating' && 'm-2 h-[calc(100svh-1rem)] rounded-2xl border border-border shadow-sm',
           variant === 'inset' && 'm-2 h-[calc(100svh-1rem)] rounded-2xl',
           panelClassName,
         )}
       >
-        <AnimatedSidebarPanelContext.Provider value={{ collapsed, collapsible, side }}>
+        <AnimatedSidebarPanelContext.Provider value={{ collapsed: collapsed && !offcanvas, collapsible, side }}>
           {children}
         </AnimatedSidebarPanelContext.Provider>
       </motion.div>

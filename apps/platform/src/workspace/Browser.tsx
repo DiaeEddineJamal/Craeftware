@@ -17,14 +17,11 @@ import {
   ArrowUUpRight,
   ChatCircleText,
   Circle,
-  CornersIn,
-  CornersOut,
   Cursor,
   CursorClick,
   DesktopTower,
   DeviceMobile,
   DeviceTablet,
-  Minus,
   Moon,
   PencilSimple,
   Play,
@@ -172,9 +169,9 @@ async function smaller(image: string): Promise<string> {
 
 export function BrowserPanel({
   projectId,
-  expanded,
-  onExpand,
-  onClose,
+  onWhere,
+  follows = true,
+  handled: done,
   reloadKey,
   commands = [],
   onHandled,
@@ -191,9 +188,12 @@ export function BrowserPanel({
   onVisited?(): void;
   /** A project from scratch (D126): no back office, only local addresses; a run once its dev command is set (D135). */
   scratch?: boolean;
-  expanded: boolean;
-  onExpand(): void;
-  onClose(): void;
+  /** The address it shows, for its tab's name (D203); null while it shows none. */
+  onWhere?(address: string | null): void;
+  /** Whether it goes to the AI's version when that runs (D151): one of several browsers does. */
+  follows?: boolean;
+  /** The commands taken already, by any of the browsers: one is carried out once. */
+  handled?: Set<string>;
   /** Changes when the AI's changes reach the project: the page reloads. */
   reloadKey?: number;
   /** The AI's commands for this browser (D116), to carry out and answer. */
@@ -211,14 +211,16 @@ export function BrowserPanel({
   const loaded = useRef<((how: 'read' | 'mute') => void) | null>(null);
   /** When the frame last finished loading: an app that is still empty well after that has nothing to say. */
   const settled = useRef(0);
-  const handled = useRef(new Set<string>());
+  const [own] = useState(() => new Set<string>());
+  const handled = done ?? own;
   const [base, setBase] = useState<string | null>(null);
   const [port, setPort] = useState<number | null>(null);
   const [path, setPath] = useState(scratch ? '/' : '/admin/');
   const [address, setAddress] = useState('');
+  // where the page is, whatever is being typed
+  const [at, setAt] = useState<string | null>(null);
   const [width, setWidth] = useState<keyof typeof WIDTHS>('desktop');
   const [dark, setDark] = useState(false);
-  const [minimized, setMinimized] = useState(false);
   // annotating (D124): the layer on the page, the toolbar's choices, what the page says it holds
   const [annotating, setAnnotating] = useState(false);
   const [tool, setTool] = useState<AnnotationTool>('select');
@@ -260,6 +262,7 @@ export function BrowserPanel({
       setPort(target);
       setPath(p);
       setAddress(`localhost:${target}${p}`);
+      setAt(`localhost:${target}${p}`);
     } catch (e) {
       toast.error(t(errorKey(e)));
     }
@@ -288,7 +291,7 @@ export function BrowserPanel({
     shownVersion.current = versionPort;
     void (async () => {
       await Promise.resolve();
-      if (versionPort) return go(versionPort, version.status!.path);
+      if (versionPort) return follows ? go(versionPort, version.status!.path) : undefined;
       if (was !== port) return;
       setBase(null);
       setPort(null);
@@ -309,7 +312,10 @@ export function BrowserPanel({
       if (!m || m.source !== 'frescokit-overlay' || e.source !== frame.current?.contentWindow) return;
       if (e.origin !== frameOrigin) return;
       if (m.type === 'location') {
-        if (shownPort) setAddress(`localhost:${shownPort}${m.page}`);
+        if (shownPort) {
+          setAddress(`localhost:${shownPort}${m.page}`);
+          setAt(`localhost:${shownPort}${m.page}`);
+        }
         // there and answering: its last pictures are not waited for (D184)
         loaded.current?.('read');
         loaded.current = null;
@@ -445,8 +451,6 @@ export function BrowserPanel({
       // the AI's first run of a project sets its command: its state and Stop show from now on (D184)
       if (scratch && !dev)
         for (const key of ['forge-settings', 'run']) void qc.invalidateQueries({ queryKey: [key, projectId] });
-      // a page that is folded away has no frame to load
-      setMinimized(false);
       settled.current = 0;
       const load = nextLoad(25_000);
       await go(where.port, where.path);
@@ -488,8 +492,8 @@ export function BrowserPanel({
   };
   useEffect(() => {
     for (const c of commands) {
-      if (handled.current.has(c.id)) continue;
-      handled.current.add(c.id);
+      if (handled.has(c.id)) continue;
+      handled.add(c.id);
       void (async () => {
         await Promise.resolve();
         setAgent(c.agent);
@@ -512,7 +516,6 @@ export function BrowserPanel({
     onVisited?.();
     void (async () => {
       await Promise.resolve();
-      setMinimized(false);
       if (devPort === visit.port) await ensureRun();
       await go(visit.port, visit.path);
     })().catch(() => toast.error(t('error_dev_exited')));
@@ -534,12 +537,17 @@ export function BrowserPanel({
       .catch((e) => toast.error(t(errorKey(e))));
 
   const src = shownBase ? `${shownBase}${shownPath}` : null;
+  const where = shownPort ? (at ?? `localhost:${shownPort}${shownPath}`) : null;
+  const told = useRef(onWhere);
+  useEffect(() => {
+    told.current = onWhere;
+  });
+  useEffect(() => {
+    told.current?.(where);
+  }, [where]);
 
   return (
-    <section
-      aria-label={t('br_title')}
-      className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col bg-background', minimized && 'flex-none')}
-    >
+    <section aria-label={t('br_title')} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1 border-b px-2 py-1.5">
         {/* the address keeps the first row when the panel is narrow, the rest goes under it together (D187) */}
         <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-0.5">
@@ -669,18 +677,8 @@ export function BrowserPanel({
           <Tool label={t('br_dark')} pressed={dark} onClick={() => setDark((d) => !d)}>
             <Moon />
           </Tool>
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-          <Tool label={expanded ? t('br_shrink') : t('br_expand')} onClick={onExpand}>
-            {expanded ? <CornersIn /> : <CornersOut />}
-          </Tool>
           <Tool label={t('br_popout')} onClick={() => src && void openWindow(src, t('br_title'))}>
             <ArrowSquareOut />
-          </Tool>
-          <Tool label={minimized ? t('br_restore') : t('br_minimize')} onClick={() => setMinimized((m) => !m)}>
-            <Minus />
-          </Tool>
-          <Tool label={t('br_close')} onClick={onClose}>
-            <X />
           </Tool>
         </div>
       </div>
@@ -691,75 +689,73 @@ export function BrowserPanel({
           onStop={() => void version.stop()}
         />
       ) : null}
-      {minimized ? null : (
-        <div className="relative flex min-h-0 flex-1 justify-center overflow-auto bg-muted/40">
-          {src ? (
-            <iframe
-              key={`${nonce}-${reloadKey ?? 0}`}
-              ref={frame}
-              title={t('br_title')}
-              src={src}
-              onLoad={() => {
-                // a new page starts with nothing drawn; the layer comes back on it if it was on
-                if (annotating) annotate(true);
-                settled.current = Date.now();
-                // a page with the overlay has said so before this; a moment more in case its word comes after
-                const waiting = loaded.current;
-                if (waiting) setTimeout(() => waiting('mute'), 300);
-              }}
-              className="h-full border-0 bg-white"
-              // the page reads its light or dark mode from its frame's (prefers-color-scheme)
-              style={{ width: WIDTHS[width], maxWidth: '100%', colorScheme: dark ? 'dark' : 'light' }}
-            />
-          ) : version.status?.state === 'starting' ? (
-            // the strip above says what is being prepared; starting the project itself is not what comes next
-            <Spinner size={20} className="m-auto text-muted-foreground" />
-          ) : (
-            <div className="m-auto grid max-w-sm gap-3 p-6 text-center">
-              <DesktopTower aria-hidden className="mx-auto size-8 text-muted-foreground" />
-              <p className="text-sm font-medium">{t('br_empty_title')}</p>
-              <p className="text-sm text-muted-foreground">
-                {t(dev ? 'br_empty_dev_lead' : scratch ? 'br_empty_scratch_lead' : 'br_empty_lead')}
+      <div className="relative flex min-h-0 flex-1 justify-center overflow-auto bg-muted/40">
+        {src ? (
+          <iframe
+            key={`${nonce}-${reloadKey ?? 0}`}
+            ref={frame}
+            title={t('br_title')}
+            src={src}
+            onLoad={() => {
+              // a new page starts with nothing drawn; the layer comes back on it if it was on
+              if (annotating) annotate(true);
+              settled.current = Date.now();
+              // a page with the overlay has said so before this; a moment more in case its word comes after
+              const waiting = loaded.current;
+              if (waiting) setTimeout(() => waiting('mute'), 300);
+            }}
+            className="h-full border-0 bg-white"
+            // the page reads its light or dark mode from its frame's (prefers-color-scheme)
+            style={{ width: WIDTHS[width], maxWidth: '100%', colorScheme: dark ? 'dark' : 'light' }}
+          />
+        ) : version.status?.state === 'starting' ? (
+          // the strip above says what is being prepared; starting the project itself is not what comes next
+          <Spinner size={20} className="m-auto text-muted-foreground" />
+        ) : (
+          <div className="m-auto grid max-w-sm gap-3 p-6 text-center">
+            <DesktopTower aria-hidden className="mx-auto size-8 text-muted-foreground" />
+            <p className="text-sm font-medium">{t('br_empty_title')}</p>
+            <p className="text-sm text-muted-foreground">
+              {t(dev ? 'br_empty_dev_lead' : scratch ? 'br_empty_scratch_lead' : 'br_empty_lead')}
+            </p>
+            {dev ? (
+              // the command and its address as typed in Sinopis's settings, left to right in every language
+              <p dir="ltr" className="truncate font-mono text-xs text-foreground-subtle">
+                {dev.command} · {dev.url}
               </p>
-              {dev ? (
-                // the command and its address as typed in Sinopis's settings, left to right in every language
-                <p dir="ltr" className="truncate font-mono text-xs text-foreground-subtle">
-                  {dev.command} · {dev.url}
-                </p>
-              ) : null}
-              {!runs ? null : (
-                <div className="flex justify-center">
-                  <Button size="sm" onClick={startRun} disabled={run.data?.state === 'starting'}>
-                    {run.data?.state === 'starting' ? <Spinner size={14} className="text-current" /> : <Play />}
-                    {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-          {annotating && src ? (
-            <AnnotationBar
-              tool={tool}
-              onTool={pickTool}
-              colour={colour}
-              onColour={(c) => {
-                setColour(c);
-                tell({ type: 'style', color: c });
-              }}
-              stroke={stroke}
-              onStroke={(w) => {
-                setStroke(w);
-                tell({ type: 'style', width: w });
-              }}
-              marks={marks}
-              onEdit={(cmd) => tell({ type: 'edit', cmd })}
-              adding={adding}
-              onAdd={() => void addToChat()}
-              onClose={() => annotate(false)}
-            />
-          ) : null}
-        </div>
-      )}
+            ) : null}
+            {!runs ? null : (
+              <div className="flex justify-center">
+                <Button size="sm" onClick={startRun} disabled={run.data?.state === 'starting'}>
+                  {run.data?.state === 'starting' ? <Spinner size={14} className="text-current" /> : <Play />}
+                  {run.data?.state === 'starting' ? t('br_starting') : t('br_start_run')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        {annotating && src ? (
+          <AnnotationBar
+            tool={tool}
+            onTool={pickTool}
+            colour={colour}
+            onColour={(c) => {
+              setColour(c);
+              tell({ type: 'style', color: c });
+            }}
+            stroke={stroke}
+            onStroke={(w) => {
+              setStroke(w);
+              tell({ type: 'style', width: w });
+            }}
+            marks={marks}
+            onEdit={(cmd) => tell({ type: 'edit', cmd })}
+            adding={adding}
+            onAdd={() => void addToChat()}
+            onClose={() => annotate(false)}
+          />
+        ) : null}
+      </div>
     </section>
   );
 }

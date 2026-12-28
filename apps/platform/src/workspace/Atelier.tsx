@@ -45,7 +45,6 @@ import {
   AnimatedSidebarMenu,
   AnimatedSidebarMenuButton,
   AnimatedSidebarMenuItem,
-  useAnimatedSidebar,
 } from '@frescokit/ui/motion/animated-sidebar';
 import { Input } from '@frescokit/ui/input';
 import { toast } from '@frescokit/ui/toast';
@@ -710,20 +709,17 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
 /**
  * Sinopis's part of the platform's sidebar (D177; its own column before, D132): New conversation and Search,
  * then the projects as folders with their conversations (beUI's AI Sidebar), the rest in a menu beside their
- * heading. Folded, the two first stay as icons.
+ * heading.
  */
 export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: string }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const sidebar = useAnimatedSidebar();
-  const folded = !sidebar.isMobile && !sidebar.open;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState(false);
   const [archived, setArchived] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const openSearch = () => {
-    if (folded) sidebar.setOpen(true);
     setSearching(true);
     requestAnimationFrame(() => searchRef.current?.focus());
   };
@@ -737,8 +733,7 @@ export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: strin
                 icon={<NotePencil />}
                 href={`/atelier/${projectId}`}
                 navigate={navigate}
-                // in the rail, the highlight is the place's (D177)
-                isActive={!cid && !folded}
+                isActive={!cid}
               >
                 {t('ai_conv_new')}
               </AnimatedSidebarMenuButton>
@@ -751,7 +746,7 @@ export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: strin
           </AnimatedSidebarMenuItem>
         </AnimatedSidebarMenu>
         {/* the search filters the tree, as the list's box did (D116) */}
-        {(searching || query) && !folded ? (
+        {searching || query ? (
           <Input
             ref={searchRef}
             // focused as it appears (the sidebar may unfold first); a later Search focuses it again
@@ -773,7 +768,7 @@ export function SinopisNav({ projectId, cid }: { projectId?: string; cid?: strin
         ) : null}
       </AnimatedSidebarHeader>
       <AnimatedSidebarContent className="pb-3">
-        <AnimatedSidebarGroup className="group-data-[state=collapsed]/sidebar:hidden">
+        <AnimatedSidebarGroup>
           <AnimatedSidebarGroupLabel className="justify-between pe-0">
             <span>{t('atelier_projects')}</span>
             <span className="flex">

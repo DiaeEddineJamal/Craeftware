@@ -93,7 +93,7 @@ test('creates a client with the wizard, generated and installed', async () => {
   await page.getByLabel('Nom du client').fill('Atlas Café');
   await expect(page.getByText(/atlas-cafe$/)).toBeVisible();
   await accessible(page);
-  const next = page.getByRole('button', { name: 'Suivant' });
+  const next = page.getByRole('button', { name: 'Suivant', exact: true });
   await next.click(); // stacks
   await expect(page.getByRole('radio', { name: /Nest/ })).toBeEnabled();
   await expect(page.getByRole('radio', { name: /Spring Boot/ })).toBeEnabled();
@@ -201,7 +201,8 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   test.setTimeout(2 * 60_000);
   // the header's button opens the Atelier on this project (D103, D107, D115); the sidebar has its own way in
   await page.getByRole('main').getByRole('link', { name: 'Sinopis', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Sinopis', level: 1 })).toBeVisible();
+  // the bar has the conversation's name (D203)
+  await expect(page.getByRole('heading', { name: 'Nouvelle conversation', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/atelier\//);
   // one sidebar (D177), on its Code side: the conversations take the projects' place
   await expect(page.locator('aside[data-slot="sidebar"]')).toHaveCount(1);
@@ -216,19 +217,21 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   await accessible(page);
   await sheet.getByRole('button', { name: 'Lancer' }).click();
   await sheet.getByRole('button', { name: 'Relire les changements' }).click({ timeout: 60_000 });
-  await expect(sheet.getByText('Changements proposés')).toBeVisible();
-  await expect(sheet.getByRole('checkbox', { name: 'custom/hooks.ts' })).toBeChecked();
+  // the changes in a tab beside the conversation (D203)
+  const changes = page.getByRole('region', { name: 'Changements proposés' });
+  await expect(changes).toBeVisible();
+  await expect(changes.getByRole('checkbox', { name: 'custom/hooks.ts' })).toBeChecked();
   // a core change is allowed but starts unticked, with its warning (D116)
-  await expect(sheet.getByRole('checkbox', { name: 'core/server.ts' })).not.toBeChecked();
+  await expect(changes.getByRole('checkbox', { name: 'core/server.ts' })).not.toBeChecked();
   await expect(
-    sheet.getByText('Le cœur de FrescoKit : la prochaine mise à niveau remplacera ce changement.'),
+    changes.getByText('Le cœur de FrescoKit : la prochaine mise à niveau remplacera ce changement.'),
   ).toBeVisible();
-  await sheet.getByRole('button', { name: 'custom/hooks.ts', exact: true }).click();
-  await expect(sheet.getByText('+// written by the fake Claude Code: un hook pour les essais')).toBeVisible();
+  await changes.getByRole('button', { name: 'custom/hooks.ts', exact: true }).click();
+  await expect(changes.getByText('+// written by the fake Claude Code: un hook pour les essais')).toBeVisible();
   await accessible(page);
   // a new file outside custom/ is allowed now (D116); this one stays out
-  await sheet.getByRole('checkbox', { name: 'AI.md', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Appliquer (2)' }).click();
+  await changes.getByRole('checkbox', { name: 'AI.md', exact: true }).click();
+  await changes.getByRole('button', { name: 'Appliquer (2)' }).click();
   await expect(page.getByText('2 fichiers écrits dans le projet.', { exact: false }).first()).toBeVisible();
   await expect(sheet.getByText('2 fichiers appliqués')).toBeVisible();
 
@@ -252,7 +255,14 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
 // terminal, the browser
 test("opens the Atelier's memory, terminal and browser, accessibly", async () => {
   test.setTimeout(2 * 60_000);
-  await page.getByRole('button', { name: 'Activité', exact: true }).click();
+  // each from the bar's button, then from the + beside the tabs (D203)
+  const openTab = async (name: string) => {
+    const more = page.getByRole('button', { name: 'Ouvrir un autre onglet' });
+    if (await more.isVisible()) await more.click();
+    else await page.getByRole('button', { name: 'Panneau de droite' }).click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  };
+  await openTab('Activité');
   const activity = page.getByRole('region', { name: 'Activité' });
   await expect(activity.getByText('Branche')).toBeVisible();
   await accessible(page);
@@ -268,26 +278,42 @@ test("opens the Atelier's memory, terminal and browser, accessibly", async () =>
   await expect(panel.getByRole('heading', { name: 'Les prix sont en dirhams.' })).toBeVisible();
   await accessible(page);
   await page.keyboard.press('Escape');
-  await activity.getByRole('button', { name: 'Fermer l’activité' }).click();
+  await page.getByRole('button', { name: 'Fermer Activité' }).click();
 
-  await page.getByRole('button', { name: 'Tâches', exact: true }).click();
-  const tasks = page.getByRole('region', { name: 'Tâches' });
+  await openTab('Tâches en arrière-plan');
+  await expect(page.getByRole('region', { name: 'Tâches en arrière-plan' })).toBeVisible();
   await accessible(page);
-  await tasks.getByRole('button', { name: 'Fermer les tâches' }).click();
 
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await openTab('Terminal');
   const terminal = page.getByRole('region', { name: 'Terminal' });
   await terminal.getByLabel('Commande').fill('echo bonjour-atelier');
   await terminal.getByLabel('Commande').press('Enter');
   await expect(terminal.getByText(/^bonjour-atelier$/m).first()).toBeVisible({ timeout: 20_000 });
   await accessible(page);
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Navigateur', exact: true }).click();
+  await openTab('Discussion parallèle');
+  await expect(page.getByLabel('Posez une question')).toBeVisible();
+  await accessible(page);
+  await openTab('Navigateur');
   const browser = page.getByRole('region', { name: 'Navigateur' });
   await expect(browser.getByLabel('Adresse locale')).toBeVisible();
   await accessible(page);
-  await page.getByRole('button', { name: 'Navigateur', exact: true }).click();
+  // the sidebar closed is gone whole, and comes over the page at the window's edge
+  const side = page.locator('aside[data-slot="sidebar"]');
+  await page.getByRole('button', { name: 'Afficher ou masquer la barre latérale' }).click();
+  await expect.poll(async () => (await side.boundingBox())?.width).toBe(0);
+  await page.mouse.move(400, 300);
+  await page.mouse.move(1, 300);
+  await expect(page.getByRole('link', { name: 'Studio' })).toBeInViewport();
+  await accessible(page);
+  await page.mouse.move(600, 300);
+  await expect(page.getByRole('link', { name: 'Studio' })).not.toBeInViewport();
+  await page.getByRole('button', { name: 'Afficher ou masquer la barre latérale' }).click();
+  while (await page.getByRole('tab').count())
+    await page
+      .getByRole('button', { name: /^Fermer / })
+      .first()
+      .click();
 });
 
 // Chat (D198): a message with no project, the artifact it makes beside it, its library, its memory, a private chat
@@ -396,7 +422,7 @@ test('makes a project from scratch and opens it in Sinopis, accessibly', async (
   await accessible(page);
   await page.getByRole('button', { name: 'Créer et ouvrir dans Sinopis' }).click();
   await page.waitForURL(/\/atelier\/[0-9a-f]{12}$/);
-  // named in the header; the sidebar is folded since the browser opened (D177)
+  // named in the header
   await expect(
     page
       .getByRole('main')
@@ -444,20 +470,21 @@ test('writes a note on the diff with the keyboard, applies, then commits only th
   await main.getByLabel('Ce que vous voulez').fill('write into notes.txt');
   await main.getByRole('button', { name: 'Lancer' }).click();
   await main.getByRole('button', { name: 'Relire les changements' }).click({ timeout: 60_000 });
-  await main.getByRole('button', { name: 'notes.txt', exact: true }).click();
-  const line = main.getByRole('button', { name: /from the AI/ }).first();
+  const review = page.getByRole('region', { name: 'Changements proposés' });
+  await review.getByRole('button', { name: 'notes.txt', exact: true }).click();
+  const line = review.getByRole('button', { name: /from the AI/ }).first();
   await line.focus();
   await page.keyboard.press('Enter');
-  await main.getByLabel('Note sur ces lignes').fill('dis-le en français');
+  await review.getByLabel('Note sur ces lignes').fill('dis-le en français');
   await page.keyboard.press('Enter');
-  await expect(main.getByText('dis-le en français')).toBeVisible();
+  await expect(review.getByText('dis-le en français')).toBeVisible();
   await accessible(page);
-  await main.getByRole('button', { name: 'Envoyer les notes' }).click();
+  await review.getByRole('button', { name: 'Envoyer les notes' }).click();
   // the follow-up is done, and its message shows the file and the note
   await expect(main.getByText('dis-le en français').first()).toBeVisible();
   await main.getByRole('button', { name: 'Relire les changements' }).last().click({ timeout: 60_000 });
 
-  await main.getByRole('button', { name: /^Appliquer \(\d+\)/ }).click();
+  await review.getByRole('button', { name: /^Appliquer \(\d+\)/ }).click();
   await main.getByRole('button', { name: 'Commiter', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Commiter les fichiers appliqués' });
   await dialog.getByLabel('Message').fill('Ajoute les notes');

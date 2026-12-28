@@ -14,10 +14,15 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Private chats:** in no list, search or memory, and gone when you leave them.
 - **Past chats:** ask about something said in another chat, and the AI looks for it.
 - **Continue in Code:** take a chat to a project, with what was said and the very files it made.
+- **Side chat:** ask Claude or Codex a question while they work, without disturbing them. It knows the conversation, changes nothing, and goes with its tab.
 
 ### Changed
 
 - **One switch for three places: Studio, Chat and Code.** Studio is the new name of the Projects section, and Code is Sinopis as you know it. Its words stay whole however narrow you make the sidebar.
+- **The app has its own bar,** in place of the Windows title bar: the menu, the sidebar, back and forward, the conversation's name, your tabs and the window's buttons, all on one line.
+- **Everything beside a conversation opens as a tab:** the browser, files, a terminal, a side chat, background tasks, the AI's changes and the activity. Open several browsers and terminals, and find them again after a reload.
+- **The sidebar disappears completely** when you close it. Touch the left edge of the window to see it over the page.
+- **The AI's changes are reviewed beside the conversation,** which stays in view.
 
 ### Fixed
 

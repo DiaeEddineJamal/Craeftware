@@ -1,16 +1,16 @@
 /*
- * The Atelier's terminal (DECISIONS.md D115, D116), as in Claude's desktop app: in the right panel
- * beside the browser, stacked under it when both are open. Tabs of shells opened where the AI works
+ * The Atelier's terminal (DECISIONS.md D115, D116), as in Claude's desktop app: in the right panel,
+ * each in a tab of its own (D203). A shell opened where the AI works
  * (the conversation's working copy) or in the project; a dark surface in both themes, the folder in
  * the prompt, errors in red, a line to type into with its history (up and down), new tab, stop.
  */
-import { Plus, TerminalWindow, Trash, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { useEnd } from './use-end';
 
 type TerminalInfo = { id: string; cwd: string; title: string; alive: boolean };
 
@@ -26,21 +26,19 @@ function Screen({ id, cwd }: { id: string; cwd: string }) {
   const [line, setLine] = useState('');
   const history = useRef<string[]>([]);
   const at = useRef(-1);
-  const box = useRef<HTMLDivElement>(null);
+  const { ref: box, toEnd } = useEnd(text);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const events = new EventSource(`/api/terminals/${id}/events`);
     events.onmessage = (m) => setText((prev) => (prev + JSON.parse(m.data)).slice(-200_000));
     return () => events.close();
   }, [id]);
-  useEffect(() => {
-    box.current?.scrollTo?.({ top: box.current.scrollHeight });
-  }, [text]);
   const send = () => {
     const l = line;
     setLine('');
     if (l.trim()) history.current = [...history.current.filter((h) => h !== l), l].slice(-100);
     at.current = -1;
+    toEnd();
     void api(`/api/terminals/${id}/input`, { body: { line: l } }).catch((e) => toast.error(t(errorKey(e))));
   };
   // PowerShell's own prompt lines are dropped: the input shows where it runs
@@ -104,112 +102,79 @@ function Screen({ id, cwd }: { id: string; cwd: string }) {
   );
 }
 
-export function TerminalDock({
+/**
+ * One terminal, in a tab of its own (D203). It goes on while the page is away: `id` is the one the tab had, taken up
+ * again when its shell is still there.
+ */
+export function TerminalView({
   projectId,
   conversation,
-  fill = false,
-  onClose,
+  id,
+  onOpen,
 }: {
   projectId: string;
   conversation?: string;
-  /** Alone in the right panel: it takes all of it; under the browser, the share PanelSplit gives it (D118). */
-  fill?: boolean;
-  onClose(): void;
+  id?: string;
+  onOpen(terminal: string): void;
 }) {
   const { t } = useI18n();
-  const [tabs, setTabs] = useState<TerminalInfo[]>([]);
-  const [active, setActive] = useState<string | null>(null);
+  const [shell, setShell] = useState<TerminalInfo | null>(null);
+  const [failed, setFailed] = useState(false);
   const opened = useRef(false);
-  const open = () =>
-    void api<TerminalInfo>(`/api/projects/${projectId}/terminals`, { body: { conversation } })
-      .then((tab) => {
-        setTabs((all) => [...all, tab]);
-        setActive(tab.id);
-      })
-      .catch((e) => toast.error(t(errorKey(e))));
-  const stop = (id: string) =>
-    void api(`/api/terminals/${id}`, { method: 'DELETE' }).finally(() => {
-      setTabs((all) => {
-        const rest = all.filter((x) => x.id !== id);
-        setActive((a) => (a === id ? (rest.at(-1)?.id ?? null) : a));
-        return rest;
-      });
-    });
-  // the first terminal opens with the dock
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+  const open = async () => {
+    setFailed(false);
+    try {
+      const there = id ? (await api<TerminalInfo[]>('/api/terminals')).find((x) => x.id === id && x.alive) : undefined;
+      const s = there ?? (await api<TerminalInfo>(`/api/projects/${projectId}/terminals`, { body: { conversation } }));
+      // its tab was closed before the shell answered: nothing would ever stop it
+      if (gone.current) return void api(`/api/terminals/${s.id}`, { method: 'DELETE' }).catch(() => {});
+      setShell(s);
+      onOpen(s.id);
+    } catch (e) {
+      setFailed(true);
+      toast.error(t(errorKey(e)));
+    }
+  };
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    open();
+    void open();
     // once
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const current = tabs.find((x) => x.id === active);
   return (
-    <section
-      aria-label={t('term_title')}
-      className={cn('flex min-h-0 flex-1 flex-col bg-[#141413]', !fill && 'border-t border-border')}
-    >
-      <div className="flex items-center gap-1 border-b border-white/8 bg-[#1c1b19] px-2 py-1 text-[#e8e6e1]">
-        <TerminalWindow aria-hidden className="ms-1 size-4 text-white/70" />
-        <div
-          role="tablist"
-          aria-label={t('term_title')}
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
-        >
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={tab.id === active}
-              onClick={() => setActive(tab.id)}
-              title={tab.cwd}
-              className={cn(
-                'flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs transition-colors',
-                tab.id === active ? 'bg-white/10 text-white' : 'text-white/70 hover:text-white',
-              )}
-            >
-              <span className={cn('size-1.5 rounded-full', tab.title === 'copy' ? 'bg-[#d97757]' : 'bg-[#7fb87a]')} />
-              {folderOf(tab.cwd)}
-              <span className="text-white/60">{t(tab.title === 'copy' ? 'term_kind_copy' : 'term_kind_project')}</span>
-            </button>
-          ))}
-        </div>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="text-white/60 hover:bg-white/10 hover:text-white"
-          aria-label={t('term_new')}
-          onClick={open}
-        >
-          <Plus />
-        </Button>
-        {active ? (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="text-white/60 hover:bg-white/10 hover:text-white"
-            aria-label={t('term_stop')}
-            onClick={() => stop(active)}
-          >
-            <Trash />
+    <section aria-label={t('term_title')} className="flex min-h-0 flex-1 flex-col bg-[#141413]">
+      {shell ? (
+        <>
+          <p className="flex items-center gap-2 border-b border-white/8 px-4 py-1.5 font-mono text-xs text-white/60">
+            <span
+              aria-hidden
+              className={cn('size-1.5 shrink-0 rounded-full', shell.title === 'copy' ? 'bg-[#d97757]' : 'bg-[#7fb87a]')}
+            />
+            <bdi dir="ltr" className="truncate" title={shell.cwd}>
+              {shell.cwd}
+            </bdi>
+            <span className="ms-auto shrink-0">
+              {t(shell.title === 'copy' ? 'term_kind_copy' : 'term_kind_project')}
+            </span>
+          </p>
+          <Screen id={shell.id} cwd={shell.cwd} />
+        </>
+      ) : failed ? (
+        <div className="grid justify-items-start gap-3 p-4">
+          <p className="text-sm text-white/70">{t('term_none')}</p>
+          <Button size="sm" variant="outline" onClick={() => void open()}>
+            {t('retry')}
           </Button>
-        ) : null}
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="text-white/60 hover:bg-white/10 hover:text-white"
-          aria-label={t('term_close')}
-          onClick={onClose}
-        >
-          <X />
-        </Button>
-      </div>
-      {current ? (
-        <Screen key={current.id} id={current.id} cwd={current.cwd} />
-      ) : (
-        <p className="p-4 text-sm text-white/70">{t('term_none')}</p>
-      )}
+        </div>
+      ) : null}
     </section>
   );
 }

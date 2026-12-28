@@ -1,6 +1,6 @@
 /* The whole Sinopis page for tests, on a stand-in for the server: its conversations, the events it sends
  * (jobs, the AIs' questions), and what the page asks of it. */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
@@ -102,3 +102,10 @@ export function openSinopis(cid = '') {
 }
 
 export const box = () => screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'What you want' });
+
+/** Opens something beside the conversation, from the bar's button or the + of the panel (D203). */
+export async function openTab(name: string) {
+  const more = screen.queryByRole('button', { name: 'Open another tab' });
+  fireEvent.click(more ?? (await screen.findByRole('button', { name: 'Side panel' })));
+  fireEvent.click(await screen.findByRole('menuitem', { name }));
+}

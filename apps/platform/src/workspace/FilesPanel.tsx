@@ -51,13 +51,11 @@ export function FilesPanel({
   cid,
   asked,
   onAsked,
-  onClose,
 }: {
   projectId: string;
   cid?: string;
   asked: AskedFile | null;
   onAsked(): void;
-  onClose(): void;
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
@@ -244,9 +242,6 @@ export function FilesPanel({
           }}
         >
           <Plus />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={t('files_close')} title={t('files_close')} onClick={onClose}>
-          <X />
         </Button>
       </div>
       {choices ? (

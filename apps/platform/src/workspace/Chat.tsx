@@ -17,7 +17,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
@@ -145,116 +145,120 @@ export function ChatPage() {
   if (clis.isPending) return <SinopisSkeleton begun={!!cid} />;
   return (
     <SoundProvider enabled>
-      <div className="flex h-svh w-full min-w-0 flex-col overflow-hidden">
-        <ChatHeader
-          title={
-            <>
-              <span className="truncate">
-                <bdi>{cid ? chat?.title || t('chat_untitled') : t('chat_new')}</bdi>
-              </span>
-              {isPrivate ? (
-                <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
-                  <Ghost aria-hidden className="size-3.5" />
-                  {t('chat_private')}
-                </span>
-              ) : null}
-            </>
-          }
-          actions={
-            <span className="flex items-center gap-1.5">
-              {cid ? (
-                <>
-                  {list.length ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-pressed={!!open}
-                      className={cn(open && 'bg-accent')}
-                      onClick={() => (open ? shut() : show(list.at(-1)!.id))}
-                    >
-                      <Shapes />
-                      {t('art_title')}
-                    </Button>
-                  ) : null}
-                  <Button variant="ghost" size="sm" onClick={() => setToCode({})}>
-                    <CodeSimple />
-                    {t('chat_to_code')}
-                  </Button>
-                </>
-              ) : (
-                <Link
-                  to={isPrivate ? '/chat' : `/chat?${NEW_PRIVATE}`}
-                  replace
-                  aria-current={isPrivate ? 'true' : undefined}
-                  title={t(isPrivate ? 'chat_private_off' : 'chat_private_on')}
-                  className={buttonClass('ghost', 'sm', isPrivate ? 'bg-accent' : '')}
-                >
-                  <Ghost />
-                  {t('chat_private')}
-                </Link>
-              )}
-            </span>
-          }
-        />
-        {clis.ready.length ? (
-          <AttachmentsProvider draft={draft}>
-            <ArtifactsCtx.Provider value={opener}>
-              <div ref={watchRow} className="flex min-h-0 flex-1">
-                {/* kept while an artifact takes all the room: what it is doing goes on */}
-                <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', open && alone && 'hidden')}>
-                  <Session
-                    key={cid ?? (isPrivate ? NEW_PRIVATE : 'new')}
-                    projectId={CHATS}
-                    cid={cid}
-                    clis={clis.ready}
-                    chat={{
-                      draft,
-                      private: isPrivate,
-                      forgetful: cid ? chat?.forgetful === true : forgetful,
-                      ...(cid || isPrivate ? {} : { setForgetful }),
-                      onCode: (ask) => setToCode({ ask }),
-                    }}
-                  />
-                </div>
-                {open && cid ? (
-                  <div
-                    className={cn('relative flex min-h-0 min-w-0 flex-col border-s', alone ? 'flex-1' : 'shrink-0')}
-                    style={alone ? undefined : { width: Math.min(panel.width, max) }}
-                  >
-                    {alone ? null : (
-                      <ResizeHandle
-                        edge="start"
-                        width={Math.min(panel.width, max)}
-                        min={panel.min}
-                        max={max}
-                        onResize={panel.setWidth}
-                        onReset={panel.reset}
-                        label={t('art_resize')}
-                        className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
-                      />
+      <AttachmentsProvider draft={draft}>
+        <ArtifactsCtx.Provider value={opener}>
+          <div ref={watchRow} className="flex h-svh w-full min-w-0 overflow-hidden">
+            {/* kept while an artifact takes all the room: what it is doing goes on */}
+            <div
+              className={cn('flex min-h-0 min-w-0 flex-1 flex-col', open && alone && 'hidden')}
+              style={open ? ({ '--bar-end': '0px' } as CSSProperties) : undefined}
+            >
+              <ChatHeader
+                title={
+                  <>
+                    <span className="truncate">
+                      <bdi>{cid ? chat?.title || t('chat_untitled') : t('chat_new')}</bdi>
+                    </span>
+                    {isPrivate ? (
+                      <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+                        <Ghost aria-hidden className="size-3.5" />
+                        {t('chat_private')}
+                      </span>
+                    ) : null}
+                  </>
+                }
+                actions={
+                  <span className="flex items-center gap-1.5">
+                    {cid ? (
+                      <>
+                        {list.length ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-pressed={!!open}
+                            className={cn(open && 'bg-accent')}
+                            onClick={() => (open ? shut() : show(list.at(-1)!.id))}
+                          >
+                            <Shapes />
+                            {t('art_title')}
+                          </Button>
+                        ) : null}
+                        <Button variant="ghost" size="sm" onClick={() => setToCode({})}>
+                          <CodeSimple />
+                          {t('chat_to_code')}
+                        </Button>
+                      </>
+                    ) : (
+                      <Link
+                        to={isPrivate ? '/chat' : `/chat?${NEW_PRIVATE}`}
+                        replace
+                        aria-current={isPrivate ? 'true' : undefined}
+                        title={t(isPrivate ? 'chat_private_off' : 'chat_private_on')}
+                        className={buttonClass('ghost', 'sm', isPrivate ? 'bg-accent' : '')}
+                      >
+                        <Ghost />
+                        {t('chat_private')}
+                      </Link>
                     )}
-                    <ArtifactPanel
-                      key={cid}
-                      cid={cid}
-                      list={list}
-                      shown={open}
-                      onShow={({ id, n }) => show(id, n)}
-                      wide={wide}
-                      onWide={() => setWide(!wide)}
-                      onClose={shut}
-                      busy={!!chat?.job}
-                    />
-                  </div>
-                ) : null}
+                  </span>
+                }
+              />
+              {clis.ready.length ? (
+                <Session
+                  key={cid ?? (isPrivate ? NEW_PRIVATE : 'new')}
+                  projectId={CHATS}
+                  cid={cid}
+                  clis={clis.ready}
+                  chat={{
+                    draft,
+                    private: isPrivate,
+                    forgetful: cid ? chat?.forgetful === true : forgetful,
+                    ...(cid || isPrivate ? {} : { setForgetful }),
+                    onCode: (ask) => setToCode({ ask }),
+                  }}
+                />
+              ) : (
+                <main className="flex-1 overflow-y-auto">
+                  <Setup clis={clis.data ?? []} />
+                </main>
+              )}
+            </div>
+            {open && cid ? (
+              <div
+                className={cn('relative flex min-h-0 min-w-0 flex-col border-s', alone ? 'flex-1' : 'shrink-0')}
+                // beside the conversation, nothing of the bar's start stands over it (D203)
+                style={
+                  alone ? undefined : ({ width: Math.min(panel.width, max), '--bar-start': '0px' } as CSSProperties)
+                }
+              >
+                {alone ? null : (
+                  <ResizeHandle
+                    edge="start"
+                    width={Math.min(panel.width, max)}
+                    min={panel.min}
+                    max={max}
+                    onResize={panel.setWidth}
+                    onReset={panel.reset}
+                    label={t('art_resize')}
+                    className="start-0 -translate-x-1/2 rtl:translate-x-1/2"
+                  />
+                )}
+                <ArtifactPanel
+                  key={cid}
+                  cid={cid}
+                  list={list}
+                  shown={open}
+                  onShow={({ id, n }) => show(id, n)}
+                  wide={wide}
+                  onWide={() => setWide(!wide)}
+                  onClose={shut}
+                  busy={!!chat?.job}
+                />
               </div>
-            </ArtifactsCtx.Provider>
-          </AttachmentsProvider>
-        ) : (
-          <main className="flex-1 overflow-y-auto">
-            <Setup clis={clis.data ?? []} />
-          </main>
-        )}
-      </div>
+            ) : null}
+          </div>
+        </ArtifactsCtx.Provider>
+      </AttachmentsProvider>
       {cid ? <ToCodeDialog cid={cid} ask={toCode?.ask} open={!!toCode} onClose={() => setToCode(null)} /> : null}
     </SoundProvider>
   );
@@ -396,8 +400,6 @@ function RenameRow({ c, onDone }: { c: ConvSummary; onDone(): void }) {
 export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const sidebar = useAnimatedSidebar();
-  const folded = !sidebar.isMobile && !sidebar.open;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -431,7 +433,7 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
   ];
   const place = (to: string, label: MessageKey, icon: React.ReactNode) => (
     <AnimatedSidebarMenuItem>
-      <AnimatedSidebarMenuButton icon={icon} href={to} navigate={navigate} isActive={pathname === to && !folded}>
+      <AnimatedSidebarMenuButton icon={icon} href={to} navigate={navigate} isActive={pathname === to}>
         {t(label)}
       </AnimatedSidebarMenuButton>
     </AnimatedSidebarMenuItem>
@@ -446,7 +448,6 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
               icon={<MagnifyingGlass />}
               closeOnSelect={false}
               onSelect={() => {
-                if (folded) sidebar.setOpen(true);
                 setSearching(true);
                 requestAnimationFrame(() => box.current?.focus());
               }}
@@ -457,7 +458,7 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
           {place('/chat/artifacts', 'art_title', <Shapes />)}
           {place('/chat/memory', 'chat_mem_title', <Brain />)}
         </AnimatedSidebarMenu>
-        {(searching || query) && !folded ? (
+        {searching || query ? (
           <Input
             ref={box}
             autoFocus
@@ -478,7 +479,7 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
         ) : null}
       </AnimatedSidebarHeader>
       <AnimatedSidebarContent className="pb-3">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-2 pt-2 group-data-[state=collapsed]/sidebar:hidden">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-2 pt-2">
           {groups.map(([label, list]) =>
             list.length ? (
               <section key={label} aria-label={t(label)}>

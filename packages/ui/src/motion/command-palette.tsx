@@ -379,6 +379,8 @@ export function CommandPalette({
               transition={PANEL_IN}
               {...gate}
               onClick={() => setOpen(false)}
+              // FrescoKit (D203): behind the palette, the top of the window still moves it
+              data-window-drag
               // A plain dim, no full-viewport blur: it keeps the page legible
               // behind the panel and costs nothing to paint on mobile.
               className="pointer-events-auto fixed inset-0 z-[100] bg-black/25 dark:bg-black/50"

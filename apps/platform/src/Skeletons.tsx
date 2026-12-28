@@ -28,7 +28,7 @@ const line = (i: number): CSSProperties => ({ width: LINES[i % LINES.length] });
 
 function Header({ actions = 2, mark = true }: { actions?: number; mark?: boolean }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-3 border-b px-4 md:px-6">
+    <div className="flex h-12 shrink-0 items-center gap-3 border-b ps-[calc(1rem+var(--bar-start,0px))] pe-[calc(1rem+var(--bar-end,0px))] md:ps-[calc(1.5rem+var(--bar-start,0px))]">
       {mark ? <Bone className="size-6 rounded-md" /> : null}
       <Bone className="h-3.5 w-32" />
       <span className="ms-auto flex gap-2">
@@ -107,7 +107,7 @@ function Welcome() {
 function Sinopis({ begun }: { begun: boolean }) {
   return (
     <>
-      <Header actions={3} />
+      <Header actions={0} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{begun ? <Thread /> : <Welcome />}</div>
       <div className="mx-auto w-full max-w-[44rem] px-10 pb-12">
         <div className="grid gap-4 rounded-3xl border p-3">

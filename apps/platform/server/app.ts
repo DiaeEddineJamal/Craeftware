@@ -33,6 +33,7 @@ import {
   contextFor,
   filesOf,
   contextOf,
+  SIDE_RULE,
   wholeOf,
   ConversationError,
   createConversations,
@@ -153,6 +154,8 @@ const MAX_IMPORT = 50;
 const MAX_CONTEXT_SUMMARY = 24_000;
 /** What an AI sums up in one go (D202): a longer conversation is taken part by part, the summary so far with each. */
 const MAX_WHOLE = 240_000;
+/** What a side question is told of the conversation, when its AI cannot go on from the session (D203). */
+const MAX_SIDE = 60_000;
 /** A page of another chat, as an AI reads it (D202). */
 const PAST_PAGE = 12_000;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -602,7 +605,9 @@ export function createPlatform({
   });
   /** How many conversations have an AI at work: what closing the app would stop (D202). */
   api.get('/working', (_req, res) => {
-    res.json({ ais: running.size + auditing.size + compacting.size });
+    res.json({
+      ais: running.size + auditing.size + compacting.size + [...sides.values()].filter((s) => s.stop).length,
+    });
   });
   api.put('/settings', (req, res) => {
     const dir = String(req.body?.projectsDir ?? '').trim();
@@ -2366,6 +2371,7 @@ export function createPlatform({
     await watcher.off(req.params.id!, req.params.cid!, 'land');
     await versions.end(`${req.params.id!}:${req.params.cid!}`);
     giveWay(`${req.params.id!}:${req.params.cid!}`);
+    stopSides(req.params.id!, req.params.cid!);
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     const c = conversations.remove(req.params.id!, req.params.cid!);
     unschedule(req.params.id!, req.params.cid!);
@@ -3090,6 +3096,7 @@ export function createPlatform({
     const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     // checks still at work in the copy stop: it is about to go (D135)
     giveWay(`${pid}:${c.id}`);
+    stopSides(pid, c.id);
     // the AI's own changes, before the copy goes: a pull request is made of them
     const taken: Applied[] = ai.workOf(root, c.run, files).files;
     const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
@@ -3353,6 +3360,7 @@ export function createPlatform({
     const left = new Set(ai.changesOf(run)?.map((x) => x.path));
     const files = before.map((x) => x.path).filter((f) => !left.has(f));
     if (!left.size) {
+      stopSides(pid, cid);
       ai.discard(run);
       return void settle(pid, cid, 'applied', files, sent);
     }
@@ -3787,6 +3795,7 @@ export function createPlatform({
     const c = conversations.get(pid, req.params.cid!);
     idle(pid, c.id);
     giveWay(`${pid}:${c.id}`);
+    stopSides(pid, c.id);
     if (c.run) ai.discard(c.run);
     settle(pid, c.id, 'discarded');
     res.json({ ok: true });
@@ -3948,6 +3957,107 @@ export function createPlatform({
           else delete f.state;
         }
     });
+    res.json({ ok: true });
+  });
+  /**
+   * Side chats (D203): questions beside the work, by the id their tab made. Kept in memory only: gone with the tab, or
+   * with the platform. `cwd` is where the AI's session is, so what follows goes on in it.
+   */
+  type Side = {
+    pid: string;
+    cid: string;
+    cli?: CliName;
+    session?: string;
+    cwd?: string;
+    /** What it knows of the conversation, as a session of the conversation's own does (D141). */
+    told: Record<string, string>;
+    said: string[];
+    /** Every session made for it, to remove with it. */
+    made: { cli: CliName; id: string }[];
+    stop?: () => void;
+  };
+  const sides = new Map<string, Side>();
+  /** Those of a conversation whose copy is about to go. A new request there does not concern them. */
+  const stopSides = (pid: string, cid: string) => {
+    for (const s of sides.values()) if (s.pid === pid && s.cid === cid) s.stop?.();
+  };
+  const sideOf = (req: express.Request) => {
+    const { id: pid, side } = req.params as { id: string; side: string };
+    projectRoot(pid);
+    if (!/^[0-9a-f]{12}$/.test(side)) fail404();
+    const s = sides.get(side);
+    if (s && s.pid !== pid) fail404();
+    return { pid, side, s };
+  };
+  api.post('/projects/:id/side/:side', async (req, res) => {
+    const { pid, side, s: was } = sideOf(req);
+    const question = String(req.body?.question ?? '').trim();
+    if (!question || question.length > MAX_PROMPT) throw new AiError(400, 'ai_prompt');
+    const cli = checkedCli(req.body?.cli);
+    if (was?.stop) throw new AiError(409, 'ai_busy');
+    const root = projectRoot(pid);
+    const asked = String(req.body?.conversation ?? '');
+    const c = asked && conversations.has(pid, asked) ? conversations.get(pid, asked) : null;
+    const cid = c?.id ?? '';
+    const s: Side = was ?? { pid, cid, told: {}, said: [], made: [] };
+    const foreign = !!c && onPull(c);
+    const copy = c?.run ? ai.copyOf(c.run) : null;
+    const cwd = copy ?? root;
+    const { web } = effectiveFor(home.read(), entry(pid));
+    const model = c?.turns.findLast((t) => t.cli === cli)?.model;
+    // the turn at work is told apart, each time, as it is not over
+    const over = c?.turns.filter((t) => t.outcome !== 'working') ?? [];
+    const now = c?.turns.find((t) => t.outcome === 'working');
+    const atWork = now ? `At work now, not finished: ${now.prompt}\n${now.said.join('\n').slice(-6000)}\n\n` : '';
+    let from: { id: string; fork: boolean } | undefined;
+    let before: string;
+    if (s.session && s.cli === cli && s.cwd === cwd && s.cid === cid) {
+      from = { id: s.session, fork: false };
+      before = newsFor(over, s.told);
+    } else {
+      const own = c?.sessions?.claude;
+      // Claude goes on from a copy of its own session, with all it read and did; anything else from what was said
+      const fork = cli === 'claude' && !!own && !!copy && path.resolve(own.folder) === path.resolve(copy);
+      if (fork) from = { id: own.id, fork: true };
+      const beside = s.said.length ? `Asked and answered beside the work so far:\n${s.said.join('\n')}\n\n` : '';
+      before = SIDE_RULE + (fork ? newsFor(over, own.told) : wholeOf(over).slice(-MAX_SIDE)) + beside;
+    }
+    const text = before || atWork ? `${before}${atWork}The question:\n${question}` : question;
+    s.cid = cid;
+    s.stop = () => {};
+    sides.set(side, s);
+    const job = jobs.start('side', async (log) => {
+      let stopped = false;
+      s.stop = () => void (stopped = true);
+      const mine = (id: string) => {
+        if (!s.made.some((x) => x.id === id)) s.made.push({ cli, id });
+      };
+      try {
+        const r = await ai.side(cli, { cwd, text, from, web, model, foreign, made: mine }, log, (stop) => {
+          s.stop = stop;
+          if (stopped) stop();
+        });
+        Object.assign(s, { cli, cwd, session: r.session ?? undefined, told: toldOf(over) });
+        s.said.push(`Question: ${question}`, `Answer: ${r.answer.slice(0, 4000)}`);
+        return {};
+      } finally {
+        s.stop = undefined;
+        // its tab was closed meanwhile
+        if (sides.get(side) !== s) ai.forgetSessions(s.made);
+      }
+    });
+    res.json({ job: job.id });
+  });
+  api.post('/projects/:id/side/:side/stop', (req, res) => {
+    sideOf(req).s?.stop?.();
+    res.json({ ok: true });
+  });
+  /** Its tab is closed: its AI stops, and nothing of it is kept. */
+  api.delete('/projects/:id/side/:side', (req, res) => {
+    const { side, s } = sideOf(req);
+    sides.delete(side);
+    if (s?.stop) s.stop();
+    else if (s) ai.forgetSessions(s.made);
     res.json({ ok: true });
   });
   /** Stops the checks at work in the conversation's copy (D135). */

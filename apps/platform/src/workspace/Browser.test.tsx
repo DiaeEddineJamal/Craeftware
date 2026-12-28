@@ -97,7 +97,7 @@ describe('the annotation toolbar', () => {
     render(
       <Providers client={newQueryClient()}>
         <AttachmentsProvider>
-          <BrowserPanel projectId="p1" expanded={false} onExpand={() => {}} onClose={() => {}} />
+          <BrowserPanel projectId="p1" />
           <AttachmentCards onOpen={() => {}} />
         </AttachmentsProvider>
       </Providers>,
@@ -193,9 +193,6 @@ describe('the browser of a project from scratch (D126)', () => {
           <BrowserPanel
             projectId="s1"
             scratch
-            expanded={false}
-            onExpand={() => {}}
-            onClose={() => {}}
             commands={[{ id: 'c1', action: 'open', args: { target: 'backoffice' }, agent: 'claude' } as never]}
             onHandled={(id) => handled.push(id)}
           />
@@ -241,7 +238,7 @@ describe('the browser of a project from scratch with its dev command (D135)', ()
     render(
       <Providers client={newQueryClient()}>
         <AttachmentsProvider>
-          <BrowserPanel projectId="s1" scratch expanded={false} onExpand={() => {}} onClose={() => {}} />
+          <BrowserPanel projectId="s1" scratch />
         </AttachmentsProvider>
       </Providers>,
     );
