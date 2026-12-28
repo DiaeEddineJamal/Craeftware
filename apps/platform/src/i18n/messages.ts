@@ -3259,8 +3259,8 @@ export const messages = {
   ai_conflict_force: { fr: 'Écrire celle de l’IA', en: 'Write the AI’s', ar: 'كتابة نسخة الذكاء الاصطناعي' },
   ai_undo: { fr: 'Annuler l’application', en: 'Undo apply', ar: 'التراجع عن التطبيق' },
   ai_undo_lead: {
-    fr: '{n, plural, one {# fichier écrit} other {# fichiers écrits}} dans le projet par la dernière application.',
-    en: '{n, plural, one {# file} other {# files}} written to the project by the last Apply.',
+    fr: '{n, plural, one {# fichier changé} other {# fichiers changés}} dans le projet par la dernière application.',
+    en: '{n, plural, one {# file} other {# files}} changed in the project by the last Apply.',
     ar: 'ملفات كتبها آخر تطبيق في المشروع: {n}.',
   },
   ai_undo_hint: {
@@ -4348,7 +4348,7 @@ export const messages = {
   ai_review_lead: {
     fr: 'Cochez ce qui doit arriver dans le projet. Rien n’est commité.',
     en: 'Tick what should reach the project. Nothing is committed.',
-    ar: 'حدّد ما يجب أن يصل إلى المشروع. لا يُثبَّت شيء.',
+    ar: 'حدّد ما يجب أن يصل إلى المشروع. لا يُودَع شيء.',
   },
   ai_no_changes: { fr: 'L’IA n’a rien changé.', en: 'The AI changed nothing.', ar: 'لم يغيّر الذكاء الاصطناعي شيئًا.' },
   ai_kind_added: { fr: 'ajouté', en: 'added', ar: 'مضاف' },
@@ -4371,9 +4371,9 @@ export const messages = {
     ar: 'رابط إلى ملف آخر: لا يُتبع.',
   },
   ai_reason_file_delete: {
-    fr: 'Les suppressions ne sont pas appliquées.',
-    en: 'Deletions are not applied.',
-    ar: 'لا تُطبَّق عمليات الحذف.',
+    fr: 'Cochez pour supprimer ce fichier du projet. Sinon, il y reste.',
+    en: 'Tick to delete this file from the project. Otherwise it stays.',
+    ar: 'حدّده لحذف هذا الملف من المشروع، وإلا فسيبقى.',
   },
   ai_apply: { fr: 'Appliquer ({n})', en: 'Apply ({n})', ar: 'تطبيق ({n})' },
   ai_discard_title: {
@@ -4391,6 +4391,11 @@ export const messages = {
     fr: '{n, plural, one {# fichier écrit} other {# fichiers écrits}} dans le projet. Relisez puis commitez.',
     en: '{n, plural, one {# file} other {# files}} written to the project. Review and commit them.',
     ar: 'ملفات كُتبت في المشروع: {n}. راجعها ثم أودِعها.',
+  },
+  ai_applied_deleted: {
+    fr: '{n, plural, one {# fichier supprimé} other {# fichiers supprimés}} du projet.',
+    en: '{n, plural, one {# file} other {# files}} deleted from the project.',
+    ar: 'ملفات حُذفت من المشروع: {n}.',
   },
   error_ai_unavailable: {
     fr: 'Cet outil n’est pas installé ou pas connecté.',
@@ -4437,6 +4442,36 @@ export const messages = {
     fr: 'Des fichiers ont changé dans le projet entre-temps : rien n’a été écrit.',
     en: 'Some files changed in the project in the meantime: nothing was written.',
     ar: 'تغيّرت ملفات في المشروع في الأثناء: لم يُكتب شيء.',
+  },
+  ai_conflict_deletes: {
+    fr: 'L’IA a supprimé certains de ces fichiers : écrire sa version supprime la vôtre.',
+    en: 'The AI deleted some of these files: writing its version deletes yours.',
+    ar: 'حذف الذكاء الاصطناعي بعض هذه الملفات: كتابة نسخته تحذف نسختك.',
+  },
+  ai_apply_only_title: {
+    fr: 'Ne plus pouvoir annuler l’application d’avant ?',
+    en: 'No longer be able to undo the last Apply?',
+    ar: 'ألّا يمكن التراجع عن التطبيق السابق بعد الآن؟',
+  },
+  ai_apply_only_lead: {
+    fr: 'Elle a supprimé des fichiers que git n’a pas. Après celle-ci, ils ne reviendront plus : {files}',
+    en: 'It deleted files that git does not have. After this one, they cannot be brought back: {files}',
+    ar: 'حذف ملفات لا يملكها git. بعد هذا التطبيق لن يمكن استرجاعها: {files}',
+  },
+  ai_apply_only_yes: {
+    fr: 'Appliquer quand même',
+    en: 'Apply anyway',
+    ar: 'التطبيق على أي حال',
+  },
+  error_ai_apply_other: {
+    fr: 'Ce fichier du projet est un lien, ou porte un autre nom ici : le supprimer en toucherait un autre. Rien n’a été appliqué.',
+    en: 'This file of the project is a link, or has another name here: deleting it would touch another one. Nothing was applied.',
+    ar: 'هذا الملف رابط أو له اسم آخر هنا: حذفه سيمسّ ملفًا آخر. لم يُطبَّق شيء.',
+  },
+  error_ai_apply_rescued: {
+    fr: 'L’application a échoué, et des fichiers n’ont pas pu être remis à leur place. Ils sont gardés dans ce dossier :',
+    en: 'Apply failed, and some files could not be put back in their place. They are kept in this folder:',
+    ar: 'فشل التطبيق، وتعذّرت إعادة بعض الملفات إلى مكانها. هي محفوظة في هذا المجلد:',
   },
   error_ai_apply_write: {
     fr: 'Un fichier n’a pas pu être écrit (protégé, ou ouvert dans un autre programme) : rien n’a été appliqué.',

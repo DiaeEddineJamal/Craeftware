@@ -82,6 +82,34 @@ it('opens one from the review, adds to it from there, and again after an Apply; 
   expect(at(hub, 'rev-list', '--count', `main..${first.pull.branch}`)).toBe('3');
 });
 
+it('names a deletion and leaves the file there, waiting or applied (D206)', async () => {
+  const c = await p.conversation(pid);
+  await c.ask('delete README.md then write into fresh.txt please');
+  const files = ['README.md', 'fresh.txt'];
+  const plan = async (body: object) => (await p.api(c.at('/pull/plan'), body)).body;
+  const expected = {
+    files: [{ path: 'fresh.txt', kind: 'added' }],
+    left: [{ path: 'README.md', reason: 'deleted' }],
+  };
+  expect(await plan({ files })).toMatchObject(expected);
+  expect((await plan({ files: ['README.md'] })).error).toBe('pr_nothing');
+  expect((await p.api(c.at('/apply'), { files: ['fresh.txt'], deletions: ['README.md'] })).body.deleted).toEqual([
+    'README.md',
+  ]);
+  expect(fs.existsSync(path.join(root, 'README.md'))).toBe(false);
+  expect(await plan({})).toMatchObject(expected);
+  // written again: one change, from what was there before
+  await c.ask('write into README.md');
+  expect((await plan({ files: ['README.md'] })).files).toEqual([
+    { path: 'README.md', kind: 'changed' },
+    { path: 'fresh.txt', kind: 'added' },
+  ]);
+  await p.api(c.at('/discard'), {});
+  expect((await p.api(c.at('/undo'), {})).status).toBe(200);
+  // what the conversation before applied, nothing of this one
+  expect(git('status', '--porcelain')).toBe('?? notes.txt');
+});
+
 it('never follows a link out of the project: its content is not sent, nor applied', async () => {
   const outside = path.join(dir, 'outside');
   fs.mkdirSync(outside);

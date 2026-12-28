@@ -13,8 +13,8 @@ import { AiError } from './ai.js';
 import { killCommand } from './commands.js';
 import { titleFrom, untold, type Turn } from './conversations.js';
 
-/** A file an Apply wrote: as it was (null: not there) and as written (null: no longer known). */
-export type AppliedFile = { path: string; before: Buffer | null; after: Buffer | null };
+/** A file an Apply wrote: as it was (null: not there) and as written (null: no longer known, or `removed`, D206). */
+export type AppliedFile = { path: string; before: Buffer | null; after: Buffer | null; removed?: true };
 export type CommitProblem =
   'commit_no_git' | 'commit_merging' | 'commit_detached' | 'commit_locked' | 'commit_no_identity' | 'commit_nothing';
 /** `mixed`: it also holds changes of the person that cannot be told apart. */
@@ -23,7 +23,7 @@ export type CommitPlan = {
   problem: CommitProblem | null;
   branch: string | null;
   /** `edited`: the person changed it since; those changes stay uncommitted. */
-  files: { path: string; kind: 'added' | 'changed'; edited: boolean }[];
+  files: { path: string; kind: 'added' | 'changed' | 'deleted'; edited: boolean }[];
   left: LeftOut[];
 };
 type Entry = { path: string; full: string; mode: string; blob: string; index: string };
@@ -156,7 +156,7 @@ async function prepare(root: string, applied: AppliedFile[]) {
   const ignored = new Set(skipped.bytes.toString().split('\0'));
   // as git would store them (line endings, filters), so they compare with what it already has
   const storing = applied.flatMap((f) =>
-    f.after ? [f.before, f.after].map((b) => ({ full: prefix + f.path, b })) : [],
+    f.after || f.removed ? [f.before, f.after].map((b) => ({ full: prefix + f.path, b })) : [],
   );
   const ids = new Map<Buffer, string>();
   await each(storing, async ({ full, b }) => {
@@ -179,6 +179,25 @@ async function prepare(root: string, applied: AppliedFile[]) {
     const full = prefix + f.path;
     const leave = (reason: LeftOut['reason']) => plan.left.push({ path: f.path, reason });
     const file = path.join(root, f.path);
+    if (f.removed) {
+      // there again since, or never committed
+      if (fs.existsSync(file)) leave('changed');
+      const [mode, , id] = (inHead.get(full) ?? []) as (string | undefined)[];
+      const staged = inIndex.get(full)?.[1] ?? null;
+      if (fs.existsSync(file) || (!id && !staged)) continue;
+      const before = f.before && ids.get(f.before);
+      // what the person had changed in it and not committed would go with it
+      const as = (x?: string | null) => !x || x === before || !!f.before?.equals(blob(x));
+      if (!id || !mode?.startsWith('100') || !before || !as(id) || !as(staged)) {
+        leave('mixed');
+        continue;
+      }
+      // what `update-index` takes for a file that goes, as long as the repository's names are
+      const none = '0'.repeat(id.length);
+      entries.push({ path: f.path, full, mode: '0', blob: none, index: none });
+      plan.files.push({ path: f.path, kind: 'deleted', edited: false });
+      continue;
+    }
     if (!fs.existsSync(file)) {
       leave('gone');
       continue;

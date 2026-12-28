@@ -420,6 +420,13 @@ if (args[0] === 'update') {
             ],
           },
         });
+      // deletes and renames (D206): "delete old.txt", "rename old.txt to new.txt"
+      for (const [, f] of request.matchAll(/\bdelete (\S+)/g))
+        fs.rmSync(path.join(process.cwd(), f), { recursive: true });
+      for (const [, a, b] of request.matchAll(/\brename (\S+) to (\S+)/g)) {
+        fs.mkdirSync(path.dirname(path.join(process.cwd(), b)), { recursive: true });
+        fs.renameSync(path.join(process.cwd(), a), path.join(process.cwd(), b));
+      }
       // writes into a path the project's list leaves out (D135): "write into secret/new.txt"
       const into = /write into (\S+)/.exec(request)?.[1];
       if (into) {

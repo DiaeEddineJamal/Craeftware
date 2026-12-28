@@ -129,6 +129,8 @@ export type Conversation = {
     turns: string[];
     /** Committed with the Commit button (D148). */
     commit?: { hash: string; branch: string; files: string[] };
+    /** Files it deleted that git does not have (D206): only this Undo brings them back. */
+    only?: string[];
   } | null;
   /** Its Applies that stand, in order (D179): what each took is kept by applied.ts, for a pull request. */
   applies?: { id: string; files: string[]; commit?: { hash: string; files: string[] } }[];
@@ -260,16 +262,19 @@ export function contextOf(c: Pick<Conversation, 'turns' | 'summary' | 'summaryUp
 
 /** What became of a turn's changes, in words for an AI. */
 function fate(t: Turn): string {
+  // a deletion is named as one: left out, its file is still there (D206)
+  const kinds = new Map(t.files.map((f) => [f.path, f.kind]));
+  const as = (f: string) => (kinds.get(f) === 'deleted' ? `the deletion of ${f}` : f);
   const written = () => {
     const left = t.files.map((f) => f.path).filter((f) => !t.applied!.includes(f));
-    const files = `applied to the project${t.applied!.length ? `: ${t.applied!.join(', ')}` : ''}`;
+    const files = `applied to the project${t.applied!.length ? `: ${t.applied!.map(as).join(', ')}` : ''}`;
     return t.undone
       ? `${files}, then undone by the person: not in the project any more`
-      : `${files}${left.length ? `; left out, not in the project: ${left.join(', ')}` : ''}`;
+      : `${files}${left.length ? `; left out, not in the project: ${left.map(as).join(', ')}` : ''}`;
   };
   if (t.outcome === 'applied' && t.sent) {
     const left = t.files.map((f) => f.path).filter((f) => !t.applied?.includes(f));
-    return `sent to pull request ${t.sent}, whose branch your folder holds: ${(t.applied ?? []).join(', ')}${left.length ? `; discarded by the person, not there: ${left.join(', ')}` : ''}`;
+    return `sent to pull request ${t.sent}, whose branch your folder holds: ${(t.applied ?? []).map(as).join(', ')}${left.length ? `; discarded by the person, not there: ${left.map(as).join(', ')}` : ''}`;
   }
   if (t.outcome === 'applied') return t.applied ? written() : 'applied to the project';
   if (t.outcome === 'answered') return 'in your folder';

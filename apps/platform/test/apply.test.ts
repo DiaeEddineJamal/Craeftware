@@ -28,7 +28,10 @@ let n = 0;
 const project = async (files: Record<string, string>, git = false) => {
   const folder = path.join(dir, `app-${++n}`);
   fs.mkdirSync(folder);
-  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+    fs.writeFileSync(path.join(folder, name), text);
+  }
   if (git) {
     execFileSync('git', ['init', '-q'], { cwd: folder });
     execFileSync('git', ['add', '-A'], { cwd: folder, stdio: 'ignore' });
@@ -37,7 +40,7 @@ const project = async (files: Record<string, string>, git = false) => {
   const c = await p.conversation(await p.scratch(folder));
   const paths = async () => (await c.read()).review.changes.map((x: any) => x.path);
   const read = (name: string) => fs.readFileSync(path.join(folder, name), 'utf8');
-  return { folder, c, paths, read, apply: (files: string[]) => p.api(c.at('/apply'), { files }) };
+  return { folder, c, paths, read, apply: (files: string[]) => p.api(c.at('/apply'), { files, deletions: files }) };
 };
 
 describe.each([
@@ -74,6 +77,80 @@ describe.each([
     expect(x.read('win.txt')).toBe('one\r\ntwo\r\nthree\r\n');
     expect(x.read('unix.txt')).toBe('one\ntwo\nthree\n');
     expect(x.read('both.txt')).toBe('A\r\nb\r\nc\r\nthree\r\n');
+  });
+
+  it('deletes and renames only what is ticked, and Undo brings it back (D206)', async () => {
+    const x = await project({ 'old.txt': 'old\n', 'keep.txt': 'k\n', 'deep/er/one.txt': 'one\n', 'z.txt': 'z\n' }, git);
+    await x.c.ask('delete keep.txt then rename old.txt to new.txt then delete deep/er/one.txt');
+    const { changes } = (await x.c.read()).review;
+    expect(changes.find((c: any) => c.path === 'old.txt')).toMatchObject({
+      ...{ kind: 'deleted', allowed: true, reason: 'file_delete' },
+    });
+    const r = await x.apply(['old.txt', 'new.txt', 'deep/er/one.txt']);
+    expect(r.body).toMatchObject({ applied: ['deep/er/one.txt', 'old.txt', 'new.txt'].sort() });
+    expect(r.body.deleted.sort()).toEqual(['deep/er/one.txt', 'old.txt']);
+    const there = (f: string) => fs.existsSync(path.join(x.folder, f));
+    expect(['old.txt', 'new.txt', 'deep', 'keep.txt', 'z.txt'].map(there)).toEqual([false, true, false, true, true]);
+    expect((await p.api(x.c.at('/undo'), {})).status).toBe(200);
+    expect(['old.txt', 'new.txt', 'keep.txt'].map(there)).toEqual([true, false, true]);
+    expect([x.read('old.txt'), x.read('deep/er/one.txt')]).toEqual(['old\n', 'one\n']);
+  });
+
+  it('does not delete what the person changed meanwhile, unless they say so; nor undoes over a new one (D206)', async () => {
+    const x = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' }, git);
+    await x.c.ask('delete a.txt then append more to b.txt');
+    fs.writeFileSync(path.join(x.folder, 'a.txt'), 'mine\n');
+    const r = await x.apply(['a.txt', 'b.txt']);
+    expect(r).toMatchObject({ status: 409, body: { error: 'ai_apply_conflict', files: ['a.txt'] } });
+    expect([x.read('a.txt'), x.read('b.txt')]).toEqual(['mine\n', 'b\n']);
+    const forced = await p.api(x.c.at('/apply'), { files: ['b.txt'], deletions: ['a.txt'], force: true });
+    expect(forced.body.deleted).toEqual(['a.txt']);
+    // there again since: Undo would write over it
+    fs.writeFileSync(path.join(x.folder, 'a.txt'), 'new\n');
+    expect(await p.api(x.c.at('/undo'), {})).toMatchObject({ status: 409, body: { files: ['a.txt'] } });
+    fs.rmSync(path.join(x.folder, 'a.txt'));
+    expect((await p.api(x.c.at('/undo'), {})).status).toBe(200);
+    expect([x.read('a.txt'), x.read('b.txt')]).toEqual(['mine\n', 'b\n']);
+  });
+
+  it('puts a file in the place of a folder, and back (D206)', async () => {
+    const x = await project({ 'docs/a.txt': 'a\n', 'b.txt': 'b\n' }, git);
+    await x.c.ask('delete docs then write into docs');
+    await x.apply(['docs/a.txt', 'docs']);
+    expect(x.read('docs')).toBe('from the AI\n');
+    expect((await p.api(x.c.at('/undo'), {})).status).toBe(200);
+    expect(x.read('docs/a.txt')).toBe('a\n');
+  });
+
+  it('puts a folder in the place of a file, and deletes nothing an older page lists (D206)', async () => {
+    const x = await project({ docs: 'a file\n', 'b.txt': 'b\n' }, git);
+    await x.c.ask('delete docs then write into docs/new.txt');
+    // listed among the files, as a page from before did
+    const old = await p.api(x.c.at('/apply'), { files: ['docs'] });
+    expect(old.body).toMatchObject({ applied: [], deleted: [] });
+    expect(x.read('docs')).toBe('a file\n');
+    await x.c.ask('delete docs then write into docs/new.txt');
+    expect((await x.apply(['docs', 'docs/new.txt'])).body.deleted).toEqual(['docs']);
+    expect(x.read('docs/new.txt')).toBe('from the AI\n');
+    expect((await p.api(x.c.at('/undo'), {})).status).toBe(200);
+    expect(x.read('docs')).toBe('a file\n');
+  });
+
+  it('names what only Undo has, once deleted (D206)', async () => {
+    const x = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' }, git);
+    fs.writeFileSync(path.join(x.folder, 'loose.txt'), 'never committed\n');
+    await x.c.ask('delete a.txt then delete loose.txt');
+    await x.apply(['a.txt', 'loose.txt']);
+    expect((await x.c.read()).undo.only).toEqual(git ? ['loose.txt'] : ['a.txt', 'loose.txt']);
+  });
+
+  it('is done when the person deleted it too (D206)', async () => {
+    const x = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' }, git);
+    await x.c.ask('delete a.txt');
+    fs.rmSync(path.join(x.folder, 'a.txt'));
+    expect((await x.apply(['a.txt'])).body).toMatchObject({ applied: ['a.txt'], deleted: [] });
+    expect((await p.api(x.c.at('/undo'), {})).status).toBe(200);
+    expect(fs.existsSync(path.join(x.folder, 'a.txt'))).toBe(false);
   });
 
   it('shows what the AI put in its copy’s git', async () => {
@@ -139,6 +216,52 @@ describe('Apply, when something is wrong', () => {
     expect(diff('gone.txt')).toContain('-g');
     expect(diff('pic.bin')).toContain('Binary files');
     expect(diff('empty.txt')).toContain('new file');
+  });
+
+  it('deletes no file through a link, not even one inside the project (D206)', async () => {
+    const x = await project({ 'shared/x.txt': 'x\n', 'lib/y.txt': 'y\n', 'b.txt': 'b\n' }, true);
+    await x.c.ask('delete lib/y.txt then append more to b.txt');
+    expect(await x.paths()).toContain('lib/y.txt');
+    // the folder became a link since, to a file that is the same
+    fs.rmSync(path.join(x.folder, 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(x.folder, 'shared/y.txt'), 'y\n');
+    fs.symlinkSync(path.join(x.folder, 'shared'), path.join(x.folder, 'lib'), 'junction');
+    expect(await x.apply(['lib/y.txt', 'b.txt'])).toMatchObject({
+      ...{ status: 409, body: { error: 'ai_apply_other', files: ['lib/y.txt'] } },
+    });
+    expect([x.read('shared/y.txt'), x.read('b.txt')]).toEqual(['y\n', 'b\n']);
+  });
+
+  it('brings back a module whose index was made again after Apply (D206)', async () => {
+    const { root } = await create(path.join(dir, 'client-2'), { from: 'starter', git: false });
+    const at = (f: string) => path.join(root, 'custom/modules', f);
+    fs.mkdirSync(at(''), { recursive: true });
+    const cars = '{"name":"cars","label":{"fr":"Voitures","en":"Cars"},"fields":[]}\n';
+    fs.writeFileSync(at('cars.module.json'), cars);
+    fs.writeFileSync(at('index.ts'), '// before\n');
+    const pid = (await p.api('/projects', { path: root })).body.id;
+    const c = await p.conversation(pid);
+    await c.ask('make it better');
+    const copy = path.join(p.app.ai.copyOf((await c.read()).review.run)!, 'custom/modules');
+    fs.rmSync(path.join(copy, 'cars.module.json'));
+    fs.writeFileSync(path.join(copy, 'index.ts'), '// before\n// mine\n');
+    await c.ask('again');
+    const gone = ['custom/modules/cars.module.json'];
+    const r = await p.api(c.at('/apply'), { files: ['custom/modules/index.ts'], deletions: gone });
+    expect(r.body.deleted).toEqual(gone);
+    expect(fs.readFileSync(at('index.ts'), 'utf8')).not.toContain('mine');
+    expect((await p.api(c.at('/undo'), {})).status).toBe(200);
+    expect(fs.readFileSync(at('cars.module.json'), 'utf8')).toBe(cars);
+  });
+
+  it('brings back what it deleted when another file refuses (D206)', async () => {
+    const x = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' });
+    await x.c.ask('delete a.txt then append more to b.txt');
+    if (process.getuid?.() === 0) return;
+    fs.chmodSync(path.join(x.folder, 'b.txt'), 0o444);
+    expect((await x.apply(['a.txt', 'b.txt'])).body).toMatchObject({ error: 'ai_apply_write', files: ['b.txt'] });
+    expect(x.read('a.txt')).toBe('a\n');
+    fs.chmodSync(path.join(x.folder, 'b.txt'), 0o644);
   });
 
   it('can be undone when it brought a module that is not valid JSON', async () => {

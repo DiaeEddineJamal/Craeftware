@@ -38,11 +38,13 @@ export type Undo = {
   files: string[];
   turns: string[];
   commit?: { hash: string; branch: string; files: string[] };
+  /** Files it deleted that only this Undo has (D206). */
+  only?: string[];
 };
 type Plan = {
   problem: string | null;
   branch: string | null;
-  files: { path: string; kind: 'added' | 'changed'; edited: boolean }[];
+  files: { path: string; kind: 'added' | 'changed' | 'deleted'; edited: boolean }[];
   left: { path: string; reason: 'mixed' | 'gone' | 'ignored' | 'changed' }[];
   message: string;
 };

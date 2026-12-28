@@ -509,7 +509,7 @@ Free tiers only (BRIEF §4.5). Checked on npm and the projects' licence files wh
 - **The CLIs' flags:** Claude Code `-p --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools Read,Edit,Write,Glob,Grep --disallowedTools Bash,WebFetch,WebSearch`; Codex `exec --json --sandbox workspace-write --skip-git-repo-check -C <copy> -`. Signed in: `claude auth status --json` says `loggedIn`; `codex login status` exits 0 with a "Logged in" line.
 - **Their output is read leniently:** unknown events are ignored, and what changed comes from the files, not from the CLI's report, so a new CLI version can only make the activity log poorer.
 - **Windows:** a `.cmd` shim runs through a shell with fixed arguments only (the prompt is on stdin); Stop kills the process tree (`taskkill /T`).
-- **Limits:** prompts of 4,000 characters at most; deletions are listed but never applied.
+- **Limits:** prompts of 4,000 characters at most; deletions are listed but never applied (until D206).
 - **Contrast:** the accent badge's text in light mode and the diff's added and removed lines are darkened (axe, light mode).
 - **Not covered:** a real CLI run (by design, D69); the AI sheet is axe-checked in French and light mode only.
 - **Decided by:** Claude, 2026-12-18, while building; open to Luzi's review.
@@ -2158,6 +2158,25 @@ For 0.13.0. The second group of `docs/AUDIT-harness-2026-12-27.md` (9 to 12, 14 
 - **Faster:** past answers are not drawn again at each word; the changes of a run are read with one diff for all files, without holding the server; a conversation is read again for the list only when its file changed; a job's output goes ten minutes after its end.
 - **Smaller:** the time worked counts from the request; the grid of a picture shows only when one is asked for, and never for Claude, which makes none; colours for HTML, CSS, Java, PHP and Python; Copy on the person's messages; the context gauge is named; the red buttons of a question are readable (4.1 to 5.6 at least, 4.5 asked). In Arabic, a pull request and a commit have one word each, which "install" no longer shares.
 - **Alternatives:** trying again by itself (it spends the person's subscription without a word); unread marks kept by the platform (drafts are the browser's too); keeping what is not ticked for later (the copy starts from the project, and Undo would then take files from under it).
-- **Not done:** the AI's deletions and renames still never reach the project (D70): the person's choice. After a crash, a project's server or database left running is not stopped.
+- **Not done:** the AI's deletions and renames did not reach the project (D70): they do since D206. After a crash, a project's server or database left running is not stopped.
 - **Known limits:** a turn cut by a restart has no Try again, and a message that waited for Codex then is not back in the box: it shows under the turn. A server that hangs without ending is not seen. The splash follows Windows' language, not the app's. Two or three tabs on projects at work can still reach the six connections. A server from before says only that a conversation is done.
 - **Decided by:** the group by the person asking (2026-12-28); the rest by Claude, open to review.
+
+## D206. The AI's deletions and renames reach the project, each ticked
+
+For 0.13.0. Changes D70, where deletions were listed and never applied: a renamed file was in the project twice. The person asking said yes on 2026-12-28.
+
+- **A deletion is in the review, unticked,** with what a tick does under it. Ticked, Apply deletes the file. A rename is its two halves: the new file is ticked, the old one waits. Left unticked, Apply says what goes with the copy, as for any other change (D205).
+- **A tick is for one thing.** A yes to a change is not kept for its deletion, which can come with a later answer. The page names deletions apart from the rest, so an older page left open deletes nothing.
+- **It goes as a change does (D129).** Only the file as the copy had it: one the person changed meanwhile is a clash, named, and nothing is written unless they say so. All or nothing. Folders it leaves empty go too, as with git.
+- **Undo brings it back,** unless a new file is there by then.
+- **Commit takes it** (D148), unless the file held changes of the person's that were not committed: it is left out, and named.
+- **When git does not have the file,** only that Undo does, and the next Apply takes its place: said first, with the files' names.
+- **If a file cannot go back** after an Apply that failed, it is kept in `~/.frescokit/rescued`, and the message says where.
+- **Never:** a link, or a file behind one, even inside the project (it would take a file that was not shown), looked at again when it is applied; two names that are one file here, unless both are ticked; `.env`, `node_modules` and the like. A name that only changes its letters' case is no deletion: on Windows it is one file.
+- **A pull request still takes none** (D179) and names them. On a conversation that carries one on, they cannot be ticked. What Auto-fix sends by itself never holds one.
+- **The AI is told** what was deleted, and that a file whose deletion was left out is still there.
+- **The modules index** is made again after Apply; Undo and Commit now know it, or a deleted module could not come back.
+- **Known limits:** deleting the conversation ends its Undo. Stopping the computer in the instant between the deletion and the saving of its Undo was not covered.
+- **Alternatives:** ticked at first, like the rest (a deletion is the one change that takes work away); a rename as one line (git only guesses them).
+- **Decided by:** the person asking (2026-12-28), on Claude's proposal; the rest by Claude, open to review.

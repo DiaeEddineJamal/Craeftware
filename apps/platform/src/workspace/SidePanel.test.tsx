@@ -33,6 +33,14 @@ afterEach(() => {
 });
 const tabs = () =>
   screen.queryAllByRole('tab').map((x) => `${x.textContent}${x.getAttribute('aria-selected') === 'true' ? '*' : ''}`);
+/** Sends a message, answered at once. */
+const type = async (text: string) => {
+  const message = screen.getByRole('textbox', { name: 'What you want' });
+  fireEvent.change(message, { target: { value: text } });
+  await act(async () => void fireEvent.keyDown(message, { key: 'Enter' }));
+  await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
+  FakeSource.at('/api/jobs/j1/events').send({ type: 'done', result: {} });
+};
 const names = () => tabs().map((x) => x.replace('*', ''));
 
 it('opens what is chosen as a tab, several terminals but one Files, and closes them one by one', async () => {
@@ -211,4 +219,85 @@ it('keeps what was unticked when the AI goes on, and cannot be applied meanwhile
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply (1)' }).disabled).toBe(false),
   );
   expect(screen.getByRole('checkbox', { name: 'b.css' }).getAttribute('aria-checked')).toBe('false');
+});
+
+it('deletes a file of the project only once it is ticked, and not for a pull request (D206)', async () => {
+  const applied = { applied: ['a.css', 'old.css'], deleted: ['old.css'], merged: [] };
+  const s = fakeServer((c) => (c.url.endsWith('/apply') ? applied : undefined));
+  const changes = [
+    { path: 'a.css', kind: 'added', allowed: true, diff: '--- /dev/null\n+++ b/a.css\n@@ -0,0 +1 @@\n+a\n' },
+    {
+      ...{ path: 'old.css', kind: 'deleted', allowed: true, reason: 'file_delete' },
+      diff: '--- a/old.css\n+++ /dev/null\n@@ -1 +0,0 @@\n-o\n',
+    },
+  ];
+  const last = { id: 't1', at: '', cli: 'claude', prompt: 'Rename', web: false, said: ['Done.'], actions: [] };
+  Object.assign(s.conversations[A], {
+    run: 'r1',
+    turns: [{ ...last, files: changes.map(({ path, kind }) => ({ path, kind })), outcome: 'pending' }],
+    review: { run: 'r1', changes },
+  });
+  openSinopis(A);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review the changes' }));
+  const box = await screen.findByRole('checkbox', { name: 'old.css' });
+  expect(box.getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByText('Tick to delete this file from the project. Otherwise it stays.')).toBeTruthy();
+  // left as it is, Apply says what goes with the copy
+  fireEvent.click(screen.getByRole('button', { name: 'Apply (1)' }));
+  expect(await screen.findByText(/cannot be brought back: old\.css/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(box);
+  fireEvent.click(screen.getByRole('button', { name: 'Apply (2)' }));
+  await waitFor(() =>
+    expect(s.calls.find((c) => c.url.endsWith('/apply'))?.body).toEqual({
+      files: ['a.css'],
+      deletions: ['old.css'],
+      force: false,
+    }),
+  );
+  expect(await screen.findByText('1 file written to the project. Review and commit them.')).toBeTruthy();
+  expect(screen.getByText('1 file deleted from the project.')).toBeTruthy();
+});
+
+it('takes no tick for a change as one for its deletion, and says what only the last Undo has (D206)', async () => {
+  const s = fakeServer((c) =>
+    c.url.endsWith('/apply')
+      ? { applied: [], deleted: [], merged: [] }
+      : c.url.endsWith('/turns')
+        ? { job: 'j1' }
+        : undefined,
+  );
+  const last = { id: 't1', at: '', cli: 'claude', prompt: 'Rename', web: false, said: ['Done.'], actions: [] };
+  const change = (kind: string) => ({ path: 'core/a.ts', kind, allowed: true, reason: 'file_core', diff: '' });
+  const other = { path: 'b.ts', kind: 'changed', allowed: true, diff: '' };
+  const undo = { id: 'u', at: '', files: ['x'], turns: [], only: ['never.txt'] };
+  Object.assign(s.conversations[A], {
+    ...{ run: 'r1', undo, turns: [{ ...last, files: [], outcome: 'pending' }] },
+    review: { run: 'r1', changes: [change('changed'), other] },
+  });
+  openSinopis(A);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review the changes' }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'core/a.ts' }));
+  // the next answer deletes it
+  s.conversations[A].review = { run: 'r1', changes: [change('deleted'), other] };
+  await type('And more');
+  await waitFor(() =>
+    expect(screen.getByRole('checkbox', { name: 'core/a.ts' }).getAttribute('aria-checked')).toBe('false'),
+  );
+  expect(
+    screen.getByText(/Tick to delete this file from the project\. Otherwise it stays\. FrescoKit’s core/),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'core/a.ts' }));
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply (2)' }).disabled).toBe(false),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Apply (2)' }));
+  expect(await screen.findByText(/After this one, they cannot be brought back: never\.txt/)).toBeTruthy();
+  expect(s.calls.some((c) => c.url.endsWith('/apply'))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Apply anyway' }));
+  await waitFor(() =>
+    expect(s.calls.find((c) => c.url.endsWith('/apply'))?.body).toEqual({
+      ...{ files: ['b.ts'], deletions: ['core/a.ts'], force: false },
+    }),
+  );
 });

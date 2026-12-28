@@ -1945,9 +1945,14 @@ export function createPlatform({
     ai.cancel(req.params.run!);
     res.json({ ok: true });
   });
+  /** What Apply takes: the changes, and apart from them the deletions (D206), which no older page can ask for. */
+  const chosenOf = (body: any) => {
+    const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
+    return { files: list(body?.files), deletions: list(body?.deletions) };
+  };
   api.post('/projects/:id/ai/:run/apply', (req, res) => {
-    const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
-    res.json(ai.apply(projectRoot(req.params.id!), req.params.run!, files));
+    const { files, deletions } = chosenOf(req.body);
+    res.json(ai.apply(projectRoot(req.params.id!), req.params.run!, files, false, undefined, deletions));
   });
   api.delete('/projects/:id/ai/:run', (req, res) => {
     projectRoot(req.params.id!);
@@ -3214,18 +3219,23 @@ export function createPlatform({
     // made on the pull request's branch, not on the project (D185)
     if (onPull(c)) throw new AiError(409, 'gh_apply');
     if (!c.run) throw new AiError(404, 'ai_run_unknown');
-    const files = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
+    const { files, deletions } = chosenOf(req.body);
     // checks still at work in the copy stop: it is about to go (D135)
     giveWay(`${pid}:${c.id}`);
     stopSides(pid, c.id);
     // the AI's own changes, before the copy goes: a pull request is made of them
-    const taken: Applied[] = ai.workOf(root, c.run, files).files;
-    const out = ai.apply(root, c.run, files, req.body?.force === true, c.undo?.commit ? undefined : c.undo?.id);
+    const work: Applied[] = ai.workOf(root, c.run, [...files, ...deletions]).files;
+    const last = c.undo?.commit ? undefined : c.undo?.id;
+    const out = ai.apply(root, c.run, files, req.body?.force === true, last, deletions);
+    const taken = work.filter((f) => out.applied.includes(f.path));
     // this Apply can be undone; an earlier one no longer can (D129)
     if (c.undo) ai.dropUndo(c.undo.id);
     const { settled } = settle(pid, c.id, 'applied', out.applied);
     conversations.update(pid, c.id, (x) => {
-      x.undo = { id: out.undo, at: new Date().toISOString(), files: out.applied, turns: settled };
+      x.undo = {
+        ...{ id: out.undo, at: new Date().toISOString(), files: out.applied, turns: settled },
+        ...(out.only.length ? { only: out.only } : {}),
+      };
     });
     let unread = false;
     // a module the AI wrote reaches the back office through the modules index (D116)
@@ -3241,6 +3251,14 @@ export function createPlatform({
           const also = { path: 'custom/modules/index.ts', before, after: now() };
           ai.alsoWrote(out.undo, also);
           taken.push(also);
+        } else {
+          // the AI's own, made anew: what Undo and a commit find there
+          const after = now();
+          const of = taken.find((f) => f.path === 'custom/modules/index.ts');
+          if (after && of && !of.removed) {
+            ai.wroteAgain(out.undo, of.path, after);
+            of.after = after;
+          }
         }
       } catch {
         // a module file that is not valid JSON: the files are in the project, and can be undone
@@ -3323,10 +3341,15 @@ export function createPlatform({
     if (entry(pid).kind !== 'scratch' && chosen.some((f) => /^custom\/modules\/[^/]+\.module\.json$/.test(f)))
       throw new AiError(409, 'pr_apply_first');
     const files = new Map<string, Work['files'][number]>();
+    /** Deleted in the end (D206): the pull request leaves them as they are, and names them (D179). */
+    const gone = new Set<string>();
     const add = (f: Applied, id: string) => {
       const steps = files.get(f.path)?.steps ?? [];
-      const step = { before: f.before, after: f.after, id };
+      // written again after it was deleted: one change, from what was there before
+      const again = gone.delete(f.path) ? steps.pop() : undefined;
+      const step = { before: again ? again.before : f.before, after: f.after, id };
       files.set(f.path, { path: f.path, steps: [...steps, step], executable: f.executable });
+      if (f.removed) gone.add(f.path);
     };
     const lost: string[] = [];
     for (const a of c.applies ?? []) {
@@ -3339,9 +3362,12 @@ export function createPlatform({
       for (const f of ai.appliedFiles(root, c.undo.id)) add(f, c.undo.id);
     const mine = waiting ? ai.workOf(root, waiting, chosen) : null;
     for (const f of mine?.files ?? []) add(f, waiting!);
+    for (const p of gone) files.delete(p);
     if (!files.size && !lost.length && !c.pull) throw new AiError(409, 'pr_nothing');
     for (const p of lost) files.delete(p);
     const unknown = [...new Set(lost)].map((p) => ({ path: p, reason: 'changed' as const }));
+    const said = new Set(mine?.skipped.map((x) => x.path));
+    const deleted = [...gone].filter((p) => !said.has(p)).map((p) => ({ path: p, reason: 'deleted' as const }));
     // an update tells of what is new; the first tells of everything applied and still there
     const fresh = (t: Turn) => t.outcome === 'pending' || t.kept || !!c.undo?.turns.includes(t.id);
     const turns = c.turns.filter((t) => fresh(t) || (!c.pull && !!t.applied?.length && !t.undone));
@@ -3351,8 +3377,8 @@ export function createPlatform({
         title: c.title,
         work: {
           files: [...files.values()],
-          skipped: [...(mine?.skipped ?? []), ...unknown],
-          held: [...lost, ...(mine?.changed ?? []).filter((p) => !mine!.files.some((f) => f.path === p))],
+          skipped: [...(mine?.skipped ?? []), ...unknown, ...deleted],
+          held: [...lost, ...gone, ...(mine?.changed ?? []).filter((p) => !mine!.files.some((f) => f.path === p))],
           commits: (c.applies ?? []).flatMap((a) => (a.commit ? [{ id: a.id, ...a.commit }] : [])),
         },
         // one that is carried on starts from its branch as it is, each time (D185)
@@ -3543,7 +3569,9 @@ export function createPlatform({
   /** Changes of the conversation its pull request does not have yet: said before it is merged. */
   const unsent = async (pid: string, cid: string): Promise<number> => {
     const c = conversations.get(pid, cid);
-    const files = ((c.run && ai.changesOf(c.run)) || []).filter((x) => x.allowed).map((x) => x.path);
+    const files = ((c.run && ai.changesOf(c.run)) || [])
+      .filter((x) => x.allowed && x.kind !== 'deleted')
+      .map((x) => x.path);
     if (onPull(c)) return files.length;
     try {
       const plan = await pullPlan(github, projectRoot(pid), pullWork(pid, cid, { files }).req);
@@ -3741,7 +3769,7 @@ export function createPlatform({
   const canGo = (pid: string, cid: string) => {
     const { run } = conversations.get(pid, cid);
     const all = (run && ai.changesOf(run)) || [];
-    const files = all.filter((x) => x.allowed && x.reason !== 'file_core').map((x) => x.path);
+    const files = all.filter((x) => x.allowed && x.reason !== 'file_core' && x.kind !== 'deleted').map((x) => x.path);
     return { files, others: all.length > files.length, diffs: new Map(all.map((x) => [x.path, x.diff])) };
   };
   const watcher = createWatcher(

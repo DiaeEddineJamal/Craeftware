@@ -51,8 +51,31 @@ type UndoFile = {
   hash: string;
   /** What its commit starts from, when an uncommitted Apply had written it already: a file of its own, or none. */
   base?: 'own' | 'none';
+  /** Deleted by it (D206), with the file's mode where there is one. */
+  removed?: true;
+  mode?: number;
 };
 type UndoRecord = { root: string; at: string; files: UndoFile[]; slots: string[]; also?: string[] };
+
+const isThere = (at: string) => !!fs.lstatSync(at, { throwIfNoEntry: false });
+/** A file's bytes; null when there is none, or something else is there. */
+const readAt = (at: string): Buffer | null =>
+  fs.statSync(at, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(at) : null;
+/** Puts a file at a place, or takes it away (null) with the folders it leaves empty, as git does. */
+function putAt(root: string, at: string, bytes: Buffer | null, mode?: number) {
+  if (bytes) {
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    return fs.writeFileSync(at, bytes, mode === undefined ? undefined : { mode });
+  }
+  fs.rmSync(at, { force: true });
+  const top = path.resolve(root);
+  for (let d = path.dirname(at); d.startsWith(top + path.sep); d = path.dirname(d))
+    try {
+      fs.rmdirSync(d);
+    } catch {
+      break; // not empty
+    }
+}
 
 export class AiError extends Error {
   constructor(
@@ -1591,6 +1614,31 @@ export function createAi(
     }
   };
 
+  /**
+   * Whether a file of the project is not where its name says (D206): a link, or under a linked folder, even one that
+   * stays in the project. Deleting it would take another file, which the person was not shown.
+   */
+  const otherPlace = (root: string, file: string): boolean => {
+    if (linked(root, file)) return true;
+    const real = path.relative(fs.realpathSync.native(root), fs.realpathSync.native(path.join(root, file)));
+    const as = (p: string) => (win ? p.split(path.sep).join('/').toLowerCase() : p.split(path.sep).join('/'));
+    return as(real) !== as(file);
+  };
+  /** The files whose content the project's last commit does not have: once deleted, only Undo has them. */
+  const notInGit = (root: string, files: string[]): string[] => {
+    if (!files.length) return [];
+    const git = (args: string[], input?: string) =>
+      spawnSync('git', args, { cwd: root, input, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    const tree = git(['ls-tree', '-r', '-z', 'HEAD']);
+    const ids = git(['hash-object', '--stdin-paths'], files.map((f) => `${f}\n`).join(''));
+    if (tree.status !== 0 || ids.status !== 0) return files;
+    const held = new Map(
+      tree.stdout.split('\0').map((l) => [l.slice(l.indexOf('\t') + 1), l.slice(0, l.indexOf('\t')).split(' ')[2]]),
+    );
+    const now = ids.stdout.split(/\r?\n/);
+    return files.filter((f, i) => !held.has(f) || held.get(f) !== now[i]);
+  };
+
   /** The content of a file in a copy, to tell whether it is as the setup command left it (D135). */
   const hashOf = (file: string): string | null => {
     try {
@@ -1657,10 +1705,11 @@ export function createAi(
         ? (yield* git('diff', '--no-color', '--no-index', '--', '/dev/null', file)).stdout
         : (diffs?.get(file) ?? (yield* git('diff', '--no-color', '--no-renames', ...from, '--', file)).stdout);
       let reason: Change['reason'];
-      if (kind === 'deleted') reason = 'file_delete';
-      else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
-      // a link the AI made or changed, or a file behind one: reading it would take what is outside the project
-      else if (linked(copy, file)) reason = 'file_link';
+      if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
+      // a link the AI made or changed, or a file behind one: reading it would take what is outside the project; and one
+      // it deleted could take away what is outside
+      else if (kind === 'deleted' ? isThere(path.join(root, file)) && otherPlace(root, file) : linked(copy, file))
+        reason = 'file_link';
       // the Atelier may change the whole project (D116); a core file is applied with a warning: an upgrade replaces it
       const core = isReadOnly(root, file);
       out.push({
@@ -1669,7 +1718,14 @@ export function createAi(
         // added since the copy was made ('A' with --intent-to-add), so it has no starting version (D129)
         ...(status === 'A' ? { isNew: true } : {}),
         allowed: !reason,
-        ...(reason ? { reason } : core ? { reason: 'file_core' as const } : {}),
+        // a deletion waits for a tick of its own (D206)
+        ...(reason
+          ? { reason }
+          : core
+            ? { reason: 'file_core' as const }
+            : kind === 'deleted'
+              ? { reason: 'file_delete' as const }
+              : {}),
         diff,
       });
     }
@@ -3342,7 +3398,7 @@ export function createAi(
      * written; changed meanwhile, the two are merged line by line (git merge-file); when they clash, or the
      * project removed or added the file meanwhile, nothing is written and the files are named (409
      * ai_apply_conflict) unless `force`, which writes the AI's version over them. What Apply replaces is
-     * kept, so `undo` can put it back.
+     * kept, so `undo` can put it back. A deletion (D206) goes the same way: of the file as the copy had it, no other.
      */
     apply(
       root: string,
@@ -3351,20 +3407,49 @@ export function createAi(
       force = false,
       /** The Apply before it, not committed yet: a file it wrote too is committed with both changes (D148). */
       previous?: string,
-    ): { applied: string[]; merged: string[]; undo: string } {
+      /** The deletions chosen (D206), named apart from the rest: nothing deletes a file by listing it. */
+      deletions: string[] = [],
+    ): { applied: string[]; deleted: string[]; merged: string[]; undo: string; only: string[] } {
       const run = runOf(id);
       if (!run || run.root !== root) throw new AiError(404, 'ai_run_unknown');
       if (run.child || run.stopSetup) throw new AiError(409, 'ai_busy');
       // kept from an earlier launch (D138), its changes are read again
       run.changes ??= changes(run);
-      const plans: { path: string; target: string; now: Buffer | null; write: Buffer | null; merged: boolean }[] = [];
+      const plans: {
+        path: string;
+        target: string;
+        now: Buffer | null;
+        write: Buffer | null;
+        remove?: boolean;
+        mode?: number;
+        merged: boolean;
+      }[] = [];
       const conflicts: string[] = [];
       for (const c of run.changes) {
-        if (!c.allowed || !files.includes(c.path)) continue;
+        if (!c.allowed || !(c.kind === 'deleted' ? deletions : files).includes(c.path)) continue;
         const target = path.join(root, inside(root, c.path));
-        const mine = fs.readFileSync(path.join(run.copy, c.path));
-        const now = fs.existsSync(target) ? fs.readFileSync(target) : null;
+        const now = readAt(target);
         const base = c.isNew ? null : startOf(run, c.path);
+        if (c.kind === 'deleted') {
+          // still in the copy: a name that only changed its letters' case, which is one file on Windows
+          if (readAt(path.join(run.copy, c.path))) continue;
+          // since it was listed, a link took its place or its folder's; or two names git has are one file here, and
+          // the other is to stay
+          const twin = run.changes.some(
+            (x) =>
+              x.kind === 'deleted' &&
+              x.path !== c.path &&
+              x.path.toLowerCase() === c.path.toLowerCase() &&
+              !deletions.includes(x.path) &&
+              isThere(path.join(root, x.path)),
+          );
+          if (now && (otherPlace(root, c.path) || twin)) throw new AiError(409, 'ai_apply_other', { files: [c.path] });
+          if (now && !(base && lf(now).equals(lf(base)))) conflicts.push(c.path);
+          const mode = now && !win ? fs.statSync(target).mode : undefined;
+          plans.push({ path: c.path, target, now, write: null, remove: !!now, mode, merged: false });
+          continue;
+        }
+        const mine = fs.readFileSync(path.join(run.copy, c.path));
         // the project's own line endings stay, whichever git gave the copy, unless the AI changed them on purpose
         const kept = !base || endings(mine) === 'mixed' || endings(mine) === endings(base);
         const fit = (b: Buffer) => (now && kept ? likeEndings(b, now) : b);
@@ -3390,16 +3475,19 @@ export function createAi(
       fs.mkdirSync(dir, { recursive: true });
       const kept: UndoFile[] = [];
       plans.forEach((p, i) => {
-        if (!p.write) return;
+        if (!p.write && !p.remove) return;
         if (p.now) fs.writeFileSync(path.join(dir, String(i)), p.now);
         // and what was written, for the Commit button, which commits these changes only (D148)
-        fs.writeFileSync(path.join(dir, `${i}.after`), p.write);
-        const before = earlier.find((f) => f.path === p.path && f.after && p.now?.equals(f.after));
+        if (p.write) fs.writeFileSync(path.join(dir, `${i}.after`), p.write);
+        const before = earlier.find(
+          (f) => f.path === p.path && (f.removed ? !p.now : f.after && p.now?.equals(f.after)),
+        );
         if (before?.before) fs.writeFileSync(path.join(dir, `${i}.base`), before.before);
         kept.push({
           path: p.path,
           existed: !!p.now,
-          hash: sha1(p.write),
+          hash: p.write ? sha1(p.write) : '',
+          ...(p.remove ? { removed: true, mode: p.mode } : {}),
           ...(before ? { base: before.before ? 'own' : 'none' } : {}),
         });
       });
@@ -3407,28 +3495,46 @@ export function createAi(
         path.join(dir, 'undo.json'),
         JSON.stringify({ root, at: new Date().toISOString(), files: kept, slots: plans.map((p) => p.path) }),
       );
+      const only = notInGit(
+        root,
+        plans.filter((p) => p.remove).map((p) => p.path),
+      );
       const written: typeof plans = [];
       try {
-        for (const p of plans)
-          if (p.write) {
-            fs.mkdirSync(path.dirname(p.target), { recursive: true });
-            written.push(p);
-            fs.writeFileSync(p.target, p.write);
-          }
+        // what goes first: a folder can take the place of a file, or a file of a folder
+        for (const p of [...plans.filter((x) => x.remove), ...plans.filter((x) => x.write)]) {
+          written.push(p);
+          putAt(root, p.target, p.write);
+        }
       } catch {
         // one file refused (read-only, open in another program): all or nothing, so the others go back
-        for (const p of written)
+        const lost: typeof plans = [];
+        for (const p of [...written].reverse())
           try {
-            if (p.now) fs.writeFileSync(p.target, p.now);
-            else fs.rmSync(p.target, { force: true });
+            putAt(root, p.target, p.now, p.mode);
           } catch {
-            // the one that refused: it never changed
+            // the one that refused, most often: it never changed
+            if (p.now && !readAt(p.target)?.equals(p.now)) lost.push(p);
           }
+        // a file that could not go back is put where the person finds it, out of Clean up's way
+        if (lost.length) {
+          const folder = path.join(path.dirname(undoRoot), 'rescued', `${id}-${Date.now()}`);
+          for (const p of lost) putAt(folder, path.join(folder, inside(root, p.path)), p.now);
+          throw new AiError(500, 'ai_apply_rescued', { files: lost.map((p) => p.path), folder });
+        }
         fs.rmSync(dir, { recursive: true, force: true });
         throw new AiError(409, 'ai_apply_write', { files: written.slice(-1).map((p) => p.path) });
       }
       discard(id);
-      return { applied: plans.map((p) => p.path), merged: plans.filter((p) => p.merged).map((p) => p.path), undo: id };
+      const named = (which: (p: (typeof plans)[number]) => boolean | undefined) =>
+        plans.filter(which).map((p) => p.path);
+      return {
+        applied: plans.map((p) => p.path),
+        deleted: named((p) => p.remove),
+        merged: named((p) => p.merged),
+        undo: id,
+        only,
+      };
     },
 
     /**
@@ -3445,25 +3551,25 @@ export function createAi(
       const all = saved.files.map((f) => {
         const at = target(f.path);
         const was = f.existed ? fs.readFileSync(path.join(dir, String(saved.slots.indexOf(f.path)))) : null;
-        const now = fs.existsSync(at) ? fs.readFileSync(at) : null;
-        return { path: f.path, at, was, now, back: was && now ? was.equals(now) : was === now, hash: f.hash };
+        const now = readAt(at);
+        return { ...f, at, was, now, back: was && now ? was.equals(now) : was === now };
       });
       // one already as it was is no change: an undo cut short goes on (D205)
       const left = all.filter((f) => !f.back);
-      const changed = left.filter((f) => !f.now || sha1(f.now) !== f.hash).map((f) => f.path);
+      const changed = left.filter((f) => (f.removed ? !!f.now : !f.now || sha1(f.now) !== f.hash)).map((f) => f.path);
       if (changed.length) throw new AiError(409, 'ai_undo_changed', { files: changed });
       const written: typeof left = [];
       try {
-        for (const f of left) {
+        // what it had added goes first, for the same reason as in Apply
+        for (const f of [...left.filter((x) => !x.was), ...left.filter((x) => x.was)]) {
           written.push(f);
-          if (f.was) fs.writeFileSync(f.at, f.was);
-          else fs.rmSync(f.at);
+          putAt(root, f.at, f.was, f.mode);
         }
       } catch {
         // all or nothing, as Apply does: the others go back, and it can be tried again
-        for (const f of written)
+        for (const f of [...written].reverse())
           try {
-            fs.writeFileSync(f.at, f.now!);
+            putAt(root, f.at, f.now);
           } catch {
             // the one that refused: it never changed
           }
@@ -3497,6 +3603,7 @@ export function createAi(
         };
         const before =
           f.base === 'none' ? null : f.base === 'own' ? read(`${i}.base`) : f.existed ? read(`${i}`) : null;
+        if (f.removed) return { path: f.path, before, after: null, removed: true as const };
         return { path: f.path, before, after: read(`${i}.after`) ?? now() };
       });
       const also = (saved.also ?? []).map((p, i) => ({
@@ -3505,6 +3612,17 @@ export function createAi(
         after: read(`also-${i}.after`),
       }));
       return [...own, ...also];
+    },
+    /** A file of an Apply that Sinopis wrote again after it (the modules index): Undo expects it as it is now (D206). */
+    wroteAgain(id: string, file: string, bytes: Buffer) {
+      const dir = path.join(undoRoot, id);
+      const record = path.join(dir, 'undo.json');
+      const saved = JSON.parse(fs.readFileSync(record, 'utf8')) as UndoRecord;
+      const of = saved.files.find((f) => f.path === file && !f.removed);
+      if (!of) return;
+      of.hash = sha1(bytes);
+      fs.writeFileSync(path.join(dir, `${saved.slots.indexOf(file)}.after`), bytes);
+      fs.writeFileSync(record, JSON.stringify(saved));
     },
     /** A file Sinopis itself wrote because of an Apply (the modules index): committed with it (D148). */
     alsoWrote(id: string, file: AppliedFile) {
@@ -3530,6 +3648,8 @@ export function createAi(
         .filter((c) => c.allowed && chosen.includes(c.path))
         .map((c) => {
           const file = path.join(run.copy, c.path);
+          if (c.kind === 'deleted')
+            return { path: c.path, before: startOf(run, c.path), after: null, removed: true as const };
           return {
             path: c.path,
             before: c.isNew ? null : startOf(run, c.path),
@@ -3540,7 +3660,7 @@ export function createAi(
       return {
         files,
         skipped: run.changes.flatMap((c): { path: string; reason: 'deleted' | 'link' }[] =>
-          c.reason === 'file_delete'
+          c.kind === 'deleted'
             ? [{ path: c.path, reason: 'deleted' }]
             : c.reason === 'file_link'
               ? [{ path: c.path, reason: 'link' }]

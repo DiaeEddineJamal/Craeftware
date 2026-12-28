@@ -16,6 +16,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Continue in Code:** take a chat to a project, with what was said and the very files it made.
 - **Try again:** a request that failed says why (no internet, the AI's service overloaded, signed out, conversation too long) and starts again in one click, with the same AI or the other.
 - **What is new is marked:** a conversation that ended since you opened it, one that did not finish, and a dot on Chat or Code when something waits there.
+- **Files the AI deletes or renames** can go from your project too. Each deletion waits for your tick in the review, and Undo apply brings the file back.
 - **Copy your own messages,** as you copy the answers.
 - **Side chat:** ask Claude or Codex a question while they work, without disturbing them. It knows the conversation, changes nothing, and goes with its tab.
 

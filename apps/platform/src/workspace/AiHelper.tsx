@@ -1225,14 +1225,23 @@ export function Session({
   const review = c?.review ?? null;
   // it carries on a pull request (D185): what the AI changes goes there
   const carried = c?.pull?.carries ? c.pull : null;
-  // a core change waits for a deliberate tick (D116): it is allowed, but an upgrade replaces it
+  // a pull request takes no deletion (D179)
+  const canTick = (x: Change) => x.allowed && !(carried && x.kind === 'deleted');
+  // two wait for a deliberate tick: a core change (D116), which an upgrade replaces, and a deletion (D206)
+  // a yes to a change is no yes to its deletion, which can come with a later answer
+  const tickOf = (x: Change) => `${x.kind === 'deleted' ? 'delete' : 'write'}:${x.path}`;
   const picked = new Set(
-    review?.changes.filter((x) => x.allowed && (decided[x.path] ?? x.reason !== 'file_core')).map((x) => x.path),
+    review?.changes
+      .filter((x) => canTick(x) && (decided[tickOf(x)] ?? (x.reason !== 'file_core' && x.kind !== 'deleted')))
+      .map((x) => x.path),
   );
   // the AI goes on from these changes: they are not to be applied or thrown away under it
   const moving = job.running || sending || !!live;
   const apply = async (force = false) => {
-    const files = [...picked];
+    const chosen = (review?.changes ?? []).filter((x) => picked.has(x.path));
+    const [deletions, files] = [true, false].map((gone) =>
+      chosen.filter((x) => (x.kind === 'deleted') === gone).map((x) => x.path),
+    );
     // what is not ticked goes with the copy: said before, as Discard does (D205)
     const left = (review?.changes ?? []).filter((x) => x.allowed && !picked.has(x.path)).map((x) => x.path);
     const ask = {
@@ -1241,16 +1250,30 @@ export function Session({
       yes: t('ai_apply_rest_yes'),
     };
     if (left.length && !force && !(await askFirst(ask))) return;
-    void api<{ applied: string[]; merged: string[]; unread?: boolean }>(
+    // what the last Apply deleted and git never had: only its Undo has it, which this one replaces (D206)
+    const only = c?.undo?.only ?? [];
+    const last = {
+      title: t('ai_apply_only_title'),
+      lead: t('ai_apply_only_lead', { files: only.slice(0, 5).join(', ') + (only.length > 5 ? '…' : '') }),
+      yes: t('ai_apply_only_yes'),
+    };
+    if (only.length && !force && !(await askFirst(last))) return;
+    void api<{ applied: string[]; deleted?: string[]; merged: string[]; unread?: boolean }>(
       `/api/projects/${projectId}/conversations/${cid}/apply`,
       {
-        body: { files, force },
+        body: { files, deletions, force },
       },
     )
       .then((r) => {
         setConflicts(null);
-        toast.success(t('ai_applied', { n: r.applied.length }), {
-          description: r.merged.length ? t('ai_applied_merged', { n: r.merged.length }) : undefined,
+        const gone = r.deleted?.length ?? 0;
+        const wrote = r.applied.length - gone;
+        const more = [
+          gone && wrote ? t('ai_applied_deleted', { n: gone }) : '',
+          r.merged.length ? t('ai_applied_merged', { n: r.merged.length }) : '',
+        ];
+        toast.success(wrote || !gone ? t('ai_applied', { n: wrote }) : t('ai_applied_deleted', { n: gone }), {
+          description: more.filter(Boolean).join(' ') || undefined,
         });
         if (r.unread) toast.error(t('ai_applied_unread'));
         onApplied?.();
@@ -1262,8 +1285,15 @@ export function Session({
       })
       .catch((e) => {
         if (e instanceof PlatformError && e.code === 'ai_apply_conflict') setConflicts(e.details.files ?? []);
-        else if (e instanceof PlatformError && e.code === 'ai_apply_write')
-          toast.error(t('error_ai_apply_write'), { description: (e.details.files ?? []).join(', ') });
+        else if (
+          e instanceof PlatformError &&
+          ['ai_apply_write', 'ai_apply_other', 'ai_apply_rescued'].includes(e.code)
+        )
+          toast.error(t(errorKey(e)), {
+            description: [(e.details as { folder?: string }).folder, ...(e.details.files ?? [])]
+              .filter(Boolean)
+              .join(', '),
+          });
         else toast.error(t(errorKey(e)));
       });
   };
@@ -1315,17 +1345,23 @@ export function Session({
       </AlertDialogContent>
     </AlertDialog>
   );
+  const isGone = (f: string) => !!review?.changes.some((x) => x.path === f && x.kind === 'deleted');
   const conflictDialog = (
     <AlertDialog open={!!conflicts} onOpenChange={(o) => !o && setConflicts(null)}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('ai_conflict_title', { n: conflicts?.length ?? 0 })}</AlertDialogTitle>
-          <AlertDialogDescription>{t('ai_conflict_lead')}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {t('ai_conflict_lead')} {conflicts?.some(isGone) ? t('ai_conflict_deletes') : null}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <ul className="grid max-h-48 gap-1 overflow-y-auto rounded-lg border bg-muted/40 p-2">
           {(conflicts ?? []).map((f) => (
-            <li key={f} dir="ltr" className="truncate text-start font-mono text-xs">
-              {f}
+            <li key={f} className="flex items-baseline gap-2 text-xs">
+              <bdi dir="ltr" className="min-w-0 flex-1 truncate font-mono">
+                {f}
+              </bdi>
+              {isGone(f) ? <span className="text-destructive-foreground">{t('ai_kind_deleted')}</span> : null}
             </li>
           ))}
         </ul>
@@ -1426,9 +1462,9 @@ export function Session({
                 <div className="flex items-center gap-2">
                   <Checkbox
                     checked={picked.has(x.path)}
-                    disabled={!x.allowed}
+                    disabled={!canTick(x)}
                     aria-label={x.path}
-                    onCheckedChange={(on) => setDecided((d) => ({ ...d, [x.path]: on === true }))}
+                    onCheckedChange={(on) => setDecided((d) => ({ ...d, [tickOf(x)]: on === true }))}
                   />
                   <button
                     type="button"
@@ -1451,12 +1487,18 @@ export function Session({
                       <FileCode aria-label={t('file_open_named', { name: x.path })} className="size-4" />
                     </FileName>
                   )}
-                  <Badge variant={x.allowed ? 'outline' : 'warning-light'}>
+                  <Badge variant={x.allowed && x.kind !== 'deleted' ? 'outline' : 'warning-light'}>
                     {t(`ai_kind_${x.kind}` as MessageKey)}
                   </Badge>
                 </div>
-                {x.reason ? (
-                  <p className="ps-7 text-xs text-muted-foreground">{t(`ai_reason_${x.reason}` as MessageKey)}</p>
+                {x.reason || x.kind === 'deleted' ? (
+                  <p className="ps-7 text-xs text-muted-foreground">
+                    {/* a deletion first says what its tick does, in the core too */}
+                    {x.kind === 'deleted' && x.allowed
+                      ? t(carried ? 'pr_left_deleted' : 'ai_reason_file_delete')
+                      : null}{' '}
+                    {x.reason && x.reason !== 'file_delete' ? t(`ai_reason_${x.reason}` as MessageKey) : null}
+                  </p>
                 ) : null}
               </li>
             ))}

@@ -36,6 +36,12 @@ const applied = (file: string, after: string): AppliedFile => {
   write(file, after);
   return { path: file, before, after: Buffer.from(after) };
 };
+/** What an Apply does with a file the AI deleted (D206). */
+const removed = (file: string): AppliedFile => {
+  const before = fs.readFileSync(path.join(root, file));
+  fs.rmSync(path.join(root, file));
+  return { path: file, before, after: null, removed: true };
+};
 const inHead = (file: string) => git('show', `HEAD:${file}`);
 const committed = () => git('show', '--name-status', '--format=', 'HEAD').trim().split(/\r?\n/).sort();
 
@@ -90,6 +96,42 @@ describe('what a commit after Apply holds', () => {
     expect(staged).toContain('+EIGHT, mine');
     expect(staged).not.toContain('ONE');
     expect(git('diff', '--name-only').trim()).toBe('');
+  });
+
+  it('takes a deletion and a rename, not one that holds other work (D206)', async () => {
+    write('c.txt', 'c\n');
+    write('d.txt', 'd\n');
+    git('add', '-A');
+    git('commit', '-qm', 'more');
+    write('b.txt', text({ 0: 'mine' }));
+    write('d.txt', 'staged\n');
+    git('add', 'd.txt');
+    write('d.txt', 'd\n');
+    write('loose.txt', 'never committed\n');
+    const files = [
+      removed('a.txt'),
+      applied('new.txt', text()),
+      ...['b.txt', 'c.txt', 'd.txt', 'loose.txt'].map(removed),
+    ];
+    write('c.txt', 'there again\n');
+    const plan = await commitPlan(root, files);
+    expect(plan.files.map((f) => [f.path, f.kind])).toEqual([
+      ['a.txt', 'deleted'],
+      ['new.txt', 'added'],
+    ]);
+    expect(plan.left).toEqual([
+      { path: 'b.txt', reason: 'mixed' },
+      { path: 'c.txt', reason: 'changed' },
+      { path: 'd.txt', reason: 'mixed' },
+    ]);
+    await commitApplied(root, files, 'Rename');
+    expect(git('show', '--no-renames', '--name-status', '--format=', 'HEAD').trim().split(/\r?\n/)).toEqual([
+      'D\ta.txt',
+      'A\tnew.txt',
+    ]);
+    // what was staged still is, and the deleted file is out of the index
+    expect(git('diff', '--cached', '--name-only').trim()).toBe('d.txt');
+    expect(git('ls-files', 'a.txt')).toBe('');
   });
 
   it('keeps the server free while git works, however many files', async () => {

@@ -8,8 +8,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type Applied = { path: string; before: Buffer | null; after: Buffer | null; executable?: boolean };
-type Line = { path: string; before: string | null; after: string | null; executable?: boolean };
+/** `removed`: it deleted the file (D206). */
+type Kind = { path: string; executable?: boolean; removed?: true };
+export type Applied = Kind & { before: Buffer | null; after: Buffer | null };
+type Line = Kind & { before: string | null; after: string | null };
 
 const ID = /^[0-9a-f]+$/;
 

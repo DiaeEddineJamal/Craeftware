@@ -61,6 +61,14 @@ describe('the conversation so far', () => {
     expect(text).toContain('Files changed: custom/hooks.ts (applied to the project: custom/hooks.ts)');
     expect(text).toContain('2. Request (answered by Codex CLI): a route');
     expect(text).toContain('not applied yet');
+    // a deletion left out: its file is still there (D206)
+    const files = [
+      { path: 'a.txt', kind: 'deleted' as const },
+      { path: 'b.txt', kind: 'deleted' as const },
+    ];
+    expect(contextFor([turn({ files, applied: ['a.txt'] })])).toContain(
+      'applied to the project: the deletion of a.txt; left out, not in the project: the deletion of b.txt',
+    );
     expect(text).toContain('3. Request (answered by Claude Code): a page');
     expect(text).toContain('No files changed (discarded by the person, not in the project).');
   });
