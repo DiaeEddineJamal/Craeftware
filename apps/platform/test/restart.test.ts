@@ -229,6 +229,43 @@ describe('a run at work when the platform died (D138)', () => {
     );
   });
 
+  it('goes on from where it was cut, when the person says so (D207)', async () => {
+    const home = newHome();
+    const { p: first, pid, cid } = await working(home, 'template', 'edit then wait', 'half-done');
+    await first.crash();
+    up.delete(first);
+    const p = await start(home);
+    const c = await until(
+      () => read(p, pid, cid),
+      (x) => x.turns[0].outcome !== 'working',
+      'settled',
+    );
+    expect(c.turns[0].why).toEqual({ code: 'ai_cut' });
+    expect(c.failed).toEqual({ turn: c.turns[0].id, cli: 'claude' });
+    expect(c.asked).toBeUndefined();
+    const [row] = (await p.api(`/projects/${pid}/conversations`)).body;
+    expect(row.last.how).toBe('cut');
+    // nothing started by itself
+    expect(c.job).toBeUndefined();
+    const { run } = c;
+    expect((await p.api(`/projects/${pid}/conversations/${cid}/continue`, {})).status).toBe(200);
+    const on = await until(
+      () => read(p, pid, cid),
+      (x) => x.turns.length === 2 && !!x.job,
+      'it went on',
+    );
+    expect(on.turns[1].prompt).toBe('edit then wait');
+    expect(on.run).toBe(run);
+    await p.api(`/projects/${pid}/conversations/${cid}/stop`, {});
+    const stopped = await until(
+      () => read(p, pid, cid),
+      (x) => !x.job,
+      'stopped',
+    );
+    // stopped by the person: nothing to go on with
+    expect([stopped.turns[1].why, stopped.failed]).toEqual([undefined, undefined]);
+  });
+
   it('leaves nothing to review when it had changed nothing', async () => {
     const home = newHome();
     const { p: first, pid, cid } = await working(home, 'template', 'slow', '');

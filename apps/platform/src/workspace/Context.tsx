@@ -42,7 +42,7 @@ export const useShared = (projectId: string) =>
   });
 
 /** One text, read or edited: the instructions or a note. */
-function Editor({
+export function Editor({
   initial,
   rows,
   placeholder,

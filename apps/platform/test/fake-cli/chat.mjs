@@ -10,7 +10,8 @@ import readline from 'node:readline';
 
 export const isChat = (text) => text.includes("in Sinopis's Chat");
 
-export async function chat(prompt, args, cwd, server) {
+export async function chat(prompt, args, cwd, servers) {
+  const server = servers?.['past-chats'];
   fs.writeFileSync(
     path.join(import.meta.dirname, 'last-chat.json'),
     JSON.stringify({ prompt, args, cwd, files: fs.readdirSync(cwd).filter((f) => !f.startsWith('.')) }),
@@ -36,6 +37,27 @@ export async function chat(prompt, args, cwd, server) {
       }),
     );
   } else if (words) said.push('no past chats here');
+  // `ask <question>`: the person, through Sinopis's question tool; `misuse <tool>`: another of that server's
+  const [, how, what] = /\b(ask|misuse) (.+)/.exec(request) ?? [];
+  if (how && servers?.['atelier-browser']) {
+    const { command, args: rest, env } = servers['atelier-browser'];
+    const tool = spawn(command, rest, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
+    const call = (id, method, params) =>
+      tool.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    const answers = await new Promise((resolve) => {
+      const got = [];
+      readline.createInterface({ input: tool.stdout }).on('line', (l) => {
+        const { id, result } = JSON.parse(l);
+        got[id] = id === 1 ? result.tools.map((x) => x.name).join(',') : result.content[0].text;
+        if (got[1] && got[2]) resolve(got);
+      });
+      call(1, 'tools/list', {});
+      const name = how === 'ask' ? 'ask_person' : what;
+      call(2, 'tools/call', { name, arguments: { question: what, options: ['One', 'Two'] } });
+    });
+    tool.kill();
+    said.push(`tools: ${answers[1]}; answer: ${answers[2]}`);
+  }
   if (request.includes('then fail')) return { written, said, failed: true };
   return { written, said: said.length ? said : ['Hello.'] };
 }

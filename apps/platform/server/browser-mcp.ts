@@ -21,7 +21,7 @@ const tool = (name: string, description: string, properties: object = {}, ...req
   inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}) },
 });
 const ref = { type: 'string', description: 'From browser_snapshot, like "e12"' };
-const TOOLS = [
+const ALL = [
   tool(
     'ask_person',
     'Ask the person and wait for the answer, when the request is unclear or a choice is theirs. Give short options when the choices are clear.',
@@ -74,6 +74,9 @@ const TOOLS = [
     { settled: { type: 'array', items: text } },
   ),
 ];
+
+/** In a chat, the question alone (D207). */
+const TOOLS = process.env.FK_TOOLS === 'ask' ? ALL.slice(0, 1) : ALL;
 
 const send = (msg: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
 
@@ -128,7 +131,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     });
   else if (m.method === 'tools/list') send({ id: m.id, result: { tools: TOOLS } });
   else if (m.method === 'tools/call')
-    void call(String(m.params?.name ?? ''), m.params?.arguments ?? {})
+    void call(TOOLS.find((x) => x.name === m.params?.name)?.name ?? 'none', m.params?.arguments ?? {})
       .then((result) => send({ id: m.id, result }))
       .catch((e) =>
         send({

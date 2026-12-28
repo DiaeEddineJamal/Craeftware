@@ -163,7 +163,9 @@ export type ConvSummary = {
   /** Its AI waits for the person's answer (D139). */
   asking?: boolean;
   /** Its last answer, and how it ended (D205). */
-  last?: { id: string; how: 'done' | 'failed' | 'stopped' | 'limit' };
+  last?: { id: string; how: 'done' | 'failed' | 'stopped' | 'limit' | 'cut' };
+  /** Its pull request stopped being watched, for a reason to look at (D207): when. */
+  pullNeeds?: string;
   /** A request goes on by itself then, after a usage limit (D154). */
   waitsUntil?: number;
   /** Its pull request, as last seen (D185). */
@@ -186,7 +188,9 @@ export function Unread() {
     </span>
   );
 }
-/** Its last request failed or met a limit, and it was not opened since. */
+/** Whether its last request did not get to its end: failed, at a limit, or cut when FrescoKit closed. */
+export const didNotEnd = (c: ConvSummary) => !!c.last && ['failed', 'limit', 'cut'].includes(c.last.how);
+/** Said of one that was not opened since. */
 export function DidNotFinish({ review }: { review?: boolean }) {
   const { t } = useI18n();
   const words = t('atelier_conv_unread_failed');
@@ -473,7 +477,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
             );
           const isNew = !!c && unread(rowOf(item.id).pid, c);
           // it did not get to its end, and was not opened since (D205)
-          if (isNew && (c.last?.how === 'failed' || c.last?.how === 'limit')) return <DidNotFinish review={c.review} />;
+          if (isNew && didNotEnd(c)) return <DidNotFinish review={c.review} />;
           // its pull request, as in Claude's app (D185); what waits for review is a dot on it
           if (c?.pull) {
             const Icon = c.pull.state === 'merged' ? GitMerge : GitPullRequest;

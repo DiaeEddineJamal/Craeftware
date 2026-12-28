@@ -68,8 +68,9 @@ import { VoiceSettings } from '@/speech/Voice';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { SinopisNav } from './workspace/Atelier';
 import { ChatNav } from './workspace/Chat';
-import { CHATS } from './workspace/chats';
-import { News, usePlaceMarks } from './workspace/News';
+import { CHATS, convPath } from './workspace/chats';
+import { byNeed, News, useAllConversations, usePlaceMarks, useWaiting, type Waits } from './workspace/News';
+import { useWhyItWaits, WaitingRow } from './workspace/Waiting';
 import { hitPath, useMessageSearch } from './workspace/Search';
 import { ConnectorsSettings } from './workspace/Connectors';
 import { ForgeSettings } from './workspace/ForgeSettings';
@@ -347,6 +348,38 @@ export function Shell() {
   const found = (projects.data ?? []).filter((p) => p.found);
   const current = found.find((p) => pathname.startsWith(`/projects/${p.id}`));
 
+  // what waits for the person, and the way to the next of them from the keyboard (D207)
+  const waiting = useWaiting();
+  const why = useWhyItWaits();
+  const { lists } = useAllConversations();
+  const [told, setTold] = useState('');
+  const opened = `${here === 'chat' ? CHATS : projectId}:${here === 'chat' ? chatId : cid}`;
+  const next = useRef(() => {});
+  const last = useRef<Waits | null>(null);
+  useEffect(() => {
+    next.current = () => {
+      // from the one that is open, also when opening it was all it waited for
+      const from = waiting.find((x) => x.key === opened) ?? (last.current?.key === opened ? last.current : null);
+      const others = waiting.filter((x) => x.key !== opened);
+      const x = (from && others.find((o) => byNeed(from, o) <= 0)) || others[0];
+      last.current = x ?? null;
+      // said, not shown: nothing moves for a key that has nowhere to go
+      setTold(x ? '' : t('waiting_none'));
+      if (x) void navigate(convPath(x.project, x.c.id));
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // by the character, which moves with the keyboard's layout (with Shift on a French one); an editor has its own use of it
+      if (!e.ctrlKey || e.altKey || e.key !== '.' || e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      next.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const [peek, setPeek] = useState(false);
   const lead = {
     search: () => setPalette(true),
@@ -357,7 +390,27 @@ export function Shell() {
 
   const go = t('palette_go');
   const actions = t('palette_actions');
+  const asked = !!typed.trim();
   const items: CommandItem[] = [
+    // before anything is typed, what waits; then any conversation, by its name or its project's
+    ...(asked ? [] : waiting).map((x) => ({
+      id: `waiting:${x.key}`,
+      label: x.title,
+      group: t('waiting_title'),
+      keywords: [x.name, why(x)],
+      icon: ChatCircle,
+      onSelect: () => navigate(convPath(x.project, x.c.id)),
+    })),
+    ...(asked ? lists : []).flatMap((l) =>
+      (l.convs ?? []).map((c) => ({
+        id: `conversation:${l.id}:${c.id}`,
+        label: c.title || t(l.id === CHATS ? 'chat_untitled' : 'ai_conv_untitled'),
+        group: t('palette_conversations'),
+        keywords: [l.name || t('nav_chat')],
+        icon: ChatCircle,
+        onSelect: () => navigate(convPath(l.id, c.id)),
+      })),
+    ),
     { id: 'go:clients', label: t('nav_studio'), group: go, icon: SquaresFour, onSelect: () => navigate('/') },
     { id: 'go:chat', label: t('chat_new'), group: go, icon: ChatsCircle, onSelect: () => navigate('/chat') },
     { id: 'go:artifacts', label: t('art_title'), group: go, icon: Shapes, onSelect: () => navigate('/chat/artifacts') },
@@ -440,6 +493,7 @@ export function Shell() {
     ['Ctrl 1–9', t('sk_model')],
     ['↑ ↓  Shift  Enter', t('sk_note')],
     ['Ctrl Enter', t('sk_commit')],
+    ['Ctrl .', t('sk_next_waiting')],
     ['Ctrl /', t('sk_page')],
   ];
   const shortcuts: [string, string][] = [
@@ -459,14 +513,22 @@ export function Shell() {
       }}
       style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}
     >
+      <p role="status" className="sr-only">
+        {told}
+      </p>
       <WindowLead actions={lead} />
-      <News projectId={here === 'chat' ? CHATS : projectId} cid={here === 'chat' ? chatId : cid} />
+      {/* the chats' own page tells of its questions; their library and memory do not */}
+      <News
+        projectId={here === 'chat' ? (chatId || pathname === '/chat' ? CHATS : undefined) : projectId}
+        cid={here === 'chat' ? chatId : cid}
+      />
       <Edge onReach={() => setPeek(true)} />
       <AnimatedSidebar collapsible="offcanvas" peek={peek} ariaLabel={t('app_name')}>
         <Peeking on={peek} onEnd={() => setPeek(false)} />
         {/* under the bar's buttons */}
         <AnimatedSidebarHeader className="pt-12">
           <PlaceSwitch here={here} left={left} />
+          <WaitingRow list={waiting} />
         </AnimatedSidebarHeader>
         {here !== 'studio' ? (
           // Chat App's sounds are Sinopis's only (D131)

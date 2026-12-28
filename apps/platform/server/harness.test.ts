@@ -10,6 +10,7 @@ import {
   claudeModelLabel,
   handoffsIn,
   nextIn,
+  titleIn,
   noteClaudeVersion,
 } from './harness.js';
 
@@ -249,4 +250,15 @@ describe('hand-overs in a reply (D121)', () => {
     expect(handoffsIn('HANDOFF @Codex:   \n', 'claude')).toEqual([]);
     expect(handoffsIn('I could write HANDOFF @Codex: later.', 'claude')).toEqual([]);
   });
+});
+
+it('takes the name an AI gives its conversation out of the reply (D207)', () => {
+  expect(titleIn('**CONVERSATION TITLE:** "Bakery opening hours".\n\nHere they are.')).toEqual({
+    ...{ rest: 'Here they are.', title: 'Bakery opening hours' },
+  });
+  expect(titleIn('أهلًا\nCONVERSATION TITLE: مواعيد المخبز').title).toBe('مواعيد المخبز');
+  // too long for a name: out of the reply all the same
+  expect(titleIn(`CONVERSATION TITLE: ${'x'.repeat(81)}\nYes`)).toEqual({ rest: 'Yes' });
+  // a title an answer may really hold
+  expect(titleIn('TITLE: The storm')).toEqual({ rest: 'TITLE: The storm' });
 });

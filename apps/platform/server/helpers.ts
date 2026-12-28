@@ -290,7 +290,7 @@ export function helpersIn(lines: string[]): Helper[] {
     if (!h) continue;
     if (line!.startsWith('tool {')) h.tools.push(JSON.parse(line!.slice(5)));
     // what it is at, and its own list, are of the moment
-    else if (!/^(?:doing \{|todos \[)/.test(line!)) h.steps.push(line!);
+    else if (!/^(?:(?:doing|retry) \{|(?:todos|pages|denied) \[)/.test(line!)) h.steps.push(line!);
   }
   return [...all.values()];
 }

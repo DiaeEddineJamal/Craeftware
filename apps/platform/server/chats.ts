@@ -26,7 +26,7 @@ import {
   wordsOf,
 } from './office/index.js';
 import type { Pictures } from './office/text.js';
-import { readSaved, replaceFile } from './replace.js';
+import { readSaved, readText, replaceFile } from './replace.js';
 
 /** In the place of a project's id, for every chat. */
 export const CHATS = 'c4a75c4a75c4';
@@ -74,6 +74,8 @@ type ChatMemory = {
   sensitive: boolean;
   notes: ChatNote[];
 };
+type Has = { on: boolean; own: boolean };
+const MAX_INSTRUCTIONS = 8000;
 const MAX_NOTE = 400;
 const MAX_NOTES = 200;
 const MAX_TOPIC = 40;
@@ -101,6 +103,7 @@ const CHAT_RULES = `You are talking with a person in Sinopis's Chat. There is no
 - Documents are Markdown (.md), beginning with a # title. Pages and small apps are one .html file with a <title>, its styles and scripts inside: they run with no network, no storage and no outside library, font or picture; a design, a dashboard with charts or an animation is one too, and an animation respects prefers-reduced-motion. Drawings, diagrams and whiteboards are .svg.
 ${OFFICE_RULES}- Never read or write outside this folder. You cannot run commands here.
 - What your own program tells you of this computer (the git user, an email address, folders, the date of a file) is not something the person said: do not use it, mention it or remember it. What you know of them is what they say here, and your memory below when there is one.
+- When the answer depends on something only the person can say, and guessing wrong would waste their time, ask with the ask_person tool, with two to four short options when the choices are clear, and wait. One question at a time, at most two before you begin. Do not ask what you can reasonably assume: say what you assumed instead.
 - When the request needs a project's files changed, or commands run, say what you can do here, and end with one line, exactly: "NEEDS PROJECT: <in one short sentence, what would be done there>". The page then offers to carry on in Code.
 `;
 const CODEX_RULE =
@@ -224,6 +227,17 @@ export function createChats(homeDir: string) {
     remove: (id: string) => saveFolders(readFolders().filter((f) => f.id !== id)),
   };
 
+  /** What the person wants of both AIs in every chat (D207), as they wrote it. */
+  const instructionsFile = path.join(base, 'instructions.md');
+  const instructions = {
+    read: () => (fs.existsSync(instructionsFile) ? readText(instructionsFile) : ''),
+    set(text: unknown) {
+      const t = String(text ?? '').trim();
+      if (t.length > MAX_INSTRUCTIONS) throw new MemoryError(400, 'instructions_too_long');
+      write(instructionsFile, t);
+      return t;
+    },
+  };
   const memoryFile = path.join(base, 'memory.json');
   const readMemory = (): ChatMemory => ({
     ...{ paused: false, sensitive: false, notes: [] },
@@ -292,17 +306,31 @@ export function createChats(homeDir: string) {
       }
       return { kept, gone };
     },
-    contextFor(on: boolean): string {
+    /** `on`: whether this chat has the memory; `own`: whether it has the person's instructions. */
+    contextFor({ on, own }: Has): string {
       const { notes, paused } = readMemory();
-      return on && !paused && notes.length
-        ? `What you remember of the person, from other chats (use it when it helps, without saying so):\n${shown(notes)}\n\n`
-        : '';
+      const said = own ? instructions.read() : '';
+      return (
+        (said ? `The person's instructions for every chat:\n${said}\n\n` : '') +
+        (on && !paused && notes.length
+          ? `What you remember of the person, from other chats (use it when it helps, without saying so):\n${shown(notes)}\n\n`
+          : '')
+      );
     },
-    known(on: boolean): KnownMemory {
+    known({ on, own }: Has): KnownMemory {
       const { notes, paused } = readMemory();
-      return { instructions: hash(''), notes: on && !paused ? hashes(notes) : {} };
+      return { instructions: hash(own ? instructions.read() : ''), notes: on && !paused ? hashes(notes) : {} };
     },
-    newsFor(on: boolean, known: KnownMemory): string {
+    newsFor(has: Has, known: KnownMemory): string {
+      const said = has.own ? instructions.read() : '';
+      if (hash(said) === known.instructions) return this.changed(has.on, known);
+      return (
+        (said
+          ? `The person changed their instructions for every chat. They are now:\n${said}\n\n`
+          : 'The person removed their instructions for every chat.\n\n') + this.changed(has.on, known)
+      );
+    },
+    changed(on: boolean, known: KnownMemory): string {
       const { notes, paused } = readMemory();
       const now = on && !paused ? hashes(notes) : {};
       const same = (a: object, b: object) =>
@@ -340,6 +368,7 @@ export function createChats(homeDir: string) {
     save,
     folders,
     memory,
+    instructions,
     /** The rules of a chat, for this AI. `memory` and `past`: whether it has them here. */
     rules: (cli: 'claude' | 'codex', has: { memory: boolean; past: boolean }) =>
       CHAT_RULES +

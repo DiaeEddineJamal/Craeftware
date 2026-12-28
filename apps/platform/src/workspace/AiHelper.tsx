@@ -110,6 +110,7 @@ import { NextStep } from './NextStep';
 import { PullCard, type HandOff } from './PullFollow';
 import { PullButton, type Pull } from './PullRequest';
 import { ChecksBar } from './Checks';
+import { Warnings } from './Warnings';
 import { AppliedCard, type Undo } from './Commit';
 import { FailedCard, LimitCard, type Limited } from '@/workspace/Limit';
 import { FileViewer } from './FileViewer';
@@ -117,7 +118,16 @@ import { isLargePaste, MAX_MESSAGE, PasteDialog, pasteFile } from '@/workspace/P
 import { useTryVersion, VersionButton } from '@/workspace/Version';
 import { NotedDiff, NotesBar, useDiffNotes } from '@/workspace/DiffNotes';
 
-export type Cli = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
+export type Cli = {
+  name: CliName;
+  label: string;
+  version: string;
+  signedIn: boolean;
+  method: string | null;
+  /** When its sign-in ends, and whether Auto will refuse this version (D207). */
+  expiresAt?: string;
+  oldForAuto?: boolean;
+};
 type Change = { path: string; kind: 'added' | 'changed' | 'deleted'; allowed: boolean; reason?: string; diff: string };
 type Conversation = {
   id: string;
@@ -578,6 +588,8 @@ type ChatOptions = {
   setForgetful?(on: boolean): void;
   /** What its AI would need a project for. */
   onCode(ask: string): void;
+  /** Filled with the way to send it something from the panel beside (D207), what is in the message box left alone. */
+  sender?: { current: ((text: string, note: string) => void) | null };
 };
 
 /** The open conversation: the thread, the review, and the composer (exported for tests). */
@@ -742,6 +754,7 @@ export function Session({
     setPrompt,
   );
   const choice = choices.all[cli] ?? {};
+  const seen = clis.find((x) => x.name === cli);
   /** `until`: the job has ended; the turns saved before it, the only ones shown until the conversation is read again. */
   type Live = {
     prompt: string;
@@ -1107,6 +1120,14 @@ export function Session({
     const added = await uploadAttachments(projectId, files);
     await send(text, added, { note, viewer: true });
   };
+  const sender = chat?.sender;
+  useEffect(() => {
+    if (!sender) return;
+    sender.current = (text, note) => void send(text, [], { note, alone: true });
+    return () => {
+      sender.current = null;
+    };
+  });
   // the same function at every render, so the answers above are not drawn again for it (D205)
   const imageChange = useRef(requestImageChange);
   useEffect(() => {
@@ -1959,6 +1980,14 @@ export function Session({
         </div>
         <VoiceDialog voice={voice} />
         <SignInHint />
+        {/* one signed out meanwhile is no longer among them */}
+        {seen ? (
+          <Warnings
+            cli={seen}
+            permission={chat ? undefined : permission.permission}
+            signIn={<SignInButton cli={seen} size="xs" again />}
+          />
+        ) : null}
         <div className="@container mt-2 flex items-center justify-center gap-x-3">
           {c && c.turns.length ? (
             <p className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-foreground-subtle">

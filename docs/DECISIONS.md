@@ -2180,3 +2180,23 @@ For 0.13.0. Changes D70, where deletions were listed and never applied: a rename
 - **Known limits:** deleting the conversation ends its Undo. Stopping the computer in the instant between the deletion and the saving of its Undo was not covered.
 - **Alternatives:** ticked at first, like the rest (a deletion is the one change that takes work away); a rename as one line (git only guesses them).
 - **Decided by:** the person asking (2026-12-28), on Claude's proposal; the rest by Claude, open to review.
+
+## D207. Daily comfort: what waits, going on after a cut, warnings, and Chat's own instructions, names, questions and sources
+
+For 0.13.0. The third group of `docs/AUDIT-harness-2026-12-27.md` (22, 23, 26, 29 to 34), asked for on 2026-12-28.
+
+- **Continue after a cut.** The request is kept from its start (`asked`), not only when it fails. When FrescoKit closes, dies or updates in the middle, the turn says so and has Continue, in the same folder, with what was done and what the person had added meanwhile. Nothing starts without a click (D154). The person's own Stop stays a Stop.
+- **Waiting for you:** a row under Studio, Chat and Code, only while something waits: questions, requests that did not end, changes to review, then pull requests. A line opens the conversation and decides nothing. A failure leaves the list once its conversation is opened, or the list would never be empty.
+- **A pull request is there** only when its watch went off for a reason to look at. The platform does not know of others, and does not ask GitHub for this.
+- **Keyboard:** Ctrl+K finds any conversation by its name or its project's, and shows what waits before anything is typed. Ctrl+. goes to the next that waits. Nothing shown moves for it.
+- **Warnings,** one line under the message box, only from what the AI's program says: Claude's sign-in within three days of its end, a limit from 90%, and, for who picked Auto, a Claude Code before 2.1.345 (Anthropic: from 16 February 2027 older ones may lose Auto). While Claude's service does not answer, the turn at work says which try it is at. Codex says none of the first, third and last.
+- **Refused actions** are listed under the answer, folded, with the reason when the CLI gave one. The person's own no is not in it.
+- **An answer that ended well is no failure** because Auto could not look at one action: Claude Code marks it as an error, which D205 would have shown as one (`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR`).
+- **Your instructions for every chat,** beside the memory, for both AIs. Not in private chats. They are no memory: pausing or emptying it leaves them. A project keeps its own.
+- **Conversations are named by their AI** after their subject, with a line of its first answer, as it proposes what comes next (D180): no other request. A name given by a person stays. Private chats keep their first words. The rule goes with the context, once, so a resumed session is still sent the request alone (D141).
+- **Questions with buttons in Chat,** with the tool Code has, and that tool alone. Its key opens nothing else.
+- **Sources beside sentences:** a link between a sentence that ended and the next, to a page the AI really opened or found, shows as a small mark with the page's title. Any other link stays a link. The mark says that the page was seen, not that it proves the sentence.
+- **"This page has an error: Fix":** a page of an artifact says what went wrong in it, and Fix sends that to the AI. The page is not trusted: its words are cut, quoted and told apart from an instruction, and nothing is sent without a click.
+- **Alternatives:** a small model to name conversations (another process and another bill, knowing less); a button to answer from the list (a decision without its context); a mark on every link (it would vouch for pages nobody opened).
+- **Known limits:** a turn begun by a version before this one has no Continue. A page that freezes, or is wrong without an error, is not seen. A busy service could only be tried with a stand-in.
+- **Decided by:** the group by the person asking; the rest by Claude, open to review.

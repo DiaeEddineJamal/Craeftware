@@ -6,6 +6,7 @@ import {
   Archive,
   Brain,
   BookmarkSimple,
+  ChatCircleDots,
   CircleNotch,
   CodeSimple,
   DotsThree,
@@ -42,11 +43,12 @@ import { SinopisSkeleton } from '@/Skeletons';
 import { ageOf, Session, Setup, useClis } from './AiHelper';
 import { ArchivedDialog, useArchive } from './Archived';
 import { ArtifactPanel, ChatHeader, forgetTyped } from './Artifacts';
-import { DidNotFinish, Unread, type ConvSummary } from './Atelier';
+import { DidNotFinish, didNotEnd, Unread, type ConvSummary } from './Atelier';
 import { AttachmentsProvider } from './Attachments';
 import { ArtifactsCtx, CHATS, convPath, type Artifact } from './chats';
 import { draftKey, updateDraft } from './drafts';
 import { useForgeSettings } from './forge-settings';
+import { useChatAsks } from './Asks';
 import { useUnread } from './News';
 import { MessageHits } from './Search';
 import { ToCodeDialog } from './ToCode';
@@ -101,6 +103,9 @@ export function ChatPage() {
     };
   }, [privateId, qc]);
 
+  // its AI's questions (D207), and the way to send it something from the panel beside
+  const [asks, answered] = useChatAsks();
+  const sender = useRef<((text: string, note: string) => void) | null>(null);
   const list = useMemo(() => chat?.artifacts ?? [], [chat]);
   const [shown, setShown] = useState<{ cid: string; id: string; n?: number } | null>(null);
   const [wide, setWide] = useState(false);
@@ -152,7 +157,7 @@ export function ChatPage() {
           <div ref={watchRow} className="flex h-svh w-full min-w-0 overflow-hidden">
             {/* kept while an artifact takes all the room: what it is doing goes on */}
             <div
-              className={cn('flex min-h-0 min-w-0 flex-1 flex-col', open && alone && 'hidden')}
+              className={cn('@container/chat flex min-h-0 min-w-0 flex-1 flex-col', open && alone && 'hidden')}
               style={open ? ({ '--bar-end': '0px' } as CSSProperties) : undefined}
             >
               <ChatHeader
@@ -178,16 +183,17 @@ export function ChatPage() {
                             variant="ghost"
                             size="sm"
                             aria-pressed={!!open}
+                            title={t('art_title')}
                             className={cn(open && 'bg-accent')}
                             onClick={() => (open ? shut() : show(list.at(-1)!.id))}
                           >
                             <Shapes />
-                            {t('art_title')}
+                            <InRoom>{t('art_title')}</InRoom>
                           </Button>
                         ) : null}
-                        <Button variant="ghost" size="sm" onClick={() => setToCode({})}>
+                        <Button variant="ghost" size="sm" title={t('chat_to_code')} onClick={() => setToCode({})}>
                           <CodeSimple />
-                          {t('chat_to_code')}
+                          <InRoom>{t('chat_to_code')}</InRoom>
                         </Button>
                       </>
                     ) : (
@@ -217,7 +223,10 @@ export function ChatPage() {
                     forgetful: cid ? chat?.forgetful === true : forgetful,
                     ...(cid || isPrivate ? {} : { setForgetful }),
                     onCode: (ask) => setToCode({ ask }),
+                    sender,
                   }}
+                  asks={asks.filter((x) => x.conversation === cid)}
+                  onAsked={answered}
                 />
               ) : (
                 <main className="flex-1 overflow-y-auto">
@@ -255,6 +264,7 @@ export function ChatPage() {
                   onWide={() => setWide(!wide)}
                   onClose={shut}
                   busy={!!chat?.job}
+                  onFix={(text, note) => sender.current?.(text, note)}
                 />
               </div>
             ) : null}
@@ -265,6 +275,9 @@ export function ChatPage() {
     </SoundProvider>
   );
 }
+
+/** The words of a header's button, only heard where an open artifact leaves the chat no room for them. */
+const InRoom = ({ children }: { children: string }) => <span className="sr-only @xl/chat:not-sr-only">{children}</span>;
 
 function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename(): void }) {
   const { t } = useI18n();
@@ -309,16 +322,22 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
         className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md ps-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <bdi className="truncate">{title}</bdi>
-        {c.running ? (
+        {c.asking ? (
+          // its AI waits for an answer (D207)
+          <ChatCircleDots
+            role="img"
+            aria-label={t('atelier_conv_asking')}
+            weight="fill"
+            className="ms-auto size-3.5 shrink-0 text-warning"
+          />
+        ) : c.running ? (
           <CircleNotch
             role="img"
             aria-label={t('atelier_conv_running')}
             className="ms-auto size-3.5 shrink-0 text-primary motion-safe:animate-spin"
           />
         ) : unread(CHATS, c) ? (
-          <span className="ms-auto flex">
-            {c.last?.how === 'failed' || c.last?.how === 'limit' ? <DidNotFinish /> : <Unread />}
-          </span>
+          <span className="ms-auto flex">{didNotEnd(c) ? <DidNotFinish /> : <Unread />}</span>
         ) : null}
       </Link>
       <DropdownMenu>

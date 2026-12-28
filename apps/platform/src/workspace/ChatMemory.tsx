@@ -27,6 +27,7 @@ import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton } from '@/Skeletons';
 import { ChatHeader } from './Artifacts';
 import { useChatMemory, type ChatNote } from './chats';
+import { Editor } from './Context';
 
 function NoteForm({ note, onDone }: { note?: ChatNote; onDone(): void }) {
   const { t } = useI18n();
@@ -109,6 +110,23 @@ export function ChatMemoryPage() {
           )
         ) : (
           <>
+            {/* what both AIs are told, before what they remember (D207) */}
+            <section aria-label={t('chat_ins')} className="grid gap-3">
+              <div>
+                <h2 className="text-sm font-medium">{t('chat_ins')}</h2>
+                <p className="text-sm text-pretty text-muted-foreground">{t('chat_ins_lead')}</p>
+              </div>
+              <Editor
+                key={m.instructions ?? ''}
+                initial={m.instructions ?? ''}
+                rows={6}
+                placeholder={t('chat_ins_placeholder')}
+                onSave={async (instructions) => {
+                  await api('/api/chats/instructions', { method: 'PUT', body: { instructions } });
+                  await qc.invalidateQueries({ queryKey: ['chat-memory'] });
+                }}
+              />
+            </section>
             <SettingsGroup>
               <SettingsRow label={t('chat_mem_on')} description={t('chat_mem_on_lead')}>
                 <Switch

@@ -111,7 +111,8 @@ describe('trying the AI’s version', () => {
     expect(server.calls.some((c) => c.body?.confirm)).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Try this version' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Run the command' }));
-    expect(await screen.findByRole('status')).toBeTruthy();
+    // the version's own line, not the empty ones kept for screen readers
+    await waitFor(() => expect(screen.getAllByRole('status').filter((x) => x.textContent)).toHaveLength(1));
     expect(server.calls.some((c) => c.body?.confirm)).toBe(true);
   });
 

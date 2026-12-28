@@ -37,7 +37,7 @@ import {
   MessageGroup,
   MessageHeader,
 } from '@frescokit/ui/agents/message';
-import { ReplyMarkdown, type ReplyMarkdownLabels } from '@frescokit/ui/agents/reply-markdown';
+import { ReplyMarkdown, ReplySources, type ReplyMarkdownLabels } from '@frescokit/ui/agents/reply-markdown';
 import { StreamingResponse, type StreamingResponseStatus } from '@frescokit/ui/agents/streaming-response';
 import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
 import { bareCommand, Commands } from './Commands';
@@ -69,7 +69,7 @@ type ChangeKind = 'added' | 'changed' | 'deleted';
 /** 'imported': done outside Forge, in a CLI session brought in (D127); no Apply or Discard. */
 export type Outcome = 'working' | 'pending' | 'applied' | 'discarded' | 'failed' | 'stopped' | 'imported' | 'answered';
 /** Lines of a reply that are not part of it: a note for the memory (D115), the choice it ends with (D180). */
-const ASIDE = /^[ \t>*_`-]*(MEMORY(?: FOR ALL)?|NEXT|NEEDS PROJECT)[*_`]*:/;
+const ASIDE = /^[ \t>*_`#-]*(MEMORY(?: FOR ALL)?|NEXT|NEEDS PROJECT|CONVERSATION TITLE)[*_`]*:/;
 
 export type Turn = {
   /** Its answer is a plan (D189); `approved`: it was carried out, by whom. */
@@ -107,6 +107,9 @@ export type Turn = {
   limit?: boolean;
   /** Why it failed (D205). */
   why?: Why;
+  /** The web pages behind its answer, and what its CLI refused to do (D207). */
+  sources?: Source[];
+  denied?: { tool: string; what: string; why?: string }[];
   model?: string;
   effort?: string;
   skill?: string;
@@ -159,7 +162,14 @@ export type Activity = {
   queued: boolean;
   /** Forge setting up the new working copy, before the AI starts (D135). */
   setup: boolean;
+  /** Its service does not answer, and it tries again (D207), until its next word. */
+  retry?: { n: number; of: number; busy: boolean };
+  /** The pages its searches found, with their titles. */
+  found: Source[];
 };
+
+/** A web page, and its title when it is known. */
+export type Source = { url: string; title?: string };
 
 /** Reads the activity lines into the thread's parts (D104). */
 export function readActivity(lines: string[]): Activity {
@@ -177,9 +187,26 @@ export function readActivity(lines: string[]): Activity {
   const tools: Activity['tools'] = [];
   let queued = false;
   let setup = false;
+  let retry: Activity['retry'];
+  const found: Source[] = [];
   for (const line of lines) {
     // what a helper does is not the conversation's (D195)
     if (OF_HELPER.test(line)) continue;
+    if (/^(retry \{|pages \[|denied \[)/.test(line)) {
+      try {
+        const x = JSON.parse(line.slice(line.indexOf(' ') + 1));
+        // `{}`: it answers again
+        if (line.startsWith('retry')) retry = x.n ? x : undefined;
+        else if (line.startsWith('pages'))
+          for (const { gone, ...p } of x as (Source & { gone?: true })[])
+            if (!gone) found.push(p);
+            else if (pages.includes(p.url)) pages.splice(pages.indexOf(p.url), 1);
+      } catch {
+        /* not ours */
+      }
+      continue;
+    }
+    retry = undefined;
     // the setup command at work (D135), until its result comes as a command
     if (line.startsWith('setup {')) {
       setup = true;
@@ -263,7 +290,7 @@ export function readActivity(lines: string[]): Activity {
     } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
     else state = 'writing';
   }
-  return { text: said.join('\n\n'), state, own, detail, query, pages, todos, tools, queued, setup };
+  return { text: said.join('\n\n'), state, own, detail, query, pages, todos, tools, queued, setup, retry, found };
 }
 
 /**
@@ -328,12 +355,26 @@ const shortUrl = (url: string) => {
   }
 };
 
-/** The pages the AI opened, as beUI's Citations (D133). */
-export const sourcesOf = (pages: string[]): CitationItem[] =>
-  pages.map((url) => {
+/** A page's address as compared: what only follows visits, or shows a place in it, makes no other page (D207). */
+const pageKey = (url: string) => {
+  try {
+    const u = new URL(url);
+    for (const k of [...u.searchParams.keys()]) if (/^utm_/i.test(k)) u.searchParams.delete(k);
+    return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/$/, '')}${u.search}`;
+  } catch {
+    return url;
+  }
+};
+/** The pages the AI opened, and those it found and links to, as beUI's Citations (D133), by their titles (D207). */
+export const sourcesOf = (pages: string[], known: Source[] = []): CitationItem[] => {
+  const titles = new Map(known.map((x) => [pageKey(x.url), x.title]));
+  const all = new Map([...pages, ...known.map((x) => x.url)].map((url) => [pageKey(url), url]));
+  return [...all].map(([key, url]) => {
     const { host, path } = shortUrl(url);
-    return { id: url, title: `${host}${path}`, domain: host, url: /^https?:/i.test(url) ? url : undefined };
+    const title = titles.get(key) || `${host}${path}`;
+    return { id: url, title, domain: host, url: /^https?:/i.test(url) ? url : undefined };
   });
+};
 
 const OWN_ICON = { pull: CloudArrowDown, run: Play, browser: Browser, ask: ChatCircle };
 
@@ -807,11 +848,31 @@ function Answer({
   );
 }
 
+const NO_PAGES: Source[] = [];
 /** The reply's words: beUI's Streaming Response, drawn by ReplyMarkdown, the pages opened as its sources. */
-function Reply({ text, status, pages }: { text: string; status: StreamingResponseStatus; pages: string[] }) {
+function Reply({
+  text,
+  status,
+  pages,
+  known = NO_PAGES,
+}: {
+  text: string;
+  status: StreamingResponseStatus;
+  pages: string[];
+  /** Those of a finished answer; while it writes, all it found so far. */
+  known?: Source[];
+}) {
   const { t } = useI18n();
   const reply = useReplyLabels();
-  const sources = sourcesOf(pages);
+  const sources = sourcesOf(pages, status === 'streaming' ? [] : known);
+  // a link after a sentence, to a page it did open or find, is that sentence's source
+  const titleOf = useMemo(() => {
+    const titles = new Map<string, string>([
+      ...pages.map((url) => [pageKey(url), ''] as const),
+      ...known.map((x) => [pageKey(x.url), x.title ?? ''] as const),
+    ]);
+    return (url: string) => titles.get(pageKey(url)) ?? null;
+  }, [pages, known]);
   const count = t('ai_sources', { n: sources.length });
   return (
     // data-slot as on beUI's Message content: the scroller's rail previews these words (D122)
@@ -825,9 +886,33 @@ function Reply({ text, status, pages }: { text: string; status: StreamingRespons
         contentClassName="text-[15px] leading-7 text-foreground"
         labels={{ copy: t('ai_copy'), copied: t('copied'), source: count, sources: count }}
       >
-        <ReplyMarkdown text={text} streaming={status === 'streaming'} labels={reply} />
+        <ReplySources value={titleOf}>
+          <ReplyMarkdown text={text} streaming={status === 'streaming'} labels={reply} />
+        </ReplySources>
       </StreamingResponse>
     </div>
+  );
+}
+
+/** What its CLI did not let it do (D207), folded: which action, and why when it said so. */
+function Denied({ items }: { items: NonNullable<Turn['denied']> }) {
+  const { t } = useI18n();
+  return (
+    <details className="group/denied text-xs text-muted-foreground">
+      <summary className="w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {t('denied_title', { n: items.length })}
+      </summary>
+      <ul className="mt-1.5 grid gap-1.5 border-s ps-3">
+        {items.map((x, i) => (
+          <li key={i}>
+            <span dir="ltr" className="block truncate text-start font-mono text-foreground">
+              {[x.tool, x.what].filter(Boolean).join(' ')}
+            </span>
+            {x.why ? <span dir="auto">{x.why}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -934,7 +1019,10 @@ export const SavedTurn = memo(function SavedTurn({
           <HelperCards helpers={turn.outcome === 'working' ? turn.helpers : allOver(turn.helpers)} />
         ) : null}
         {turn.tools?.length ? <Commands items={turn.tools} /> : null}
-        {text ? <Reply text={text} status={stopped ? 'error' : 'complete'} pages={activity.pages} /> : null}
+        {text ? (
+          <Reply text={text} status={stopped ? 'error' : 'complete'} pages={activity.pages} known={turn.sources} />
+        ) : null}
+        {turn.denied?.length ? <Denied items={turn.denied} /> : null}
         <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
         {turn.artifacts?.length ? <ArtifactCards made={turn.artifacts} /> : null}
         {turn.forgot?.length ? (
@@ -1037,7 +1125,10 @@ function WorkStatus({
     using: { label: activity.own ? t(`ai_own_${activity.own}_now`) : t('ai_st_using'), orb: 'working' },
   };
   // answered, it is back to thinking, though what it did last is to ask
-  const now = states[activity.own === 'ask' && answered ? 'thinking' : activity.state];
+  const { retry } = activity;
+  const now = retry
+    ? { label: t(retry.busy ? 'warn_busy' : 'warn_no_answer', { n: retry.n, of: retry.of }), orb: 'working' as const }
+    : states[activity.own === 'ask' && answered ? 'thinking' : activity.state];
   return (
     <span className="flex h-7 w-full min-w-0 items-center gap-2 text-sm text-muted-foreground">
       <Orb state={now.orb} />
@@ -1061,7 +1152,9 @@ export const shownLive = (text: string) =>
       const begun =
         i === all.length - 1 &&
         !!line &&
-        ['MEMORY FOR ALL:', 'MEMORY:', 'NEXT:', 'NEEDS PROJECT:'].some((m) => m.startsWith(line));
+        ['MEMORY FOR ALL:', 'MEMORY:', 'NEXT:', 'NEEDS PROJECT:', 'CONVERSATION TITLE:'].some((m) =>
+          m.startsWith(line),
+        );
       return !ASIDE.test(line) && !begun;
     })
     .join('\n')
@@ -1163,7 +1256,12 @@ export function LiveTurn({
           </div>
         ) : null}
         {text ? (
-          <Reply text={text} status={running ? 'streaming' : failed ? 'error' : 'complete'} pages={activity.pages} />
+          <Reply
+            text={text}
+            status={running ? 'streaming' : failed ? 'error' : 'complete'}
+            pages={activity.pages}
+            known={activity.found}
+          />
         ) : null}
       </Answer>
     </MessageGroup>

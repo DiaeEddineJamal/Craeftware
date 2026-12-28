@@ -21,7 +21,10 @@ type T = ReturnType<typeof useI18n>['t'];
 type List = { id: string; name: string; convs: ConvSummary[] | null };
 
 /** Every project's conversations, and the chats. `follow`: asks for them again as time goes, the window hidden or not. */
-function useAllConversations(follow = false, hidden = false): { lists: List[]; pending: boolean; projects?: string[] } {
+export function useAllConversations(
+  follow = false,
+  hidden = false,
+): { lists: List[]; pending: boolean; projects?: string[] } {
   const projects = useProjects();
   const places = useMemo(
     () => [
@@ -93,6 +96,57 @@ const isUnread = (seen: Seen, key: string, c: ConvSummary) =>
 export function useUnread() {
   const seen = useSyncExternalStore(subscribe, readSeen);
   return (project: string, c: ConvSummary) => isUnread(seen, keyOf(project, c), c);
+}
+
+/** A conversation that waits for the person, and for what. */
+export type Waits = {
+  kind: 'asks' | 'failed' | 'review' | 'pull';
+  key: string;
+  project: string;
+  /** The project's name, or Chat. */
+  name: string;
+  title: string;
+  c: ConvSummary;
+};
+const ORDER: Waits['kind'][] = ['asks', 'failed', 'review', 'pull'];
+/** Questions first, the newest first in each kind. */
+export const byNeed = (a: Waits, b: Waits) =>
+  ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.c.updatedAt.localeCompare(a.c.updatedAt);
+
+/**
+ * All that waits for the person (D207), questions first, the newest first in each kind. A request that failed counts
+ * until its conversation is opened, or the list would never be empty, and so does a pull request; a question and a
+ * review, until they are dealt with.
+ */
+export function useWaiting(): Waits[] {
+  const { t } = useI18n();
+  const { lists } = useAllConversations();
+  const seen = useSyncExternalStore(subscribe, readSeen);
+  return useMemo(
+    () =>
+      lists
+        .flatMap((l) =>
+          (l.convs ?? []).flatMap((c): Waits[] => {
+            const key = keyOf(l.id, c);
+            const cut = c.last && ['failed', 'limit', 'cut'].includes(c.last.how) && isUnread(seen, key, c);
+            const kind = c.asking
+              ? 'asks'
+              : c.running || c.archived || c.waitsUntil
+                ? null
+                : cut
+                  ? 'failed'
+                  : c.review
+                    ? 'review'
+                    : c.pullNeeds && seen[`${key}#pull`] !== c.pullNeeds
+                      ? 'pull'
+                      : null;
+            const title = c.title || t(l.id === CHATS ? 'chat_untitled' : 'ai_conv_untitled');
+            return kind ? [{ kind, key, project: l.id, name: l.name || t('nav_chat'), title, c }] : [];
+          }),
+        )
+        .sort(byNeed),
+    [lists, seen, t],
+  );
 }
 
 /** What waits in Chat and in Code, for the mark on their entries: a question first, then something new. */
@@ -192,13 +246,15 @@ export function News({ projectId, cid }: { projectId?: string; cid?: string }) {
     const next = { ...seen };
     for (const x of all) {
       if (next[x.key] === undefined || (x.open && !x.c.running)) next[x.key] = x.c.last?.id ?? '';
+      if (x.open && x.c.pullNeeds) next[`${x.key}#pull`] = x.c.pullNeeds;
     }
     // gone: only when its list was read, or its project is no longer one of the platform's
     const there = new Set(all.map((x) => x.key));
     for (const key of Object.keys(next)) {
       const project = key.split(':')[0]!;
       const list = lists.find((l) => l.id === project);
-      if (list ? list.convs && !there.has(key) : projects && !projects.includes(project)) delete next[key];
+      if (list ? list.convs && !there.has(key.replace('#pull', '')) : projects && !projects.includes(project))
+        delete next[key];
     }
     const raw = JSON.stringify(next);
     if (raw === JSON.stringify(seen)) return;

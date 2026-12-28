@@ -11,7 +11,7 @@ import path from 'node:path';
 import type { Change, CliName, CopyState, SessionState } from './ai.js';
 import { type Helper, keptHelpers, OF_HELPER } from './helpers.js';
 import { readSaved, readText, replaceFile } from './replace.js';
-import { nextIn, type Next } from './harness.js';
+import { nextIn, titleIn, type Next } from './harness.js';
 import type { Solved } from './pull-merge.js';
 import type { SavedPull, TriedPull } from './pull-request.js';
 import type { From } from './github-start.js';
@@ -63,6 +63,10 @@ export type Turn = {
   attached?: { upload: string; name: string; size: number }[];
   /** Said in a chat, before the conversation went on in a project (D200). */
   chat?: true;
+  /** The web pages it opened, or found and links to (D207), with their titles when they are known. */
+  sources?: { url: string; title?: string }[];
+  /** What its CLI refused to do (D207), and why when it said so. */
+  denied?: { tool: string; what: string; why?: string }[];
   /** Messages the person sent while it worked (steering, D116), with their files when they had any (D140). */
   steered?: (string | { text: string; attached: NonNullable<Turn['attached']> })[];
   /** The commands it ran and their output (D116), the last ones; `setup`: Sinopis's setup command (D135). */
@@ -160,6 +164,10 @@ export type Conversation = {
   limited?: Limited;
   /** The request that failed for another reason (D205), to try again, until another one is sent. */
   failed?: Pick<Limited, 'turn' | 'cli' | 'body' | 'alone'>;
+  /** The request at work (D207), kept from its start: FrescoKit closed, it can go on from there. */
+  asked?: Conversation['failed'];
+  /** Named after its first request by the platform: its AI may name it better (D207). A name given by a person stays. */
+  auto?: true;
   /** The project's folder it is filed in (D132), or none: the project's root. */
   folder?: string | null;
   /** Pinned at the top of its folder (D132). */
@@ -194,7 +202,9 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   /** What was last done of it by itself (D191). */
   watched?: WatchNote;
   /** How its last answer ended (D205). */
-  last?: { id: string; how: 'done' | 'failed' | 'stopped' | 'limit' };
+  last?: { id: string; how: 'done' | 'failed' | 'stopped' | 'limit' | 'cut' };
+  /** Its pull request stopped being watched, for a reason the person has to look at (D207): when. */
+  pullNeeds?: string;
   /** Its copy holds changes to look at (D187). */
   review: boolean;
   private?: true;
@@ -207,7 +217,18 @@ export const toReview = (c: Conversation) =>
 const lastOf = (c: Conversation): ConversationSummary['last'] => {
   const t = c.turns.findLast((x) => x.outcome !== 'working' && x.outcome !== 'imported');
   if (!t) return undefined;
+  if (t.why?.code === 'ai_cut') return { id: t.id, how: 'cut' };
   return { id: t.id, how: t.limit ? 'limit' : t.outcome === 'failed' || t.outcome === 'stopped' ? t.outcome : 'done' };
+};
+/** Why a switch goes off without asking anything of the person: they did it, or there is nothing left to do. */
+const NO_NEED = ['wrote', 'stopped', 'merged', 'closed', 'gone'];
+const pullNeeds = (c: Conversation): string | undefined => {
+  const note = c.watch?.log.at(-1);
+  // watched again: the platform is at it
+  if (c.watch?.fix || c.watch?.land) return undefined;
+  if (c.pull?.state !== 'open' || note?.did !== 'off' || !note.why || NO_NEED.includes(note.why)) return undefined;
+  // dealt with since, in the conversation
+  return (c.turns.at(-1)?.at ?? '') > note.at ? undefined : note.at;
 };
 
 /** A folder of a project's conversations (D132), inside another or at the project's root. */
@@ -297,6 +318,14 @@ function fate(t: Turn): string {
 /** What an AI was told of each turn (D141): when this changes, it is told again. */
 const fateKey = (t: Turn) =>
   t.outcome === 'working' ? 'pending' : [t.outcome, t.kept ? 'kept' : '', fate(t)].join('|');
+/** Said with a request that goes on from where FrescoKit closed (D207): its work is in the folder, not in its session. */
+export function cutRule(t: Pick<Turn, 'steered'>): string {
+  const said = (t.steered ?? []).map((s) => `- ${typeof s === 'string' ? s : s.text}`);
+  return `(You were at work on this request when the application closed. What you had done is in your folder: look at it first, then go on from there, without doing again what is done.${
+    said.length ? ` While you worked, the person also said:\n${said.join('\n')}\n` : ''
+  })\n\n`;
+}
+
 /**
  * The files of a conversation, oldest first (D175): those the person sent and the pictures an AI made, by
  * their upload, with where each came from in words for an AI.
@@ -491,6 +520,7 @@ export function createConversations(homeDir: string) {
           if (known?.mtimeNs === mtimeNs && known.size === size) return known.is;
           const c: Conversation = JSON.parse(fs.readFileSync(file, 'utf8'));
           const last = lastOf(c);
+          const needs = pullNeeds(c);
           const is: ConversationSummary = {
             id: c.id,
             title: c.title,
@@ -506,6 +536,7 @@ export function createConversations(homeDir: string) {
             ...(c.pull ? { pull: { number: c.pull.number, state: c.pull.state } } : {}),
             ...(c.watch?.log.length ? { watched: c.watch.log.at(-1) } : {}),
             ...(last ? { last } : {}),
+            ...(needs ? { pullNeeds: needs } : {}),
             review: toReview(c),
             ...(c.private ? { private: true } : {}),
           };
@@ -552,6 +583,7 @@ export function createConversations(homeDir: string) {
       if (!t || t.length > MAX_TITLE) throw new ConversationError(400, 'conversation_title');
       const c = get(projectId, id);
       c.title = t;
+      delete c.auto;
       c.updatedAt = now();
       return write(projectId, c);
     },
@@ -678,7 +710,7 @@ export function createConversations(homeDir: string) {
         outcome: 'working',
       };
       update(projectId, id, (c) => {
-        if (!c.title) c.title = titleFrom(turn.prompt);
+        if (!c.title) Object.assign(c, { title: titleFrom(turn.prompt), auto: true });
         c.turns.push(t);
       });
       return t;
@@ -696,6 +728,8 @@ export function createConversations(homeDir: string) {
       todos?: Turn['todos'];
       tools?: Turn['tools'];
       helpers?: Turn['helpers'];
+      sources?: Turn['sources'];
+      denied?: Turn['denied'];
     } {
       const said: string[] = [];
       const actions: string[] = [];
@@ -707,12 +741,29 @@ export function createConversations(homeDir: string) {
       let context: number | undefined;
       let todos: Turn['todos'];
       const tools: NonNullable<Turn['tools']> = [];
+      const pages = new Map<string, { url: string; title?: string }>();
+      const lost = new Set<string>();
+      const denied: NonNullable<Turn['denied']> = [];
       for (const raw of lines) {
         if (raw.startsWith('run ')) continue;
         // waiting for a free slot (D130): a state, not something the AI said
         if (raw === 'queued') continue;
         // the setup command at work (D135), or what the AI is at (D187): a state; its result comes as a command
-        if (raw.startsWith('setup {') || raw.startsWith('doing {')) continue;
+        // (or its service, which it tries again, D207)
+        if (/^(setup|doing|retry) \{/.test(raw)) continue;
+        if (raw.startsWith('pages [') || raw.startsWith('denied [')) {
+          try {
+            const list = JSON.parse(raw.slice(raw.indexOf('[')));
+            if (raw.startsWith('denied')) denied.push(...list);
+            else
+              for (const { gone, ...p } of list)
+                if (gone) lost.add(pageKey(p.url));
+                else pages.set(pageKey(p.url), p);
+          } catch {
+            /* not ours */
+          }
+          continue;
+        }
         if (raw.startsWith('image ') || OF_HELPER.test(raw)) continue;
         if (raw.startsWith('tool {')) {
           try {
@@ -742,8 +793,8 @@ export function createConversations(homeDir: string) {
           }
           continue;
         }
-        // memory lines are saved, not shown as part of the answer
-        const { notes, all, rest } = memoryLines(raw);
+        // the name it gives the conversation, and memory lines, are saved, not shown as part of the answer
+        const { notes, all, rest } = memoryLines(titleIn(raw).rest);
         memory.push(...notes);
         proposed.push(...all);
         // and so is the choice it ends with; one said before more work is no longer the question
@@ -756,10 +807,22 @@ export function createConversations(homeDir: string) {
         else said.push(l);
       }
       const helpers = keptHelpers(lines);
+      // what it opened, and what it only found and links to: a list of all it found would say nothing
+      const opened = actions.flatMap((a) => (/^WebFetch (https?:\S+)/.exec(a)?.[1] ? [a.slice(9).trim()] : []));
+      const linked = (said.join('\n').match(/https?:\/\/[^\s<>"'\]]+/g) ?? []).map(wholeAddress);
+      const seen = new Set<string>();
+      const sources = [...opened, ...linked.filter((u) => pages.has(pageKey(u)))].flatMap((url) => {
+        const key = pageKey(url);
+        if (seen.has(key) || (lost.has(key) && !pages.has(key))) return [];
+        seen.add(key);
+        return [pages.get(key) ?? { url }];
+      });
       return {
         said,
         actions: actions.slice(-MAX_ACTIONS),
         ...(usage ? { usage: { ...usage, ...(context !== undefined ? { context } : {}) } } : {}),
+        ...(sources.length ? { sources: sources.slice(0, MAX_SOURCES) } : {}),
+        ...(denied.length ? { denied: denied.slice(0, 10) } : {}),
         ...(memory.length ? { memory } : {}),
         ...(proposed.length ? { proposed } : {}),
         ...(needs ? { needs } : {}),
@@ -774,6 +837,23 @@ export function createConversations(homeDir: string) {
 export type Conversations = ReturnType<typeof createConversations>;
 
 /** The line of a chat's answer that asks for a project (D198). */
+const MAX_SOURCES = 40;
+/** An address found among words, without what ends the sentence or closes the brackets around it. */
+const wholeAddress = (url: string) => {
+  let u = url.replace(/[.,;:!?*_]+$/, '');
+  while (u.endsWith(')') && u.split(')').length > u.split('(').length) u = u.slice(0, -1).replace(/[.,;:!?*_]+$/, '');
+  return u;
+};
+/** A page's address as compared: what only follows visits, or shows a place in it, makes no other page (D207). */
+export const pageKey = (url: string): string => {
+  try {
+    const u = new URL(url);
+    for (const k of [...u.searchParams.keys()]) if (/^utm_/i.test(k)) u.searchParams.delete(k);
+    return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/$/, '')}${u.search}`;
+  } catch {
+    return url;
+  }
+};
 const NEEDS = /^[ \t>*_`-]*NEEDS PROJECT[*_`]*:[*_`\s]*(.+?)[*_`]*$/m;
 
 /** A tool line of the activity (ai.ts): Claude Code's "<Tool> <arg>", Codex's "<kind> <path>". */

@@ -188,6 +188,61 @@ const BARE_FILE =
  */
 export const ReplyFiles = createContext<((name: string, drawn: ReactNode) => ReactNode) | null>(null);
 
+/**
+ * A web page's title, for one the AI really opened or found ('' when it has none); null for any other address
+ * (FrescoKit D207). Without it, a link is only a link.
+ */
+export const ReplySources = createContext<((url: string) => string | null) | null>(null);
+/** Whether what comes next stands after a sentence that ended, or after another source of it. */
+const AFTER_SENTENCE = /[.!?…؟。]["'»”’)*_]*\s*\(?(?:\[[^\]]*\]\([^)]*\)[\s,;]*)*$/;
+
+/** "e.g.", "9 a.m.": a full stop that ends no sentence. */
+const ABBREVIATION = /(?:^|[\s(])(?:\p{L}\.){2,}\s*\(?$/u;
+/** What follows a source: nothing, a new line, another link, or a new sentence. Else the link is a word of its sentence. */
+const BEFORE_SENTENCE = /^[\s)\].,;]*(?:$|\[|\n|\p{Lu}|\p{N})/u;
+const isSource = (before: string, after: string) =>
+  AFTER_SENTENCE.test(before) &&
+  !ABBREVIATION.test(before) &&
+  (/^[)\].,; \t]*\n/.test(after) || BEFORE_SENTENCE.test(after));
+
+/** A link of a reply; a small mark with the page's title when it is the source of the sentence before it. */
+function LinkInReply({
+  href,
+  source,
+  words,
+  children,
+}: {
+  href: string;
+  source: boolean;
+  words: string;
+  children: ReactNode;
+}) {
+  const title = useContext(ReplySources)?.(href) ?? null;
+  if (title === null || !source)
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+        {children}
+      </a>
+    );
+  let host = href;
+  try {
+    host = new URL(href).hostname.replace(/^www\./, '');
+  } catch {
+    // shown as it is
+  }
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={host}
+      className="mx-0.5 inline-block max-w-48 truncate rounded-full bg-muted px-2 align-[-0.3em] text-xs leading-5 text-muted-foreground no-underline outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <bdi>{title || words || host}</bdi>
+    </a>
+  );
+}
+
 function FileInReply({ name, plain = false, children }: { name: string; plain?: boolean; children: ReactNode }) {
   const draw = useContext(ReplyFiles);
   if (!draw) return <>{children}</>;
@@ -300,9 +355,13 @@ function inline(src: string, streaming: boolean, key = 'i'): ReactNode[] {
         );
         push(
           SAFE_LINK.test(href) ? (
-            <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+            <LinkInReply
+              href={href}
+              source={isSource(src.slice(Math.max(0, i - 600), i), src.slice(close + 1, close + 40))}
+              words={src.slice(i + 1, label).replace(/[`*_]/g, '')}
+            >
               {children}
-            </a>
+            </LinkInReply>
           ) : linked ? (
             <FileInReply name={linked}>
               <span className={LINK_CLASS}>{children}</span>

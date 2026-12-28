@@ -4,12 +4,16 @@
  * from Claude Code in beUI's Tool Approval. The answer goes back to the waiting AI; the run goes on.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { ApprovalCard, type ApprovalCardAnswers } from '@frescokit/ui/agents/approval-card';
 import { ToolApproval, type ToolApprovalStatus } from '@frescokit/ui/agents/tool-approval';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
+import { CHATS, convPath } from './chats';
+import { useForgeSettings } from './forge-settings';
+import { notify } from './notify';
 
 export type Ask = {
   id: string;
@@ -19,6 +23,44 @@ export type Ask = {
   /** The conversation it belongs to (D139): shown there only. */
   conversation?: string | null;
 };
+
+/**
+ * The questions of the chats' AIs (D207), as they come and as they end: a project's come with what drives its browser
+ * (AiPage). Those that wait are given again at each connection (D139).
+ */
+export function useChatAsks(): [Ask[], (id: string) => void] {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const on = useForgeSettings(null).effective.notifications;
+  const say = useRef({ t, on, navigate });
+  useEffect(() => {
+    say.current = { t, on, navigate };
+  });
+  const [asks, setAsks] = useState<Ask[]>([]);
+  useEffect(() => {
+    const events = new EventSource(`/api/projects/${CHATS}/browser/commands`);
+    events.onmessage = (m) => {
+      const e = JSON.parse(m.data) as Ask | { type: 'asks'; asks: Ask[] } | { type: 'settled'; id: string };
+      if (!('type' in e)) {
+        setAsks((all) => [...all.filter((x) => x.id !== e.id), e]);
+        const n = say.current;
+        if (n.on)
+          void notify({
+            title: n.t('forge_notify_ask', { name: e.agent }),
+            body: String(e.args.question ?? '').slice(0, 200),
+            tag: `forge-ask-${e.id}`,
+            open: () => e.conversation && void n.navigate(convPath(CHATS, e.conversation)),
+          });
+      } else if (e.type === 'asks') setAsks(e.asks);
+      else setAsks((all) => all.filter((x) => x.id !== e.id));
+      // its mark in the sidebar
+      void qc.invalidateQueries({ queryKey: ['conversations', CHATS] });
+    };
+    return () => events.close();
+  }, [qc]);
+  return [asks, (id) => setAsks((all) => all.filter((x) => x.id !== id))];
+}
 
 /**
  * Sends the answer; the card goes once it arrived (D139). A question that no longer waits (the AI stopped,

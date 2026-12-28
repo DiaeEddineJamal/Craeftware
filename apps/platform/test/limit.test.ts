@@ -159,6 +159,36 @@ describe('a request that failed (D205)', () => {
     ]);
   });
 
+  it('keeps what an answer rests on, what was refused, and the name it gives; nothing of a slow service (D207)', async () => {
+    const c = await start();
+    const { body } = await c.start('look it up');
+    await open.app.jobs.wait(body.job);
+    const log = open.app.jobs.get(body.job)!.events.flatMap((e) => (e.type === 'line' ? [e.text] : []));
+    expect(log).toContain('retry {"n":1,"of":10,"busy":true}');
+    // over as soon as it writes
+    expect(log.indexOf('retry {}')).toBeGreaterThan(0);
+    const { turns, title } = await c.read();
+    expect(turns[0].said).toEqual(['It breathes. [Lime](https://www.a.org/lime) Also https://d.org/unseen.']);
+    // opened, or found and linked to; not all it found, nor an address it never saw
+    expect(turns[0].sources).toEqual([
+      { url: 'https://c.org/opened' },
+      { title: 'Lime, explained', url: 'https://a.org/lime/?utm_source=x' },
+    ]);
+    expect(turns[0].denied).toEqual([
+      { tool: 'Edit', what: expect.stringContaining('elsewhere/x.txt'), why: 'That folder is not yours.' },
+      { tool: 'Bash', what: 'rm x' },
+    ]);
+    expect(title).toBe('Lime plaster at home');
+    // a name given by the person stays
+    const d = await open.conversation(c.pid);
+    const job = (await d.start('stay a while then look it up')).body.job;
+    await open.api(d.at(), { title: 'Mine' }, 'PATCH');
+    await open.api(d.at('/stop'), {});
+    await open.app.jobs.wait(job);
+    await d.ask('look it up');
+    expect((await d.read()).title).toBe('Mine');
+  });
+
   it('is no failure when Codex gets over a cut', async () => {
     const c = await start();
     expect(await c.ask('the network drops', { cli: 'codex' })).toMatchObject({ type: 'done' });

@@ -45,7 +45,7 @@ export function helpersIn(lines: string[]): Helper[] {
       const h = all.get(id!);
       if (!h) continue;
       if (line!.startsWith('tool {')) h.tools = [...h.tools, JSON.parse(line!.slice(5))];
-      else if (!/^(?:doing \{|todos \[)/.test(line!)) h.steps = [...h.steps, line!];
+      else if (!/^(?:(?:doing|retry) \{|(?:todos|pages|denied) \[)/.test(line!)) h.steps = [...h.steps, line!];
     } catch {
       /* not ours */
     }

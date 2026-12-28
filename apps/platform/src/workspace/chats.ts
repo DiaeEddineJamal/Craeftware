@@ -56,6 +56,6 @@ export const useArtifactFolders = () =>
   useQuery({ queryKey: ['chat-artifacts', 'folders'], queryFn: () => api<ArtifactFolder[]>('/api/chats/folders') });
 
 export type ChatNote = { id: string; topic: string; text: string; at: string; by: 'ai' | 'you' };
-export type ChatMemory = { paused: boolean; sensitive: boolean; notes: ChatNote[] };
+export type ChatMemory = { paused: boolean; sensitive: boolean; notes: ChatNote[]; instructions?: string };
 export const useChatMemory = () =>
   useQuery({ queryKey: ['chat-memory'], queryFn: () => api<ChatMemory>('/api/chats/memory') });

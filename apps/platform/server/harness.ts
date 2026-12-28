@@ -55,7 +55,7 @@ const claudeInstalled = new Map<string, string>();
 export const noteClaudeVersion = (env: NodeJS.ProcessEnv, version: string) =>
   void claudeInstalled.set(claudeJson(env), version);
 /** Whether version `a` is `b` or later. */
-const atLeast = (a: string, b: string) => {
+export const atLeast = (a: string, b: string) => {
   const [x, y] = [a, b].map((v) => v.split('.').map((n) => parseInt(n, 10) || 0));
   for (let i = 0; i < 3; i++) if (x![i] !== y![i]) return (x![i] ?? 0) > (y![i] ?? 0);
   return true;
@@ -351,6 +351,33 @@ export const APPROVED_RULE =
   'The person approved the plan above: carry it out now, all of it, as it is written. If something in it turns out to be wrong or impossible, do the rest and say what you did instead and why.\n\n';
 export const NEXT_RULE =
   'Whenever you changed files, found a problem or laid out ways forward, end your last message with one last line, in exactly this form: "NEXT: <one short question> | <answer> | <answer>". It offers the person the most useful next step you see in this work: something you left out, a limit you just mentioned, the natural continuation, or a choice only they can make. The two answers are what they would most likely tell you, specific to this conversation, in the language they write in, at most five words each, the one you recommend first; the page shows them as buttons, so do not repeat them in the text. Never propose to review, apply, commit, push or merge the changes: the page has its own buttons for that. Leave the line out only when you just answered a question or talked, when you hand over, or when truly nothing useful is left.\n\n';
+/** With each request that may use the web (D207): what stands on a page says which, where it is said. */
+export const WEB_RULE =
+  "- When a sentence rests on a page you found or opened on the web, put a markdown link to that page right after the sentence's full stop: [the page's title](its address). Link only pages you really found or opened in this conversation, with their exact address; when you have none for something, say it without a link. The page shows these links as sources: do not add a list of sources at the end.\n";
+/**
+ * Given once, with the conversation's context and not with the rules (D207): a session that is resumed was told, and
+ * is sent the request alone.
+ */
+export const TITLE_RULE =
+  'This conversation has no name yet. In your first answer only, add one line on its own, before any NEXT or HANDOFF line: "CONVERSATION TITLE: <its subject>", three to six words, in the language the person writes in (English for an English message, even in a French project), no quotes, no final full stop. Name the subject, not the request ("Bakery opening hours", not "Help me write"). The page takes the line out: do not mention it.\n\n';
+const TITLE_MARK = /^[ \t>*_`#-]*CONVERSATION TITLE[*_`]*:[*_` \t]*(.*)$/;
+/** A reply without the name it gives its conversation, and that name when it is one. */
+export function titleIn(text: string): { rest: string; title?: string } {
+  if (!text.includes('CONVERSATION TITLE')) return { rest: text };
+  let title: string | undefined;
+  const rest = text
+    .split(/\r?\n/)
+    .filter((line) => {
+      const m = TITLE_MARK.exec(line);
+      if (!m) return true;
+      const t = m[1]!.replace(/^[\s*_`"“«]+|[\s*_`"”».。]+$/g, '');
+      if (t.length >= 2 && t.length <= 80) title ??= t;
+      return false;
+    })
+    .join('\n')
+    .trim();
+  return { rest, ...(title ? { title } : {}) };
+}
 const NEXT_MARK = /^[ \t>*_`-]*NEXT[*_`]*:[*_` \t]*(.*)$/;
 
 /** A reply without its NEXT line, and the choice in it when it is a whole one. */

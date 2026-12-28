@@ -1,5 +1,5 @@
 /* News of the conversations wherever the person is (D205): how one ended, a question, and what was not seen. */
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from '@frescokit/ui/toast';
@@ -98,4 +98,66 @@ it('forgets what is gone, never what it could not read, and takes nothing old fo
   );
   await waitFor(() => expect(seen()[`${Q}:c2`]).toBe('t9'));
   expect(places().queryByRole('img')).toBeNull();
+});
+
+it('lists what waits for the person, and goes to the next from the keyboard (D207)', async () => {
+  projects.push(project(Q, 'Beta'));
+  const at = (n: number) => ({ updatedAt: `2026-12-28T1${n}:00:00.000Z` });
+  lists = {
+    [P]: [
+      conv({ review: true, ...at(1) }),
+      conv({ id: 'c00000000002', title: 'Old failure', last: { id: 't1', how: 'failed' } }),
+      conv({ id: 'c00000000003', title: 'Away', review: true, archived: '2026-12-01' }),
+      conv({ id: 'c00000000004', title: 'Busy', running: true, review: true }),
+    ],
+    [Q]: [
+      conv({ id: 'c00000000005', title: 'Newer', review: true, ...at(2) }),
+      conv({ id: 'c00000000006', title: 'Checks', pull: { number: 7, state: 'open' }, pullNeeds: 'x' }),
+    ],
+    [CHATS]: [conv({ id: 'c00000000007', title: 'A question', asking: true, running: true })],
+  };
+  const { again, router } = await open('/');
+  await waitFor(() => expect(localStorage.getItem('fk-seen')).toContain('c00000000007'));
+  const row = () => screen.findByRole('button', { name: /^Waiting for you/ });
+  expect((await row()).textContent).toBe('Waiting for you4');
+  fireEvent.click(await row());
+  const names = async () =>
+    within(await screen.findByRole('list', { name: 'Waiting for you' }))
+      .getAllByRole('link')
+      .map((x) => x.textContent);
+  expect(await names()).toEqual([
+    'A questionChat · Needs your answer',
+    'NewerBeta · Changes to review',
+    'HeroAlpha · Changes to review',
+    'ChecksBeta · Pull request 7 needs you',
+  ]);
+  // a failure is new until its conversation is opened
+  await again(
+    () => (lists[P]![1] = conv({ id: 'c00000000002', title: 'Old failure', last: { id: 't2', how: 'cut' } })),
+  );
+  expect((await names())[1]).toBe('Old failureAlpha · Did not finish');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const next = async () => {
+    await act(async () => void fireEvent.keyDown(document.body, { key: '.', ctrlKey: true }));
+    return router.state.location.pathname;
+  };
+  expect(await next()).toBe('/chat/c00000000007');
+  expect(await next()).toBe(`/atelier/${P}/c00000000002`);
+  // opened, it no longer waits: the one after it is next
+  expect(await next()).toBe(`/atelier/${Q}/c00000000005`);
+});
+
+it('finds any conversation from Ctrl+K, by its name or its project’s (D207)', async () => {
+  lists[P] = [conv({ title: 'Horaires d’été' }), conv({ id: 'c00000000002', title: 'مواعيد', archived: 'x' })];
+  await open('/');
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  const box = await screen.findByRole('combobox');
+  expect(screen.queryByRole('option', { name: /Horaires/ })).toBeNull();
+  fireEvent.change(box, { target: { value: 'horaires' } });
+  expect(await screen.findByRole('option', { name: /Horaires d’été/ })).toBeTruthy();
+  fireEvent.change(box, { target: { value: 'مواعيد' } });
+  expect(await screen.findByRole('option', { name: /مواعيد/ })).toBeTruthy();
+  fireEvent.change(box, { target: { value: 'alpha' } });
+  expect(await screen.findByRole('option', { name: /Horaires d’été/ })).toBeTruthy();
 });

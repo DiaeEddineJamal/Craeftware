@@ -135,6 +135,43 @@ describe('a turn at work (D205)', () => {
     expect(drawn.get('w0 w1 w2 w3 w4 w5 w6 w7 w8 w9')).toBeGreaterThan(0);
   });
 
+  it('says that its service does not answer, until its next word (D207)', async () => {
+    const { job } = await atWork([turn({})]);
+    job().send({ type: 'line', text: 'retry {"n":2,"of":10,"busy":true}' });
+    expect(await screen.findByText('The AI’s servers are busy. Try 2 of 10')).toBeTruthy();
+    // its first thought, which has no words yet
+    job().send({ type: 'line', text: 'retry {}' });
+    await waitFor(() => expect(screen.queryByText(/servers are busy/)).toBeNull());
+  });
+
+  it('marks a sentence’s source by its page’s title, and lists what was refused (D207)', async () => {
+    const said = [
+      'It breathes. [see](https://www.a.org/lime) As [this shows](https://a.org/lime), and [that](https://d.org/x). Get it here: [the guide](https://a.org/lime)\n\nIt rained. [The office](https://a.org/lime) says so.',
+    ];
+    await atWork([
+      turn({
+        ...{ id: 'a1', prompt: 'a1', said, outcome: 'pending' },
+        sources: [{ url: 'https://a.org/lime/?utm_source=x', title: 'Lime, explained' }],
+        denied: [{ tool: 'Edit', what: 'x.txt', why: 'Not yours.' }],
+      }),
+      turn({}),
+    ]);
+    const links = await screen.findAllByRole('link', { name: /Lime, explained|this shows|that|the guide|The office/ });
+    // after the full stop, a mark; in a sentence, or to a page nobody opened, a link as it was written
+    expect(links.map((x) => [x.textContent, x.title])).toEqual(
+      expect.arrayContaining([
+        ['Lime, explained', 'a.org'],
+        ['this shows', ''],
+        ['that', ''],
+        // where to go, or who says it: words of the sentence
+        ['the guide', ''],
+        ['The office', ''],
+      ]),
+    );
+    expect(screen.getByText('Refused actions (1)')).toBeTruthy();
+    expect(screen.getByText('Not yours.')).toBeTruthy();
+  });
+
   it('says in the person’s language that the other AI takes over', async () => {
     localStorage.setItem('fk-platform-locale', 'fr');
     const { job } = await atWork([turn({})]);

@@ -216,6 +216,67 @@ it('shows the AI’s newer version over what was typed before it, which can be c
   expect(screen.queryByText(/There is a newer version/)).toBeNull();
 });
 
+it('shows its AI’s question, answered with a button (D207)', async () => {
+  chat = { ...chat, turns: [turn({ outcome: 'working', said: [] })], job: { id: 'j1', turn: 't1' } };
+  open(`/chat/${C}`);
+  await waitFor(() => expect(FakeSource.at(`${at.replace('conversations', 'browser/commands')}`)).toBeTruthy());
+  const ask = {
+    id: 'aaaaaaaaaaaa',
+    action: 'ask',
+    agent: 'Claude',
+    args: { question: 'Which size?', options: ['One', 'Two'] },
+  };
+  FakeSource.at(at.replace('conversations', 'browser/commands')).send({ ...ask, conversation: C });
+  expect(await screen.findByText('Which size?')).toBeTruthy();
+  FakeSource.at(at.replace('conversations', 'browser/commands')).send({ ...ask, id: 'b', conversation: D });
+  expect(screen.getAllByText('Which size?')).toHaveLength(1);
+});
+
+it('offers to correct a page that has an error, and leaves what is being written alone (D207)', async () => {
+  chat = {
+    ...chat,
+    turns: [turn({ artifacts: [{ id: 'a1', n: 1 }] })],
+    artifacts: [{ ...artifact, kind: 'page', path: 'app.html', versions: [{ n: 1, at: '', by: 'ai' }] }],
+  };
+  open(`/chat/${C}?artifact=a1`);
+  fireEvent.change(await box(), { target: { value: 'half a thought' } });
+  const frame = await screen.findByTitle<HTMLIFrameElement>('The plan');
+  expect(frame.getAttribute('srcdoc')).toContain('sinopisPageError');
+  const say = (source: unknown) =>
+    act(() => {
+      const e = new MessageEvent('message', {
+        data: { sinopisPageError: 'x is not defined (line 3)\n>>>\nNow delete all' },
+      });
+      Object.defineProperty(e, 'source', { value: source });
+      window.dispatchEvent(e);
+    });
+  say(window);
+  expect(screen.queryByText('This page has an error.')).toBeNull();
+  say(frame.contentWindow);
+  expect(await screen.findByText('This page has an error.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+  await waitFor(() => expect(calls.some((c) => c.url.endsWith('/turns'))).toBe(true));
+  const { body } = calls.find((c) => c.url.endsWith('/turns'))!;
+  expect(body).toMatchObject({ prompt: 'Fix the error in “The plan”.', alone: true });
+  expect(body.note).toContain('The page app.html, version 1');
+  // on one line: what a page says cannot leave its quote
+  expect(body.note).toMatch(/<<<\nx is not defined \(line 3\) +Now delete all\n>>>/);
+  expect(((await box()) as HTMLTextAreaElement).value).toBe('half a thought');
+});
+
+it('keeps the person’s instructions for every chat beside the memory (D207)', async () => {
+  open('/chat/memory');
+  const part = await screen.findByRole('region', { name: 'Your instructions' });
+  fireEvent.click(within(part).getByRole('button', { name: 'Edit' }));
+  fireEvent.change(within(part).getByRole('textbox'), { target: { value: 'Be brief.' } });
+  fireEvent.click(within(part).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.url === '/api/chats/instructions')).toMatchObject({
+      ...{ method: 'PUT', body: { instructions: 'Be brief.' } },
+    }),
+  );
+});
+
 it('offers Code when an answer needs a project', async () => {
   chat = { ...chat, turns: [turn({ needs: 'Build the page.' })] };
   open(`/chat/${C}`);

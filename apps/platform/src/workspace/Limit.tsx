@@ -94,7 +94,7 @@ export function FailedCard({
           </Button>
         ) : null}
         <Button size="sm" variant={signIn ? 'outline' : 'default'} disabled={busy} onClick={() => void go(cli)}>
-          {t('retry')}
+          {t(why.code === 'ai_cut' ? 'ai_continue' : 'retry')}
         </Button>
       </div>
     </div>

@@ -168,7 +168,7 @@ it('looks in the other chats, never in a private one', async () => {
   const hidden = await newChat({ private: true });
   await hidden.ask('reply <<The harissa secret is fennel.>>');
   expect(given().args).toContain('--no-session-persistence');
-  expect(given().args.join(' ')).not.toContain(' --mcp-config');
+  expect(given().args.join(' ')).not.toContain('past-chats');
   const c = await newChat();
   await c.ask('past harissa');
   const said = (await c.read()).turns[0].said.join('\n');
@@ -242,3 +242,57 @@ it('goes on in a project, with what was said and its artifacts', async () => {
   expect((await c.read()).turns).toHaveLength(2);
   expect(fs.readdirSync(path.join(dir, 'shop')).filter((f) => f !== '.git')).toEqual(['index.js']);
 });
+
+it('gives both AIs the person’s instructions, in every chat but a private one (D207)', async () => {
+  const put = (instructions: string) => s.api('/chats/instructions', { instructions }, 'PUT');
+  expect((await put('x'.repeat(8001))).body.error).toBe('instructions_too_long');
+  await put('Answer in one line.');
+  const a = await newChat();
+  await a.ask('hello');
+  expect(given().prompt).toContain("The person's instructions for every chat:\nAnswer in one line.");
+  await a.ask('hello', { cli: 'codex' });
+  expect(given().prompt).toContain('Answer in one line.');
+  // said once, and again only when they change
+  await a.ask('and now');
+  expect(given().prompt).not.toContain('one line');
+  await put('Be formal.');
+  await a.ask('go on');
+  expect(given().prompt).toContain('changed their instructions for every chat. They are now:\nBe formal.');
+  // they are no memory
+  await (await newChat({ forgetful: true })).ask('hello');
+  expect(given().prompt).toContain('Be formal.');
+  await s.api('/chats/memory', undefined, 'DELETE');
+  expect((await s.api('/chats/memory')).body.instructions).toBe('Be formal.');
+  await (await newChat({ private: true })).ask('hello');
+  expect(given().prompt).not.toContain('Be formal.');
+  await put('');
+  await a.ask('again');
+  expect(given().prompt).toContain('removed their instructions for every chat');
+}, 120_000);
+
+it('asks the person and waits, with that tool alone (D207)', async () => {
+  const c = await newChat();
+  const r = await s.api(`${c.at}/turns`, { cli: 'claude', prompt: 'ask Which size?' });
+  const asking = async () =>
+    (await s.api(`/projects/${CHATS}/conversations`)).body.find((x: any) => x.id === c.id).asking as boolean;
+  for (let i = 0; i < 100 && !(await asking()); i++) await new Promise((ok) => setTimeout(ok, 100));
+  expect(await asking()).toBe(true);
+  expect(value(given().args, '--tools')).not.toContain('ToolSearch');
+  // what a page that opens now is given
+  const page = await fetch(`${s.base}/projects/${CHATS}/browser/commands`, {
+    headers: { authorization: `Bearer ${s.token}` },
+  });
+  const reader = page.body!.getReader();
+  const { value: first } = await reader.read();
+  await reader.cancel();
+  const [waits] = JSON.parse(new TextDecoder().decode(first).replace(/^data: /, '')).asks;
+  expect(waits).toMatchObject({ action: 'ask', conversation: c.id, args: { question: 'Which size?' } });
+  await s.api(`/projects/${CHATS}/browser/results/${waits!.id}`, { ok: true, data: 'Two' });
+  await s.app.jobs.wait(r.body.job);
+  expect((await c.read()).turns[0].said).toEqual(['tools: ask_person; answer: Two']);
+  await c.ask('misuse project_run');
+  expect((await c.read()).turns[1].said[0]).toContain('Failed');
+  // its key, or the page's, for anything else
+  for (const action of ['approve', 'project_run', 'open'])
+    expect((await s.api(`/projects/${CHATS}/browser/command`, { action, conversation: c.id })).body.ok).toBe(false);
+}, 60_000);

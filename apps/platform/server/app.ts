@@ -43,6 +43,7 @@ import {
   type Turn,
   onPull,
   toReview,
+  cutRule,
 } from './conversations.js';
 import {
   asConversation,
@@ -76,6 +77,7 @@ import {
 } from './modules.js';
 import { gitInfo } from './git-info.js';
 import { createInstalls } from './installs.js';
+import { OF_HELPER } from './helpers.js';
 import { createJobs, run, type JobLog, type Log } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan, gitIn } from './commit.js';
 import { createApplied, type Applied } from './applied.js';
@@ -108,6 +110,8 @@ import {
   HANDOFF_RULE,
   APPROVED_RULE,
   NEXT_RULE,
+  TITLE_RULE,
+  titleIn,
   PLAN_RULE,
   handoffsIn,
 } from './harness.js';
@@ -387,10 +391,16 @@ export function createPlatform({
         for (const t of x.turns) {
           if (t.outcome !== 'working') continue;
           t.outcome = 'stopped';
+          // its request was kept from the start: it can go on, when the person says so (D207)
+          if (x.asked?.turn === t.id) {
+            t.why = { code: 'ai_cut' };
+            x.failed = x.asked;
+          }
           t.files = changes.map(({ path: p, kind }) => ({ path: p, kind }));
           if (changes.length || seen?.unread) t.kept = true;
           if (project !== CHATS) for (const note of t.memory ?? []) memory.add(project, note, 'ai');
         }
+        delete x.asked;
       });
     }
   };
@@ -477,7 +487,7 @@ export function createPlatform({
 
   // a chat is no project (D198): of a project's routes, those of its conversations and their files are there
   const OF_CHATS =
-    /^\/(?:conversations(?:\/[0-9a-f]{12}(?:\/(?:turns(?:\/[0-9a-f]{12}\/changes)?|stop|steer|continue|compact|again|outputs\/[\w.-]+))?)?|atelier\/(?:uploads(?:\/[\w.-]+)?|images\/[\w.-]+|pasted\/[\w.-]+)|ai\/skills)$/;
+    /^\/(?:conversations(?:\/[0-9a-f]{12}(?:\/(?:turns(?:\/[0-9a-f]{12}\/changes)?|stop|steer|continue|compact|again|outputs\/[\w.-]+))?)?|atelier\/(?:uploads(?:\/[\w.-]+)?|images\/[\w.-]+|pasted\/[\w.-]+)|ai\/skills|browser\/(?:command|commands|view|results\/[0-9a-f]{12}))$/;
   api.use(`/projects/${CHATS}`, (req, _res, next) => {
     if (!OF_CHATS.test(req.path)) fail404();
     next();
@@ -1646,6 +1656,8 @@ export function createPlatform({
     const gone = new AbortController();
     res.on('close', () => gone.abort());
     const agent = String(req.body?.agent ?? '');
+    // a chat's AI can ask the person, and nothing else (D207)
+    if (pid === CHATS && action !== 'ask') return void res.json({ ok: false, error: 'There is no project here.' });
     // a permission is what the CLI asks and nothing more: how it is shown, and what a yes keeps, is decided here
     const args =
       action === 'approve'
@@ -2019,6 +2031,7 @@ export function createPlatform({
       sessions: _sessions,
       limited,
       failed,
+      asked: _asked,
       pull,
       merge,
       pulling: _pulling,
@@ -2240,7 +2253,12 @@ export function createPlatform({
     res.json({ ok: true });
   });
 
-  api.get('/chats/memory', (_req, res) => void res.json(chats.memory.read()));
+  api.get('/chats/memory', (_req, res) => {
+    res.json({ ...chats.memory.read(), instructions: chats.instructions.read() });
+  });
+  api.put('/chats/instructions', (req, res) => {
+    res.json({ instructions: chats.instructions.set(req.body?.instructions) });
+  });
   api.patch('/chats/memory', (req, res) => void res.json(chats.memory.set(req.body ?? {})));
   api.delete('/chats/memory', (_req, res) => void res.json(chats.memory.reset()));
   api.post('/chats/memory', (req, res) => {
@@ -2422,7 +2440,7 @@ export function createPlatform({
       : conversations.get(pid, cid);
     if (b.archived === true) c = await letCopyGo(pid, cid);
     if (b.title !== undefined || !placing) c = conversations.rename(pid, cid, String(b.title));
-    res.json(c);
+    res.json(conversationOut(pid, c));
   });
   // the project's folders of conversations (D132), kept beside them in the platform's home
   api.get('/projects/:id/folders', (req, res) => {
@@ -2603,7 +2621,16 @@ export function createPlatform({
   /** Conversations on a pull request whose changes are on their way to it (D185). */
   const sending = new Set<string>();
   /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
-  const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false, unattended = false) => {
+  const startTurn = async (
+    pid: string,
+    cid: string,
+    body: any,
+    port: number,
+    alone = false,
+    unattended = false,
+    /** Said before the request, when it goes on from where it was cut (D207). */
+    resuming = '',
+  ) => {
     const chat = pid === CHATS;
     // its own folder, with its artifacts (D198); it may do there what its closed tools can, and nothing asks for more
     const root = chat ? chats.rootOf(cid) : projectRoot(pid);
@@ -2738,7 +2765,7 @@ export function createPlatform({
       {
         cli: first,
         prompt,
-        note: (approving ? APPROVED_RULE : '') + changed + merging + preface,
+        note: (approving ? APPROVED_RULE : '') + resuming + changed + merging + preface,
         merge: clashes,
         ...attachmentsOf(pid, body),
       },
@@ -2817,8 +2844,17 @@ export function createPlatform({
     /** Why it failed, for the page; none when the person stopped it, or on a limit, which has its own card. */
     const whyOf = (e: unknown): Turn['why'] => {
       if (!(e instanceof AiError)) return { code: 'ai_failed' };
+      // the platform is closing, and the person stopped nothing (D207)
+      if (e.code === 'ai_stopped' && ai.isClosing() && !live.halt.signal.aborted) return { code: 'ai_cut' };
       if (e.code === 'ai_stopped' || e.code === 'ai_limit') return undefined;
       return { code: e.code, ...(typeof e.details.said === 'string' ? { said: e.details.said } : {}) };
+    };
+    /** Named by its AI after its subject, unless the person named it meanwhile (D207). A helper's words name nothing. */
+    const named = (c: Conversation, lines: string[]) => {
+      const title = lines.flatMap((l) => (OF_HELPER.test(l) ? [] : [titleIn(l).title])).find(Boolean);
+      if (!c.auto || !title || c.private) return;
+      c.title = title;
+      delete c.auto;
     };
     const work = async (log: JobLog) => {
       let runFrom = before.run;
@@ -2831,6 +2867,8 @@ export function createPlatform({
         if (n > 0 && !step.mine && ++handed > 4) continue;
         const turn = n === 0 ? firstTurn : begin(step);
         Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
+        // from its start: if FrescoKit dies, this is all that says what was asked (D207)
+        note((c) => void (c.asked = keptOf(step, n, turn.id)));
         if (n > 0) {
           // said by the page, in its language
           if (!step.mine) log(`handover ${step.cli}`);
@@ -2841,6 +2879,7 @@ export function createPlatform({
               const t = c.turns.find((x) => x.id === turn.id);
               if (t) Object.assign(t, { outcome: 'failed', why: whyOf(e) });
               c.failed = keptOf(step, n, turn.id);
+              delete c.asked;
             });
             gone(runFrom);
             throw e;
@@ -2852,18 +2891,20 @@ export function createPlatform({
         const everyone = step.cli === 'claude' && !onPull(now) ? toldToClaude(root) : '';
         // a chat has its own memory, off in a private one and where the person said so (D198)
         const remembers = chat && !now.private && !now.forgetful;
+        // the person's instructions go to every chat but a private one: they are no memory (D207)
+        const has = { on: !!remembers, own: !now.private };
         const notes = chat
           ? {
-              all: chats.memory.contextFor(remembers),
-              since: (k: KnownMemory) => chats.memory.newsFor(remembers, k),
-              known: chats.memory.known(remembers),
+              all: chats.memory.contextFor(has),
+              since: (k: KnownMemory) => chats.memory.newsFor(has, k),
+              known: chats.memory.known(has),
             }
           : {
               all: memory.contextFor(pid, everyone),
               since: (k: KnownMemory) => memory.newsFor(pid, k, everyone),
               known: memory.known(pid, everyone),
             };
-        const context = notes.all + contextOf(now);
+        const context = notes.all + contextOf(now) + (now.auto && !now.private ? TITLE_RULE : '');
         const prior = now.sessions?.[step.cli];
         // compacted by its CLI: the person's instructions and the memory go again, like the rules
         const news = prior ? (prior.rules ? notes.since(prior) : notes.all) + newsFor(now.turns, prior.told) : '';
@@ -2899,6 +2940,8 @@ export function createPlatform({
         const pass = chat
           ? passFor('/chats/past', { from: cid })
           : passFor(`/projects/${pid}/browser/command`, { conversation: cid, agent: step.cli });
+        // a key opens one address: a chat has two (D207)
+        const asks = chat ? passFor(`/projects/${pid}/browser/command`, { conversation: cid, agent: step.cli }) : pass;
         try {
           // Codex opens no file in a chat: their text goes in the message
           const texts = chat ? chats.inline(cid, step.cli, [...(step.files ?? []), ...shared]) : '';
@@ -2910,6 +2953,7 @@ export function createPlatform({
                     rules: chats.rules(step.cli, { memory: remembers, past: remembers }),
                     private: now.private === true,
                     ...(remembers ? { past: { url: `http://127.0.0.1:${port}`, token: pass, conversation: cid } } : {}),
+                    ask: { url: `http://127.0.0.1:${port}`, token: asks, projectId: pid, conversation: cid },
                   },
                 }
               : {}),
@@ -2994,7 +3038,7 @@ export function createPlatform({
               if (t) Object.assign(t, { artifacts, ...(forgot.length ? { forgot } : {}) });
               const own = c.sessions?.[step.cli];
               // it knows what it just saved
-              if (own) own.notes = chats.memory.known(remembers).notes;
+              if (own) own.notes = chats.memory.known(has).notes;
             });
           }
           record((c) => {
@@ -3017,6 +3061,8 @@ export function createPlatform({
             // for every project, it only proposes (D197)
             for (const text of split.proposed ?? []) memory.propose(text, { project: pid, conversation: cid });
             c.run = r.run;
+            delete c.asked;
+            named(c, lines);
           });
           // the clashes it was given, or goes on with in the same copy (D183)
           const had = conversations.get(pid, cid);
@@ -3065,6 +3111,8 @@ export function createPlatform({
           const why = whyOf(e);
           record((c) => {
             const t = c.turns.find((x) => x.id === turn.id);
+            delete c.asked;
+            named(c, lines);
             if (limit)
               // the step it stopped at, to go on when the person says so (D154)
               c.limited = {
@@ -3102,6 +3150,7 @@ export function createPlatform({
           throw e;
         } finally {
           passes.delete(pass);
+          passes.delete(asks);
         }
       }
       running.delete(`${pid}:${cid}`);
@@ -3138,8 +3187,9 @@ export function createPlatform({
     const cid = req.params.cid!;
     projectRoot(pid);
     idle(pid, cid);
-    const { limited, failed } = conversations.get(pid, cid);
+    const { limited, failed, turns } = conversations.get(pid, cid);
     const kept = limited ?? failed;
+    const cut = !limited && turns.find((t) => t.id === kept?.turn && t.why?.code === 'ai_cut');
     if (!kept) throw new PlatformError(409, 'limit_gone');
     if (req.body?.wait === true) {
       if (!limited?.resetsAt || limited.resetsAt <= Date.now()) throw new PlatformError(409, 'limit_passed');
@@ -3155,7 +3205,15 @@ export function createPlatform({
     const body = req.body?.choice && !limited ? { ...kept.body, model, effort, speed, ultracode } : kept.body;
     await wrote(pid, cid);
     res.json(
-      await startTurn(pid, cid, other ? bodyFor(kept.body, cli) : body, req.socket.localPort!, other || kept.alone),
+      await startTurn(
+        pid,
+        cid,
+        other ? bodyFor(kept.body, cli) : body,
+        req.socket.localPort!,
+        other || kept.alone,
+        false,
+        cut ? cutRule(cut) : '',
+      ),
     );
   });
   /** The wait called off; the request stays, to go on or not. */

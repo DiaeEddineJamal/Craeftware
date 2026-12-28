@@ -15,6 +15,13 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Past chats:** ask about something said in another chat, and the AI looks for it.
 - **Continue in Code:** take a chat to a project, with what was said and the very files it made.
 - **Try again:** a request that failed says why (no internet, the AI's service overloaded, signed out, conversation too long) and starts again in one click, with the same AI or the other.
+- **Waiting for you:** one list, over all your projects and chats, of questions, changes to review and work that did not finish. Ctrl+. goes to the next one, and Ctrl+K finds any conversation by its name.
+- **Continue** in one click when FrescoKit closed, was updated or stopped in the middle of the AI's work.
+- **Your own instructions for every chat,** in Chat's Memory page.
+- **Questions with buttons in Chat,** as in Code.
+- **Sources beside the sentences** that rest on a web page, with the page's title.
+- **"This page has an error: Fix"** on a page the AI made that breaks.
+- **Warnings before trouble:** Claude's sign-in about to end, a usage limit nearly reached, Claude's servers busy, or a Claude Code too old for Auto. What Claude was refused is listed under its answer.
 - **What is new is marked:** a conversation that ended since you opened it, one that did not finish, and a dot on Chat or Code when something waits there.
 - **Files the AI deletes or renames** can go from your project too. Each deletion waits for your tick in the review, and Undo apply brings the file back.
 - **Copy your own messages,** as you copy the answers.
@@ -28,6 +35,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **The sidebar disappears completely** when you close it. Touch the left edge of the window to see it over the page.
 - **The AI's changes are reviewed beside the conversation,** which stays in view.
 - **You hear of every conversation wherever you are,** in Studio, Chat or Code: a question, an answer, or a failure, which is no longer announced as done.
+- **Conversations are named after their subject,** not their first words. A name you give stays.
 - **Up to 100 files in a message.** What could not be attached is named, and a message sent before its files are ready waits for them.
 - **Apply asks first when something is not ticked,** as it is then discarded.
 - **Compact, and the first start of the AI's version, can be stopped.**

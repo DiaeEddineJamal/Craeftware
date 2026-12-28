@@ -5950,6 +5950,122 @@ export const messages = {
   },
   art_kept_copy: { fr: 'Copier mon texte', en: 'Copy my text', ar: 'نسخ نصّي' },
   art_kept_drop: { fr: 'L’abandonner', en: 'Discard it', ar: 'التخلّي عنه' },
+  // continue after a cut, what waits, warnings, and Chat's own instructions (D207)
+  error_ai_cut: {
+    fr: 'FrescoKit s’est fermé pendant ce travail. Ce qui était fait est gardé.',
+    en: 'FrescoKit closed during this work. What was done is kept.',
+    ar: 'أُغلق FrescoKit أثناء هذا العمل. ما أُنجز محفوظ.',
+  },
+  ai_continue: {
+    fr: 'Continuer',
+    en: 'Continue',
+    ar: 'متابعة',
+  },
+  atelier_conv_cut: {
+    fr: '« {title} » a été coupée.',
+    en: '“{title}” was cut short.',
+    ar: 'انقطعت «{title}».',
+  },
+  waiting_title: {
+    fr: 'En attente de vous',
+    en: 'Waiting for you',
+    ar: 'بانتظارك',
+  },
+  waiting_pull: {
+    fr: 'Pull request {n} : à vous de voir',
+    en: 'Pull request {n} needs you',
+    ar: 'طلب السحب {n} يحتاج إليك',
+  },
+  waiting_none: {
+    fr: 'Rien d’autre ne vous attend.',
+    en: 'Nothing else is waiting for you.',
+    ar: 'لا شيء آخر بانتظارك.',
+  },
+  palette_conversations: {
+    fr: 'Conversations',
+    en: 'Conversations',
+    ar: 'المحادثات',
+  },
+  sk_next_waiting: {
+    fr: 'Aller à la prochaine conversation qui vous attend',
+    en: 'Go to the next conversation waiting for you',
+    ar: 'الانتقال إلى المحادثة التالية التي بانتظارك',
+  },
+  warn_sign_in: {
+    fr: 'La connexion de {cli} se termine {when}.',
+    en: '{cli}’s sign-in ends {when}.',
+    ar: 'ينتهي تسجيل دخول {cli}: {when}.',
+  },
+  warn_limit: {
+    fr: '{cli} : {share} de la limite utilisés. Elle repart {when}.',
+    en: '{cli}: {share} of the limit used. Resets {when}.',
+    ar: '{cli}: استُخدم {share} من الحد. يُعاد {when}.',
+  },
+  warn_limit_only: {
+    fr: '{cli} : {share} de la limite utilisés.',
+    en: '{cli}: {share} of the limit used.',
+    ar: '{cli}: استُخدم {share} من الحد.',
+  },
+  warn_auto: {
+    fr: 'À partir du 16 février 2027, Automatique demande un Claude Code plus récent.',
+    en: 'From 16 February 2027, Auto needs a newer Claude Code.',
+    ar: 'ابتداءً من 16 فبراير 2027، يتطلب الوضع التلقائي إصدارًا أحدث من Claude Code.',
+  },
+  warn_update: {
+    fr: 'Mettre à jour',
+    en: 'Update it',
+    ar: 'تحديثه',
+  },
+  warn_updating: {
+    fr: 'Mise à jour…',
+    en: 'Updating…',
+    ar: 'جارٍ التحديث…',
+  },
+  warn_busy: {
+    fr: 'Les serveurs de l’IA sont chargés. Nouvel essai {n} sur {of}',
+    en: 'The AI’s servers are busy. Try {n} of {of}',
+    ar: 'خوادم الذكاء الاصطناعي مزدحمة. المحاولة {n} من {of}',
+  },
+  warn_no_answer: {
+    fr: 'Pas de réponse du service. Nouvel essai {n} sur {of}',
+    en: 'No answer from its service. Try {n} of {of}',
+    ar: 'لا رد من الخدمة. المحاولة {n} من {of}',
+  },
+  denied_title: {
+    fr: 'Actions refusées ({n})',
+    en: 'Refused actions ({n})',
+    ar: 'إجراءات مرفوضة ({n})',
+  },
+  chat_ins: {
+    fr: 'Vos instructions',
+    en: 'Your instructions',
+    ar: 'تعليماتك',
+  },
+  chat_ins_lead: {
+    fr: 'Données aux deux IA dans chaque chat, sauf les chats privés.',
+    en: 'Given to both AIs in every chat, except private ones.',
+    ar: 'تُعطى للذكاءين في كل محادثة، ما عدا المحادثات الخاصة.',
+  },
+  chat_ins_placeholder: {
+    fr: 'Ex. : réponds court, vouvoie mes clients.',
+    en: 'E.g. keep answers short, be formal with my clients.',
+    ar: 'مثال: أجب باختصار، وخاطب عملائي بصيغة رسمية.',
+  },
+  art_broken: {
+    fr: 'Cette page a une erreur.',
+    en: 'This page has an error.',
+    ar: 'في هذه الصفحة خطأ.',
+  },
+  art_fix: {
+    fr: 'Corriger',
+    en: 'Fix',
+    ar: 'إصلاح',
+  },
+  art_fix_ask: {
+    fr: 'Corrige l’erreur de « {title} ».',
+    en: 'Fix the error in “{title}”.',
+    ar: 'صحّح الخطأ في «{title}».',
+  },
 } satisfies Catalogue;
 
 export type MessageKey = keyof typeof messages;

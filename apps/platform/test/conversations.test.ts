@@ -280,3 +280,31 @@ describe('folders and pins (D132)', () => {
     }
   });
 });
+
+it('says when a pull request that is no longer watched needs the person (D207)', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-needs-'));
+  const all = createConversations(home);
+  const { id } = all.create('p', 'x');
+  const needs = (did: string, why?: string, state = 'open') => {
+    all.amend('p', id, (c) =>
+      Object.assign(c, {
+        ...{ pull: { number: 3, state } },
+        watch: { number: 3, log: [{ at: '2026-12-28T10:00:00.000Z', did, why }] },
+      }),
+    );
+    return all.list('p')[0]!.pullNeeds;
+  };
+  expect(needs('off', 'tries')).toBe('2026-12-28T10:00:00.000Z');
+  expect(needs('off', 'wrote')).toBeUndefined();
+  expect(needs('sent')).toBeUndefined();
+  expect(needs('off', 'tries', 'merged')).toBeUndefined();
+  needs('off', 'tries');
+  // watched again
+  all.amend('p', id, (c) => void Object.assign(c.watch!, { land: { by: 'you' } }));
+  expect(all.list('p')[0]!.pullNeeds).toBeUndefined();
+  needs('off', 'tries');
+  // looked at since, in the conversation
+  all.begin('p', id, { cli: 'claude', prompt: 'fix it', web: false });
+  expect(all.list('p')[0]!.pullNeeds).toBeUndefined();
+  fs.rmSync(home, { recursive: true, force: true });
+});

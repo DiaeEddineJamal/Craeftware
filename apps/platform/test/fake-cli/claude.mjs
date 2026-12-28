@@ -152,7 +152,7 @@ if (args[0] === 'update') {
       const config = args.includes('--mcp-config')
         ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1]))
         : {};
-      const { written, said, failed } = await chat(prompt, args, process.cwd(), config.mcpServers?.['past-chats']);
+      const { written, said, failed } = await chat(prompt, args, process.cwd(), config.mcpServers);
       for (const file_path of written)
         say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path } }] } });
       for (const text of said) await write(text);
@@ -160,6 +160,43 @@ if (args[0] === 'update') {
       say({ type: 'result', subtype: failed ? 'error' : 'success', is_error: !!failed, result: 'Done.', usage });
       if (failed) process.exit(1);
       return;
+    }
+    // looks something up, its service slow to answer, and is refused an edit (D207)
+    if (request.includes('look it up')) {
+      say({
+        type: 'system',
+        subtype: 'api_retry',
+        attempt: 1,
+        max_retries: 10,
+        error_status: 529,
+        error: 'overloaded',
+      });
+      const use = (id, name, input) =>
+        say({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+      const result = (tool_use_id, content, is_error) =>
+        say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id, content, is_error }] } });
+      use('w1', 'WebSearch', { query: 'lime plaster' });
+      const links = [
+        { title: 'Lime, explained', url: 'https://a.org/lime/?utm_source=x' },
+        { title: 'Never linked', url: 'https://b.org/o' },
+      ];
+      result(
+        'w1',
+        `Web search results for query: "lime plaster"\n\nLinks: ${JSON.stringify(links)}\n\nREMINDER: cite them.`,
+      );
+      use('f1', 'WebFetch', { url: 'https://c.org/opened' });
+      use('f2', 'WebFetch', { url: 'https://c.org/blocked' });
+      result('f2', 'Request failed with status code 403', true);
+      use('e1', 'Edit', { file_path: 'C:/elsewhere/x.txt' });
+      result('e1', 'That folder is not yours.', true);
+      const text =
+        '**CONVERSATION TITLE:** Lime plaster at home\n\nIt breathes. [Lime](https://www.a.org/lime) Also https://d.org/unseen.';
+      await write(text);
+      const denials = [
+        { tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: 'C:/elsewhere/x.txt' } },
+        { tool_name: 'Bash', tool_use_id: 'b9', tool_input: { command: 'rm x' } },
+      ];
+      return say({ type: 'result', subtype: 'success', is_error: false, result: text, permission_denials: denials });
     }
     // an error of its own, in its own words (D205)
     if (request.includes('stay a while')) await new Promise((r) => setTimeout(r, 60_000));

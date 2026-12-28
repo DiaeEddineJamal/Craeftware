@@ -4,7 +4,7 @@
  * or sees a key). A run works in a throwaway copy of the project; its changes come back with their
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
-import { type Choice, claudeHome, codexImagesDir, noteClaudeVersion } from './harness.js';
+import { atLeast, type Choice, claudeHome, codexImagesDir, noteClaudeVersion, WEB_RULE } from './harness.js';
 import { aiEnvironment } from './forge-env.js';
 import { type ForgeGlobal, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
 import { hash, MEMORY_RULE } from './memory.js';
@@ -31,7 +31,17 @@ import { dropSaved, keepLast, readSaved, replaceFile } from './replace.js';
 
 export const CLIS = ['claude', 'codex'] as const;
 export type CliName = (typeof CLIS)[number];
-export type CliInfo = { name: CliName; label: string; version: string; signedIn: boolean; method: string | null };
+export type CliInfo = {
+  name: CliName;
+  label: string;
+  version: string;
+  signedIn: boolean;
+  method: string | null;
+  /** When its sign-in ends (D207), when it says so. */
+  expiresAt?: string;
+  /** Too old for Auto from 16 February 2027 (Anthropic's changelog): before 2.1.345. */
+  oldForAuto?: true;
+};
 
 export type Change = {
   /** The file did not exist when the copy was made: Apply adds it (D129). */
@@ -204,6 +214,8 @@ export type ChatRun = {
   private: boolean;
   /** The way to the person's other chats, when it may look there. */
   past?: { url: string; token: string; conversation: string };
+  /** The way to ask the person, with buttons, and wait (D207): the browser's server, with that tool alone. */
+  ask?: { url: string; token: string; projectId: string; conversation: string };
 };
 
 /**
@@ -324,6 +336,8 @@ const anchored = (p: string) => `/${p.replace(/[\\*?[\]]/g, '\\$&').replace(/ $/
 function browserConnector(
   b: { url: string; token: string; projectId: string; conversation?: string },
   cli: CliName,
+  /** Its question tool alone, for a chat. */
+  only?: 'ask',
 ): Connector {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const script = ['browser-mcp.js', 'browser-mcp.ts'].map((f) => path.join(here, f)).find((f) => fs.existsSync(f))!;
@@ -338,6 +352,7 @@ function browserConnector(
       FK_PROJECT: b.projectId,
       FK_AGENT: cli,
       ...(b.conversation ? { FK_CONVERSATION: b.conversation } : {}),
+      ...(only ? { FK_TOOLS: only } : {}),
     },
     enabled: true,
     // a little over the time the person has to answer
@@ -783,7 +798,7 @@ export function createAi(
     if (name === 'claude') {
       noteClaudeVersion(envNow(), version);
       const s = await quick(exec, ['auth', 'status', '--json']);
-      let status: { loggedIn?: boolean; authMethod?: string } = {};
+      let status: { loggedIn?: boolean; authMethod?: string; loginExpiresAt?: unknown } = {};
       try {
         status = JSON.parse(s.out);
       } catch {
@@ -795,6 +810,8 @@ export function createAi(
         version,
         signedIn: status.loggedIn === true,
         method: status.authMethod ?? null,
+        ...(Date.parse(String(status.loginExpiresAt)) ? { expiresAt: String(status.loginExpiresAt) } : {}),
+        ...(atLeast(version, '2.1.345') ? {} : { oldForAuto: true as const }),
       };
     }
     const s = await quick(exec, ['login', 'status']);
@@ -1367,9 +1384,30 @@ export function createAi(
     return copy;
   }
 
+  /** The pages of a web search's result, as Claude Code writes them: "Links: [{title, url}, …]". */
+  const foundIn = (text: string): { url: string; title: string }[] => {
+    try {
+      const list = JSON.parse(/^Links: (\[.*\])\s*$/m.exec(text)?.[1] ?? '[]') as { url?: unknown; title?: unknown }[];
+      return list
+        .filter((x) => /^https?:/.test(String(x.url)))
+        .slice(0, 30)
+        .map((x) => ({ url: String(x.url), title: oneLine(x.title ?? '') }));
+    } catch {
+      return [];
+    }
+  };
+  /** Of what Claude Code tries again for, what the person can only wait for; null: no answer at all. */
+  const RETRIED = ['overloaded', 'server_error', 'rate_limit', null];
   /** What the CLI says it's doing, as short lines for the activity log. */
   // Claude Code's commands wait here for their results, by tool call id
   const bash = new Map<string, string>();
+  /** Its web searches, whose results name the pages found (D207). */
+  const searches = new Set<string>();
+  /** The pages it opens: one that did not open is no source. */
+  const fetches = new Map<string, string>();
+  /** What failed, by tool call: a refusal is counted at the end, and only there says that it is one. */
+  const errors = new Map<string, string>();
+  const refused = new Set<string>();
   const oneLine = (s: unknown) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
   /** What it is at now, for the page only: a command's own line comes with its result (D187). */
   const doing = (command: string) => `doing ${JSON.stringify({ command: oneLine(command) })}`;
@@ -1403,6 +1441,8 @@ export function createAi(
     if (e.type === 'assistant' && Array.isArray(e.message?.content))
       for (const c of e.message.content) {
         if (c.type === 'text' && c.text?.trim()) out.push(whole(c.text.trim()));
+        if (c.type === 'tool_use' && c.name === 'WebSearch' && c.id) searches.add(c.id);
+        if (c.type === 'tool_use' && c.name === 'WebFetch' && c.id) fetches.set(c.id, String(c.input?.url ?? ''));
         // a command shows once, with its output, when its result comes back
         if (c.type === 'tool_use' && c.name === 'Bash') {
           if (c.input?.command) {
@@ -1440,14 +1480,42 @@ export function createAi(
     // a command's result comes back in the next "user" message
     if (e.type === 'user' && Array.isArray(e.message?.content))
       for (const c of e.message.content) {
-        const command = c.type === 'tool_result' ? bash.get(c.tool_use_id) : undefined;
-        if (!command) continue;
-        bash.delete(c.tool_use_id);
+        if (c.type !== 'tool_result') continue;
         const text = Array.isArray(c.content)
           ? c.content.map((x: any) => x.text ?? '').join('\n')
           : String(c.content ?? '');
+        if (c.is_error) {
+          errors.set(c.tool_use_id, oneLine(text));
+          if (errors.size > 200) errors.delete(errors.keys().next().value!);
+        }
+        const url = fetches.get(c.tool_use_id);
+        if (fetches.delete(c.tool_use_id) && url && c.is_error)
+          out.push(`pages ${JSON.stringify([{ url, gone: true }])}`);
+        if (searches.delete(c.tool_use_id)) {
+          const found = foundIn(text);
+          if (found.length) out.push(`pages ${JSON.stringify(found)}`);
+        }
+        const command = bash.get(c.tool_use_id);
+        if (!command) continue;
+        bash.delete(c.tool_use_id);
         out.push(tool(command, text, c.is_error ? 1 : 0, keep));
       }
+    // its service does not answer, and it tries again (D207): said meanwhile, and nothing of it is kept
+    if (e.type === 'system' && e.subtype === 'api_retry' && RETRIED.includes(e.error ?? null))
+      out.push(`retry ${JSON.stringify({ n: e.attempt, of: e.max_retries, busy: !!e.error })}`);
+    if (e.type === 'result' && Array.isArray(e.permission_denials)) {
+      const denied = e.permission_denials.flatMap((d: any) => {
+        if (refused.has(d.tool_use_id)) return [];
+        refused.add(d.tool_use_id);
+        const why = errors.get(d.tool_use_id);
+        // the person's own no, or the platform's when nobody is there, is no news
+        if (why && /^(The person did not allow it|Nobody is there)/.test(why)) return [];
+        const i = d.tool_input ?? {};
+        const what = oneLine(i.command ?? (rel(i.file_path) || (i.url ?? i.query ?? i.pattern ?? '')));
+        return [{ tool: String(d.tool_name ?? ''), what, ...(why ? { why } : {}) }];
+      });
+      if (denied.length) out.push(`denied ${JSON.stringify(denied.slice(0, 10))}`);
+    }
     if (e.type === 'result' && e.is_error) throw failureIn(e.result ?? e.errors?.join?.(' '));
     // what the turn used (D115): Claude Code's result, then Codex's turn below
     if (e.type === 'result' && e.usage)
@@ -1807,7 +1875,7 @@ export function createAi(
     const prefix = (name: string) => `mcp__claude_ai_${name.replace(/[^A-Za-z0-9]+/g, '_')}`;
     const useAccount = account.use.length > 0;
     const servers = mcp.claude?.allowed ?? [];
-    const onDemand = useAccount || servers.some((n) => n !== 'mcp__past-chats');
+    const onDemand = useAccount || servers.some((n) => !['mcp__past-chats', 'mcp__atelier-browser'].includes(n));
     const webTools = web ? ['WebSearch', 'WebFetch'] : [];
     const allowed = [...webTools, ...servers, ...account.use.map(prefix)];
     const off = (names: string[]) => names.flatMap((n) => ['-c', `features.${n}=false`]);
@@ -2148,7 +2216,7 @@ export function createAi(
               .split(/\r?\n/)
               .flatMap((l) => {
                 try {
-                  return activity(l, dir).filter((x) => !/^(usage \{|context \d+$)/.test(x));
+                  return activity(l, dir).filter((x) => !/^((usage|retry) \{|(denied|pages) \[|context \d+$)/.test(x));
                 } catch (e) {
                   failure = e;
                   return [];
@@ -2295,7 +2363,8 @@ export function createAi(
               try {
                 for (const x of activity(l, run.copy)) {
                   // its words are the answer, the last of them; the rest shows that it works
-                  if (/^(context \d+$|usage \{|doing \{|tool \{|todos \[)/.test(x) || TOOL.test(x)) log(x);
+                  if (/^(context \d+$|(usage|doing|tool|retry) \{|(todos|pages|denied) \[)/.test(x) || TOOL.test(x))
+                    log(x);
                   else said = x;
                 }
               } catch (e) {
@@ -2648,6 +2717,7 @@ export function createAi(
           ...(opts.connectors ?? []),
           ...(opts.browser ? [browserConnector(opts.browser, cli)] : []),
           ...(opts.chat?.past ? [pastConnector(opts.chat.past)] : []),
+          ...(opts.chat?.ask ? [browserConnector(opts.chat.ask, cli, 'ask')] : []),
         ];
         mcp = cli === 'claude' ? { claude: claudeMcp(conns) } : { codex: codexMcp(conns) };
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
@@ -2661,6 +2731,7 @@ export function createAi(
           (cli === 'codex' && commands && opts.browser && opts.permission !== 'full' && opts.permission !== 'read'
             ? SANDBOX_RULE(opts.permission === 'auto')
             : '') +
+          (opts.web ? WEB_RULE : '') +
           (opts.rules ?? '');
         // Claude Code finds a session by its folder, so one from another folder starts afresh (D141)
         const same = (x: string) => path.resolve(x).toLowerCase() === path.resolve(run.copy).toLowerCase();
@@ -2735,7 +2806,13 @@ export function createAi(
                 ...opts.vars,
                 ...mcp.codex?.env,
                 // its to-do list as one tool, which the page shows: by default it now has four others (2.1.233)
-                ...(cli === 'claude' ? { CLAUDE_CODE_ENABLE_TASKS: '0' } : {}),
+                ...(cli === 'claude'
+                  ? {
+                      CLAUDE_CODE_ENABLE_TASKS: '0',
+                      // an answer that ended well is no failure because Auto could not look at one action (D207)
+                      CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR: '1',
+                    }
+                  : {}),
               },
             );
             run.child = child;
@@ -2787,8 +2864,14 @@ export function createAi(
               if (words.length > sent) opts.live?.(words.slice(sent), sent);
               sent = words.length;
             };
+            /** It said that its service does not answer; its next word, or thought, says that it does (D207). */
+            let trying = false;
             const writing = (l: string) => {
               if (!l.startsWith('{') || !l.includes('"type":"stream_event"')) return false;
+              if (trying) {
+                trying = false;
+                log('retry {}');
+              }
               const { event: e, parent_tool_use_id: helper } = JSON.parse(l);
               if (helper) return true;
               if (e.type === 'content_block_start' && e.content_block?.type === 'text') [words, sent] = ['', 0];
@@ -2809,7 +2892,12 @@ export function createAi(
             };
             const tell = (l: string) => {
               // a helper at work beside the AI ends none of its words
+              // nor does its service trying again, which is nothing it did
               if (OF_HELPER.test(l)) return log(l);
+              if (l.startsWith('retry {')) {
+                trying = true;
+                return log(l);
+              }
               if (words && !/^context \d+$/.test(l)) written();
               if (l.startsWith('usage {')) return log(`usage ${JSON.stringify(ofThisTurn(l))}`);
               worked = true;
@@ -3716,6 +3804,8 @@ export function createAi(
     folders: { worktrees: worktreeRoot, undo: undoRoot },
 
     /** Stops the CLIs at work: the platform is closing (D138). Their runs come back as stopped. */
+    /** Whether the platform is stopping: a run that ends now was cut, not stopped by the person (D207). */
+    isClosing: () => closing,
     closeAll() {
       closing = true;
       for (const child of audits) kill(child);
