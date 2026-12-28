@@ -80,6 +80,22 @@ export function updateDraft(key: string, change: (d: Draft) => Partial<Draft>) {
   listeners.forEach((l) => l());
 }
 
+/** The files the drafts of this browser hold, which only it knows of (D205). */
+export function draftUploads(): string[] {
+  const keys = new Set(unstored.keys());
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(PREFIX)) keys.add(k.slice(PREFIX.length));
+  }
+  return [...keys].flatMap((k) => readDraft(k).items.map((a) => a.upload));
+}
+
+/**
+ * Messages that wait for the AI's current step to end (Codex), by draft: put back in the box if they never run (D140),
+ * also when the conversation was left meanwhile (D205). `turn`: the step they wait for.
+ */
+export const waitingFor = new Map<string, { text: string; items: Attachment[]; turn?: string }[]>();
+
 /** Text put back in the box, above what was written there since. */
 export const putBack = (key: string, text: string, items: Attachment[] = []) =>
   updateDraft(key, (d) => ({

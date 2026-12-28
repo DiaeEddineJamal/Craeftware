@@ -26,7 +26,8 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { Spinner } from '@frescokit/ui/loader';
 import { ReplyMarkdown } from '@frescokit/ui/agents/reply-markdown';
 import { Button, buttonClass } from '@frescokit/ui/button';
@@ -39,7 +40,7 @@ import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton } from '@/Skeletons';
-import { useArtifacts, type Artifact, type ArtifactKind, type Format } from './chats';
+import { CHATS, convPath, useArtifacts, type Artifact, type ArtifactKind, type Format } from './chats';
 import { OfficePreview } from './Office';
 import { useReplyLabels } from './Thread';
 
@@ -205,6 +206,30 @@ function Preview({ cid, a, n, text }: { cid: string; a: Artifact; n: number; tex
   );
 }
 
+/** What is typed in an artifact: over which version, from which text. */
+type Typed = { over: number; was: string; text: string };
+/** By chat, then by artifact: kept for this visit, the panel closed or another chat open (D205). */
+const kept = new Map<string, Record<string, Typed>>();
+const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+/** Leaving the page with some of it not saved asks first, as browsers do. */
+const guard = () => {
+  const unsaved = [...kept.values()].some((all) => Object.values(all).some((x) => x.text !== x.was));
+  if (unsaved) addEventListener('beforeunload', warn);
+  else removeEventListener('beforeunload', warn);
+};
+const keep = (cid: string, id: string, typed: Typed | null) => {
+  const { [id]: _was, ...rest } = kept.get(cid) ?? {};
+  const all = typed ? { ...rest, [id]: typed } : rest;
+  kept.set(cid, all);
+  guard();
+  return all;
+};
+/** A chat that goes takes it with it. */
+export const forgetTyped = (cid: string) => {
+  kept.delete(cid);
+  guard();
+};
+
 const iconButton = buttonClass('ghost', 'icon-sm', 'text-muted-foreground');
 
 export function ArtifactPanel({
@@ -234,9 +259,21 @@ export function ArtifactPanel({
   const last = a?.versions.at(-1)?.n ?? 0;
   const n = a?.versions.find((v) => v.n === shown.n)?.n ?? last;
   const [source, setSource] = useState(false);
-  /** What is typed, over which version. */
-  const [typed, setTyped] = useState<{ id: string; over: number; text: string } | null>(null);
-  const editing = !!a && typed?.id === a.id;
+  const navigate = useNavigate();
+  // opened and left as it was, there is nothing to come back to
+  const [all, setAll] = useState(() =>
+    Object.fromEntries(Object.entries(kept.get(cid) ?? {}).filter(([, x]) => x.text !== x.was)),
+  );
+  const put = (id: string, v: Typed | null) => setAll(keep(cid, id, v));
+  const mine = a ? all[a.id] : undefined;
+  // written over a version that is no longer the last: shown beside it, to copy or drop, not in its place
+  const typed = mine && mine.over >= last ? mine : undefined;
+  const editing = !!typed;
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const read = useQuery({
     queryKey: ['artifact', cid, a?.id, n],
     queryFn: () => api<{ text: string }>(`/api/chats/${cid}/artifacts/${a!.id}?n=${n}`),
@@ -246,19 +283,26 @@ export function ArtifactPanel({
   const text = read.data?.text;
   const save = useMutation({
     mutationFn: (v: { id: string; text: string; over: number }) =>
-      api(`/api/chats/${cid}/artifacts/${v.id}`, { method: 'PUT', body: { text: v.text, over: v.over } }),
-    onSuccess: (_r, v) => {
-      setTyped(null);
-      onShow({ id: v.id });
+      api<Artifact>(`/api/chats/${cid}/artifacts/${v.id}`, { method: 'PUT', body: { text: v.text, over: v.over } }),
+    onSuccess: (r, v) => {
+      // what was typed while it was saved goes on, over the version just made
+      const more = kept.get(cid)?.[v.id];
+      const next = r?.versions?.at(-1)?.n;
+      put(v.id, more && next && more.text !== v.text ? { over: next, was: v.text, text: more.text } : null);
+      if (here.current) onShow({ id: v.id });
       void qc.invalidateQueries({ queryKey: ['chat-artifacts'] });
       return qc.invalidateQueries({ queryKey: ['conversation'] });
     },
     // what is typed stays
-    onError: (e) =>
+    onError: (e) => {
       toast.error(t(errorKey(e)), {
         // what stops the file from being made, as it was found
         description: e instanceof PlatformError ? (e.details as { why?: string }).why : undefined,
-      }),
+      });
+      // the newer version shows, what was written beside it
+      if (e instanceof PlatformError && e.code === 'artifact_moved')
+        void qc.invalidateQueries({ queryKey: ['conversation', CHATS, cid] });
+    },
   });
   /** The file itself; made by the platform, or its text as it is. */
   const take = useMutation({
@@ -287,6 +331,19 @@ export function ArtifactPanel({
       () => toast.error(t('error_server')),
     );
   const looks = a.kind !== 'code';
+  const saveTyped = () => typed && save.mutate({ id: a.id, text: typed.text, over: typed.over });
+  /** Closed with something typed: it is kept, and says so. */
+  const close = () => {
+    if (typed && typed.text === typed.was) put(a.id, null);
+    else if (typed && !save.isPending)
+      toast(t('art_kept', { name: a.title }), {
+        action: {
+          label: t('file_undo'),
+          onClick: () => navigate(`${convPath(CHATS, cid)}?artifact=${a.id}`),
+        },
+      });
+    onClose();
+  };
   return (
     <section aria-label={t('art_title')} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex min-h-12 items-center gap-1 border-b ps-[calc(0.75rem+var(--bar-start,0px))] pe-[calc(0.5rem+var(--bar-end,0px))]">
@@ -321,14 +378,14 @@ export function ArtifactPanel({
         <span className="ms-auto flex shrink-0 items-center">
           {editing ? (
             <>
-              <Button size="sm" variant="ghost" onClick={() => setTyped(null)}>
+              <Button size="sm" variant="ghost" onClick={() => put(a.id, null)}>
                 {t('cancel')}
               </Button>
               <Button
                 size="sm"
                 className="ms-1 me-1"
-                disabled={busy || save.isPending || !typed.text.trim() || typed.text === text}
-                onClick={() => save.mutate(typed)}
+                disabled={busy || save.isPending || !typed.text.trim() || typed.text === typed.was}
+                onClick={saveTyped}
               >
                 {t('save')}
               </Button>
@@ -354,7 +411,7 @@ export function ArtifactPanel({
                   aria-label={t('art_edit')}
                   title={busy ? t('art_busy') : t('art_edit')}
                   disabled={busy || text === undefined}
-                  onClick={() => setTyped({ id: a.id, over: n, text: text! })}
+                  onClick={() => put(a.id, { over: n, was: text!, text: text! })}
                 >
                   <PencilSimple />
                 </button>
@@ -408,12 +465,32 @@ export function ArtifactPanel({
             className={iconButton}
             aria-label={t('art_close')}
             title={t('art_close')}
-            onClick={onClose}
+            onClick={close}
           >
             <X />
           </button>
         </span>
       </div>
+      {mine && !typed ? (
+        <div role="status" className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-4 py-2 text-sm">
+          <p className="min-w-0 flex-1 text-pretty">{t('art_kept_old')}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void navigator.clipboard.writeText(mine.text).then(
+                () => toast.success(t('copied')),
+                () => toast.error(t('error_server')),
+              )
+            }
+          >
+            {t('art_kept_copy')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => put(a.id, null)}>
+            {t('art_kept_drop')}
+          </Button>
+        </div>
+      ) : null}
       {text === undefined ? (
         read.error ? (
           <p className="p-6 text-sm text-muted-foreground">{t(errorKey(read.error))}</p>
@@ -426,7 +503,7 @@ export function ArtifactPanel({
           dir="auto"
           aria-label={a.title}
           value={typed.text}
-          onChange={(e) => setTyped({ ...typed, text: e.target.value })}
+          onChange={(e) => put(a.id, { ...typed, text: e.target.value })}
           className="min-h-0 flex-1 resize-none rounded-none border-0 px-8 py-6 text-[15px] leading-7 shadow-none focus-visible:ring-0"
         />
       ) : editing || source || !looks ? (
@@ -437,8 +514,11 @@ export function ArtifactPanel({
               path={`chat/${cid}/${editing ? 'edit' : n}/${a.path}`}
               value={editing ? typed.text : text}
               readOnly={editing ? undefined : t('art_read_only')}
-              onChange={(v) => setTyped((now) => (now ? { ...now, text: v } : now))}
-              onSave={() => typed && !busy && typed.text !== text && save.mutate(typed)}
+              onChange={(v) => {
+                const now = kept.get(cid)?.[a.id];
+                if (now) put(a.id, { ...now, text: v });
+              }}
+              onSave={() => typed && !busy && typed.text !== typed.was && saveTyped()}
             />
           </Suspense>
         </div>

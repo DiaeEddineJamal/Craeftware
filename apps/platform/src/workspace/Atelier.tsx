@@ -24,8 +24,9 @@ import {
   PencilSimple,
   Plus,
   Trash,
+  WarningCircle,
 } from '@phosphor-icons/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   AISidebar,
@@ -60,10 +61,9 @@ import { PicksSkeleton } from '@/Skeletons';
 import type { MessageKey } from '@/i18n/messages';
 import { ArchivedDialog, useArchive } from './Archived';
 import { draftKey, updateDraft } from './drafts';
-import { useForgeSettings } from './forge-settings';
 import { ImportHistoryDialog } from './ImportHistory';
-import { notify } from './notify';
-import { watchText, type WatchNote } from './PullWatch';
+import type { WatchNote } from './PullWatch';
+import { useUnread } from './News';
 import { MessageHits } from './Search';
 import { ProviderIcon } from './ProviderIcons';
 import type { CliName } from './Choices';
@@ -162,6 +162,8 @@ export type ConvSummary = {
   review?: boolean;
   /** Its AI waits for the person's answer (D139). */
   asking?: boolean;
+  /** Its last answer, and how it ended (D205). */
+  last?: { id: string; how: 'done' | 'failed' | 'stopped' | 'limit' };
   /** A request goes on by itself then, after a usage limit (D154). */
   waitsUntil?: number;
   /** Its pull request, as last seen (D185). */
@@ -174,6 +176,29 @@ export type ConvSummary = {
   /** Put away then (D188): in its own list, and found by the search. */
   archived?: string;
 };
+
+/** Something ended in it since it was last opened (D205). */
+export function Unread() {
+  const { t } = useI18n();
+  return (
+    <span role="img" aria-label={t('atelier_conv_unread')} className="grid size-4 shrink-0 place-items-center">
+      <span className="size-2 rounded-full bg-foreground" />
+    </span>
+  );
+}
+/** Its last request failed or met a limit, and it was not opened since. */
+export function DidNotFinish({ review }: { review?: boolean }) {
+  const { t } = useI18n();
+  const words = t('atelier_conv_unread_failed');
+  return (
+    <WarningCircle
+      role="img"
+      aria-label={review ? `${words} · ${t('atelier_conv_review')}` : words}
+      weight="fill"
+      className="size-4 shrink-0 text-destructive"
+    />
+  );
+}
 
 /** A folder of a project's conversations (D132). */
 export type ConvFolder = { id: string; name: string; parent: string | null };
@@ -285,10 +310,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
     queries: found.map((p) => ({
       queryKey: ['conversations', p.id],
       queryFn: () => api<ConvSummary[]>(`/api/projects/${p.id}/conversations`),
-      // followed closely while one of them runs (D130), so its mark and its end show without a reload;
-      // and now and then otherwise, for a run started in another tab or window
-      refetchInterval: (q: { state: { data?: ConvSummary[] } }) =>
-        q.state.data?.some((c) => c.running) ? 2000 : 10_000,
+      // asked for again by News, for every place (D205)
     })),
     // the same array while the data is the same: a move shown before the server answers stays shown
     combine: (results) => ({ data: results.map((r) => r.data), pending: results.some((r) => r.isPending) }),
@@ -302,83 +324,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
   });
   // a folder just made is named in place (D132)
   const [renameId, setRenameId] = useState<string | null>(null);
-  const notifications = useForgeSettings(null).effective.notifications;
-  // a question in a conversation other than the open one says so (D139), with a way to it; the open project's
-  // system notifications come from its own stream (AiPage), so only the other projects' are sent here
-  const wasAsking = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (convs.pending) return;
-    const before = wasAsking.current;
-    const now = new Set<string>();
-    found.forEach((p, i) =>
-      (convs.data[i] ?? []).forEach((c) => {
-        const key = `${p.id}:${c.id}`;
-        if (!c.asking) return;
-        now.add(key);
-        if (before?.has(key) || (p.id === projectId && c.id === cid)) return;
-        const title = t('atelier_conv_asks', { title: c.title || t('ai_conv_untitled') });
-        const open = () => navigate(`/atelier/${p.id}/${c.id}`);
-        toast(title, { action: { label: t('atelier_conv_open'), onClick: open } });
-        if (notifications && p.id !== projectId) void notify({ title, body: p.name, tag: `forge-ask-${key}`, open });
-      }),
-    );
-    wasAsking.current = now;
-  });
-  // what a watched pull request had done by itself (D191): said where the person is, once
-  const [opened] = useState(() => Date.now());
-  const told = useRef(new Set<string>());
-  useEffect(() => {
-    found.forEach((p, i) =>
-      (convs.data[i] ?? []).forEach((c) => {
-        if (!c.watched || !c.pull) return;
-        const key = `${p.id}:${c.id}`;
-        // what was done before is on its card, not news
-        if (Date.parse(c.watched.at) < opened || told.current.has(key + c.watched.at)) return;
-        told.current.add(key + c.watched.at);
-        const title = t('pw_news', { n: c.pull.number, title: c.title || t('ai_conv_untitled') });
-        const text = watchText(t, c.watched);
-        const open = () => navigate(`/atelier/${p.id}/${c.id}`);
-        if (c.id !== cid) toast(title, { description: text, action: { label: t('atelier_conv_open'), onClick: open } });
-        if (notifications) void notify({ title, body: text, tag: `forge-pull-${key}`, open });
-      }),
-    );
-  });
-  // a conversation that ends while another one is open says so (D130): several can run at once
-  const wasRunning = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    const before = wasRunning.current;
-    const now = new Set<string>();
-    const ended: { pid: string; c: ConvSummary }[] = [];
-    found.forEach((p, i) =>
-      (convs.data[i] ?? []).forEach((c) => {
-        const key = `${p.id}:${c.id}`;
-        if (c.running) now.add(key);
-        else if (wasRunning.current?.has(key) && c.id !== cid) ended.push({ pid: p.id, c });
-      }),
-    );
-    if (!convs.pending) wasRunning.current = now;
-    // and, with Forge in the background, a system notification for each, the open one included (D136)
-    if (notifications && !convs.pending)
-      found.forEach((p, i) =>
-        (convs.data[i] ?? []).forEach((c) => {
-          if (c.running || !before?.has(`${p.id}:${c.id}`)) return;
-          const title = c.title || t('ai_conv_untitled');
-          void notify({
-            title: t(c.review ? 'atelier_conv_done_review' : 'atelier_conv_done', { title }),
-            body: p.name,
-            tag: `forge-${p.id}-${c.id}`,
-            open: () => navigate(`/atelier/${p.id}/${c.id}`),
-          });
-        }),
-      );
-    for (const { pid, c } of ended)
-      toast.success(
-        t(c.review ? 'atelier_conv_done_review' : 'atelier_conv_done', { title: c.title || t('ai_conv_untitled') }),
-        {
-          action: { label: t('atelier_conv_open'), onClick: () => navigate(`/atelier/${pid}/${c.id}`) },
-        },
-      );
-  });
+  const unread = useUnread();
   const q = query.trim().toLowerCase();
   const items = useMemo(
     () => buildTree(found, convs.data, folders, q, t('ai_conv_untitled')),
@@ -525,6 +471,9 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
             return (
               <Hourglass role="img" aria-label={t('atelier_conv_waits')} className="size-4 text-muted-foreground" />
             );
+          const isNew = !!c && unread(rowOf(item.id).pid, c);
+          // it did not get to its end, and was not opened since (D205)
+          if (isNew && (c.last?.how === 'failed' || c.last?.how === 'limit')) return <DidNotFinish review={c.review} />;
           // its pull request, as in Claude's app (D185); what waits for review is a dot on it
           if (c?.pull) {
             const Icon = c.pull.state === 'merged' ? GitMerge : GitPullRequest;
@@ -532,7 +481,13 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
             return (
               <span
                 role="img"
-                aria-label={c.review ? `${label} · ${t('atelier_conv_review')}` : label}
+                aria-label={
+                  c.review
+                    ? `${label} · ${t('atelier_conv_review')}`
+                    : isNew
+                      ? `${label} · ${t('atelier_conv_unread')}`
+                      : label
+                }
                 title={label}
                 className="relative grid size-4 place-items-center"
               >
@@ -548,6 +503,8 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
                 />
                 {c.review ? (
                   <span className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar" />
+                ) : isNew ? (
+                  <span className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-foreground ring-2 ring-sidebar" />
                 ) : null}
               </span>
             );
@@ -558,6 +515,7 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
                 <span className="size-2 rounded-full bg-primary" />
               </span>
             );
+          if (isNew) return <Unread />;
           if (c?.pinned) return undefined;
           return c?.imported ? <ProviderIcon cli={c.imported} className="size-4" /> : undefined;
         }}

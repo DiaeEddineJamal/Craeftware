@@ -14,6 +14,8 @@ export type JobEvent =
   | { type: 'live'; text: string; at: number }
   | { type: 'done'; result: unknown }
   | { type: 'failed'; error: string };
+/** How long after its end a job keeps its output, for a page that comes back to it. */
+const KEEP = 10 * 60_000;
 /** Whether an event ends its job. */
 const ends = (e: JobEvent) => e.type === 'done' || e.type === 'failed';
 
@@ -39,6 +41,21 @@ export function createJobs() {
     for (const l of job.listeners) l(e);
   };
 
+  /**
+   * Its end stays, for a page that slept: without it, it would look at work for ever. Its output goes, and what an
+   * AI's turn changed: the conversation has them.
+   */
+  const over = (job: Job) => {
+    job.listeners.clear();
+    setTimeout(() => {
+      job.events = job.events.filter(ends).map((e) => {
+        if (job.kind !== 'ai' || e.type !== 'done' || !e.result || typeof e.result !== 'object') return e;
+        const { changes: _changes, ...result } = e.result as { changes?: unknown };
+        return { type: 'done', result };
+      });
+    }, KEEP).unref();
+  };
+
   return {
     /** Start work; its log lines and its end go to whoever follows the job. */
     start(kind: string, work: (log: JobLog) => Promise<unknown>): Job {
@@ -61,10 +78,12 @@ export function createJobs() {
         .then((result) => {
           job.state = 'done';
           emit(job, { type: 'done', result });
+          over(job);
         })
         .catch((e) => {
           job.state = 'failed';
           emit(job, { type: 'failed', error: String(e?.message ?? e) });
+          over(job);
         });
       return job;
     },

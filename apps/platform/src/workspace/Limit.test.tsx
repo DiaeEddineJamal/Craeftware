@@ -1,7 +1,7 @@
 /* A usage limit reached (D154), on the page: which one, when it resets, and the ways on. */
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { A, FakeSource, fakeServer, openSinopis } from '@/test/sinopis';
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
@@ -57,4 +57,32 @@ it('asks again when the time passed while Sinopis was closed', async () => {
   open({ resetsAt: past, at: past });
   expect(await screen.findByText('The request is kept, and the limit has reset.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Continue with Claude Code' })).toBeTruthy();
+});
+
+describe('a request that failed (D205)', () => {
+  const failed = (why: object, more: object = {}) => {
+    const server = fakeServer(({ url }) => (url.endsWith('/continue') ? { job: 'j1', turn: 't2' } : undefined));
+    server.conversations[A].turns = [{ ...turn, limit: undefined, why, ...more }];
+    server.conversations[A].failed = { turn: 't1', cli: 'claude' };
+    openSinopis(A);
+    return server;
+  };
+  it('says why once, and Try again sends it again', async () => {
+    const { calls } = failed({ code: 'ai_offline', said: 'ECONNRESET' });
+    expect(await screen.findAllByText(/The AI could not reach its service/)).toHaveLength(1);
+    // a known cause needs no other words
+    expect(screen.queryByText('ECONNRESET')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/continue'))?.body).toEqual({ cli: 'claude' }));
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+  it('shows the tool’s own words when we have none, offers the other AI, and the way back in', async () => {
+    failed({ code: 'ai_failed', said: 'Something odd' });
+    expect(await screen.findByText('Something odd')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue with Codex CLI' })).toBeTruthy();
+    cleanup();
+    failed({ code: 'ai_signed_out' });
+    expect(await screen.findByRole('button', { name: 'Sign in again' })).toBeTruthy();
+  });
 });

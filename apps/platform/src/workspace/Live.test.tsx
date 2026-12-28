@@ -1,10 +1,23 @@
 /* The reply as it is written (D149): in the reply's place, as Markdown, and the finished text takes over
  * without a second copy. */
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import type * as ReplyModule from '@frescokit/ui/agents/reply-markdown';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { A, FakeSource, fakeServer, openSinopis } from '@/test/sinopis';
-import { shownLive } from './Thread';
+import { A, B, box, FakeSource, fakeServer, openSinopis } from '@/test/sinopis';
+import { asksPicture, shownLive } from './Thread';
+
+const drawn = new Map<string, number>();
+vi.mock('@frescokit/ui/agents/reply-markdown', async (real) => {
+  const m = await real<typeof ReplyModule>();
+  return {
+    ...m,
+    ReplyMarkdown: (p: Parameters<typeof m.ReplyMarkdown>[0]) => {
+      drawn.set(p.text, (drawn.get(p.text) ?? 0) + 1);
+      return <m.ReplyMarkdown {...p} />;
+    },
+  };
+});
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span data-testid="orb" /> }));
@@ -57,4 +70,93 @@ describe('the reply as it is written', () => {
     expect(shownLive('Done.\nMEMORY: dark\nMore')).toBe('Done.\nMore');
     expect(shownLive('My words')).toBe('My words');
   });
+});
+
+describe('a turn at work (D205)', () => {
+  const turn = (more: object) => ({
+    ...{ id: 't1', at: '', cli: 'claude', prompt: 'Paint', web: true },
+    ...{ said: [], actions: [], files: [], outcome: 'working' },
+    ...more,
+  });
+  const atWork = async (turns: object[]) => {
+    const server = fakeServer();
+    server.conversations[A].turns = turns;
+    server.conversations[A].job = { id: 'j9', turn: 't1' };
+    const page = openSinopis(A);
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j9/events')).toBeTruthy());
+    return { ...server, page, job: () => FakeSource.at('/api/jobs/j9/events') };
+  };
+  const streams = () => FakeSource.all.filter((s) => s.url.includes('/jobs/j9/') && !s.closed);
+
+  it('is followed by one connection, however often it is opened again', async () => {
+    const { page, job } = await atWork([turn({})]);
+    for (let i = 0; i < 3; i++) {
+      await page.go(B);
+      expect(streams()).toHaveLength(0);
+      await page.go(A);
+      await waitFor(() => expect(streams()).toHaveLength(1));
+    }
+    job().send({ type: 'line', text: 'Still here.' });
+    expect(await screen.findByText('Still here.')).toBeTruthy();
+  });
+
+  it('says each thing once after a cut, and ends when the platform no longer knows it', async () => {
+    const { job, conversations } = await atWork([turn({})]);
+    job().send({ type: 'line', text: 'Once.' });
+    act(() => job().onopen!());
+    job().send({ type: 'line', text: 'Once.' });
+    expect(screen.getAllByText('Once.')).toHaveLength(1);
+    const source = job();
+    act(() => source.onerror!());
+    expect(source.closed).toBe(false);
+    conversations[A].turns = [turn({ outcome: 'stopped' })];
+    delete conversations[A].job;
+    source.readyState = 2;
+    act(() => source.onerror!());
+    expect(await screen.findByText(/The connection was lost: FrescoKit started again/)).toBeTruthy();
+    expect(source.closed).toBe(true);
+  });
+
+  it('counts from when it was asked, not from when it is opened', async () => {
+    await atWork([turn({ at: new Date(Date.now() - 125_000).toISOString() })]);
+    expect(await screen.findByText(/2m \d+s/)).toBeTruthy();
+  });
+
+  it('does not draw the answers above again at each word, nor while typing', async () => {
+    const done = (id: string) => turn({ id, prompt: id, said: [`Answer ${id}`], outcome: 'pending' });
+    const { job } = await atWork([done('a1'), done('a2'), turn({})]);
+    await act(async () => {});
+    const counts = () => [drawn.get('Answer a1'), drawn.get('Answer a2')];
+    const before = counts();
+    expect(before[0]).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) job().send({ type: 'live', text: `w${i} `, at: i * 3 });
+    fireEvent.change(await box(), { target: { value: 'typing', selectionStart: 6 } });
+    expect(counts()).toEqual(before);
+    expect(drawn.get('w0 w1 w2 w3 w4 w5 w6 w7 w8 w9')).toBeGreaterThan(0);
+  });
+
+  it('says in the person’s language that the other AI takes over', async () => {
+    localStorage.setItem('fk-platform-locale', 'fr');
+    const { job } = await atWork([turn({})]);
+    job().send({ type: 'line', text: 'handover codex' });
+    expect(await screen.findByText('Au tour de Codex CLI.')).toBeTruthy();
+    expect(screen.queryByText(/handover/)).toBeNull();
+  });
+});
+
+it('shows a picture being made only when one is asked for (D205)', () => {
+  const yes = [
+    ...['Generate an image of a desert', 'Please draw me a small logo', 'Create a new banner for the home page'],
+    ...['Dessine un logo pour Acme', 'Crée trois icônes', 'Fais-moi une affiche', 'ارسم صورة لقطة', 'صمم لي شعارا'],
+  ];
+  const no = [
+    ...['Make the logo bigger', 'the logos are blurry', 'Fix the svg', 'A logo is missing in the footer'],
+    ...['Make the header a bit smaller than the logo', 'Create a page with an image', 'Crée une page avec un logo'],
+    ...['Aligne les icônes du menu', 'أصلح الشعار'],
+  ];
+  expect(yes.filter((x) => !asksPicture(x, 'codex'))).toEqual([]);
+  expect(no.filter((x) => asksPicture(x, 'codex'))).toEqual([]);
+  // Claude makes none by itself
+  expect(asksPicture(yes[0]!, 'claude')).toBe(false);
+  expect(asksPicture(`@Codex ${yes[0]}`, 'claude')).toBe(true);
 });

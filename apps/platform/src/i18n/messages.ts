@@ -25,9 +25,9 @@ export const messages = {
     ar: 'افتح العنوان الظاهر في الطرفية',
   },
   no_session_text: {
-    fr: 'La plateforme n’est joignable que depuis cette machine, avec l’adresse que `npm run platform` affiche au démarrage (elle change à chaque lancement).',
-    en: 'The platform can only be reached from this machine, with the address `npm run platform` prints when it starts (it changes on every start).',
-    ar: 'لا يمكن الوصول إلى المنصة إلا من هذا الجهاز، بالعنوان الذي يعرضه `npm run platform` عند التشغيل (ويتغير مع كل تشغيل).',
+    fr: 'La plateforme n’est joignable que depuis cet ordinateur, avec l’adresse que `npm run platform` affiche au démarrage (elle change à chaque lancement).',
+    en: 'The platform can only be reached from this computer, with the address `npm run platform` prints when it starts (it changes on every start).',
+    ar: 'لا يمكن الوصول إلى المنصة إلا من هذا الحاسوب، بالعنوان الذي يعرضه `npm run platform` عند التشغيل (ويتغير مع كل تشغيل).',
   },
   // shell
   // the three places of the switch (D198): short words, never cut (SIDEBAR_MIN in Shell.tsx)
@@ -276,9 +276,9 @@ export const messages = {
     ar: 'لم تعد هذه المصنوعة موجودة.',
   },
   error_artifact_moved: {
-    fr: 'Il a changé entre-temps : ce que vous avez écrit est toujours là. Copiez-le, puis rouvrez la dernière version.',
-    en: 'It changed meanwhile: what you wrote is still there. Copy it, then open the last version again.',
-    ar: 'تغيّرت في هذه الأثناء: ما كتبته لا يزال هنا. انسخه ثم افتح آخر إصدار من جديد.',
+    fr: 'Il a changé entre-temps : voici la dernière version. Ce que vous avez écrit est gardé.',
+    en: 'It changed meanwhile: this is the newer version. What you wrote is kept.',
+    ar: 'تغيّر في هذه الأثناء: هذه أحدث نسخة. ما كتبته محفوظ.',
   },
   error_artifact_text: {
     fr: 'Le texte est vide ou trop long.',
@@ -426,7 +426,7 @@ export const messages = {
   },
   job_output: { fr: 'Sortie', en: 'Output', ar: 'المخرجات' },
   history_when: { fr: 'Quand', en: 'When', ar: 'متى' },
-  history_commit: { fr: 'Commit', en: 'Commit', ar: 'التثبيت' },
+  history_commit: { fr: 'Commit', en: 'Commit', ar: 'إيداع' },
   upgrade_sections: { fr: 'Sections de la page', en: 'Page sections', ar: 'أقسام الصفحة' },
   go_to: { fr: 'Aller à {label}', en: 'Go to {label}', ar: 'انتقل إلى {label}' },
   // the shell and settings (D96)
@@ -448,9 +448,9 @@ export const messages = {
   about_credits: { fr: 'Construit avec', en: 'Built with', ar: 'مبني باستخدام' },
   clients_title: { fr: 'Projets', en: 'Projects', ar: 'المشاريع' },
   clients_lead: {
-    fr: 'Les projets clients de cette machine : leurs versions, l’état de leur cœur et leur santé.',
-    en: 'The client projects on this machine: their versions, the state of their core and their health.',
-    ar: 'مشاريع العملاء على هذا الجهاز: إصداراتها وحالة نواتها وصحتها.',
+    fr: 'Les projets clients de cet ordinateur : leurs versions, l’état de leur cœur et leur santé.',
+    en: 'The client projects on this computer: their versions, the state of their core and their health.',
+    ar: 'مشاريع العملاء على هذا الحاسوب: إصداراتها وحالة نواتها وصحتها.',
   },
   clients_count: {
     fr: '{n, plural, one {# projet} other {# projets}}',
@@ -497,13 +497,13 @@ export const messages = {
   changes: {
     fr: '{n, plural, one {# changement non commité} other {# changements non commités}}',
     en: '{n, plural, one {# uncommitted change} other {# uncommitted changes}}',
-    ar: 'تغييرات غير مثبتة: {n}',
+    ar: 'تغييرات غير مودَعة: {n}',
   },
-  no_changes: { fr: 'Rien à commiter', en: 'Nothing to commit', ar: 'لا شيء للتثبيت' },
+  no_changes: { fr: 'Rien à commiter', en: 'Nothing to commit', ar: 'لا شيء لإيداعه' },
   git_slow: { fr: 'Git répond lentement…', en: 'Git is slow to answer…', ar: 'يستجيب Git ببطء…' },
   no_git: { fr: 'Pas un dépôt git', en: 'Not a git repository', ar: 'ليس مستودع git' },
-  no_commit: { fr: 'Aucun commit', en: 'No commit yet', ar: 'لا توجد عمليات تثبيت بعد' },
-  last_commit: { fr: 'Dernier commit {when}', en: 'Last commit {when}', ar: 'آخر تثبيت {when}' },
+  no_commit: { fr: 'Aucun commit', en: 'No commit yet', ar: 'لا توجد إيداعات بعد' },
+  last_commit: { fr: 'Dernier commit {when}', en: 'Last commit {when}', ar: 'آخر إيداع {when}' },
   upgrade_available: { fr: 'Mise à jour disponible', en: 'Upgrade available', ar: 'تحديث متاح' },
   up_to_date: { fr: 'À jour', en: 'Up to date', ar: 'محدّث' },
   last_deploy: { fr: 'Dernier déploiement : non relié', en: 'Last deploy: not connected', ar: 'آخر نشر: غير مرتبط' },
@@ -1006,7 +1006,11 @@ export const messages = {
     en: 'Look around first, start later.',
     ar: 'استكشف أولًا، وابدأ لاحقًا.',
   },
-  setup_hint_missing: { fr: '{n} outil(s) à installer', en: '{n} to install', ar: '{n} للتثبيت' },
+  setup_hint_missing: {
+    fr: '{n, plural, one {# outil à installer} other {# outils à installer}}',
+    en: '{n} to install',
+    ar: '{n} للتثبيت',
+  },
   setup_hint_ready: { fr: 'Tout est là', en: 'All found', ar: 'كل شيء موجود' },
   setup_hint_optional: { fr: 'Plus tard', en: 'Later', ar: 'لاحقًا' },
   setup_fact_time: { fr: 'Environ deux minutes', en: 'About two minutes', ar: 'نحو دقيقتين' },
@@ -1250,7 +1254,7 @@ export const messages = {
   cat_github: {
     fr: 'Dépôts, issues et pull requests.',
     en: 'Repositories, issues and pull requests.',
-    ar: 'المستودعات والمشكلات وطلبات الدمج.',
+    ar: 'المستودعات والمشكلات وطلبات السحب.',
   },
   cat_sentry: {
     fr: 'Les erreurs de production et leurs traces.',
@@ -2085,7 +2089,7 @@ export const messages = {
   db_connector_hint: {
     fr: 'Gardée sur cet ordinateur, jamais dans le dépôt du client. Avec le connecteur Supabase ou Neon, Sinopis peut aussi la créer pour vous.',
     en: 'Kept on this computer, never in the client’s repository. With the Supabase or Neon connector, Sinopis can also create it for you.',
-    ar: 'تُحفظ على هذا الحاسوب، لا في مستودع العميل أبدًا. مع موصل Supabase أو Neon يمكن للمرسم إنشاؤها لك أيضًا.',
+    ar: 'تُحفظ على هذا الحاسوب، لا في مستودع العميل أبدًا. مع موصل Supabase أو Neon يمكن لسينوبيس إنشاؤها لك أيضًا.',
   },
   atelier_saved_by_ai: { fr: 'Retenu par l’IA', en: 'Saved by the AI', ar: 'حفظه الذكاء الاصطناعي' },
   atelier_added_by_you: { fr: 'Ajouté par vous', en: 'Added by you', ar: 'أضفته أنت' },
@@ -2110,7 +2114,7 @@ export const messages = {
   activity_heading: {
     fr: '{n, plural, =0 {Aucun commit} one {# commit} other {# commits}} sur l’année',
     en: '{n, plural, =0 {No commits} one {# commit} other {# commits}} this year',
-    ar: 'الالتزامات هذا العام: {n}',
+    ar: 'الإيداعات هذا العام: {n}',
   },
   activity_day: {
     fr: '{n, plural, =0 {Aucun commit} one {# commit} other {# commits}} le {date}',
@@ -2241,7 +2245,7 @@ export const messages = {
   pw_fix_hint: {
     fr: 'L’IA corrige ce qui échoue et répond aux commentaires de l’équipe. Ce qu’elle change part sur la pull request sans vous le demander.',
     en: 'The AI fixes failing checks and answers the team’s comments. What it changes goes to the pull request without asking you.',
-    ar: 'يصلح الذكاء الاصطناعي الفحوص الفاشلة ويعالج تعليقات الفريق. وما يغيّره يُرسل إلى طلب الدمج دون سؤالك.',
+    ar: 'يصلح الذكاء الاصطناعي الفحوص الفاشلة ويعالج تعليقات الفريق. وما يغيّره يُرسل إلى طلب السحب دون سؤالك.',
   },
   pw_land: { fr: 'Fusionner dès que possible', en: 'Merge when ready', ar: 'الدمج عند الجاهزية' },
   pw_land_hint: {
@@ -2262,7 +2266,7 @@ export const messages = {
   pw_land_title: {
     fr: 'Fusionner la pull request {n} dans {base} dès que possible',
     en: 'Merge pull request {n} into {base} when it is ready',
-    ar: 'دمج طلب الدمج {n} في {base} عند جاهزيته',
+    ar: 'دمج طلب السحب {n} في {base} عند جاهزيته',
   },
   pw_online: {
     fr: 'Si le site se publie depuis {base}, la fusion le met en ligne, sans vous le redemander.',
@@ -2280,7 +2284,7 @@ export const messages = {
     ar: 'يقوم GitHub بذلك حتى لو كان هذا الحاسوب مطفأ. وعندما يكون سينوبيس مغلقًا، يدمج أيضًا ما يضيفه الآخرون في الأثناء.',
   },
   pw_log: { fr: 'Fait tout seul', en: 'Done by itself', ar: 'ما تم تلقائيًا' },
-  pw_news: { fr: 'Pull request {n} · {title}', en: 'Pull request {n} · {title}', ar: 'طلب الدمج {n} · {title}' },
+  pw_news: { fr: 'Pull request {n} · {title}', en: 'Pull request {n} · {title}', ar: 'طلب السحب {n} · {title}' },
   pw_did_checks: {
     fr: '{n, plural, one {Une vérification en échec donnée à l’IA} other {# vérifications en échec données à l’IA}}',
     en: '{n, plural, one {A failing check was handed to the AI} other {# failing checks were handed to the AI}}',
@@ -2294,7 +2298,7 @@ export const messages = {
   pw_did_sent: {
     fr: 'La correction est sur la pull request',
     en: 'The fix was sent to the pull request',
-    ar: 'أُرسل الإصلاح إلى طلب الدمج',
+    ar: 'أُرسل الإصلاح إلى طلب السحب',
   },
   pw_did_answered: {
     fr: 'L’IA n’a rien eu à changer : lisez sa réponse',
@@ -2304,11 +2308,11 @@ export const messages = {
   pw_did_merged: { fr: 'Fusionnée', en: 'Merged', ar: 'تم الدمج' },
   pw_fix_off: { fr: 'Correction arrêtée :', en: 'Auto-fix stopped:', ar: 'توقف الإصلاح التلقائي:' },
   pw_land_off: { fr: 'Fusion annulée :', en: 'Merge called off:', ar: 'أُلغي الدمج:' },
-  pw_why_closed: { fr: 'la pull request est fermée.', en: 'the pull request is closed.', ar: 'طلب الدمج مغلق.' },
+  pw_why_closed: { fr: 'la pull request est fermée.', en: 'the pull request is closed.', ar: 'طلب السحب مغلق.' },
   pw_why_gone: {
     fr: 'la pull request n’est plus là.',
     en: 'the pull request is not there any more.',
-    ar: 'لم يعد طلب الدمج موجودًا.',
+    ar: 'لم يعد طلب السحب موجودًا.',
   },
   pw_why_conflict: {
     fr: 'elle est en conflit avec sa branche de destination.',
@@ -2370,7 +2374,7 @@ export const messages = {
   error_watch_waiting: {
     fr: 'Des changements attendent dans la conversation. Envoyez-les ou abandonnez-les d’abord.',
     en: 'Changes wait in the conversation. Send or discard them first.',
-    ar: 'هناك تغييرات تنتظر في المحادثة. أرسلها أو ألغها أولًا.',
+    ar: 'هناك تغييرات تنتظر في المحادثة. أرسلها أو تجاهلها أولًا.',
   },
   // start again from a message (D190)
   again_here: { fr: 'Repartir d’ici', en: 'Start again from here', ar: 'البدء من جديد من هنا' },
@@ -2387,7 +2391,7 @@ export const messages = {
   again_gone: {
     fr: 'Les changements ont été appliqués ou abandonnés depuis. La nouvelle conversation saura tout ce qui a été dit jusque-là, mais partira du projet tel qu’il est maintenant.',
     en: 'The changes were applied or discarded since. The new conversation will know everything said up to there, but starts from the project as it is now.',
-    ar: 'طُبِّقت التغييرات أو أُلغيت منذ ذلك الحين. ستعرف المحادثة الجديدة كل ما قيل حتى تلك النقطة، لكنها تبدأ من المشروع كما هو الآن.',
+    ar: 'طُبِّقت التغييرات أو جرى تجاهلها منذ ذلك الحين. ستعرف المحادثة الجديدة كل ما قيل حتى تلك النقطة، لكنها تبدأ من المشروع كما هو الآن.',
   },
   again_now: {
     fr: 'Partir du projet actuel',
@@ -2546,7 +2550,7 @@ export const messages = {
   forge_archive_merged_lead: {
     fr: 'Une fois sa pull request fusionnée et le ménage fait. Jamais s’il y reste des changements en attente.',
     en: 'Once its pull request is merged and cleaned up. Never while changes still wait in it.',
-    ar: 'بعد دمج طلب الدمج وتنظيف ما تركه. ولا يحدث ذلك أبدًا ما دامت فيها تغييرات تنتظر.',
+    ar: 'بعد دمج طلب السحب وتنظيف ما تركه. ولا يحدث ذلك أبدًا ما دامت فيها تغييرات تنتظر.',
   },
   // the files beside a conversation (D188)
   files_title: { fr: 'Fichiers', en: 'Files', ar: 'الملفات' },
@@ -2555,9 +2559,9 @@ export const messages = {
   ins_everyone: { fr: 'Pour tous', en: 'For everyone', ar: 'للجميع' },
   ins_mine: { fr: 'Pour moi seulement', en: 'Only for me', ar: 'لي فقط' },
   ins_everyone_lead: {
-    fr: 'Dans le fichier AGENTS.md du projet, que toutes les IA de l’équipe lisent. Validez-le (commit) pour le partager. Sinopis ajoute une ligne à CLAUDE.md pour y envoyer Claude Code, sauf dans un projet client FrescoKit.',
+    fr: 'Dans le fichier AGENTS.md du projet, que toutes les IA de l’équipe lisent. Commitez-le pour le partager. Sinopis ajoute une ligne à CLAUDE.md pour y envoyer Claude Code, sauf dans un projet client FrescoKit.',
     en: 'In the project’s AGENTS.md file, which every AI of the team reads. Commit it to share it. Sinopis adds a line to CLAUDE.md that sends Claude Code there, except in a FrescoKit client project.',
-    ar: 'في ملف AGENTS.md الخاص بالمشروع، الذي تقرأه كل أدوات الذكاء الاصطناعي لدى الفريق. أودِعه (commit) لمشاركته. يضيف Sinopis سطرًا إلى CLAUDE.md يوجّه Claude Code إليه، إلا في مشروع عميل FrescoKit.',
+    ar: 'في ملف AGENTS.md الخاص بالمشروع، الذي تقرأه كل أدوات الذكاء الاصطناعي لدى الفريق. أودِعه لمشاركته. يضيف سينوبيس سطرًا إلى CLAUDE.md يوجّه Claude Code إليه، إلا في مشروع عميل FrescoKit.',
   },
   ins_everyone_placeholder: {
     fr: 'Par exemple : lancez les tests avec npm test ; les branches partent de main.',
@@ -2575,7 +2579,7 @@ export const messages = {
   mem_claude_lead: {
     fr: 'Ce que Claude Code garde dans son propre dossier sur cet ordinateur. Sinopis le montre et n’y change rien.',
     en: 'What Claude Code keeps in its own folder on this computer. Sinopis shows it and never changes it.',
-    ar: 'ما يحتفظ به Claude Code في مجلده الخاص على هذا الحاسوب. يعرضه Sinopis ولا يغيّره أبدًا.',
+    ar: 'ما يحتفظ به Claude Code في مجلده الخاص على هذا الحاسوب. يعرضه سينوبيس ولا يغيّره أبدًا.',
   },
   mem_ask: {
     fr: 'À retenir pour tous vos projets ?',
@@ -2608,7 +2612,7 @@ export const messages = {
   act_branch: { fr: 'Branche', en: 'Branch', ar: 'الفرع' },
   act_no_git: { fr: 'Pas de git', en: 'No git', ar: 'بلا git' },
   act_uncommitted: {
-    fr: '{n, plural, one {# non validé} other {# non validés}}',
+    fr: '{n, plural, one {# non commité} other {# non commités}}',
     en: '{n} uncommitted',
     ar: 'غير مودعة: {n}',
   },
@@ -2812,14 +2816,18 @@ export const messages = {
   upgrade_confirm_text: {
     fr: 'core/ et les fichiers générés sont remplacés ; custom/ n’est pas touché. Commitez votre travail avant, pour pouvoir revenir en arrière.',
     en: 'core/ and the generated files are replaced; custom/ is not touched. Commit your work first, so you can go back.',
-    ar: 'تُستبدل core/ والملفات المولدة؛ ولا يُمس custom/. ثبّت عملك أولًا لتتمكن من التراجع.',
+    ar: 'تُستبدل core/ والملفات المولدة؛ ولا يُمس custom/. أودِع عملك أولًا لتتمكن من التراجع.',
   },
   upgrade_install: {
     fr: 'Puis npm install et npm run build',
     en: 'Then npm install and npm run build',
     ar: 'ثم npm install و npm run build',
   },
-  upgrade_done: { fr: 'Cœur mis à jour. Commitez-le.', en: 'Core upgraded. Commit it.', ar: 'تم تحديث النواة. ثبّتها.' },
+  upgrade_done: {
+    fr: 'Cœur mis à jour. Commitez-le.',
+    en: 'Core upgraded. Commit it.',
+    ar: 'تم تحديث النواة. أودِعها.',
+  },
   upgrade_failed: { fr: 'La mise à jour a échoué.', en: 'The upgrade failed.', ar: 'فشل التحديث.' },
   upgrading: { fr: 'Mise à jour…', en: 'Upgrading…', ar: 'جارٍ التحديث…' },
   error_core_changed: {
@@ -2831,7 +2839,7 @@ export const messages = {
   history_none: {
     fr: 'Pas encore d’historique : le projet n’a aucun commit.',
     en: 'No history yet: the project has no commit.',
-    ar: 'لا يوجد سجل بعد: لا توجد عمليات تثبيت في المشروع.',
+    ar: 'لا يوجد سجل بعد: لا توجد إيداعات في المشروع.',
   },
   // module builder
   tab_modules: { fr: 'Modules', en: 'Modules', ar: 'الوحدات' },
@@ -2940,7 +2948,7 @@ export const messages = {
   module_promote_text: {
     fr: 'Le module est copié dans modules/ de FrescoKit (sans commit). La règle : on partage un module quand un deuxième client en a besoin.',
     en: 'The module is copied into FrescoKit’s modules/ (nothing committed). The rule: promote a module once a second client needs it.',
-    ar: 'تُنسخ الوحدة إلى modules/ في FrescoKit (دون تثبيت). القاعدة: تُشارك الوحدة عندما يحتاجها عميل ثانٍ.',
+    ar: 'تُنسخ الوحدة إلى modules/ في FrescoKit (دون إيداع). القاعدة: تُشارك الوحدة عندما يحتاجها عميل ثانٍ.',
   },
   module_promoted: { fr: 'Copié dans {path}.', en: 'Copied into {path}.', ar: 'نُسخ إلى {path}.' },
   module_added: { fr: 'Module ajouté.', en: 'Module added.', ar: 'تمت إضافة الوحدة.' },
@@ -3044,7 +3052,7 @@ export const messages = {
   ai_changes_ready_pull: {
     fr: '{n, plural, one {# fichier modifié sur la copie} other {# fichiers modifiés sur la copie}}. Rien n’a encore été envoyé à la pull request.',
     en: '{n, plural, one {# file changed on the copy} other {# files changed on the copy}}. Nothing has been sent to the pull request yet.',
-    ar: 'ملفات عُدّلت في النسخة: {n}. لم يُرسل شيء إلى طلب الدمج بعد.',
+    ar: 'ملفات عُدّلت في النسخة: {n}. لم يُرسل شيء إلى طلب السحب بعد.',
   },
   ai_review_open: { fr: 'Relire les changements', en: 'Review the changes', ar: 'مراجعة التغييرات' },
   ai_model: { fr: 'IA : {name}', en: 'AI: {name}', ar: 'الذكاء الاصطناعي: {name}' },
@@ -3265,21 +3273,21 @@ export const messages = {
     en: '{n, plural, one {# file} other {# files}} put back as they were.',
     ar: 'ملفات أُعيدت كما كانت: {n}.',
   },
-  ai_commit: { fr: 'Commiter', en: 'Commit', ar: 'تثبيت' },
+  ai_commit: { fr: 'Commiter', en: 'Commit', ar: 'إيداع' },
   pr_create: {
     fr: 'Créer une pull request',
     en: 'Create pull request',
-    ar: 'إنشاء طلب دمج',
+    ar: 'إنشاء طلب سحب',
   },
   pr_update: {
     fr: 'Mettre à jour la pull request',
     en: 'Update pull request',
-    ar: 'تحديث طلب الدمج',
+    ar: 'تحديث طلب السحب',
   },
   pr_update_title: {
     fr: 'Ajouter à la pull request {n}',
     en: 'Add to pull request {n}',
-    ar: 'إضافة إلى طلب الدمج {n}',
+    ar: 'إضافة إلى طلب السحب {n}',
   },
   pr_push_update: {
     fr: 'Envoyer',
@@ -3289,7 +3297,7 @@ export const messages = {
   pr_number: {
     fr: 'Pull request {n}',
     en: 'Pull request {n}',
-    ar: 'طلب الدمج {n}',
+    ar: 'طلب السحب {n}',
   },
   pr_open: {
     fr: 'Voir sur GitHub',
@@ -3344,7 +3352,7 @@ export const messages = {
   pr_left: {
     fr: 'Pas dans la pull request',
     en: 'Not in the pull request',
-    ar: 'خارج طلب الدمج',
+    ar: 'خارج طلب السحب',
   },
   pr_left_mixed: {
     fr: 'Ne s’accorde pas avec la version de GitHub : les mêmes lignes y ont changé, ou vous les avez modifiées sans les envoyer.',
@@ -3354,7 +3362,7 @@ export const messages = {
   pr_left_missing: {
     fr: 'Ce fichier n’est pas sur GitHub : envoyez d’abord vos commits.',
     en: 'This file is not on GitHub: push your own commits first.',
-    ar: 'هذا الملف غير موجود على GitHub: أرسل تثبيتاتك أولًا.',
+    ar: 'هذا الملف غير موجود على GitHub: أرسل إيداعاتك أولًا.',
   },
   pr_left_changed: {
     fr: 'Ce que l’IA y avait écrit n’est plus connu.',
@@ -3519,12 +3527,12 @@ export const messages = {
   pf_merge_title: {
     fr: 'Intégrer {base} à la pull request {n}',
     en: 'Bring {base} into pull request {n}',
-    ar: 'إدراج {base} في طلب الدمج {n}',
+    ar: 'إدراج {base} في طلب السحب {n}',
   },
   pf_merge_lead: {
     fr: 'Ce que l’IA a retenu là où les deux côtés avaient changé, comparé à la pull request. Rien n’est envoyé à {repo} avant votre clic, et votre dossier ne change pas.',
     en: 'What the AI settled on where both sides had changed, against the pull request as it is. Nothing is sent to {repo} before you click, and your folder does not change.',
-    ar: 'ما استقر عليه الذكاء الاصطناعي حيث تغيّر الجانبان، مقارنةً بطلب الدمج. لا يُرسل شيء إلى {repo} قبل نقرك، ولا يتغير مجلدك.',
+    ar: 'ما استقر عليه الذكاء الاصطناعي حيث تغيّر الجانبان، مقارنةً بطلب السحب. لا يُرسل شيء إلى {repo} قبل نقرك، ولا يتغير مجلدك.',
   },
   pf_merge_clean: {
     fr: 'Git sait le faire seul : aucun conflit. Rien n’est envoyé à {repo} avant votre clic, et votre dossier ne change pas.',
@@ -3534,32 +3542,32 @@ export const messages = {
   pf_same: {
     fr: 'reste comme dans la pull request',
     en: 'stays as the pull request has it',
-    ar: 'يبقى كما في طلب الدمج',
+    ar: 'يبقى كما في طلب السحب',
   },
   pf_send: {
     fr: 'Envoyer à la pull request',
     en: 'Send to the pull request',
-    ar: 'إرسال إلى طلب الدمج',
+    ar: 'إرسال إلى طلب السحب',
   },
   pf_sent: {
     fr: '{base} est intégrée à la pull request {n}',
     en: '{base} is in pull request {n}',
-    ar: 'أُدرج {base} في طلب الدمج {n}',
+    ar: 'أُدرج {base} في طلب السحب {n}',
   },
   pf_ask_checks: {
     fr: 'Corrige les vérifications qui échouent sur la pull request {n}',
     en: 'Fix the failing checks of pull request {n}',
-    ar: 'أصلح الفحوص الفاشلة في طلب الدمج {n}',
+    ar: 'أصلح الفحوص الفاشلة في طلب السحب {n}',
   },
   pf_ask_remarks: {
     fr: 'Traite les commentaires reçus sur la pull request {n}',
     en: 'Address the review comments on pull request {n}',
-    ar: 'عالج تعليقات المراجعة على طلب الدمج {n}',
+    ar: 'عالج تعليقات المراجعة على طلب السحب {n}',
   },
   pf_ask_merge: {
     fr: 'Résous les conflits de la pull request {n} avec {base}',
     en: 'Solve the clashes of pull request {n} with {base}',
-    ar: 'حلّ تعارضات طلب الدمج {n} مع {base}',
+    ar: 'حلّ تعارضات طلب السحب {n} مع {base}',
   },
   // the end of a pull request, and starting from GitHub (D185)
   pl_merge: { fr: 'Fusionner', en: 'Merge', ar: 'دمج' },
@@ -3896,12 +3904,12 @@ export const messages = {
   error_pr_gone: {
     fr: 'Cette pull request n’est plus ouverte sur GitHub.',
     en: 'This pull request is no longer open on GitHub.',
-    ar: 'لم يعد طلب الدمج هذا مفتوحًا على GitHub.',
+    ar: 'لم يعد طلب السحب هذا مفتوحًا على GitHub.',
   },
   error_pr_hand_none: {
     fr: 'Il n’y a plus rien à confier : relisez la pull request.',
     en: 'There is nothing left to hand over: read the pull request again.',
-    ar: 'لم يبقَ ما يُسلَّم: أعد قراءة طلب الدمج.',
+    ar: 'لم يبقَ ما يُسلَّم: أعد قراءة طلب السحب.',
   },
   error_pr_merge_git: {
     fr: 'Git n’a pas pu préparer la fusion. Il faut git 2.38 ou plus récent.',
@@ -3929,14 +3937,14 @@ export const messages = {
     ar: 'ما زالت علامات التعارض في الملفات.',
   },
   pr_ahead: {
-    fr: 'Votre branche a {n} commit(s) absents de {base} sur GitHub. Si ces changements en dépendent, envoyez-les d’abord.',
-    en: 'Your branch has {n} commit(s) that {base} on GitHub does not. If these changes need them, push them first.',
-    ar: 'في فرعك {n} تثبيت غير موجود في {base} على GitHub. إذا كانت هذه التغييرات تعتمد عليها فأرسلها أولًا.',
+    fr: 'Votre branche a {n, plural, one {# commit absent} other {# commits absents}} de {base} sur GitHub. Si ces changements en dépendent, envoyez-les d’abord.',
+    en: 'Your branch has {n, plural, one {# commit} other {# commits}} that {base} on GitHub does not have. If these changes need them, push them first.',
+    ar: 'في فرعك إيداعات غير موجودة في {base} على GitHub: {n}. إذا كانت هذه التغييرات تعتمد عليها فأرسلها أولًا.',
   },
   pr_preparing: {
     fr: 'Préparation du commit…',
     en: 'Preparing the commit…',
-    ar: 'تحضير التثبيت…',
+    ar: 'تحضير الإيداع…',
   },
   pr_pushing: {
     fr: 'Envoi vers GitHub…',
@@ -3946,17 +3954,17 @@ export const messages = {
   pr_opening: {
     fr: 'Ouverture de la pull request…',
     en: 'Opening the pull request…',
-    ar: 'فتح طلب الدمج…',
+    ar: 'فتح طلب السحب…',
   },
   pr_created: {
     fr: 'Pull request {n} ouverte',
     en: 'Pull request {n} opened',
-    ar: 'فُتح طلب الدمج {n}',
+    ar: 'فُتح طلب السحب {n}',
   },
   pr_updated: {
     fr: 'Pull request {n} mise à jour',
     en: 'Pull request {n} updated',
-    ar: 'حُدّث طلب الدمج {n}',
+    ar: 'حُدّث طلب السحب {n}',
   },
   error_pr_no_gh: {
     fr: 'Il faut l’outil gh de GitHub. Installez-le depuis cli.github.com, puis réessayez.',
@@ -4016,7 +4024,7 @@ export const messages = {
   error_pr_apply_first: {
     fr: 'Un module a besoin d’être appliqué d’abord : Sinopis complète alors le projet. Appliquez, puis créez la pull request.',
     en: 'A module has to be applied first: Sinopis then completes the project. Apply, then create the pull request.',
-    ar: 'يجب تطبيق الوحدة أولًا، فيُكمل سينوبيس المشروع. طبّق ثم أنشئ طلب الدمج.',
+    ar: 'يجب تطبيق الوحدة أولًا، فيُكمل سينوبيس المشروع. طبّق ثم أنشئ طلب السحب.',
   },
   error_pr_text: {
     fr: 'Il faut un titre, sur une seule ligne.',
@@ -4036,12 +4044,12 @@ export const messages = {
   error_pr_refused: {
     fr: 'GitHub a refusé la pull request :',
     en: 'GitHub refused the pull request:',
-    ar: 'رفض GitHub طلب الدمج:',
+    ar: 'رفض GitHub طلب السحب:',
   },
   error_pr_unsure: {
     fr: 'GitHub n’a pas dit si la pull request est ouverte. Réessayez dans un instant : elle sera retrouvée si elle existe.',
     en: 'GitHub did not say whether the pull request was opened. Try again in a moment: it will be found if it exists.',
-    ar: 'لم يؤكد GitHub فتح طلب الدمج. أعد المحاولة بعد لحظة: سيُعثر عليه إن وُجد.',
+    ar: 'لم يؤكد GitHub فتح طلب السحب. أعد المحاولة بعد لحظة: سيُعثر عليه إن وُجد.',
   },
   error_pr_address_rule: {
     fr: 'Une règle de vos réglages git (insteadOf) envoie l’adresse de ce dépôt ailleurs. Retirez-la, puis réessayez.',
@@ -4056,17 +4064,17 @@ export const messages = {
   error_pr_not_signed: {
     fr: 'Votre signature de commits n’a pas répondu. Vérifiez-la, puis réessayez.',
     en: 'Your commit signature did not answer. Check it, then try again.',
-    ar: 'لم يستجب توقيع التثبيتات. تحقق منه ثم أعد المحاولة.',
+    ar: 'لم يستجب توقيع الإيداعات. تحقق منه ثم أعد المحاولة.',
   },
   error_pr_failed: {
     fr: 'Le commit n’a pas pu être préparé.',
     en: 'The commit could not be prepared.',
-    ar: 'تعذّر تحضير التثبيت.',
+    ar: 'تعذّر تحضير الإيداع.',
   },
   ai_commit_title: {
     fr: 'Commiter les fichiers appliqués',
     en: 'Commit the applied files',
-    ar: 'تثبيت الملفات المطبَّقة',
+    ar: 'إيداع الملفات المطبَّقة',
   },
   ai_commit_lead: {
     fr: 'Seuls ces fichiers, sur la branche {branch}. Rien n’est envoyé.',
@@ -4083,7 +4091,7 @@ export const messages = {
   ai_commit_left_mixed: {
     fr: 'Contient aussi vos propres changements, impossibles à séparer : commitez-le vous-même.',
     en: 'Also holds changes of your own that can’t be told apart: commit it yourself.',
-    ar: 'يحتوي أيضًا على تغييرات لك لا يمكن فصلها: ثبّته بنفسك.',
+    ar: 'يحتوي أيضًا على تغييرات لك لا يمكن فصلها: أودِعه بنفسك.',
   },
   ai_commit_left_gone: {
     fr: 'Supprimé ou renommé depuis.',
@@ -4098,10 +4106,10 @@ export const messages = {
   ai_commit_left_changed: {
     fr: 'Modifié depuis : commitez-le vous-même.',
     en: 'Changed since: commit it yourself.',
-    ar: 'تغيّر منذ ذلك الحين: ثبّته بنفسك.',
+    ar: 'تغيّر منذ ذلك الحين: أودِعه بنفسك.',
   },
   ai_commit_output: { fr: 'Ce que git a répondu', en: 'What git answered', ar: 'ما أجاب به git' },
-  ai_commit_running: { fr: 'Commit en cours…', en: 'Committing…', ar: 'جارٍ التثبيت…' },
+  ai_commit_running: { fr: 'Commit en cours…', en: 'Committing…', ar: 'جارٍ الإيداع…' },
   ai_committed: {
     fr: 'Commité : {hash} sur {branch}.',
     en: 'Committed: {hash} on {branch}.',
@@ -4110,7 +4118,7 @@ export const messages = {
   ai_undo_committed_hint: {
     fr: 'Annuler remet les fichiers comme avant ; le commit reste dans l’historique.',
     en: 'Undo puts the files back as they were; the commit stays in the history.',
-    ar: 'يعيد التراجع الملفات كما كانت؛ ويبقى الالتزام في السجل.',
+    ar: 'يعيد التراجع الملفات كما كانت؛ ويبقى الإيداع في السجل.',
   },
   ai_undo_committed_title: {
     fr: 'Annuler l’application, déjà commitée ?',
@@ -4120,7 +4128,7 @@ export const messages = {
   ai_undo_committed_lead: {
     fr: 'Les fichiers reviennent comme avant l’application. Le commit {hash} reste dans l’historique : le retour en arrière apparaît comme un nouveau changement, à commiter vous-même si vous voulez le garder.',
     en: 'The files go back to how they were before the Apply. The commit {hash} stays in the history: going back shows as a new change, yours to commit if you want to keep it.',
-    ar: 'تعود الملفات كما كانت قبل التطبيق. يبقى الالتزام {hash} في السجل: يظهر الرجوع كتغيير جديد، تثبّته بنفسك إن أردت الاحتفاظ به.',
+    ar: 'تعود الملفات كما كانت قبل التطبيق. يبقى الإيداع {hash} في السجل: يظهر الرجوع كتغيير جديد، تودِعه بنفسك إن أردت الاحتفاظ به.',
   },
   error_commit_no_git: {
     fr: 'Ce projet n’est pas un dépôt git. Dans son dossier, lancez « git init » (le Terminal de Sinopis convient), puis réessayez.',
@@ -4135,7 +4143,7 @@ export const messages = {
   error_commit_detached: {
     fr: 'Le projet n’est sur aucune branche (HEAD détachée) : un commit y serait vite perdu. Passez sur une branche, puis réessayez.',
     en: 'The project is on no branch (detached HEAD), where a commit is easily lost. Switch to a branch, then try again.',
-    ar: 'المشروع ليس على أي فرع (HEAD منفصل)، وقد يضيع الالتزام هناك بسهولة. انتقل إلى فرع ثم أعد المحاولة.',
+    ar: 'المشروع ليس على أي فرع (HEAD منفصل)، وقد يضيع الإيداع هناك بسهولة. انتقل إلى فرع ثم أعد المحاولة.',
   },
   error_commit_merging: {
     fr: 'Une fusion, un rebase ou un cherry-pick est en cours dans ce projet. Terminez-le ou abandonnez-le d’abord.',
@@ -4150,7 +4158,7 @@ export const messages = {
   error_commit_nothing: {
     fr: 'Rien à commiter : ces changements le sont déjà, ou sont laissés de côté.',
     en: 'Nothing to commit: these changes already are, or are left out.',
-    ar: 'لا شيء للتثبيت: هذه التغييرات مثبَّتة بالفعل أو متروكة.',
+    ar: 'لا شيء لإيداعه: هذه التغييرات مودَعة بالفعل أو متروكة.',
   },
   error_commit_changed: {
     fr: 'Les fichiers ont changé entre-temps : relisez la liste.',
@@ -4165,12 +4173,12 @@ export const messages = {
   error_commit_busy: {
     fr: 'Un commit est déjà en cours pour ce projet.',
     en: 'A commit is already under way for this project.',
-    ar: 'هناك تثبيت جارٍ بالفعل لهذا المشروع.',
+    ar: 'هناك إيداع جارٍ بالفعل لهذا المشروع.',
   },
   error_commit_failed: {
     fr: 'Git a refusé le commit. Rien n’a changé.',
     en: 'Git refused the commit. Nothing changed.',
-    ar: 'رفض git التثبيت. لم يتغير شيء.',
+    ar: 'رفض git الإيداع. لم يتغير شيء.',
   },
   ai_back_to_conv: { fr: 'Retour à la conversation', en: 'Back to the conversation', ar: 'العودة إلى المحادثة' },
   ai_note_hint: {
@@ -4382,7 +4390,7 @@ export const messages = {
   ai_applied: {
     fr: '{n, plural, one {# fichier écrit} other {# fichiers écrits}} dans le projet. Relisez puis commitez.',
     en: '{n, plural, one {# file} other {# files}} written to the project. Review and commit them.',
-    ar: 'ملفات كُتبت في المشروع: {n}. راجعها ثم ثبّتها.',
+    ar: 'ملفات كُتبت في المشروع: {n}. راجعها ثم أودِعها.',
   },
   error_ai_unavailable: {
     fr: 'Cet outil n’est pas installé ou pas connecté.',
@@ -5043,7 +5051,7 @@ export const messages = {
   sk_commit: {
     fr: 'Dans la fenêtre de commit : créer le commit',
     en: 'In the commit window: make the commit',
-    ar: 'في نافذة التثبيت: تثبيت الملفات',
+    ar: 'في نافذة الإيداع: إيداع الملفات',
   },
   sk_page: { fr: 'Ouvrir cette page', en: 'Open this page', ar: 'فتح هذه الصفحة' },
   forge_awake_group: { fr: 'Veille', en: 'Sleep', ar: 'السكون' },
@@ -5297,7 +5305,7 @@ export const messages = {
   },
   forge_storage_copies: { fr: 'Copies de travail', en: 'Working copies', ar: 'نسخ العمل' },
   forge_storage_copies_lead: {
-    fr: '{count} gardée(s), en attendant une revue ou la suite d’une conversation.',
+    fr: '{count, plural, one {# gardée} other {# gardées}}, en attendant une revue ou la suite d’une conversation.',
     en: '{count} kept, waiting for a review or a conversation’s next message.',
     ar: '{count} محفوظة، بانتظار مراجعة أو الرسالة التالية في محادثة.',
   },
@@ -5309,9 +5317,9 @@ export const messages = {
   forge_storage_changes: { fr: 'changements à revoir', en: 'changes to review', ar: 'تغييرات للمراجعة' },
   forge_storage_leftovers: { fr: 'Restes', en: 'Leftovers', ar: 'بقايا' },
   forge_storage_leftovers_lead: {
-    fr: '{count} dossier(s) laissé(s) par une plateforme arrêtée.',
-    en: '{count} folder(s) left by a platform that stopped.',
-    ar: '{count} مجلد(ات) تركتها منصة توقفت.',
+    fr: '{count, plural, one {# dossier laissé} other {# dossiers laissés}} par une plateforme arrêtée.',
+    en: '{count, plural, one {# folder} other {# folders}} left by a platform that stopped.',
+    ar: 'مجلدات تركتها منصة توقفت: {count}',
   },
   forge_storage_undo: { fr: 'Annuler Appliquer', en: 'Undo apply', ar: 'التراجع عن التطبيق' },
   forge_storage_files: { fr: 'Images et fichiers', en: 'Images and files', ar: 'الصور والملفات' },
@@ -5327,7 +5335,7 @@ export const messages = {
     en: 'Removes only what no conversation uses. Never a copy with changes to review, nor a run at work.',
     ar: 'يزيل فقط ما لا تستخدمه أي محادثة. ولا يزيل أبدًا نسخة فيها تغييرات للمراجعة، ولا تشغيلًا قيد العمل.',
   },
-  forge_storage_freed: { fr: '{size} libéré(s).', en: '{size} freed.', ar: 'تم تحرير {size}.' },
+  forge_storage_freed: { fr: 'Espace libéré : {size}.', en: '{size} freed.', ar: 'تم تحرير {size}.' },
   forge_history: { fr: 'Historique', en: 'History', ar: 'السجل' },
   forge_history_import: {
     fr: 'Reprendre les conversations Claude Code et Codex antérieures',
@@ -5759,6 +5767,154 @@ export const messages = {
     en: 'The platform is not answering. Is it running (npm run platform)?',
     ar: 'المنصة لا تستجيب. هل هي قيد التشغيل (npm run platform)؟',
   },
+  // why an AI failed, what was left out, and news from elsewhere (D205)
+  error_ai_offline: {
+    fr: 'L’IA n’a pas pu joindre son service. Vérifiez la connexion internet, puis réessayez.',
+    en: 'The AI could not reach its service. Check the internet connection, then try again.',
+    ar: 'تعذّر على الذكاء الاصطناعي الوصول إلى خدمته. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.',
+  },
+  error_ai_overloaded: {
+    fr: 'Le service de l’IA est surchargé. Réessayez dans quelques minutes.',
+    en: 'The AI’s service is overloaded. Try again in a few minutes.',
+    ar: 'خدمة الذكاء الاصطناعي مثقلة. أعد المحاولة بعد بضع دقائق.',
+  },
+  error_ai_signed_out: {
+    fr: 'L’IA n’est plus connectée à son compte. Reconnectez-la, puis réessayez.',
+    en: 'The AI is no longer signed in. Sign it in again, then try again.',
+    ar: 'لم يعد الذكاء الاصطناعي متصلًا بحسابه. أعد تسجيل الدخول ثم أعد المحاولة.',
+  },
+  error_ai_too_long: {
+    fr: 'La conversation est devenue trop longue pour l’IA. Réessayez : elle repart avec l’essentiel.',
+    en: 'The conversation became too long for the AI. Try again: it starts afresh with the main points.',
+    ar: 'أصبحت المحادثة أطول مما يستوعبه الذكاء الاصطناعي. أعد المحاولة: سيبدأ من جديد بالأساسيات.',
+  },
+  error_ai_model: {
+    fr: 'Ce modèle n’est pas disponible pour votre compte. Choisissez-en un autre.',
+    en: 'This model isn’t available to your account. Pick another one.',
+    ar: 'هذا النموذج غير متاح لحسابك. اختر نموذجًا آخر.',
+  },
+  error_ai_undo_write: {
+    fr: 'Un fichier n’a pas pu être remis (protégé, ou ouvert dans un autre programme) : rien n’a été annulé.',
+    en: 'A file could not be put back (read-only, or open in another program): nothing was undone.',
+    ar: 'تعذّرت إعادة ملف (للقراءة فقط أو مفتوح في برنامج آخر): لم يُلغَ شيء.',
+  },
+  error_job_lost: {
+    fr: 'Le suivi a été perdu : FrescoKit a redémarré. Vérifiez où en est le travail.',
+    en: 'The connection was lost: FrescoKit started again. Check where the work stands.',
+    ar: 'انقطعت المتابعة: أُعيد تشغيل FrescoKit. تحقق من حالة العمل.',
+  },
+  ai_apply_rest_title: {
+    fr: 'Appliquer sans {n, plural, one {ce changement} other {ces # changements}} ?',
+    en: 'Apply without {n, plural, one {this change} other {these # changes}}?',
+    ar: 'التطبيق دون هذه التغييرات؟ العدد: {n}',
+  },
+  ai_apply_rest_lead: {
+    fr: 'Ce qui n’est pas coché sera abandonné, sans retour possible : {files}',
+    en: 'What is not ticked will be discarded, and cannot be brought back: {files}',
+    ar: 'سيُتخلّى عمّا لم يُحدَّد، ولا يمكن استرجاعه: {files}',
+  },
+  ai_apply_rest_yes: {
+    fr: 'Appliquer et abandonner le reste',
+    en: 'Apply and discard the rest',
+    ar: 'تطبيق والتخلّي عن الباقي',
+  },
+  ai_files_left: {
+    fr: '{n, plural, one {# fichier n’a pas été joint} other {# fichiers n’ont pas été joints}} : {max} au plus par message.',
+    en: '{n, plural, one {# file was} other {# files were}} not attached: {max} at most in a message.',
+    ar: 'ملفات لم تُرفق: {n}. الحد الأقصى {max} في الرسالة.',
+  },
+  ai_files_failed: {
+    fr: 'Non joints : {names}',
+    en: 'Not attached: {names}',
+    ar: 'لم تُرفق: {names}',
+  },
+  ai_files_going: {
+    fr: 'Ajout de {n, plural, one {# fichier} other {# fichiers}}…',
+    en: 'Adding {n, plural, one {# file} other {# files}}…',
+    ar: 'جارٍ إضافة الملفات ({n})…',
+  },
+  ai_files_held: {
+    fr: 'Votre message partira dès que les fichiers seront ajoutés.',
+    en: 'Your message will leave as soon as the files are added.',
+    ar: 'ستُرسل رسالتك فور إضافة الملفات.',
+  },
+  ai_folder_empty: {
+    fr: 'Rien à joindre dans ce dossier : les dépendances et les fichiers générés sont laissés de côté.',
+    en: 'Nothing to attach in this folder: dependencies and built files are left out.',
+    ar: 'لا شيء لإرفاقه في هذا المجلد: تُستبعد الاعتماديات والملفات المولَّدة.',
+  },
+  art_kept: {
+    fr: 'Ce que vous avez écrit dans « {name} » est gardé, pas encore enregistré.',
+    en: 'What you wrote in “{name}” is kept, not saved yet.',
+    ar: 'ما كتبته في «{name}» محفوظ مؤقتًا ولم يُسجَّل بعد.',
+  },
+  atelier_conv_failed: {
+    fr: '« {title} » a échoué.',
+    en: '“{title}” failed.',
+    ar: 'فشلت «{title}».',
+  },
+  atelier_conv_stopped: {
+    fr: '« {title} » s’est arrêtée avant la fin.',
+    en: '“{title}” stopped before the end.',
+    ar: 'توقفت «{title}» قبل النهاية.',
+  },
+  atelier_conv_limit: {
+    fr: '« {title} » s’est arrêtée à une limite d’usage.',
+    en: '“{title}” stopped at a usage limit.',
+    ar: 'توقفت «{title}» عند حد الاستخدام.',
+  },
+  atelier_conv_unread: {
+    fr: 'Du nouveau',
+    en: 'Something new',
+    ar: 'جديد',
+  },
+  atelier_conv_unread_failed: {
+    fr: 'N’a pas abouti',
+    en: 'Did not finish',
+    ar: 'لم تكتمل',
+  },
+  ai_copy_mine: {
+    fr: 'Copier votre message',
+    en: 'Copy your message',
+    ar: 'نسخ رسالتك',
+  },
+  ai_handover: {
+    fr: 'Au tour de {name}.',
+    en: 'Handing over to {name}.',
+    ar: 'الدور الآن على {name}.',
+  },
+  ai_tokens: {
+    fr: '{n} tokens',
+    en: '{n} tokens',
+    ar: 'الرموز: {n}',
+  },
+  ai_context_used: {
+    fr: 'Contexte utilisé : {share}',
+    en: 'Context used: {share}',
+    ar: 'السياق المستخدَم: {share}',
+  },
+  ai_compact_stop: {
+    fr: 'Arrêter',
+    en: 'Stop',
+    ar: 'إيقاف',
+  },
+  ai_compact_stopped: {
+    fr: 'Résumé arrêté. La conversation n’a pas changé.',
+    en: 'Compact stopped. The conversation has not changed.',
+    ar: 'أُوقف التلخيص. لم تتغير المحادثة.',
+  },
+  version_stop: {
+    fr: 'Arrêter cette version',
+    en: 'Stop this version',
+    ar: 'إيقاف هذه النسخة',
+  },
+  art_kept_old: {
+    fr: 'Une version plus récente existe. Ce que vous aviez écrit avant est gardé, sans être enregistré.',
+    en: 'There is a newer version. What you had written before is kept, but not saved.',
+    ar: 'توجد نسخة أحدث. ما كتبته قبلها محفوظ مؤقتًا ولم يُسجَّل.',
+  },
+  art_kept_copy: { fr: 'Copier mon texte', en: 'Copy my text', ar: 'نسخ نصّي' },
+  art_kept_drop: { fr: 'L’abandonner', en: 'Discard it', ar: 'التخلّي عنه' },
 } satisfies Catalogue;
 
 export type MessageKey = keyof typeof messages;

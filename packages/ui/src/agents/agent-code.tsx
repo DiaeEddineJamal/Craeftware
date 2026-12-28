@@ -5,7 +5,20 @@ import { type CSSProperties, Fragment, useEffect, useState } from 'react';
 import { createHighlighter, type Highlighter } from 'shiki';
 import { cn } from '@frescokit/ui/lib/utils';
 
-export type AgentCodeLanguage = 'bash' | 'diff' | 'json' | 'text' | 'tsx' | 'typescript';
+export type AgentCodeLanguage =
+  | 'bash'
+  | 'diff'
+  | 'json'
+  | 'text'
+  | 'tsx'
+  | 'typescript'
+  // loaded when first shown (FrescoKit D205)
+  | 'html'
+  | 'css'
+  | 'scss'
+  | 'java'
+  | 'php'
+  | 'python';
 
 export interface AgentCodeToken {
   content: string;
@@ -92,7 +105,12 @@ export function useAgentCodeTokens(code: string, language: AgentCodeLanguage) {
     }
 
     let cancelled = false;
-    getAgentCodeHighlighter().then(
+    const ready = getAgentCodeHighlighter().then(async (highlighter) => {
+      if (language !== 'text' && !highlighter.getLoadedLanguages().includes(language))
+        await highlighter.loadLanguage(language);
+      return highlighter;
+    });
+    ready.then(
       (highlighter) => {
         if (cancelled) return;
         const lines = highlighter

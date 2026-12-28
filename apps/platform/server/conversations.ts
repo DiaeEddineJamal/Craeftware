@@ -86,6 +86,8 @@ export type Turn = {
   changed?: { files: number; added: number; removed: number };
   /** It failed on its AI's usage limit (D154). */
   limit?: boolean;
+  /** Why it failed (D205), as an error's name; `said`: its CLI's own words. */
+  why?: { code: string; said?: string };
 };
 
 /**
@@ -150,10 +152,12 @@ export type Conversation = {
   compactedAt?: string;
   /** Brought in from a CLI's own session on this computer (D127): which one, and when. */
   imported?: { cli: CliName; session: string; at: string };
-  /** Each AI's own session (D141); dropped by Compact and after a failed turn. */
+  /** Each AI's own session (D141); dropped by Compact, and when it is likely what failed (D205). */
   sessions?: Partial<Record<CliName, AiSession>>;
   /** The request that waits on a usage limit (D154), until another one is sent. */
   limited?: Limited;
+  /** The request that failed for another reason (D205), to try again, until another one is sent. */
+  failed?: Pick<Limited, 'turn' | 'cli' | 'body' | 'alone'>;
   /** The project's folder it is filed in (D132), or none: the project's root. */
   folder?: string | null;
   /** Pinned at the top of its folder (D132). */
@@ -187,6 +191,21 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   pull?: { number: number; state: 'open' | 'merged' | 'closed' };
   /** What was last done of it by itself (D191). */
   watched?: WatchNote;
+  /** How its last answer ended (D205). */
+  last?: { id: string; how: 'done' | 'failed' | 'stopped' | 'limit' };
+  /** Its copy holds changes to look at (D187). */
+  review: boolean;
+  private?: true;
+};
+
+/** Whether its copy holds changes to look at, as its last answer left it (D187): a question changes nothing. */
+export const toReview = (c: Conversation) =>
+  !!c.run && !!(c.edited?.length || c.turns.findLast((x) => x.outcome === 'pending' || x.kept)?.files.length);
+
+const lastOf = (c: Conversation): ConversationSummary['last'] => {
+  const t = c.turns.findLast((x) => x.outcome !== 'working' && x.outcome !== 'imported');
+  if (!t) return undefined;
+  return { id: t.id, how: t.limit ? 'limit' : t.outcome === 'failed' || t.outcome === 'stopped' ? t.outcome : 'done' };
 };
 
 /** A folder of a project's conversations (D132), inside another or at the project's root. */
@@ -389,11 +408,17 @@ export function createConversations(homeDir: string) {
     if (!ID.test(id)) throw new ConversationError(404, 'conversation_unknown');
     return path.join(dirOf(projectId), `${id}.json`);
   };
+  /**
+   * Each conversation's line in the list, read again only once its file changed: the sidebar asks every few seconds.
+   * Our own saves drop theirs, whatever the clock's precision.
+   */
+  const summaries = new Map<string, { mtimeNs: bigint; size: bigint; is: ConversationSummary }>();
   const write = (projectId: string, c: Conversation) => {
     fs.mkdirSync(dirOf(projectId), { recursive: true });
     const file = fileOf(projectId, c.id);
     // written whole, then renamed: never half-written
     replaceFile(file, JSON.stringify(c, null, 2) + '\n');
+    summaries.delete(file);
     return c;
   };
   const get = (projectId: string, id: string): Conversation => {
@@ -454,9 +479,14 @@ export function createConversations(homeDir: string) {
     }
     return names
       .map((f) => {
+        const file = path.join(dirOf(projectId), f);
         try {
-          const c: Conversation = JSON.parse(fs.readFileSync(path.join(dirOf(projectId), f), 'utf8'));
-          return {
+          const { mtimeNs, size } = fs.statSync(file, { bigint: true });
+          const known = summaries.get(file);
+          if (known?.mtimeNs === mtimeNs && known.size === size) return known.is;
+          const c: Conversation = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const last = lastOf(c);
+          const is: ConversationSummary = {
             id: c.id,
             title: c.title,
             createdAt: c.createdAt,
@@ -470,7 +500,12 @@ export function createConversations(homeDir: string) {
             ...(c.limited?.at ? { waitsUntil: c.limited.at } : {}),
             ...(c.pull ? { pull: { number: c.pull.number, state: c.pull.state } } : {}),
             ...(c.watch?.log.length ? { watched: c.watch.log.at(-1) } : {}),
+            ...(last ? { last } : {}),
+            review: toReview(c),
+            ...(c.private ? { private: true } : {}),
           };
+          summaries.set(file, { mtimeNs, size, is });
+          return is;
         } catch {
           return null;
         }
@@ -614,6 +649,7 @@ export function createConversations(homeDir: string) {
     remove(projectId: string, id: string): Conversation {
       const c = get(projectId, id);
       fs.rmSync(fileOf(projectId, id), { force: true });
+      summaries.delete(fileOf(projectId, id));
       return c;
     },
 

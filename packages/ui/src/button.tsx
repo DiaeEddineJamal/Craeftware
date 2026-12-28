@@ -28,7 +28,9 @@ const VARIANT = {
   secondary: '',
   outline: '',
   ghost: '',
-  destructive: 'bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive',
+  // red words on a red tint: darker, or lighter in the dark, to be read (D205)
+  destructive:
+    'bg-destructive/10 text-[color-mix(in_oklab,var(--destructive)_75%,black)] hover:bg-destructive/20 hover:text-[color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-[color-mix(in_oklab,var(--destructive)_75%,white)] dark:hover:text-[color-mix(in_oklab,var(--destructive)_75%,white)]',
   link: 'h-auto px-0 text-primary-ink underline-offset-4 hover:bg-transparent hover:text-primary-ink hover:underline',
 } as const;
 

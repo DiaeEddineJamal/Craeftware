@@ -100,6 +100,11 @@ if (args[0] === 'update') {
       return;
     }
     // Compact (D116), which gives it no tools and keeps no session (D141)
+    if (/^(\/compact|Summarize)/.test(prompt)) {
+      // one that takes long, to be stopped (D205)
+      const said = resumeId ? fs.readFileSync(sessionFile(resumeId), 'utf8') : prompt;
+      if (said.includes('much to sum up')) await new Promise((r) => setTimeout(r, 60_000));
+    }
     if (prompt.startsWith('Summarize this conversation')) {
       const bare = args[args.indexOf('--tools') + 1] === '' && args.includes('--no-session-persistence');
       say({
@@ -155,6 +160,13 @@ if (args[0] === 'update') {
       say({ type: 'result', subtype: failed ? 'error' : 'success', is_error: !!failed, result: 'Done.', usage });
       if (failed) process.exit(1);
       return;
+    }
+    // an error of its own, in its own words (D205)
+    if (request.includes('stay a while')) await new Promise((r) => setTimeout(r, 60_000));
+    const broke = /break with "(.*)"/.exec(request)?.[1];
+    if (broke) {
+      say({ type: 'result', subtype: 'error', is_error: true, result: broke });
+      process.exit(1);
     }
     // its usage limit (D154), as the real one says it: "hit the limit for 3 seconds"; reached until then only,
     // so the same request goes through afterwards

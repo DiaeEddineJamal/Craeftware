@@ -84,6 +84,15 @@ describe('trying the AI’s version', () => {
     expect(screen.queryByText(/It runs on a copy/)).toBeNull();
   });
 
+  it('can be stopped where it was started, at once (D205)', async () => {
+    const { calls } = open(() => ({ ...stopped, state: 'starting', step: 'database' }));
+    const start = await screen.findAllByRole('button', { name: 'Try this version' });
+    fireEvent.click(start[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Stop this version' }))[0]!);
+    expect((await screen.findAllByRole('button', { name: 'Try this version' })).length).toBeGreaterThan(0);
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/version'))).toBe(true));
+  });
+
   it('only explains when the database is online', async () => {
     const server = open(() => refuse('version_hosted'));
     fireEvent.click(await screen.findByRole('button', { name: 'Try this version' }));

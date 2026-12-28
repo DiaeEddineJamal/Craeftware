@@ -66,6 +66,12 @@ export function useVersion(projectId: string, cid?: string) {
       void qc.invalidateQueries({ queryKey: ['run', projectId] });
     },
     stop: async () => {
+      // at once: the platform waits for its database to be done before it answers
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<VersionStatus>(
+        key,
+        (s) => s && { ...s, state: 'stopped', port: null, step: undefined, admin: null },
+      );
       try {
         await api(at(projectId, cid!), { method: 'DELETE' });
       } catch (e) {
@@ -129,6 +135,13 @@ export function VersionButton({ version, onOpen, size }: { version: TryVersion; 
   const [asked, setAsked] = useState(false);
   const state = version.status?.state;
   const busy = asked || state === 'starting';
+  if (state === 'starting' && !asked)
+    return (
+      <Button variant="outline" size={size} onClick={() => void version.stop()}>
+        <Spinner size={14} />
+        {t('version_stop')}
+      </Button>
+    );
   return (
     <Button
       variant="outline"

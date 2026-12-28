@@ -5,21 +5,24 @@
 //! very screens the browser shows, so the app and the web version are the same. Links to other sites
 //! open in the browser. Closing the app asks the server to stop what it runs (projects, the local
 //! database), then ends it. Updates come from the GitHub releases (the updater plugin), checked from
-//! the platform's Settings.
+//! the platform's Settings. A server that ends by itself is started again, twice at the most in ten minutes;
+//! after that the splash says so, with Restart (D205, watch.rs).
+
+mod watch;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tauri::{
-    Listener, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-};
+use tauri::{Listener, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+
+use watch::{after_end, keep_last, may_restart, Log, Mask, Next, STOPPING};
 
 /// The fixed port first: the platform keeps its choices (theme, language, layout) per address, and a
 /// new port at every launch would forget them.
@@ -32,14 +35,31 @@ struct Server {
     address: Mutex<Option<(u16, String)>>,
     /// Whether the page took up the last × (D202).
     heard: AtomicBool,
+    log: Log,
+    /// The port of the last address, 0 before the first.
+    port: AtomicU16,
+    /// Which start this is: what waits for one leaves the next alone.
+    start: AtomicU32,
+    /// The app is closing: no server starts any more.
+    closing: AtomicBool,
+    /// When the server was started again by itself (D205).
+    ends: Mutex<Vec<Instant>>,
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind(("127.0.0.1", PREFERRED_PORT))
-        .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
-        .and_then(|l| l.local_addr())
-        .map(|a| a.port())
-        .unwrap_or(PREFERRED_PORT)
+impl Server {
+    /// Whether this start is the last one, and its server `up` or not yet.
+    fn still(&self, start: u32, up: bool) -> bool {
+        self.start.load(Ordering::SeqCst) == start && self.address.lock().unwrap().is_some() == up
+    }
+}
+
+/// The port used before, else the fixed one, else any.
+fn free_port(last: u16) -> u16 {
+    let last = if last == 0 { PREFERRED_PORT } else { last };
+    [last, PREFERRED_PORT, 0]
+        .into_iter()
+        .find_map(|p| TcpListener::bind(("127.0.0.1", p)).ok()?.local_addr().ok())
+        .map_or(PREFERRED_PORT, |a| a.port())
 }
 
 /// The address line the platform prints: `FrescoKit platform: http://localhost:4472/?token=…`.
@@ -71,11 +91,62 @@ fn quit_server(port: u16, token: &str) {
     }
 }
 
-fn show_failure(window: &WebviewWindow, text: &str) {
-    // the platform's own bar is not there to close the window with
-    let _ = window.set_decorations(true);
-    let text = serde_json::to_string(text).unwrap_or_default();
-    let _ = window.eval(&format!("window.fkFailed && window.fkFailed({text})"));
+/// Where the app's own page is, the splash (`tauri dev` serves it at an address of its own).
+fn splash(app: &tauri::AppHandle) -> Option<Url> {
+    let dev = app.config().build.dev_url.clone();
+    dev.filter(|_| tauri::is_dev()).or_else(|| {
+        Url::parse(if cfg!(windows) {
+            "http://tauri.localhost/"
+        } else {
+            "tauri://localhost/"
+        })
+        .ok()
+    })
+}
+
+/// The splash says that the server `stopped` or `failed` to start, with its last lines and Restart (D205).
+fn show_page(app: &tauri::AppHandle, state: &str, said: &str) {
+    if let (Some(w), Some(mut url)) = (app.get_webview_window("main"), splash(app)) {
+        // the platform's own bar is not there to close the window with
+        let _ = w.set_decorations(true);
+        url.query_pairs_mut()
+            .append_pair("state", state)
+            .append_pair("said", said);
+        let _ = w.navigate(url);
+    }
+}
+
+/// Restart, on that page: a new start, which may again start itself twice.
+#[tauri::command(async)]
+fn restart_server(app: tauri::AppHandle) {
+    let server = app.state::<Server>();
+    if server.child.lock().unwrap().is_some() {
+        // reached by going back while the platform runs: it is shown again
+        let port = server.address.lock().unwrap().as_ref().map(|(p, _)| *p);
+        if let (Some(w), Some(p)) = (app.get_webview_window("main"), port) {
+            if let Ok(url) = Url::parse(&format!("http://localhost:{p}/")) {
+                let _ = w.set_decorations(false);
+                let _ = w.navigate(url);
+            }
+        }
+        return;
+    }
+    server.ends.lock().unwrap().clear();
+    server.log.line("restart asked");
+    if let (Some(w), Some(url)) = (app.get_webview_window("main"), splash(&app)) {
+        let _ = w.navigate(url);
+    }
+    if let Err(e) = start_server(&app, None) {
+        show_page(&app, "failed", &e);
+    }
+}
+
+/// Shows the log in its folder; nothing when there is none.
+#[tauri::command(async)]
+fn show_log(app: tauri::AppHandle) {
+    let _ = app
+        .opener()
+        .reveal_item_in_dir(app.state::<Server>().log.file());
 }
 
 /// Windows hands the app's folder as an extended-length path (\\?\C:\…), which Node 22 cannot
@@ -118,10 +189,14 @@ fn grant_platform(app: &tauri::AppHandle, port: u16) {
 }
 
 /// How long the splash shows at the least (D116), so its animation plays through.
-const SPLASH: std::time::Duration = std::time::Duration::from_secs(3);
+const SPLASH: Duration = Duration::from_secs(3);
 
-fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
-    let window = app.get_webview_window("main").ok_or("no window")?;
+/// How much of what the server said last its page shows.
+const SAID: usize = 4_000;
+
+/// Starts the server and opens the platform once it answers. `keep` is the address of a server that ended by itself:
+/// on the same port with the same token, the page in the window goes on as it was (D205).
+fn start_server(app: &tauri::AppHandle, keep: Option<(u16, String)>) -> Result<(), String> {
     let runtime = plain_path(
         app.path()
             .resource_dir()
@@ -140,8 +215,20 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
             main.display()
         ));
     }
-    let port = free_port();
-    let (mut events, child) = app
+    let server = app.state::<Server>();
+    // held until the new one is in it: two never start together, and closing the app finds the last
+    let mut child = server.child.lock().unwrap();
+    if child.is_some() || server.closing.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    let port = free_port(server.port.load(Ordering::SeqCst));
+    let token = keep.filter(|(p, _)| *p == port).map(|(_, token)| token);
+    let kept = token.is_some();
+    server.log.line(&format!(
+        "starting FrescoKit {} on port {port}",
+        app.package_info().version
+    ));
+    let (mut events, started) = app
         .shell()
         .sidecar("node")
         .map_err(|e| e.to_string())?
@@ -149,16 +236,20 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
         .current_dir(&runtime)
         .env("PLATFORM_PORT", port.to_string())
         .env("FRESCOKIT_DESKTOP", "1")
+        // empty for a new one
+        .env("FRESCOKIT_TOKEN", token.unwrap_or_default())
         .env("FORCE_COLOR", "0")
         .spawn()
         .map_err(|e| e.to_string())?;
-    app.state::<Server>().child.lock().unwrap().replace(child);
+    child.replace(started);
+    let start = server.start.fetch_add(1, Ordering::SeqCst) + 1;
+    drop(child);
 
     // slow to start, or stuck: the splash gets the system's bar, to be moved or closed with (D203)
     let slow = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(15));
-        if slow.state::<Server>().address.lock().unwrap().is_none() {
+        if slow.state::<Server>().still(start, false) {
             if let Some(w) = slow.get_webview_window("main") {
                 let _ = w.set_decorations(true);
             }
@@ -166,65 +257,109 @@ fn start_server(app: &tauri::AppHandle) -> Result<(), String> {
     });
 
     let handle = app.clone();
-    let started = std::time::Instant::now();
+    let began = Instant::now();
     tauri::async_runtime::spawn(async move {
         let mut opened = false;
+        let mut asked = false;
+        let mut code = None;
+        let mut mask = Mask::default();
         let mut said = String::new();
         while let Some(event) = events.recv().await {
+            let server = handle.state::<Server>();
             match event {
                 CommandEvent::Stdout(bytes) | CommandEvent::Stderr(bytes) => {
-                    let text = String::from_utf8_lossy(&bytes).to_string();
-                    for line in text.lines() {
+                    for line in String::from_utf8_lossy(&bytes).lines() {
                         if !opened {
                             if let Some((port, token, url)) = platform_url(line) {
                                 opened = true;
-                                handle
-                                    .state::<Server>()
-                                    .address
-                                    .lock()
-                                    .unwrap()
-                                    .replace((port, token));
-                                grant_platform(&handle, port);
-                                // the splash stays at least three seconds (D116), then the platform
-                                let wait = SPLASH.saturating_sub(started.elapsed());
-                                let window = handle.get_webview_window("main");
+                                // the address holds the token: never in the log
+                                server.log.line(&format!("ready on port {port}"));
+                                server.address.lock().unwrap().replace((port, token));
+                                if server.port.swap(port, Ordering::SeqCst) != port {
+                                    grant_platform(&handle, port);
+                                }
+                                // the splash stays at least three seconds (D116) the first time
+                                let wait = if start == 1 { SPLASH } else { Duration::ZERO };
+                                let app = handle.clone();
                                 std::thread::spawn(move || {
-                                    std::thread::sleep(wait);
-                                    if let (Some(w), Ok(u)) = (window, Url::parse(&url)) {
-                                        let _ = w.set_decorations(false);
-                                        let _ = w.navigate(u);
-                                    }
+                                    std::thread::sleep(wait.saturating_sub(began.elapsed()));
+                                    open_platform(&app, start, port, &url, kept);
                                 });
-                            } else if said.len() < 4000 {
-                                said.push_str(line);
-                                said.push('\n');
+                                continue;
                             }
                         }
+                        asked = asked || line.trim() == STOPPING;
+                        let line = mask.line(line.trim_end());
+                        server.log.line(&line);
+                        said.push_str(&line);
+                        said.push('\n');
+                        keep_last(&mut said, SAID);
                     }
                 }
+                CommandEvent::Error(e) => server.log.line(&format!("error: {e}")),
                 CommandEvent::Terminated(status) => {
-                    if opened {
-                        // the page may not come back: the window keeps a way to be moved and closed (D203)
-                        if let Some(w) = handle.get_webview_window("main") {
-                            let _ = w.set_decorations(true);
-                        }
-                    } else {
-                        if let Some(w) = handle.get_webview_window("main") {
-                            let code = status.code.map(|c| c.to_string()).unwrap_or_default();
-                            show_failure(
-                                &w,
-                                &format!("FrescoKit could not start (exit {code}).\n{said}"),
-                            );
-                        }
-                    }
+                    code = status.code;
                     break;
                 }
                 _ => {}
             }
         }
+        // here without Terminated too, when its end could not be waited for
+        server_ended(&handle, code, opened, asked, &said);
     });
-    let _ = window;
     Ok(())
+}
+
+/// The platform in the window. A page that was there keeps its place: it only loads again, and one with unsaved text
+/// asks first, on a server that answers.
+fn open_platform(app: &tauri::AppHandle, start: u32, port: u16, url: &str, kept: bool) {
+    // ended meanwhile: the window shows what became of it
+    if !app.state::<Server>().still(start, true) {
+        return;
+    }
+    if let (Some(w), Ok(url)) = (app.get_webview_window("main"), Url::parse(url)) {
+        let _ = w.set_decorations(false);
+        let there = kept
+            && w.url()
+                .is_ok_and(|u| u.host_str() == Some("localhost") && u.port() == Some(port));
+        let _ = if there { w.reload() } else { w.navigate(url) };
+    }
+}
+
+/// The server is gone: starts it again, says so on the splash, or leaves things as they are (watch.rs, D205).
+fn server_ended(
+    app: &tauri::AppHandle,
+    code: Option<i32>,
+    opened: bool,
+    asked: bool,
+    said: &str,
+) {
+    let server = app.state::<Server>();
+    let address = server.address.lock().unwrap().take();
+    server.child.lock().unwrap().take();
+    let code_text = code.map_or("unknown".into(), |c| c.to_string());
+    server.log.line(&format!("ended, exit code {code_text}"));
+    let closing = server.closing.load(Ordering::SeqCst);
+    if !closing {
+        // the page may not come back: the window keeps a way to be moved and closed (D203)
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.set_decorations(true);
+        }
+    }
+    let next = after_end(code, opened, closing, asked, || {
+        may_restart(&mut server.ends.lock().unwrap(), Instant::now())
+    });
+    let said = format!("{said}exit code {code_text}");
+    match next {
+        Next::Nothing => {}
+        Next::Again => {
+            server.log.line("starting again by itself");
+            if let Err(e) = start_server(app, address) {
+                show_page(app, "failed", &e);
+            }
+        }
+        Next::Page(state) => show_page(app, state, &said),
+    }
 }
 
 /// Links to other sites open in the browser; the platform's own pages stay in the window.
@@ -251,9 +386,18 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(Server::default())
+        .invoke_handler(tauri::generate_handler![restart_server, show_log])
         .setup(|app| {
             let handle = app.handle().clone();
+            // beside the platform's own data (apps/platform/server/home.ts)
+            let home = std::env::var_os("FRESCOKIT_HOME")
+                .map(PathBuf::from)
+                .or_else(|| Some(app.path().home_dir().ok()?.join(".frescokit")))
+                .unwrap_or_default();
+            app.manage(Server {
+                log: Log::new(home.join("logs")),
+                ..Default::default()
+            });
             let opener = handle.clone();
             let hears = handle.clone();
             app.listen_any("close-heard", move |_| {
@@ -277,10 +421,8 @@ pub fn run() {
                     }
                 })
                 .build()?;
-            if let Err(e) = start_server(&handle) {
-                if let Some(w) = handle.get_webview_window("main") {
-                    show_failure(&w, &e);
-                }
+            if let Err(e) = start_server(&handle, None) {
+                show_page(&handle, "failed", &e);
             }
             Ok(())
         })
@@ -293,11 +435,16 @@ pub fn run() {
                         // the page asks before it closes on an AI at work (D202), and closes the window itself.
                         // One that is gone or hangs would leave the × dead: the window closes without it
                         WindowEvent::CloseRequested { .. } => {
-                            app.state::<Server>().heard.store(false, Ordering::SeqCst);
+                            let server = app.state::<Server>();
+                            server.heard.store(false, Ordering::SeqCst);
+                            // no server, so nothing at work to ask about: at once (D205)
+                            let gone = server.address.lock().unwrap().is_none();
                             let app = app.clone();
                             std::thread::spawn(move || {
-                                std::thread::sleep(Duration::from_secs(4));
-                                if !app.state::<Server>().heard.load(Ordering::SeqCst) {
+                                if !gone {
+                                    std::thread::sleep(Duration::from_secs(4));
+                                }
+                                if gone || !app.state::<Server>().heard.load(Ordering::SeqCst) {
                                     if let Some(w) = app.get_webview_window("main") {
                                         let _ = w.destroy();
                                     }
@@ -312,6 +459,9 @@ pub fn run() {
             }
             if let RunEvent::Exit = event {
                 let state = app.state::<Server>();
+                // first, so that the end of the server is not taken for a crash
+                state.closing.store(true, Ordering::SeqCst);
+                state.log.line("closing");
                 let address = state.address.lock().unwrap().clone();
                 if let Some((port, token)) = address {
                     quit_server(port, &token);

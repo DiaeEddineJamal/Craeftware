@@ -43,7 +43,8 @@ const MAX_FILE = 1_000_000;
 /** How much of a session's start is read to find where it ran and what it was first asked. */
 const HEAD = 256 * 1024;
 
-const zstd = typeof (zlib as { createZstdDecompress?: unknown }).createZstdDecompress === 'function';
+/** Whether this Node opens a .zst, which Codex makes of its older sessions (22.15 on). */
+export const zstd = typeof (zlib as { createZstdDecompress?: unknown }).createZstdDecompress === 'function';
 
 /* ---------- where a session ran */
 
@@ -90,7 +91,7 @@ const SECRETS: [RegExp, string][] = [
 export const mask = (text: string) => SECRETS.reduce((t, [re, to]) => t.replace(re, to), text);
 
 /** A session's lines, decompressed when it is a .zst. */
-function lines(file: string): readline.Interface {
+export function lines(file: string): readline.Interface {
   let input: Readable = fs.createReadStream(file);
   if (file.endsWith('.zst')) {
     const decode = (zlib as unknown as { createZstdDecompress(): NodeJS.ReadWriteStream }).createZstdDecompress();

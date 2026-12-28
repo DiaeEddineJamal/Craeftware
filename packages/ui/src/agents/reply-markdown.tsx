@@ -162,6 +162,8 @@ export function codeLanguage(lang: string): AgentCodeLanguage {
   if (l === 'json' || l === 'jsonc') return 'json';
   if (['bash', 'sh', 'shell', 'zsh', 'console'].includes(l)) return 'bash';
   if (l === 'diff' || l === 'patch') return 'diff';
+  if (['html', 'css', 'scss', 'java', 'php'].includes(l)) return l as AgentCodeLanguage;
+  if (l === 'python' || l === 'py') return 'python';
   return 'text';
 }
 

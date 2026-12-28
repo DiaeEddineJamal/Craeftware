@@ -102,6 +102,45 @@ describe('Apply, when something is wrong', () => {
     expect([x.read('a.txt'), x.read('b.txt')]).toEqual(['a\n', 'b\n']);
   });
 
+  it('is undone whole or not at all, and an undo cut short goes on (D205)', async () => {
+    const x = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' });
+    await x.c.ask('append more to a.txt');
+    await x.c.ask('append more to b.txt');
+    await x.apply(['a.txt', 'b.txt']);
+    const [a, b] = [x.read('a.txt'), path.join(x.folder, 'b.txt')];
+    if (process.getuid?.() !== 0) {
+      fs.chmodSync(b, 0o444);
+      const refused = await p.api(x.c.at('/undo'), {});
+      expect(refused).toMatchObject({ status: 409, body: { error: 'ai_undo_write', files: ['b.txt'] } });
+      expect(x.read('a.txt')).toBe(a);
+      fs.chmodSync(b, 0o644);
+    }
+    // one put back already, as a crash would leave it
+    fs.writeFileSync(path.join(x.folder, 'a.txt'), 'a\n');
+    expect((await p.api(x.c.at('/undo'), {})).body.restored).toEqual(['a.txt', 'b.txt']);
+    expect([x.read('a.txt'), x.read('b.txt')]).toEqual(['a\n', 'b\n']);
+  });
+
+  it('gives each file its own diff, whatever its name or its words (D205)', async () => {
+    const x = await project({ 'a.txt': 'a\n', 'gone.txt': 'g\n', 'z.txt': 'z\n' });
+    await x.c.ask('append more to a.txt');
+    const copy = p.app.ai.copyOf((await x.c.read()).run)!;
+    fs.writeFileSync(path.join(copy, 'crème brûlée.txt'), 'one\rdiff --git a/x b/x\ndiff --git a/y b/y\n');
+    fs.writeFileSync(path.join(copy, 'empty.txt'), '');
+    fs.writeFileSync(path.join(copy, 'pic.bin'), Buffer.from([0, 1, 2]));
+    fs.rmSync(path.join(copy, 'gone.txt'));
+    await x.c.ask('append more to z.txt');
+    const { changes } = (await x.c.read()).review;
+    const diff = (f: string) => changes.find((c: any) => c.path === f).diff as string;
+    expect(diff('a.txt')).toMatch(/^diff --git .*a\.txt[\s\S]*\+more\n$/);
+    expect(diff('z.txt')).toContain('+more');
+    expect(diff('z.txt')).not.toContain('a.txt');
+    expect(diff('crème brûlée.txt').match(/^\+(one|diff --git)/gm)).toHaveLength(2);
+    expect(diff('gone.txt')).toContain('-g');
+    expect(diff('pic.bin')).toContain('Binary files');
+    expect(diff('empty.txt')).toContain('new file');
+  });
+
   it('can be undone when it brought a module that is not valid JSON', async () => {
     const { root } = await create(path.join(dir, 'client'), { from: 'starter', git: false });
     const pid = (await p.api('/projects', { path: root })).body.id;

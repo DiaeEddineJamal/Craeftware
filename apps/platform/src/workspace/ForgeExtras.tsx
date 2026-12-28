@@ -13,6 +13,7 @@ import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
 import { Switch } from '@frescokit/ui/switch';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, useProjects } from '@/api';
+import { draftUploads } from './drafts';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useForgeSettings, useSaveForgeSettings, type ForgeSettings } from './forge-settings';
@@ -214,7 +215,11 @@ export function StorageGroup() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const projects = useProjects();
-  const report = useQuery({ queryKey: ['forge-storage'], queryFn: () => api<StorageReport>('/api/forge/storage') });
+  // with the files unsent messages hold, which only this browser knows of (D205)
+  const report = useQuery({
+    queryKey: ['forge-storage'],
+    queryFn: () => api<StorageReport>('/api/forge/storage', { body: { drafts: draftUploads() } }),
+  });
   const [cleaning, setCleaning] = useState(false);
   const size = (n: number) => formatBytes(n, locale);
   const nameOf = (id: string | null) => projects.data?.find((p) => p.id === id)?.name ?? t('forge_storage_no_project');
@@ -222,7 +227,9 @@ export function StorageGroup() {
     setCleaning(true);
     try {
       const before = report.data?.total ?? 0;
-      const r = await api<{ report: StorageReport }>('/api/forge/storage/clean', { body: {} });
+      const r = await api<{ report: StorageReport }>('/api/forge/storage/clean', {
+        body: { drafts: draftUploads() },
+      });
       qc.setQueryData(['forge-storage'], r.report);
       toast.success(t('forge_storage_freed', { size: size(Math.max(0, before - r.report.total)) }));
     } catch (e) {

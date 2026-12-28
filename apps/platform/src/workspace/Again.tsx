@@ -25,6 +25,10 @@ import type { SentFile } from './Attachments';
 import { CHATS, convPath } from './chats';
 import { draftKey, updateDraft } from './drafts';
 
+/** A button that stays quiet until its message is looked at; there all the time without a pointer that hovers. */
+export const QUIET =
+  'text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/turn:opacity-100';
+
 export type Origin = { cid: string; title: string; turn: string; files: 'then' | 'now' };
 
 /** `before`: up to what came before the person's message, which goes back in the box to be written differently. */
@@ -76,8 +80,7 @@ export function AgainButton({
         title={words}
         disabled={busy}
         onClick={() => void start()}
-        // quiet until the message is looked at; there all the time without a pointer that hovers
-        className="text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/turn:opacity-100"
+        className={QUIET}
       >
         {busy ? <Spinner size={14} /> : <ArrowBendUpLeft className="rtl:-scale-x-100" />}
       </Button>

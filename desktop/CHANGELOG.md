@@ -14,6 +14,9 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Private chats:** in no list, search or memory, and gone when you leave them.
 - **Past chats:** ask about something said in another chat, and the AI looks for it.
 - **Continue in Code:** take a chat to a project, with what was said and the very files it made.
+- **Try again:** a request that failed says why (no internet, the AI's service overloaded, signed out, conversation too long) and starts again in one click, with the same AI or the other.
+- **What is new is marked:** a conversation that ended since you opened it, one that did not finish, and a dot on Chat or Code when something waits there.
+- **Copy your own messages,** as you copy the answers.
 - **Side chat:** ask Claude or Codex a question while they work, without disturbing them. It knows the conversation, changes nothing, and goes with its tab.
 
 ### Changed
@@ -23,10 +26,24 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Everything beside a conversation opens as a tab:** the browser, files, a terminal, a side chat, background tasks, the AI's changes and the activity. Open several browsers and terminals, and find them again after a reload.
 - **The sidebar disappears completely** when you close it. Touch the left edge of the window to see it over the page.
 - **The AI's changes are reviewed beside the conversation,** which stays in view.
+- **You hear of every conversation wherever you are,** in Studio, Chat or Code: a question, an answer, or a failure, which is no longer announced as done.
+- **Up to 100 files in a message.** What could not be attached is named, and a message sent before its files are ready waits for them.
+- **Apply asks first when something is not ticked,** as it is then discarded.
+- **Compact, and the first start of the AI's version, can be stopped.**
 - **In "Edit files", Claude asks before a command it does not know.** Allow it once, or always in this project. The project's own check and setup commands need no question, and the list is in Sinopis settings.
 
 ### Fixed
 
+- **Coming back to a conversation at work** again and again could block the whole app, and the time worked started again at zero.
+- **When FrescoKit's own server stops,** the app starts it again and loads the page you were on. An AI that was at work shows as stopped, with its changes kept. If it keeps stopping, a page says so, with Restart and the log, in place of a window where nothing answers.
+- **A short network cut** no longer makes a good Codex answer fail, and after a failure the AI still knows the conversation.
+- **Text typed in an artifact** is kept when you close it.
+- **Undo apply** could stop halfway and then refuse to go on.
+- **Usage** left out Codex's older sessions.
+- **Clean up** could remove a file attached to a message you had not sent yet.
+- **Claude's to-do list** shows again with the current models.
+- **Reviews have colours** for HTML, CSS, Java, PHP and Python.
+- **Long conversations stay quick** while an AI writes.
 - **Pictures in a conversation,** attached or made by an AI, could show as broken once the page was loaded again.
 - **After opening the Browser in Sinopis,** the sidebar folded again as soon as you opened it, the app worked for nothing, and going to another page could leave the old one on screen.
 - **Claude's changes stay in its own copy** until you apply them: its file tools could write anywhere on the computer. Only Full access goes outside. Read only no longer runs a command that may write without asking you.

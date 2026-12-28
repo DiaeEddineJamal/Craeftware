@@ -18,10 +18,10 @@ import {
   UploadSimple,
   X,
 } from '@phosphor-icons/react';
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
-import { updateDraft, useDraft } from './drafts';
+import { readDraft, updateDraft, useDraft } from './drafts';
 import { drawable, FileViewer, type ViewedFile } from './FileViewer';
 
 type Element = { selector: string; tag: string; text: string; html: string };
@@ -45,21 +45,57 @@ export type Attachment = NewAttachment & { id: string };
 /** A text pasted in the box, which can go back in it. */
 export const isPasted = (a: NewAttachment) => a.kind === 'file' && !!a.pasted;
 
+/** At most this many files in a message. */
+export const MAX_ATTACHMENTS = 100;
+
 type Store = {
+  draft: string;
   items: Attachment[];
   add(a: NewAttachment): void;
   remove(...ids: string[]): void;
 };
 const Ctx = createContext<Store | null>(null);
 
+/** Files on their way up, by draft (D205), and how many failed so far: a message waits for its own. */
+type Going = { n: number; failed: number };
+const NONE: Going = { n: 0, failed: 0 };
+const going = new Map<string, Going>();
+const watchers = new Set<() => void>();
+const goingOf = (draft: string) => going.get(draft) ?? NONE;
+const count = (draft: string, n: number, failed = 0) => {
+  const now = goingOf(draft);
+  going.set(draft, { n: now.n + n, failed: now.failed + failed });
+  watchers.forEach((w) => w());
+};
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => void watchers.delete(w);
+};
+export const useGoing = (draft: string) => useSyncExternalStore(watch, () => goingOf(draft));
+/** How many more files a message takes, as it is now. */
+export const roomIn = (draft: string) =>
+  Math.max(0, MAX_ATTACHMENTS - readDraft(draft).items.length - goingOf(draft).n);
+/** Counts a file while `work` sends and attaches it: attached by the time it no longer counts. */
+export async function uploading(draft: string, work: () => Promise<unknown>) {
+  count(draft, 1);
+  try {
+    await work();
+    count(draft, -1);
+  } catch (e) {
+    count(draft, -1, 1);
+    throw e;
+  }
+}
+
 /** `draft`: the draft these belong to (drafts.ts), so each conversation keeps its own (D140). */
 export function AttachmentsProvider({ children, draft = 'new' }: { children: ReactNode; draft?: string }) {
   const { items } = useDraft(draft);
   const store: Store = {
+    draft,
     items,
     add: (a) =>
       updateDraft(draft, (d) => ({
-        items: [...d.items, { ...a, id: Math.random().toString(36).slice(2) } as Attachment].slice(-12),
+        items: [...d.items, { ...a, id: Math.random().toString(36).slice(2) } as Attachment],
       })),
     remove: (...ids) => updateDraft(draft, (d) => ({ items: d.items.filter((x) => !ids.includes(x.id)) })),
   };
@@ -239,7 +275,7 @@ export function SentFiles({ files, projectId }: { files: SentFile[]; projectId: 
   const { t, locale } = useI18n();
   const [open, setOpen] = useState<ViewedFile | null>(null);
   return (
-    <div className="ms-auto flex max-w-[85%] flex-wrap justify-end gap-2">
+    <div className="ms-auto flex max-h-64 max-w-[85%] flex-wrap justify-end gap-2 overflow-y-auto">
       {files.map((f) => {
         const image = IMAGE.test(f.upload);
         if (image) {
@@ -402,12 +438,35 @@ export async function annotationAttachment(projectId: string, c: Capture): Promi
   };
 }
 
-/** Upload files and attach them to the next message (D116). */
+/**
+ * Upload files and attach them to the next message (D116), each as it finishes. Says what was left out (D205): the
+ * files past the most a message takes, and those that failed, which do not stop the others.
+ */
 export function useAttachFiles(projectId: string) {
   const store = useAttachments();
-  return async (files: FileList | File[]) => {
-    // each file is attached as it finishes: a later one failing keeps those already up
-    await uploadAttachments(projectId, files, (a) => store?.add(a));
+  /** `onLeft`: told at once, before the others are up. */
+  return async (files: FileList | globalThis.File[], onLeft?: (n: number) => void) => {
+    const all = Array.from(files);
+    const draft = store?.draft ?? 'new';
+    const taken = all.slice(0, roomIn(draft));
+    if (all.length > taken.length) onLeft?.(all.length - taken.length);
+    const failed: string[] = [];
+    let why: unknown;
+    // counted from the start, all of them, and sent one after the other
+    let before: Promise<unknown> = Promise.resolve();
+    const each = taken.map((file) => {
+      const turn = before;
+      const up = uploading(draft, () =>
+        turn.then(() => uploadAttachments(projectId, [file], (a) => store?.add(a))),
+      ).catch((e) => {
+        failed.push(file.name);
+        why = e;
+      });
+      before = up;
+      return up;
+    });
+    await Promise.all(each);
+    return { failed, why };
   };
 }
 

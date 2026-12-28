@@ -232,6 +232,10 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   // a new file outside custom/ is allowed now (D116); this one stays out
   await changes.getByRole('checkbox', { name: 'AI.md', exact: true }).click();
   await changes.getByRole('button', { name: 'Appliquer (2)' }).click();
+  // what is not ticked goes: said first (D205)
+  await expect(page.getByText(/^Ce qui n’est pas coché sera abandonné.*core\/server\.ts/)).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Appliquer et abandonner le reste' }).click();
   await expect(page.getByText('2 fichiers écrits dans le projet.', { exact: false }).first()).toBeVisible();
   await expect(sheet.getByText('2 fichiers appliqués')).toBeVisible();
 

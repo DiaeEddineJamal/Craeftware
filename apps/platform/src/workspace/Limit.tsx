@@ -3,15 +3,103 @@
  * stopped. The person goes on with the other AI, or asks for the request to go on by itself at the reset,
  * which shows here and can be called off. Nothing goes on without a click.
  */
-import { Hourglass } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
+import { Hourglass, WarningCircle } from '@phosphor-icons/react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { toast } from '@frescokit/ui/toast';
-import { api, errorKey } from '@/api';
+import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { CliName } from './Choices';
 
 export type Limited = { turn: string; cli: CliName; name: string; resetsAt: number | null; at: number | null };
+
+/** Why a request failed (D205); `said`: its CLI's own words. */
+export type Why = { code: string; said?: string };
+/** In plain words; for a cause we have no word for, the CLI's own beside them. */
+export function useWhy() {
+  const { t } = useI18n();
+  return (why: Why) => ({
+    text: t(errorKey(new PlatformError(0, why.code))),
+    said: why.code === 'ai_failed' ? why.said : undefined,
+  });
+}
+
+/** A request that failed (D205): why, and Try again, with the same AI or the other. Nothing starts without a click. */
+export function FailedCard({
+  projectId,
+  cid,
+  cli,
+  why,
+  clis,
+  choice,
+  signIn,
+  onStarted,
+  onChanged,
+  busy: elsewhere = false,
+}: {
+  projectId: string;
+  cid: string;
+  cli: CliName;
+  why: Why;
+  clis: { name: CliName; label: string }[];
+  /** The model picked now, for one that was not available. */
+  choice?: object;
+  /** For an AI no longer signed in: the way back in. */
+  signIn?: ReactNode;
+  onStarted(job: string, cli: CliName): void;
+  onChanged(): void;
+  busy?: boolean;
+}) {
+  const { t } = useI18n();
+  const [acting, setActing] = useState(false);
+  const busy = acting || elsewhere;
+  const { text, said } = useWhy()(why);
+  const other = clis.find((x) => x.name !== cli);
+  const go = async (by: CliName) => {
+    setActing(true);
+    try {
+      onStarted(
+        (
+          await api<{ job: string }>(`/api/projects/${projectId}/conversations/${cid}/continue`, {
+            body: { cli: by, ...(choice && by === cli ? { choice } : {}) },
+          })
+        ).job,
+        by,
+      );
+    } catch (e) {
+      toast.error(t(errorKey(e)));
+      onChanged();
+    } finally {
+      setActing(false);
+    }
+  };
+  return (
+    <div role="status" data-failed className="grid gap-3 rounded-xl border bg-card px-4 py-3">
+      <div className="flex items-start gap-2.5">
+        <WarningCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <p className="min-w-0 flex-1 text-pretty text-sm">
+          {text}
+          {said ? (
+            <span dir="auto" className="block text-xs [overflow-wrap:anywhere] text-muted-foreground">
+              {said}
+            </span>
+          ) : null}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {signIn}
+        {other ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void go(other.name)}>
+            {t('ai_limit_continue_now', { cli: other.label })}
+          </Button>
+        ) : null}
+        <Button size="sm" variant={signIn ? 'outline' : 'default'} disabled={busy} onClick={() => void go(cli)}>
+          {t('retry')}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** A time today as hours, another day's with its name. */
 export const clock = (ms: number, locale: string) =>

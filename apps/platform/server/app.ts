@@ -42,6 +42,7 @@ import {
   type Conversation,
   type Turn,
   onPull,
+  toReview,
 } from './conversations.js';
 import {
   asConversation,
@@ -75,7 +76,7 @@ import {
 } from './modules.js';
 import { gitInfo } from './git-info.js';
 import { createInstalls } from './installs.js';
-import { createJobs, run, type Log } from './jobs.js';
+import { createJobs, run, type JobLog, type Log } from './jobs.js';
 import { commitApplied, commitMessage, commitPlan, gitIn } from './commit.js';
 import { createApplied, type Applied } from './applied.js';
 import { cloneRepo, repoOf } from './clone.js';
@@ -672,13 +673,19 @@ export function createPlatform({
     res.json({ vars: vars.put(req.params.id!, req.body?.values) });
   });
   /** What Forge keeps on this computer (D136): its working copies, Apply's undo data, the kept files. */
-  api.get('/forge/storage', async (_req, res) => {
-    res.json(await storage.report());
+  /** The files the page's unsent messages hold (D205): its browser keeps them, so only it knows. Never fewer than sent. */
+  const draftsOf = (body: any): string[] =>
+    (Array.isArray(body?.drafts) ? body.drafts : []).filter(
+      (id: unknown) => typeof id === 'string' && /^[0-9a-f]{8}-[^/\\]+$/.test(id),
+    );
+  api.post('/forge/storage', async (req, res) => {
+    res.json(await storage.report(draftsOf(req.body)));
   });
   /** Clean up now (D136): only what no conversation references; then the report again. */
-  api.post('/forge/storage/clean', async (_req, res) => {
-    const removed = await storage.clean();
-    res.json({ removed, report: await storage.report() });
+  api.post('/forge/storage/clean', async (req, res) => {
+    const drafts = draftsOf(req.body);
+    const removed = await storage.clean(drafts);
+    res.json({ removed, report: await storage.report(drafts) });
   });
   /**
    * The picks a browser kept before D134 (localStorage), brought here once: the first browser to send
@@ -1783,15 +1790,28 @@ export function createPlatform({
     // a request begun meanwhile would write in the session being compacted
     if (running.has(key) || reading.has(key)) throw new AiError(409, 'ai_busy');
     const cli = (req.body?.cli === 'codex' ? 'codex' : 'claude') as CliName;
-    reading.set(key, { stopped: false });
+    // it can take minutes, and be stopped (D205): then nothing of the conversation changes
+    const mine: { stopped: boolean; stop?: () => void } = { stopped: false };
+    const started = (stop: () => void) => {
+      mine.stop = stop;
+      if (mine.stopped) stop();
+    };
+    const goesOn = () => {
+      mine.stop = undefined;
+      if (mine.stopped) throw new AiError(409, 'ai_stopped');
+    };
+    reading.set(key, mine);
     compacting.add(key);
     try {
       // Claude Code compacts its own session, with all it read and did (D202)
       const own = c.sessions?.claude;
       const model = c.turns.findLast((t) => t.cli === 'claude')?.model;
-      const native = own && cli === 'claude' ? await ai.compact(own, model) : null;
+      const native = own && cli === 'claude' ? await ai.compact(own, model, started) : null;
       // said at once, whatever follows: its session no longer has the rules and the memory
-      if (native) conversations.amend(pid, cid, (x) => void (x.sessions!.claude = { ...own!, rules: '' }));
+      // (stopped, it may have been compacted just before: given them again does no harm)
+      if (native || (mine.stopped && own && conversations.has(pid, cid)))
+        conversations.amend(pid, cid, (x) => void (x.sessions?.claude && (x.sessions.claude = { ...own!, rules: '' })));
+      goesOn();
       // its summary is the conversation's when it saw every turn; otherwise all that was said is summed up
       const done = c.turns.filter((t) => t.outcome !== 'working');
       let summary = '';
@@ -1803,11 +1823,18 @@ export function createPlatform({
       if (!summary) {
         const whole = wholeOf(c.turns) || '(nothing yet)';
         for (let at = 0; at < whole.length; at += MAX_WHOLE)
-          summary = await ai.summarize(
-            cli,
-            (summary ? `The summary of what came before, to complete:\n${summary}\n\nWhat follows:\n` : '') +
-              whole.slice(at, at + MAX_WHOLE),
-          );
+          try {
+            summary = await ai.summarize(
+              cli,
+              (summary ? `The summary of what came before, to complete:\n${summary}\n\nWhat follows:\n` : '') +
+                whole.slice(at, at + MAX_WHOLE),
+              undefined,
+              started,
+            );
+          } finally {
+            // half a summary may have come back
+            goesOn();
+          }
       }
       conversations.update(pid, cid, (x) => {
         x.summary = summary;
@@ -1986,6 +2013,7 @@ export function createPlatform({
     const {
       sessions: _sessions,
       limited,
+      failed,
       pull,
       merge,
       pulling: _pulling,
@@ -2032,6 +2060,8 @@ export function createPlatform({
             },
           }
         : {}),
+      ...(failed ? { failed: { turn: failed.turn, cli: failed.cli } } : {}),
+      ...(compacting.has(`${pid}:${c.id}`) ? { compacting: true } : {}),
       review: c.run && changes ? { run: c.run, changes } : null,
       // git cannot list what its copy holds, which is kept (D202)
       ...(c.run && seen?.unread ? { unread: true } : {}),
@@ -2043,9 +2073,6 @@ export function createPlatform({
       ...(live?.job ? { job: { id: live.job, turn: live.first } } : {}),
     };
   };
-  /** Whether its copy holds changes to look at, as its last answer left it (D187): a question changes nothing. */
-  const toReview = (c: Conversation) =>
-    !!c.run && !!(c.edited?.length || c.turns.findLast((x) => x.outcome === 'pending' || x.kept)?.files.length);
   /** Settles the pending turns once the working copy is applied or discarded. */
   const settle = (
     pid: string,
@@ -2096,7 +2123,7 @@ export function createPlatform({
     forgetChat(c);
   };
   /** The chats the person has, private ones apart. */
-  const chatList = () => conversations.list(CHATS).filter((c) => !conversations.get(CHATS, c.id).private);
+  const chatList = () => conversations.list(CHATS).filter((c) => !c.private);
 
   /** What was said in every project's conversations (D155), read on this computer only. */
   const search = createSearch(home.dir);
@@ -2342,13 +2369,13 @@ export function createPlatform({
     res.json(
       conversations
         .list(pid)
-        .filter((c) => pid !== CHATS || !conversations.get(pid, c.id).private)
+        .filter((c) => pid !== CHATS || !c.private)
         .map((c) => ({
           ...c,
           running: running.has(`${pid}:${c.id}`),
           // its AI waits for the person's answer (D139)
           asking: bridge.asking(pid, c.id),
-          review: pid !== CHATS && !running.has(`${pid}:${c.id}`) && toReview(conversations.get(pid, c.id)),
+          review: pid !== CHATS && !running.has(`${pid}:${c.id}`) && c.review,
         })),
     );
   });
@@ -2423,7 +2450,10 @@ export function createPlatform({
     const live = running.get(`${req.params.id!}:${req.params.cid!}`);
     if (live) stopTurn(live);
     const soon = reading.get(`${req.params.id!}:${req.params.cid!}`);
-    if (soon) soon.stopped = true;
+    if (soon) {
+      soon.stopped = true;
+      soon.stop?.();
+    }
     res.json({ ok: true });
   });
   api.delete('/projects/:id/conversations/:cid', async (req, res) => {
@@ -2457,7 +2487,6 @@ export function createPlatform({
     const kept = new Set(files.map((f) => path.basename(f.path)));
     const attached = (Array.isArray(body?.attachments) ? body.attachments : [])
       .filter((a: any) => kept.has(String(a?.upload)))
-      .slice(0, 20)
       .map((a: any) => ({
         upload: String(a.upload),
         name:
@@ -2565,7 +2594,7 @@ export function createPlatform({
     res.json({ stopping: true });
   });
   /** Conversations whose clashes are being read from GitHub, before their request starts (D183). */
-  const reading = new Map<string, { stopped: boolean }>();
+  const reading = new Map<string, { stopped: boolean; stop?: () => void }>();
   /** Conversations on a pull request whose changes are on their way to it (D185). */
   const sending = new Set<string>();
   /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
@@ -2691,9 +2720,9 @@ export function createPlatform({
       ? `(Since your last message, the person changed these files of your folder themselves; read them again before you touch them: ${edited.map((f) => JSON.stringify(f)).join(', ')}.)\n\n`
       : '';
     // the word that starts the work of a plan: the last one said, whoever wrote it. The same request going on
-    // after a usage limit (D154) comes after the turns that met it, with the plan approved already
-    const again = before.limited?.body?.approve === true;
-    const last = again ? before.turns.findLast((t) => !t.limit) : before.turns.at(-1);
+    // after a usage limit (D154) or tried again (D205) comes after the turns that met it, with the plan approved already
+    const again = (before.limited ?? before.failed)?.body?.approve === true;
+    const last = again ? before.turns.findLast((t) => !t.limit && !t.why) : before.turns.at(-1);
     const approving =
       body?.approve === true &&
       !!last?.plan &&
@@ -2746,6 +2775,7 @@ export function createPlatform({
     unschedule(pid, cid);
     note((c) => {
       delete c.limited;
+      delete c.failed;
       // written in, it is back among the others; what the person changed is told now (D188)
       delete c.archived;
       delete c.edited;
@@ -2760,7 +2790,32 @@ export function createPlatform({
     };
     running.set(`${pid}:${cid}`, live);
     versions.pause(`${pid}:${cid}`);
-    const job = jobs.start('ai', async (log) => {
+    /** The request of a step that did not end, whole, to go on or to be tried again (D154, D205). */
+    const keptOf = (step: Step, n: number, turn: string) => ({
+      ...{ turn, cli: step.cli },
+      ...(n === 0
+        ? { body, alone }
+        : {
+            body: {
+              ...bodyFor(body, step.cli),
+              prompt: step.prompt,
+              note: step.note ?? '',
+              files: (step.files ?? []).map((f) => path.basename(f.path)),
+              attachments: step.attached ?? [],
+              // the clashes, and the word on a plan, were for the first step, which is done
+              merge: undefined,
+              approve: undefined,
+            },
+            alone: true,
+          }),
+    });
+    /** Why it failed, for the page; none when the person stopped it, or on a limit, which has its own card. */
+    const whyOf = (e: unknown): Turn['why'] => {
+      if (!(e instanceof AiError)) return { code: 'ai_failed' };
+      if (e.code === 'ai_stopped' || e.code === 'ai_limit') return undefined;
+      return { code: e.code, ...(typeof e.details.said === 'string' ? { said: e.details.said } : {}) };
+    };
+    const work = async (log: JobLog) => {
       let runFrom = before.run;
       let result: Awaited<ReturnType<typeof ai.run>> | null = null;
       // five turns at most for one message, hand-overs included (D116); what the person sends meanwhile always runs
@@ -2772,14 +2827,17 @@ export function createPlatform({
         const turn = n === 0 ? firstTurn : begin(step);
         Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
         if (n > 0) {
-          if (!step.mine) log(`Handing over to ${step.cli === 'claude' ? 'Claude Code' : 'Codex'}.`);
+          // said by the page, in its language
+          if (!step.mine) log(`handover ${step.cli}`);
           try {
             await ai.check(root, step.cli, step.prompt, `${pid}:${cid}`);
           } catch (e) {
             record((c) => {
               const t = c.turns.find((x) => x.id === turn.id);
-              if (t) t.outcome = 'failed';
+              if (t) Object.assign(t, { outcome: 'failed', why: whyOf(e) });
+              c.failed = keptOf(step, n, turn.id);
             });
+            gone(runFrom);
             throw e;
           }
         }
@@ -2999,33 +3057,20 @@ export function createPlatform({
           const artifacts = chat && kept ? chats.keep(cid, turn.id, all, ai.copyOf(kept)).made : [];
           const keptChanges = chat ? [] : all;
           const limit = e instanceof AiError && e.code === 'ai_limit' ? (e.details as LimitHit) : null;
+          const why = whyOf(e);
           record((c) => {
             const t = c.turns.find((x) => x.id === turn.id);
             if (limit)
               // the step it stopped at, to go on when the person says so (D154)
               c.limited = {
-                turn: turn.id,
-                cli: step.cli,
+                ...keptOf(step, n, turn.id),
                 name: limit.name,
                 resetsAt: limit.resetsAt,
                 // it may go on by itself, at night: still nobody to ask (D204)
                 ...(live.unattended ? { unattended: true } : {}),
-                ...(n === 0
-                  ? { body, alone }
-                  : {
-                      body: {
-                        ...bodyFor(body, step.cli),
-                        prompt: step.prompt,
-                        note: step.note ?? '',
-                        files: (step.files ?? []).map((f) => path.basename(f.path)),
-                        attachments: step.attached ?? [],
-                        // the clashes, and the word on a plan, were for the first step, which is done
-                        merge: undefined,
-                        approve: undefined,
-                      },
-                      alone: true,
-                    }),
               };
+            // what git could not list has its own card (D202)
+            else if (why && why.code !== 'ai_changes_unread') c.failed = keptOf(step, n, turn.id);
             if (t)
               Object.assign(t, conversations.split(lines), {
                 outcome:
@@ -3035,10 +3080,13 @@ export function createPlatform({
                 ...(artifacts.length ? { artifacts } : {}),
                 ...(chat ? { memory: undefined } : {}),
                 ...(limit ? { limit: true } : {}),
+                ...(why ? { why } : {}),
               });
-            // a session that failed may fail again: the next turn starts a new one, with the text (D141). One
-            // stopped by a limit is sound, and going on in it costs less (D154)
-            if (t?.outcome === 'failed' && !limit) delete c.sessions?.[step.cli];
+            // its session goes only when it is likely the cause (D205): too long for its AI, or twice in a row for no
+            // known reason. A lost network, a limit or a sign-in says nothing of it, and it knows more than the text
+            const twice = c.turns.slice(0, t ? c.turns.indexOf(t) : 0).findLast((x) => x.cli === step.cli);
+            if (why?.code === 'ai_too_long' || (why?.code === 'ai_failed' && twice?.why?.code === 'ai_failed'))
+              delete c.sessions?.[step.cli];
             c.run = kept;
             // nothing of its answer to the clashes is left
             if (c.merge && !c.merge.kept && c.merge.run !== kept) delete c.merge;
@@ -3055,7 +3103,15 @@ export function createPlatform({
       versions.resume(`${pid}:${cid}`);
       gone(result?.run);
       return { ...result!, turn: firstTurn.id };
-    });
+    };
+    // whatever ended it, the conversation is free again
+    const job = jobs.start('ai', (log) =>
+      work(log).finally(() => {
+        if (running.get(`${pid}:${cid}`) !== live) return;
+        running.delete(`${pid}:${cid}`);
+        versions.resume(`${pid}:${cid}`);
+      }),
+    );
     live.job = job.id;
     return { job: job.id, turn: firstTurn.id };
   };
@@ -3069,7 +3125,7 @@ export function createPlatform({
   });
 
   /**
-   * A request stopped by a usage limit goes on (D154): now, with either AI, or by itself once the limit
+   * A request stopped by a usage limit goes on (D154), or one that failed is tried again (D205): now, with either AI, or by itself once the limit
    * resets, only after the person asked for it. The wait is written in the conversation, so a restart finds it.
    */
   api.post('/projects/:id/conversations/:cid/continue', async (req, res) => {
@@ -3077,26 +3133,24 @@ export function createPlatform({
     const cid = req.params.cid!;
     projectRoot(pid);
     idle(pid, cid);
-    const { limited } = conversations.get(pid, cid);
-    if (!limited) throw new PlatformError(409, 'limit_gone');
+    const { limited, failed } = conversations.get(pid, cid);
+    const kept = limited ?? failed;
+    if (!kept) throw new PlatformError(409, 'limit_gone');
     if (req.body?.wait === true) {
-      if (!limited.resetsAt || limited.resetsAt <= Date.now()) throw new PlatformError(409, 'limit_passed');
+      if (!limited?.resetsAt || limited.resetsAt <= Date.now()) throw new PlatformError(409, 'limit_passed');
       const at = limited.resetsAt + limitMargin;
       const c = conversations.amend(pid, cid, (x) => void (x.limited!.at = at));
       schedule(pid, cid, at);
       return void res.json(conversationOut(pid, c));
     }
-    const cli = req.body?.cli === undefined ? limited.cli : checkedCli(req.body.cli);
-    const other = cli !== limited.cli;
+    const cli = req.body?.cli === undefined ? kept.cli : checkedCli(req.body.cli);
+    const other = cli !== kept.cli;
+    // the model picked since, for a request whose own was not available (D205)
+    const { model, effort, speed, ultracode } = (limited ? undefined : req.body?.choice) ?? {};
+    const body = req.body?.choice && !limited ? { ...kept.body, model, effort, speed, ultracode } : kept.body;
     await wrote(pid, cid);
     res.json(
-      await startTurn(
-        pid,
-        cid,
-        other ? bodyFor(limited.body, cli) : limited.body,
-        req.socket.localPort!,
-        other || limited.alone,
-      ),
+      await startTurn(pid, cid, other ? bodyFor(kept.body, cli) : body, req.socket.localPort!, other || kept.alone),
     );
   });
   /** The wait called off; the request stays, to go on or not. */
@@ -3143,7 +3197,8 @@ export function createPlatform({
       const t = c.turns.find((x) => x.id === live.turnId);
       if (t) t.steered = [...(t.steered ?? []), attached.length ? { text, attached } : text];
     });
-    res.json({ mode: now ? 'live' : 'queued' });
+    // `turn`: the one at work, so the page knows later which came after
+    res.json({ mode: now ? 'live' : 'queued', turn: live.turnId });
   });
   /** Apply, Undo and Discard wait for the AI to be done: they would pull its copy from under it. */
   const idle = (pid: string, cid: string) => {

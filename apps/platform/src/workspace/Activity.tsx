@@ -252,7 +252,7 @@ export function Activity({ projectId, cid }: { projectId: string; cid?: string }
             {data ? (
               <Value code>
                 {data.used.input + data.used.output
-                  ? usageText({ ...data.used, cost: data.used.cost || undefined }, locale)
+                  ? usageText({ ...data.used, cost: data.used.cost || undefined }, { t, locale })
                   : t('act_none')}
               </Value>
             ) : (

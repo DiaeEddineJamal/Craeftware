@@ -231,7 +231,7 @@ function HelperView({
   const facts = [
     t(`tasks_st_${h.state ?? 'waiting'}`),
     time ? elapsed(time) : '',
-    h.tokens ? `${new Intl.NumberFormat(locale, { notation: 'compact' }).format(h.tokens)} tokens` : '',
+    h.tokens ? t('ai_tokens', { n: new Intl.NumberFormat(locale, { notation: 'compact' }).format(h.tokens) }) : '',
     h.model ?? '',
   ].filter(Boolean);
   const steps = stepsOf(h.steps);

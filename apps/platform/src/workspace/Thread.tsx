@@ -11,7 +11,9 @@ import {
   Browser,
   Brain,
   ChatCircle,
+  Check,
   CloudArrowDown,
+  Copy,
   DownloadSimple,
   FloppyDisk,
   Globe,
@@ -20,7 +22,7 @@ import {
   Trash,
   Wrench,
 } from '@phosphor-icons/react';
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AgentActivity, type AgentActivityItem, type AgentActivityMessages } from '@frescokit/ui/agents/agent-activity';
 import type { CitationItem } from '@frescokit/ui/agents/citations';
 import { ThinkingShimmer } from '@frescokit/ui/agents/loading-states/thinking-shimmer';
@@ -41,19 +43,21 @@ import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
 import { bareCommand, Commands } from './Commands';
 import { FileName } from './FileName';
 import { HelperCards } from './Helpers';
-import { helpersIn, OF_HELPER, settled as allOver, useElapsed, type Helper } from './tasks';
+import { helpersIn, OF_HELPER, settled as allOver, useElapsed, useNow, type Helper } from './tasks';
 import { Button, buttonClass } from '@frescokit/ui/button';
 import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
 import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
+import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
 import { useTheme } from '@frescokit/ui/theme/theme';
 import { toast } from '@frescokit/ui/toast';
 import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
-import { AgainButton } from './Again';
+import { AgainButton, QUIET } from './Again';
 import { SentFiles, type SentFile } from './Attachments';
 import { modelName, type CliName } from './Choices';
 import { ImageViewer, type ViewedImage } from './ImageViewer';
+import { useWhy, type Why } from './Limit';
 import type { Next } from './NextStep';
 import { AI_MENTION } from './Mentions';
 import { TurnChanges, type Changed } from './TurnChanges';
@@ -101,6 +105,8 @@ export type Turn = {
   changed?: Changed;
   /** Its AI's usage limit stopped it (D154). */
   limit?: boolean;
+  /** Why it failed (D205). */
+  why?: Why;
   model?: string;
   effort?: string;
   skill?: string;
@@ -438,13 +444,16 @@ function Orb({ state }: { state: OrbState }) {
 }
 
 /** Tokens (and cost when the CLI says it), short: "1.2k tokens · $0.03". */
-export function usageText(u: { input: number; output: number; cost?: number }, locale: string) {
+export function usageText(
+  u: { input: number; output: number; cost?: number },
+  { t, locale }: Pick<ReturnType<typeof useI18n>, 't' | 'locale'>,
+) {
   const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const cost =
     typeof u.cost === 'number'
       ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(u.cost)
       : '';
-  return [`${n.format(u.input + u.output)} tokens`, cost].filter(Boolean).join(' · ');
+  return [t('ai_tokens', { n: n.format(u.input + u.output) }), cost].filter(Boolean).join(' · ');
 }
 
 /** A sent message with @Claude and @Codex in their colours (D116). */
@@ -485,9 +494,26 @@ function Todos({ items, open }: { items: { text: string; status: string }[]; ope
 
 /** Images an AI may add (D114). */
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
-/** A request for an image, in French, English or Arabic: the generation animation shows while it runs. */
-export const IMAGE_ASK =
-  /\b(image|images|picture|photo|illustration|icon|icône|logo|drawing|draw|dessin|dessine|visuel|banner|bannière|png|svg)\b|صورة|صور|رسم|شعار|أيقونة/i;
+/**
+ * Whether a request is for a picture to be made, in English, French or Arabic: "draw a logo", not "make the logo
+ * bigger" nor "a page with an image" (D205). Missing one shows the usual line instead, which is the lesser mistake.
+ */
+const PICTURE_ASK = new RegExp(
+  [
+    // to make
+    '(?<!\\p{L})(?:create|generate|draw|design|paint|make|produce|render|cr[ée]e[rz]?|g[ée]n[èe]re[rz]?|dessine[rz]?|fais|faites|faire|produis)',
+    // for whom, then one not known yet: a, some, three
+    '(?:[ -](?:me|moi|us|nous))?\\s+(?:an?|some|new|une?|des|two|three|four|deux|trois|quatre|\\d+)\\s+',
+    // two words at most before it, none that leads to another thing
+    '(?:(?!(?:the|le|la|les|du|with|avec|than|que|for|pour|of|de|in|dans|on|sur|and|et)\\s)[\\p{L}\\d-]+\\s+){0,2}',
+    '(?:images?|pictures?|photos?|illustrations?|icons?|icônes?|logos?|drawings?|dessins?|visuels?|banners?|bannières?|posters?|affiches?)(?!\\p{L})',
+    '|(?:ارسم|صمم|صمّم|أنشئ|انشئ|ولّد|ولد|اصنع)\\s+(?:لي\\s+)?(?:صور|رسم|شعار|أيقون)',
+  ].join(''),
+  'iu',
+);
+/** Only Codex makes pictures, asked itself or by the other AI. */
+export const asksPicture = (prompt: string, cli: CliName) =>
+  (cli === 'codex' || /@codex\b/i.test(prompt)) && PICTURE_ASK.test(prompt);
 
 /** Pictures whose reveal has played on this page: going back to a conversation does not play it again. */
 const REVEALED = new Set<string>();
@@ -661,6 +687,26 @@ function TurnImages({
 /** A message sent while the AI worked (D116), with the files attached to it when there were any (D140). */
 export type Steered = string | { text: string; attached: SentFile[] };
 
+/** Copies one of the person's own messages; quiet until the message is looked at. */
+function CopyMine({ text }: { text: string }) {
+  const { t } = useI18n();
+  const { copied, copy } = useCopy({ text });
+  const words = t(copied ? 'copied' : 'ai_copy_mine');
+  return (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant="ghost"
+      aria-label={words}
+      title={words}
+      onClick={() => void copy()}
+      className={QUIET}
+    >
+      {copied ? <Check /> : <Copy />}
+    </Button>
+  );
+}
+
 /** The person's side of a turn: the files sent, the request, and what they sent while the AI worked (D116). */
 function Request({
   prompt,
@@ -668,6 +714,7 @@ function Request({
   steered,
   projectId,
   again,
+  mine = true,
 }: {
   prompt: string;
   attached?: SentFile[];
@@ -675,6 +722,8 @@ function Request({
   projectId: string;
   /** Beside the message: start again from before it (D190). */
   again?: ReactNode;
+  /** The person's own words, not the platform's request to correct a file (D199). */
+  mine?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -686,6 +735,12 @@ function Request({
             {withMentions(prompt)}
           </MessageBubbleContent>
         </MessageBubble>
+        {mine || again ? (
+          <div className="flex items-center gap-0.5">
+            {mine ? <CopyMine text={prompt} /> : null}
+            {again}
+          </div>
+        ) : null}
         {steered.map((x, i) => {
           // a message sent while the AI worked: under the request, marked as such
           const { text, attached: files } = typeof x === 'string' ? { text: x, attached: [] } : x;
@@ -698,10 +753,10 @@ function Request({
                   {withMentions(text)}
                 </MessageBubbleContent>
               </MessageBubble>
+              <CopyMine text={text} />
             </Fragment>
           );
         })}
-        {again}
       </MessageContent>
     </Message>
   );
@@ -786,7 +841,8 @@ export function Steps({ steps }: { steps: Step[] }) {
 }
 
 /** A finished turn, as saved: the request, then who answered, what it did and said, and how it ended. */
-export function SavedTurn({
+// drawn again only when something of its own changes (D205), not at each word of the turn at work below it
+export const SavedTurn = memo(function SavedTurn({
   turn,
   projectId,
   run,
@@ -794,6 +850,7 @@ export function SavedTurn({
   busy,
   found,
   cid,
+  carded,
 }: {
   turn: Turn;
   projectId: string;
@@ -802,8 +859,11 @@ export function SavedTurn({
   onImageRequest?: ImageRequest;
   busy?: boolean;
   found?: boolean;
+  /** Why it failed is on the card under the thread. */
+  carded?: boolean;
 }) {
   const { t, locale } = useI18n();
+  const reason = useWhy();
   const activity = readActivity(turn.actions);
   const text = turn.said.join('\n\n');
   const ended: Record<Exclude<Outcome, 'working'>, { label: string; tone: string } | null> = {
@@ -824,6 +884,7 @@ export function SavedTurn({
     imported: { label: t(turn.chat ? 'ai_out_chat' : 'ai_out_imported'), tone: 'text-foreground-subtle' },
     answered: null,
   };
+  const why = turn.why && !carded ? reason(turn.why) : null;
   const settled = turn.outcome === 'working' ? null : ended[turn.outcome];
   // what an answer changed is a chat's artifacts, shown as they are
   const inProject = !!cid && projectId !== CHATS;
@@ -863,6 +924,7 @@ export function SavedTurn({
         attached={turn.attached}
         steered={turn.steered ?? []}
         projectId={projectId}
+        mine={!turn.fix}
         again={cid && turn.outcome !== 'working' ? <AgainButton {...{ projectId, cid, turn }} before /> : null}
       />
       <Answer cli={turn.cli} model={turn.model} at={turn.at}>
@@ -891,6 +953,17 @@ export function SavedTurn({
             </span>
           </p>
         ) : null}
+        {why ? (
+          <p className="text-sm text-pretty text-muted-foreground">
+            {why.text}
+            {/* Claude Code may have said it in its answer already */}
+            {why.said && !text.includes(why.said) ? (
+              <span dir="auto" className="block text-xs [overflow-wrap:anywhere]">
+                {why.said}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
         {/* how the turn ended, and what it used */}
         <MessageFooter className="flex-wrap gap-x-2 text-xs">
           {end ? (
@@ -911,7 +984,7 @@ export function SavedTurn({
                 className="font-mono text-foreground-subtle"
                 title={t('ai_usage_detail', { input: turn.usage.input, output: turn.usage.output })}
               >
-                {usageText(turn.usage, locale)}
+                {usageText(turn.usage, { t, locale })}
               </span>
             </>
           ) : null}
@@ -920,19 +993,7 @@ export function SavedTurn({
       </Answer>
     </MessageGroup>
   );
-}
-
-/** Seconds since the run started, ticking while it runs. */
-function useClock(running: boolean) {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    if (!running) return;
-    const start = Date.now();
-    const id = window.setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
-    return () => window.clearInterval(id);
-  }, [running]);
-  return seconds;
-}
+});
 
 /** Where the turn at work stands (D114, D130): the orb and beUI's shimmer while it works, then how it ended. */
 function WorkStatus({
@@ -1019,6 +1080,7 @@ export function LiveTurn({
   failed,
   ended,
   answered = false,
+  since,
   projectId,
 }: {
   prompt: string;
@@ -1036,22 +1098,42 @@ export function LiveTurn({
   ended: boolean;
   /** Nothing it asked waits for the person any more. */
   answered?: boolean;
+  /** When the request left, for one found at work. */
+  since?: number;
   projectId: string;
 }) {
   const { t } = useI18n();
-  const activity = readActivity(lines);
+  // the turn passed to the other AI, said in the interface's language
+  const activity = useMemo(
+    () =>
+      readActivity(
+        lines.map((l) => {
+          const to = /^handover (claude|codex)$/.exec(l)?.[1] as CliName | undefined;
+          return to ? t('ai_handover', { name: CLI_LABEL[to] }) : l;
+        }),
+      ),
+    [lines, t],
+  );
   const text = [activity.text, shownLive(live)].filter(Boolean).join('\n\n');
   const helpers = useMemo(() => helpersIn(lines), [lines]);
-  const steps = stepsOf(lines);
+  const steps = useMemo(() => stepsOf(lines), [lines]);
+  // a picture, until it turns out to be code: an "icon component"
+  const picture =
+    asksPicture(prompt, lines.includes('handover codex') ? 'codex' : cli) &&
+    !steps.some(
+      (s) => (s.kind === 'edit' || s.kind === 'write' || s.kind === 'delete') && !IMAGE_FILE.test(s.target ?? ''),
+    );
   const items = useStepItems(steps);
   const summary = useStepSummary(steps);
   const labels = useActivityLabels();
-  const seconds = useClock(running);
+  const [mounted] = useState(Date.now);
+  const now = useNow(running);
+  const seconds = Math.max(0, Math.floor((now - (Number.isFinite(since) ? since! : mounted)) / 1000));
   const status = (
     <WorkStatus running={running} failed={failed} seconds={seconds} activity={activity} answered={answered} />
   );
   return (
-    <MessageGroup spacing="default" role="group" aria-label={prompt} className="min-w-0">
+    <MessageGroup spacing="default" role="group" aria-label={prompt} className="group/turn min-w-0">
       <Request prompt={prompt} attached={attached} steered={steered} projectId={projectId} />
       <Answer cli={cli} model={model} animateIn>
         {items.length ? (
@@ -1073,7 +1155,7 @@ export function LiveTurn({
         <HelperCards helpers={running ? helpers : allOver(helpers)} />
         {activity.tools.length ? <Commands items={activity.tools} /> : null}
         {/* an image asked for: the grid reveal's tiles until the turn ends (D114, D123) */}
-        {(running || ended) && IMAGE_ASK.test(prompt) ? (
+        {(running || ended) && picture ? (
           // where the finished image appears (TurnImages), in the same grid
           <div className="grid w-full max-w-md">
             <GridReveal src={null} aspect={4 / 3} caption={t('ai_img_generating')} />

@@ -68,6 +68,8 @@ import { VoiceSettings } from '@/speech/Voice';
 import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
 import { SinopisNav } from './workspace/Atelier';
 import { ChatNav } from './workspace/Chat';
+import { CHATS } from './workspace/chats';
+import { News, usePlaceMarks } from './workspace/News';
 import { hitPath, useMessageSearch } from './workspace/Search';
 import { ConnectorsSettings } from './workspace/Connectors';
 import { ForgeSettings } from './workspace/ForgeSettings';
@@ -134,6 +136,8 @@ function PlaceSwitch({ here, left }: { here: Place; left: Record<Place, string> 
   const { t } = useI18n();
   const { isMobile, setOpenMobile } = useAnimatedSidebar();
   const to = (place: Place) => (place === here ? START[place] : left[place]);
+  // what waits in the others (D205)
+  const marks: Partial<Record<Place, 'asks' | 'unread'>> = usePlaceMarks();
   return (
     <nav aria-label={t('nav_places')} className="mb-1 flex items-center rounded-lg bg-muted p-0.5">
       {PLACES.map(([place, label]) => (
@@ -144,11 +148,22 @@ function PlaceSwitch({ here, left }: { here: Place; left: Record<Place, string> 
             onClick={() => isMobile && setOpenMobile(false)}
             // never cut short: each word keeps its room, and the sidebar stops before they meet
             className={cn(
-              'flex h-7 flex-auto shrink-0 items-center justify-center rounded-md px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              'relative flex h-7 flex-auto shrink-0 items-center justify-center rounded-md px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
               place === here && 'bg-background text-foreground shadow-sm',
             )}
           >
             {t(label)}
+            {place !== here && marks[place] ? (
+              // in the corner, so it takes no width from the words
+              <span
+                role="img"
+                aria-label={t(marks[place] === 'asks' ? 'atelier_conv_asking' : 'atelier_conv_unread')}
+                className={cn(
+                  'absolute end-0.5 top-0.5 size-1.5 rounded-full',
+                  marks[place] === 'asks' ? 'bg-warning' : 'bg-primary',
+                )}
+              />
+            ) : null}
           </Link>
           {place === 'studio' ? <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border-strong" /> : null}
         </Fragment>
@@ -279,6 +294,7 @@ export function Shell() {
     code: localStorage.getItem(LIST_KEY) !== 'closed',
   }));
   const [, , projectId, cid] = here === 'code' ? pathname.split('/') : [];
+  const chatId = /^\/chat\/([0-9a-f]{12})$/.exec(pathname)?.[1];
   const projectSection = new URLSearchParams(search).get('tab');
   const navigate = useNavigate();
   const session = useSession();
@@ -444,6 +460,7 @@ export function Shell() {
       style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}
     >
       <WindowLead actions={lead} />
+      <News projectId={here === 'chat' ? CHATS : projectId} cid={here === 'chat' ? chatId : cid} />
       <Edge onReach={() => setPeek(true)} />
       <AnimatedSidebar collapsible="offcanvas" peek={peek} ariaLabel={t('app_name')}>
         <Peeking on={peek} onEnd={() => setPeek(false)} />
@@ -455,7 +472,7 @@ export function Shell() {
           // Chat App's sounds are Sinopis's only (D131)
           <SoundProvider enabled>
             {here === 'chat' ? (
-              <ChatNav pathname={pathname} cid={/^\/chat\/([0-9a-f]{12})$/.exec(pathname)?.[1]} />
+              <ChatNav pathname={pathname} cid={chatId} />
             ) : (
               <SinopisNav projectId={projectId} cid={cid} />
             )}

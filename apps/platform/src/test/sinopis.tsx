@@ -14,6 +14,9 @@ export const B = 'c00000000002';
 export class FakeSource {
   static all: FakeSource[] = [];
   onmessage: ((m: { data: string }) => void) | null = null;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  readyState = 1;
   closed = false;
   constructor(public url: string) {
     FakeSource.all.push(this);

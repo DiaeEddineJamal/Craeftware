@@ -6,7 +6,8 @@
  *
  * Clean up removes only what no conversation references: a copy with changes waiting for review, a copy
  * at work, the undo of a conversation's last Apply and a file a turn shows are always kept. A file sent a
- * moment ago for a message not written yet is kept too (younger than a day), as is undo data written in
+ * moment ago for a message not written yet is kept too (younger than a day), and one a draft of this browser holds,
+ * whatever its age (another browser's drafts are not known), as is undo data written in
  * the last minute (its conversation is being saved). Then each project's repository forgets the worktrees
  * that are gone (`git worktree prune`).
  */
@@ -152,7 +153,9 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
   }
 
   return {
-    async report(): Promise<StorageReport> {
+    /** `drafts`: the files the page's unsent messages hold. */
+    async report(drafts: string[] = []): Promise<StorageReport> {
+      const held = new Set(drafts);
       const refs = await references();
       const copies: StorageCopy[] = [];
       for (const c of ai.copies())
@@ -189,7 +192,7 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
         const bytes = await sizeOf(f.file);
         files.count += 1;
         files.bytes += bytes;
-        if (!refs.files.get(f.project)?.has(f.id) && (await age(f.file)) > UPLOAD_GRACE) {
+        if (!refs.files.get(f.project)?.has(f.id) && !held.has(f.id) && (await age(f.file)) > UPLOAD_GRACE) {
           files.unused += 1;
           filesFree += bytes;
         }
@@ -209,7 +212,8 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
     },
 
     /** Removes what no conversation references (see above); returns what went. */
-    async clean() {
+    async clean(drafts: string[] = []) {
+      const held = new Set(drafts);
       const refs = await references();
       const removed = { copies: 0, leftovers: 0, undo: 0, files: 0 };
       if (!refs.whole) return removed;
@@ -231,7 +235,7 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
         removed.undo += 1;
       }
       for (const f of await keptFiles()) {
-        if (refs.files.get(f.project)?.has(f.id) || (await age(f.file)) <= UPLOAD_GRACE) continue;
+        if (refs.files.get(f.project)?.has(f.id) || held.has(f.id) || (await age(f.file)) <= UPLOAD_GRACE) continue;
         await fs.promises.rm(f.file, { force: true });
         removed.files += 1;
       }

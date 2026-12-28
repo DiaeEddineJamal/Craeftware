@@ -186,7 +186,7 @@ describe('Settings → Sinopis, D136', () => {
     expect(screen.getByText('Shop · git worktree · changes to review')).toBeTruthy();
     const copy = document.querySelector('[data-copy="r1"]') as HTMLElement;
     expect(within(copy).getByText(formatBytes(2_500_000, 'en'))).toBeTruthy();
-    expect(screen.getByText('1 folder(s) left by a platform that stopped.')).toBeTruthy();
+    expect(screen.getByText('1 folder left by a platform that stopped.')).toBeTruthy();
     expect(screen.getByText('2 in all, 1 that no conversation uses.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: `Clean up (${formatBytes(12_000, 'en')})` }));
     await waitFor(() => expect(screen.queryByText('No conversation')).toBeNull());

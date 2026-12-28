@@ -6,7 +6,11 @@ import { useI18n } from '@/i18n/i18n';
 
 export type JobEnd = { type: 'done'; result: any } | { type: 'failed'; error: string };
 
-export function useJob(onEnd: (e: JobEnd) => void) {
+/**
+ * `leaves`: it stops following when what shows it goes (D205), for work found again on coming back. A browser keeps six
+ * connections at most, over all its tabs, and one left open for each visit would hold up everything after them.
+ */
+export function useJob(onEnd: (e: JobEnd) => void, { leaves = false } = {}) {
   // the lines, and the words being written after them (D149): one state, so a finished text takes the place of
   // the words shown so far in the same frame
   const [{ lines, live }, setOutput] = useState({ lines: [] as string[], live: '' });
@@ -15,18 +19,41 @@ export function useJob(onEnd: (e: JobEnd) => void) {
   useEffect(() => {
     end.current = onEnd;
   });
+  const source = useRef<EventSource>(undefined);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      if (!leaves) return;
+      gone.current = true;
+      source.current?.close();
+    };
+  }, [leaves]);
   const follow = (job: string) => {
+    // left while its request was on the way
+    if (gone.current) return;
+    source.current?.close();
     setOutput({ lines: [], live: '' });
     setRunning(true);
     const events = new EventSource(`/api/jobs/${job}/events`);
-    events.onmessage = (m) => {
-      const e = JSON.parse(m.data);
-      if (e.type === 'line') return setOutput((o) => ({ lines: [...o.lines, e.text], live: e.said ? '' : o.live }));
-      if (e.type === 'live') return setOutput((o) => ({ ...o, live: o.live.slice(0, e.at) + e.text }));
+    source.current = events;
+    const finish = (e: JobEnd) => {
       events.close();
       setRunning(false);
       if (e.type === 'failed') setOutput((o) => ({ ...o, lines: [...o.lines, e.error] }));
       end.current(e);
+    };
+    // connected again after a cut, it is told everything from the start
+    events.onopen = () => setOutput({ lines: [], live: '' });
+    // closed for good (2): the platform started again and no longer knows it. Otherwise the browser tries again
+    events.onerror = () => {
+      if (events.readyState === 2) finish({ type: 'failed', error: 'job_lost' });
+    };
+    events.onmessage = (m) => {
+      const e = JSON.parse(m.data);
+      if (e.type === 'line') return setOutput((o) => ({ lines: [...o.lines, e.text], live: e.said ? '' : o.live }));
+      if (e.type === 'live') return setOutput((o) => ({ ...o, live: o.live.slice(0, e.at) + e.text }));
+      finish(e);
     };
   };
   return { lines, live, running, follow };

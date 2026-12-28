@@ -93,6 +93,10 @@ if (args[0] === '--version') {
       say({ type: 'turn.failed', error: { message } });
       process.exit(1);
     }
+    // a cut it gets over, or not (D205)
+    if (prompt.includes('the network drops'))
+      say({ type: 'error', message: 'Reconnecting... 1/5 (stream disconnected before completion)' });
+    if (prompt.includes('the network drops for good')) process.exit(0);
     // the variables it was started with (D136): `show vars A,B` gives each value, or none
     const vars = /show vars ([A-Za-z0-9_,]+)/.exec(prompt);
     if (vars)

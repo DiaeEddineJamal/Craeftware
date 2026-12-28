@@ -1,5 +1,5 @@
 /* Chat (D198): its list, a message sent, an artifact that opens by itself, its versions, a private chat, its memory. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers, routes } from '@/App';
@@ -155,6 +155,65 @@ it('shows an earlier version and brings it back', async () => {
   );
   fireEvent.click(within(panel).getByRole('button', { name: 'Close the artifact' }));
   expect(screen.queryByRole('region', { name: 'Artifacts' })).toBeNull();
+});
+
+it('keeps what is typed in an artifact when it is closed (D205)', async () => {
+  chat = {
+    ...chat,
+    turns: [turn({ artifacts: [{ id: 'a1', n: 1 }] })],
+    artifacts: [{ ...artifact, versions: [{ n: 1, at: '', by: 'ai' }] }],
+  };
+  open(`/chat/${C}?artifact=a1`);
+  const panel = () => screen.findByRole('region', { name: 'Artifacts' });
+  const area = async () => within(await panel()).findByRole<HTMLTextAreaElement>('textbox', { name: 'The plan' });
+  const press = async (name: string) => fireEvent.click(await within(await panel()).findByRole('button', { name }));
+  await within(await panel()).findByText('Version 1');
+  // opened and left as it was: nothing to keep, nothing said
+  await press('Edit');
+  await press('Close the artifact');
+  expect(screen.queryByText(/is kept, not saved yet/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+  await press('Edit');
+  fireEvent.change(await area(), { target: { value: 'Mine' } });
+  await press('Close the artifact');
+  expect(await screen.findByText('What you wrote in “The plan” is kept, not saved yet.')).toBeTruthy();
+  const leaving = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(leaving);
+  expect(leaving.defaultPrevented).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+  expect((await area()).value).toBe('Mine');
+  await press('Save');
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ text: 'Mine', over: 1 }));
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'The plan' })).toBeNull());
+  const after = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(after);
+  expect(after.defaultPrevented).toBe(false);
+});
+
+it('shows the AI’s newer version over what was typed before it, which can be copied (D205)', async () => {
+  const versions = (n: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, at: '', by: 'ai' }));
+  const made = (n: number) => ({ ...chat, artifacts: [{ ...artifact, versions: versions(n) }] });
+  chat = made(1);
+  const router = open(`/chat/${C}?artifact=a1`);
+  const panel = () => screen.findByRole('region', { name: 'Artifacts' });
+  const press = async (name: string) => fireEvent.click(await within(await panel()).findByRole('button', { name }));
+  await within(await panel()).findByText('Version 1');
+  await press('Edit');
+  fireEvent.change(await within(await panel()).findByRole('textbox', { name: 'The plan' }), {
+    target: { value: 'Mine' },
+  });
+  await act(async () => void (await router.navigate(`/chat/${D}`)));
+  chat = made(2);
+  await act(async () => void (await router.navigate(`/chat/${C}?artifact=a1`)));
+  cleanup();
+  open(`/chat/${C}?artifact=a1`);
+  expect(await within(await panel()).findByText('Version 2')).toBeTruthy();
+  const writeText = vi.fn(async () => {});
+  vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue({ writeText } as unknown as Clipboard);
+  await press('Copy my text');
+  expect(writeText).toHaveBeenCalledWith('Mine');
+  await press('Discard it');
+  expect(screen.queryByText(/There is a newer version/)).toBeNull();
 });
 
 it('offers Code when an answer needs a project', async () => {

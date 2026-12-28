@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import { lines, zstd } from './ai-import.js';
 
 type Provider = 'claude' | 'codex';
 /** One day of one model in one session file. */
@@ -70,6 +71,9 @@ function claudePrices(env: NodeJS.ProcessEnv): Prices {
   }
 }
 
+/** Codex compresses its older sessions; both can be there for a moment, and count once. */
+const LOG = /\.jsonl(\.zst)?$/;
+
 function files(dir: string): string[] {
   const out: string[] = [];
   const walk = (d: string, depth: number) => {
@@ -82,11 +86,12 @@ function files(dir: string): string[] {
     for (const e of entries) {
       const p = path.join(d, e.name);
       if (e.isDirectory() && depth < 6) walk(p, depth + 1);
-      else if (e.isFile() && e.name.endsWith('.jsonl')) out.push(p);
+      else if (e.isFile() && LOG.test(e.name)) out.push(p);
     }
   };
   walk(dir, 0);
-  return out;
+  const all = new Set(out);
+  return out.filter((f) => !f.endsWith('.zst') || (zstd && !all.has(f.slice(0, -4))));
 }
 
 const dayOf = (iso: string) => iso.slice(0, 10);
@@ -95,8 +100,8 @@ const dayOf = (iso: string) => iso.slice(0, 10);
 async function readClaude(file: string, prices: Prices): Promise<Row[]> {
   const rows = new Map<string, Row>();
   const seen = new Set<string>();
-  const lines = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
-  for await (const line of lines) {
+  const log = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
+  for await (const line of log) {
     if (!line.includes('"usage"') || !line.includes('"assistant"')) continue;
     let e: any;
     try {
@@ -157,8 +162,7 @@ async function readClaude(file: string, prices: Prices): Promise<Row[]> {
 async function readCodex(file: string): Promise<Row[]> {
   const rows = new Map<string, Row>();
   let model = 'codex';
-  const lines = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
-  for await (const line of lines) {
+  for await (const line of lines(file)) {
     if (!line.includes('"turn_context"') && !line.includes('"token_count"')) continue;
     let e: any;
     try {
@@ -231,7 +235,12 @@ export function createUsage(homeDir: string, envOf: NodeJS.ProcessEnv | (() => N
       }
       try {
         const rows = provider === 'claude' ? await readClaude(f, prices) : await readCodex(f);
-        next[f] = { size: st.size, mtime: st.mtimeMs, session: `${provider}:${path.basename(f, '.jsonl')}`, rows };
+        next[f] = {
+          size: st.size,
+          mtime: st.mtimeMs,
+          session: `${provider}:${path.basename(f).replace(LOG, '')}`,
+          rows,
+        };
       } catch {
         // a log being written right now: read it next time
       }

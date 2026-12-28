@@ -42,7 +42,8 @@ Windows Settings → Apps → Installed apps → FrescoKit → Uninstall. Your p
 
 **If something goes wrong**
 
-- The splash shows an error instead of opening: the app's own server did not start. Close the app and open it again; if it persists, send the message to Luzi.
+- "FrescoKit stopped" or "FrescoKit could not start": the app's own server ended. When it ends by itself the app starts it again, twice at the most in ten minutes, and the page you were on loads again; after that this page shows, with **Restart**. If it persists, press **Show the log** and send the file to Luzi.
+- The log is `%USERPROFILE%\.frescokit\logs\server.log`, with `server.old.log` before it (2 MB in all). Passwords and keys of known shapes are hidden in it, but look through it before you send it. "SYNCHRONOUS TERMINATION NOTICE" at its end comes from the local database's library each time the server ends: it is not the cause.
 - Creating or running a project fails: open Settings → This computer and install what is marked missing or too old.
 - Another FrescoKit already open: the app keeps one window; it is brought to the front instead.
 - Closing the window stops the projects you ran from it and their local database.
@@ -50,6 +51,7 @@ Windows Settings → Apps → Installed apps → FrescoKit → Uninstall. Your p
 ## How it works
 
 - **The window** shows a splash (the mark, its terracotta passing from tile to tile), starts the server (`apps/platform/dist/server/main.js` on the bundled `node`, port 4472 when free so the platform's choices are kept), then opens the platform's address. Links to other sites open in the browser.
+- **If the server ends by itself** (`src-tauri/src/watch.rs`), the app starts it again on the same port with the same token, and the page loads again where it was. The third time in ten minutes, or when it cannot start, the splash shows its last lines, Restart and the log. A server that was asked to stop (closing, an update) is never started again.
 - **Closing** the app asks the server to stop what it runs (projects, the local PostgreSQL) through `/api/quit`, then ends it.
 - **Desktop extras**, in the same screens: a folder picker in "Add an existing project", Settings → Updates (check, install and restart; check at launch) and Settings → This computer (the tools FrescoKit uses).
 - **What it carries** (`scripts/stage.mjs` → `build/runtime`): the built platform and engine packages in the repository's layout, the module library, the starter site, their production dependencies, and this machine's `node` as the sidecar.
@@ -62,6 +64,8 @@ From the repository root, after `npm run build`:
 npm run desktop          # stage, then run the app (tauri dev)
 npm run desktop:build    # stage, then build the installer (desktop/src-tauri/target/release/bundle/nsis)
 ```
+
+`watch.rs` has its own tests, without Tauri: `rustc --edition 2021 --test desktop/src-tauri/src/watch.rs -o <a temporary folder>/watch-test.exe`, then run it.
 
 Needs Rust (`rustup`, stable, MSVC on Windows) and, on Windows, the Visual Studio C++ build tools and WebView2 (both usually there).
 

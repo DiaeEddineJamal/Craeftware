@@ -538,7 +538,7 @@ describe('two AIs in one conversation (D116)', () => {
       method: 'POST',
       body: { text: 'also add a note' },
     });
-    expect(steer.body).toEqual({ mode: 'live' });
+    expect(steer.body).toMatchObject({ mode: 'live' });
     const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
     expect(lines).toContain('Noted while working: also add a note');
     const turn = (await p.api(`/api/projects/${p.id}/conversations/${c.id}`)).body.turns[0];
@@ -1688,7 +1688,12 @@ describe('the AI’s environment, its allowed commands and Forge’s storage (D1
     // sent a moment ago for a message not written yet: kept
     fs.writeFileSync(path.join(uploads, 'bbbbbbbb-new.png'), 'new');
 
-    const report = (await p.api('/api/forge/storage')).body;
+    // in a message not sent yet, days later: its browser says so, and it stays (D205)
+    fs.writeFileSync(path.join(uploads, 'cccccccc-draft.png'), 'draft');
+    fs.utimesSync(path.join(uploads, 'cccccccc-draft.png'), old, old);
+    const drafts = ['cccccccc-draft.png', '../../x'];
+
+    const report = (await p.api('/api/forge/storage', { method: 'POST', body: { drafts } })).body;
     const byId = new Map(report.copies.map((c: any) => [c.id, c]));
     expect(byId.get(run)).toMatchObject({
       kind: 'worktree',
@@ -1703,16 +1708,17 @@ describe('the AI’s environment, its allowed commands and Forge’s storage (D1
     expect(report.leftovers.count).toBe(1);
     expect(report.leftovers.bytes).toBeGreaterThanOrEqual(5000);
     expect(report.undo).toMatchObject({ count: 1, unused: 1 });
-    expect(report.files).toMatchObject({ count: 2, unused: 1 });
+    expect(report.files).toMatchObject({ count: 3, unused: 1 });
     expect(report.freeable).toBeGreaterThan(5000);
     expect(report.total).toBeGreaterThanOrEqual(report.freeable);
 
-    const cleaned = (await p.api('/api/forge/storage/clean', { method: 'POST', body: {} })).body;
+    const cleaned = (await p.api('/api/forge/storage/clean', { method: 'POST', body: { drafts } })).body;
     expect(cleaned.removed).toEqual({ copies: 1, leftovers: 1, undo: 1, files: 1 });
     expect(fs.existsSync(goneCopy)).toBe(false);
     expect(fs.existsSync(path.join(p.home.dir, 'worktrees', kept.cid))).toBe(true);
     expect(fs.existsSync(path.join(p.home.dir, 'worktrees', orphan.cid))).toBe(true);
     expect(fs.existsSync(path.join(uploads, 'bbbbbbbb-new.png'))).toBe(true);
+    expect(fs.existsSync(path.join(uploads, 'cccccccc-draft.png'))).toBe(true);
     const left = cleaned.report.copies.map((c: any) => c.id);
     expect(left).toEqual(expect.arrayContaining([run, orphanRun]));
     expect(left).not.toContain(goneRun);

@@ -117,7 +117,17 @@ describe('a unified diff', () => {
     expect(diffLanguage('src/App.tsx')).toBe('tsx');
     expect(diffLanguage('core/server.ts')).toBe('typescript');
     expect(diffLanguage('package.json')).toBe('json');
-    expect(diffLanguage('styles.css')).toBe('text');
+    for (const [name, language] of [
+      ...[
+        ['styles.css', 'css'],
+        ['index.html', 'html'],
+        ['A.java', 'java'],
+        ['view.blade.php', 'php'],
+        ['a.py', 'python'],
+      ],
+      ...[['a.xyz', 'text']],
+    ])
+      expect(diffLanguage(name!)).toBe(language);
   });
 
   it('draws each file as beUI’s File Diff: added and removed lines marked, counted, context plain (D122)', () => {

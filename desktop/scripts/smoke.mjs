@@ -2,7 +2,8 @@
  * The installed app, tested as people get it (DECISIONS.md D111, D113): the real installer, installed
  * silently into a temporary folder, then
  *   1. the files an install must hold (the shell, Node.js, the platform, the engine packages);
- *   2. the app itself: frescokit.exe starts its server, which answers, and closing it stops the server;
+ *   2. the app itself: frescokit.exe starts its server, which answers, starts it again when it dies, keeps a
+ *      log, and closing it stops the server;
  *   3. the installed Node.js running the installed platform, through real work: the session, the
  *      tools check, the screens, a new project (packed engine, npm install, build), running it on the
  *      platform's own PostgreSQL until its back office answers, stopping it, and /api/quit;
@@ -105,20 +106,37 @@ try {
   if (await listening(4472))
     console.log('  (port 4472 is busy: the app takes another; step 2 checks its process only)');
   const app = spawn(path.join(dir, 'frescokit.exe'), [], { env, detached: false, stdio: 'ignore' });
-  const appPort = await until('the app to start its server', async () => {
+  // the process and the port of the server this app started, once it listens
+  const appServer = () => {
     const out = execFileSync('powershell', [
       '-NoProfile',
       '-Command',
-      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${app.pid} AND Name='node.exe'" | ForEach-Object { (Get-NetTCPConnection -OwningProcess $_.ProcessId -State Listen -ErrorAction SilentlyContinue).LocalPort }`,
+      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${app.pid} AND Name='node.exe'" | ForEach-Object { $id = $_.ProcessId; Get-NetTCPConnection -OwningProcess $id -State Listen -ErrorAction SilentlyContinue | ForEach-Object { "$id $($_.LocalPort)" } }`,
     ])
       .toString()
       .trim();
-    return Number(out.split(/\s+/)[0]) || null;
-  });
+    const [pid, port] = out.split(/\s+/).map(Number);
+    return port ? { pid, port } : null;
+  };
+  const first = await until('the app to start its server', appServer);
+  const appPort = first.port;
   const page = await fetch(`http://localhost:${appPort}/`);
   expect(page.ok && (await page.text()).includes('<div id="app">'), 'the app’s server does not serve the screens');
   expect((await fetch(`http://localhost:${appPort}/api/session`)).status === 401, 'the session must need the token');
   ok(`the app starts its server (port ${appPort}) and serves the platform`);
+  // the server dies (D205): the app starts another by itself, on the same port
+  process.kill(first.pid);
+  await until('the app to start its server again', () => {
+    const now = appServer();
+    return now && now.pid !== first.pid && now.port === appPort;
+  });
+  expect((await fetch(`http://localhost:${appPort}/`)).ok, 'the server started again does not serve the screens');
+  const log = await until('the log to tell of both starts', () => {
+    const text = fs.readFileSync(path.join(env.FRESCOKIT_HOME, 'logs', 'server.log'), 'utf8');
+    return text.split(`ready on port ${appPort}`).length === 3 && text;
+  });
+  expect(!/token=(?!\*\*\*)/.test(log), 'the log holds a token');
+  ok('a server that dies is started again, and the log says so, without the token');
   execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' }); // a normal close, as the window's ×
   await until('the app to stop its server', async () => !(await listening(appPort)), 30_000);
   ok('closing the app stops its server');

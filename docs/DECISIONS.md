@@ -1441,7 +1441,7 @@ In Codex's "after" run, its first answer said it had made the change without mak
   - that the folder is a fresh copy of the project, after Apply or Discard;
   - changes to the person's instructions, the memory or the rules (commands allowed or not, the project's checks).
 - **How:** the conversation keeps, per AI, its session's id, folder and last copy, a hash of the rules, instructions and memory notes it was given, what it was told of each turn, and what it had used (`sessions` in the conversation's file, never sent to the page). `newsFor` in `conversations.ts` and `memory.ts` write the differences; `run()` in `ai.ts` puts the message together.
-- **When a new session starts, with the conversation as text as before:** the AI's first turn in the conversation (a hand-over to the other one, an imported conversation), after Compact (from its summary), after a failed turn, and when the CLI cannot find or open the session, in which case the same request is sent again at once and the person sees nothing of it.
+- **When a new session starts, with the conversation as text as before:** the AI's first turn in the conversation (a hand-over to the other one, an imported conversation), after Compact (from its summary), after a failed turn, and when the CLI cannot find or open the session, in which case the same request is sent again at once and the person sees nothing of it. After a failed turn it goes on in its session since D205.
 - **When a CLI sums its own session up** because it grew too long, the rules, instructions and memory go again with the next message.
 - **One folder per conversation** (D138): Claude Code finds a session by its folder, and its prompt holds the folder's path, so each new copy is made in the same place; from another one, it starts a new session. Codex resumes from any folder.
 - **Codex's trap:** `codex exec resume` works in the session's _first_ folder, read only, unless `-C` and `--sandbox` come before `resume`. They always do, a test checks it, and the fake Codex behaves like the real one here. Checked against the real one with a stub in place of the service: the folder, the sandbox, the model, the effort and an attached image all follow each turn.
@@ -2131,3 +2131,33 @@ For 0.13.0. Changes D136, where an empty list of allowed commands meant any comm
 - **Unchanged:** Codex cannot ask (`codex exec`), and runs its commands in its sandbox. Auto: Claude Code checks each command itself. Full access: nothing is asked. A project that had a list keeps it.
 - **Alternatives:** Auto by default (its check costs a model call for each command, and it asks nothing); a list of our own of safe commands for every project (what `npm test` runs is the project's to say).
 - **Decided by:** the person asking (2026-12-28); what is worth allowing for good by Claude, open to review.
+
+## D205. Honest and steady: what failed and why, news everywhere, nothing left out without a word
+
+For 0.13.0. The second group of `docs/AUDIT-harness-2026-12-27.md` (9 to 12, 14 to 16), found by reading the code.
+
+- **A failure says why.** The CLI's own sentence about its error is read, never what the AI says: no network, overloaded, signed out, conversation too long, model not available. An unknown cause shows that sentence as it is. The turn keeps it. Tried with both real CLIs with no network, signed out, and with a model that does not exist.
+- **Try again** is on the last request that failed, with the same AI or the other. The request is kept whole, as for a usage limit (D154), in a field of its own. Nothing starts without a click, and nothing is offered after the person's own Stop.
+- **A failed turn no longer drops the AI's session** (changes D141): it knows more than the conversation as text. It goes when it is likely the cause: too long, or two failures in a row for no known reason.
+- **A cut Codex gets over** is no failure once it ends its turn.
+- **A hand-over to an AI that cannot start** left the conversation busy until FrescoKit was restarted. Whatever ends a request now frees it.
+- **One connection for a conversation at work.** Each visit left one open, and a browser keeps six. It closes on leaving and opens again on coming back. A message that waits for Codex's step is kept meanwhile, and is back in the box if that step never let it run.
+- **News is the shell's** (`News.tsx`), not the sidebar's: Studio, Chat and Code hear of every conversation, and how it ended. With notifications on, it looks also while the window is hidden. It alone asks for the lists.
+- **When its server ends by itself, the desktop app starts it again** (`watch.rs`): on the same port with the same token, so the page only loads again and keeps its place. Twice in ten minutes at most; then the splash says it stopped, with its last lines, Restart and the log. Never when the app closes, nor after a stop that was asked (the server says so first), so an update never finds its files held.
+- **Its log** is in `~/.frescokit/logs`, 2 MB at most. Secrets are hidden by their known shapes, which cannot promise that none ever gets in.
+- **A port that is taken** made the server print its address all the same, and the app would have opened another program's page with the token. It fails now.
+- **Unread marks:** a conversation that ended something since it was opened, one that did not finish, and a dot on Chat or Code. Kept in this browser. What it had when first met counts as seen.
+- **100 files in a message** instead of the last 12 without a word. What is left out or fails is named, and one failure does not stop the others. Codex is shown the first 20 pictures: they go on its command line, which Windows keeps short. A message sent before its files are up waits for them, and stays if the person writes again or a file fails.
+- **What is typed in an artifact is kept** for this visit when it is closed, and says so. Once the AI made a newer version, that one shows, with the text to copy or drop.
+- **Apply says what it would lose:** what is not ticked goes with the copy, so it asks first. A change of `core/` starts unticked, so it asks each time there is one.
+- **Undo is all or nothing,** as Apply, and one cut short goes on.
+- **Usage counts Codex's compressed sessions.**
+- **Claude's to-do list:** `CLAUDE_CODE_ENABLE_TASKS=0` gives it the one tool the page reads, in place of four newer ones. Tried with Claude Code: without it, Opus and Sonnet 5 have no list at all.
+- **Compact and the first start of the AI's version can be stopped** where they were started.
+- **Clean up keeps the files of messages not sent yet:** their browser says which. Another browser's are not known, and keep a day as before.
+- **Faster:** past answers are not drawn again at each word; the changes of a run are read with one diff for all files, without holding the server; a conversation is read again for the list only when its file changed; a job's output goes ten minutes after its end.
+- **Smaller:** the time worked counts from the request; the grid of a picture shows only when one is asked for, and never for Claude, which makes none; colours for HTML, CSS, Java, PHP and Python; Copy on the person's messages; the context gauge is named; the red buttons of a question are readable (4.1 to 5.6 at least, 4.5 asked). In Arabic, a pull request and a commit have one word each, which "install" no longer shares.
+- **Alternatives:** trying again by itself (it spends the person's subscription without a word); unread marks kept by the platform (drafts are the browser's too); keeping what is not ticked for later (the copy starts from the project, and Undo would then take files from under it).
+- **Not done:** the AI's deletions and renames still never reach the project (D70): the person's choice. After a crash, a project's server or database left running is not stopped.
+- **Known limits:** a turn cut by a restart has no Try again, and a message that waited for Codex then is not back in the box: it shows under the turn. A server that hangs without ending is not seen. The splash follows Windows' language, not the app's. Two or three tabs on projects at work can still reach the six connections. A server from before says only that a conversation is done.
+- **Decided by:** the group by the person asking (2026-12-28); the rest by Claude, open to review.

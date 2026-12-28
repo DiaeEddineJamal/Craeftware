@@ -63,7 +63,8 @@ describe('a reply in Markdown', () => {
     expect(screen.getAllByText('Prêt').length).toBeGreaterThan(0);
     expect(container.querySelector('[data-slot="reply-caret"]')).toBeNull();
     expect(codeLanguage('TSX')).toBe('tsx');
-    expect(codeLanguage('py')).toBe('text');
+    expect(codeLanguage('py')).toBe('python');
+    expect(codeLanguage('cobol')).toBe('text');
   });
 
   it('draws lists, headings, quotes and inline marks; only safe links are links', () => {

@@ -1,6 +1,7 @@
 /*
  * `npm run platform`: FrescoKit's platform on http://localhost:4400 (DECISIONS.md D44). Prints the
- * address to open, with this launch's token; a new launch means a new token.
+ * address to open, with this launch's token; a new launch means a new token, except when the desktop app starts
+ * again a server that ended by itself: the page in its window goes on with the token it has (D205).
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -11,10 +12,12 @@ import { closeAllRuns } from './runner.js';
 import { createHome, defaultHome } from './home.js';
 
 const port = Number(process.env.PLATFORM_PORT || 4400);
-const token = crypto.randomBytes(24).toString('base64url');
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 // the desktop app (D111) starts this server with FRESCOKIT_DESKTOP=1 and stops it through /api/quit
 const desktop = process.env.FRESCOKIT_DESKTOP === '1';
+const token = (desktop && process.env.FRESCOKIT_TOKEN) || crypto.randomBytes(24).toString('base64url');
+// at once: what runs from here inherits the environment, and an AI never gets the platform's token (D202)
+delete process.env.FRESCOKIT_TOKEN;
 // the projects run here, their database, the terminals and the AIs at work stop with the platform (D109, D115, D138)
 const stopAll = () => {
   app.terminals.closeAll();
@@ -33,10 +36,20 @@ const app = createPlatform({
   // the app's install folder is replaced on every update: its module library lives with your data
   ...(desktop ? { libraryDir: path.join(defaultHome(), 'modules') } : {}),
   // it ends once its answer is on its way: the app waits for it (D202)
-  ...(desktop ? { quit: () => stopAll().finally(() => void setTimeout(() => process.exit(0), 500)) } : {}),
+  ...(desktop
+    ? {
+        quit: () => {
+          // first, and in these words: the app then never starts it again, however it ends (watch.rs, D205)
+          console.log('FrescoKit is stopping');
+          return stopAll().finally(() => void setTimeout(() => process.exit(0), 500));
+        },
+      }
+    : {}),
 });
 
-app.listen(port, '127.0.0.1', () => {
+app.listen(port, '127.0.0.1', (error) => {
+  // Express hands a port that is taken over here: no address then, it is another program's
+  if (error) throw error;
   console.log(`FrescoKit platform: http://localhost:${port}/?token=${token}`);
   console.log('Only this machine can reach it. Stop with Ctrl+C.');
 });

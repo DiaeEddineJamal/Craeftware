@@ -240,6 +240,25 @@ describe.each(['claude', 'codex'] as Cli[])('a follow-up to %s', (cli) => {
     expect(last(cid, cli)).toBe('and on');
   });
 
+  it('Compact can be stopped, and then nothing of the conversation changed (D205)', async () => {
+    const cid = await conversation();
+    await turn(cid, cli, 'much to sum up');
+    // Codex's conversation is summed up by Claude here
+    const compact = api(at(cid, '/compact'), { cli: 'claude' });
+    await until(
+      () => api(at(cid)),
+      (c) => c.compacting,
+      'compacting',
+    );
+    await new Promise((r) => setTimeout(r, 1500));
+    await api(at(cid, '/stop'), {});
+    expect((await compact).error).toBe('ai_stopped');
+    const c = await api(at(cid));
+    expect([c.summary, c.compactedAt, c.compacting]).toEqual([undefined, undefined, undefined]);
+    await turn(cid, cli, 'go on');
+    expect(sessions(cid, cli)).toHaveLength(1);
+  });
+
   it.runIf(cli === 'claude')('keeps the file tools in the copy, but for full access (D202)', async () => {
     const cid = await conversation();
     const settingsOf = () => {
@@ -419,16 +438,37 @@ describe('a turn that did not end well', () => {
     expect(last(cid, 'claude')).not.toContain(RULES);
   });
 
-  it('failed: the next one starts a new session with the conversation as text', async () => {
+  it('failed: the next one goes on in its session, and only a second failure in a row starts a new one (D205)', async () => {
     const cid = await conversation();
     await turn(cid, 'claude', 'first thing');
     expect((await turn(cid, 'claude', 'please fail')).outcome).toBe('failed');
     // it failed at once in its own session, so it was tried again in a new one, which failed too
     expect(sessions(cid, 'claude')).toHaveLength(2);
     await turn(cid, 'claude', 'try again');
-    expect(sessions(cid, 'claude')).toHaveLength(3);
+    expect(sessions(cid, 'claude')).toHaveLength(2);
+    expect(last(cid, 'claude')).not.toContain(RULES);
+    expect(last(cid, 'claude')).toContain('please fail');
+    await turn(cid, 'claude', 'please fail');
+    const before = sessions(cid, 'claude').length;
+    await turn(cid, 'claude', 'please fail');
+    await turn(cid, 'claude', 'once more');
+    expect(sessions(cid, 'claude').length).toBeGreaterThan(before);
     expect(last(cid, 'claude')).toContain(RULES);
-    expect(last(cid, 'claude')).toContain('Request (answered by Claude Code): please fail');
+  });
+
+  it('a network lost: the same session, once; a conversation too long for it: a new one (D205)', async () => {
+    const cid = await conversation();
+    await turn(cid, 'claude', 'first thing');
+    await turn(cid, 'claude', 'break with "Unable to connect to API"');
+    await turn(cid, 'claude', 'go on');
+    expect(sessions(cid, 'claude')).toHaveLength(1);
+    expect(sessions(cid, 'claude')[0]!.messages.filter((m) => /^(.*\n)*break with/.test(m))).toHaveLength(1);
+    // tried again at once in a new one, which is too long as well: neither is kept
+    await turn(cid, 'claude', 'break with "Prompt is too long"');
+    const before = sessions(cid, 'claude').length;
+    await turn(cid, 'claude', 'go on');
+    expect(sessions(cid, 'claude')).toHaveLength(before + 1);
+    expect(last(cid, 'claude')).toContain(RULES);
   });
 
   it('summed up by its own CLI: the rules and the instructions go again', async () => {

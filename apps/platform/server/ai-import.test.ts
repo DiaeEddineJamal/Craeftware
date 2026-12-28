@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createUsage } from './usage.js';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   asConversation,
@@ -356,4 +357,40 @@ describe('the folders with sessions (D181)', () => {
     ).toEqual([]);
     fs.rmSync(base, { recursive: true, force: true });
   });
+});
+
+it('counts the sessions Codex compressed in Usage, each once (D205)', async () => {
+  const at = new Date().toISOString();
+  const used = [
+    { type: 'turn_context', timestamp: at, payload: { model: 'gpt-x' } },
+    {
+      type: 'event_msg',
+      timestamp: at,
+      payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 100, output_tokens: 10 } } },
+    },
+  ];
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-usage-'));
+  const own = { ...env, CODEX_HOME: path.join(home, 'codex'), CLAUDE_CONFIG_DIR: path.join(home, 'claude') };
+  const write = (id: string, zst: boolean) => {
+    const f = path.join(own.CODEX_HOME, 'sessions', '2026', `${id}.jsonl${zst ? '.zst' : ''}`);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const text = Buffer.from(used.map((x) => JSON.stringify(x)).join('\n'));
+    fs.writeFileSync(f, zst ? zlib.zstdCompressSync(text) : text);
+    return f;
+  };
+  write('plain', false);
+  write('both', false);
+  write('both', true);
+  write('old', true);
+  fs.writeFileSync(write('broken', true), 'not one');
+  const report = await createUsage(home, own).report(30);
+  expect(JSON.stringify(report)).toContain('gpt-x');
+  const sums = JSON.parse(fs.readFileSync(path.join(home, 'usage-cache.json'), 'utf8')) as Record<
+    string,
+    { session: string; rows: { input: number }[] }
+  >;
+  const rows = Object.values(sums);
+  expect(rows.map((x) => x.session).sort()).toEqual(['codex:both', 'codex:old', 'codex:plain']);
+  expect(rows.flatMap((x) => x.rows).reduce((n, r) => n + r.input, 0)).toBe(300);
+  fs.rmSync(home, { recursive: true, force: true });
 });

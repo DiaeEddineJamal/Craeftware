@@ -96,6 +96,9 @@ export function diffLanguage(name: string): AgentCodeLanguage {
   if (['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].includes(ext)) return 'typescript';
   if (ext === 'json') return 'json';
   if (['sh', 'bash', 'zsh'].includes(ext)) return 'bash';
+  if (['html', 'htm'].includes(ext)) return 'html';
+  if (['css', 'scss', 'java', 'php'].includes(ext)) return ext as AgentCodeLanguage;
+  if (['py', 'pyi'].includes(ext)) return 'python';
   return 'text';
 }
 

@@ -41,12 +41,13 @@ import type { MessageKey } from '@/i18n/messages';
 import { SinopisSkeleton } from '@/Skeletons';
 import { ageOf, Session, Setup, useClis } from './AiHelper';
 import { ArchivedDialog, useArchive } from './Archived';
-import { ArtifactPanel, ChatHeader } from './Artifacts';
-import type { ConvSummary } from './Atelier';
+import { ArtifactPanel, ChatHeader, forgetTyped } from './Artifacts';
+import { DidNotFinish, Unread, type ConvSummary } from './Atelier';
 import { AttachmentsProvider } from './Attachments';
 import { ArtifactsCtx, CHATS, convPath, type Artifact } from './chats';
 import { draftKey, updateDraft } from './drafts';
 import { useForgeSettings } from './forge-settings';
+import { useUnread } from './News';
 import { MessageHits } from './Search';
 import { ToCodeDialog } from './ToCode';
 
@@ -93,6 +94,7 @@ export function ChatPage() {
       setTimeout(() => {
         if (leaving.current === privateId) return;
         updateDraft(draftKey(CHATS, privateId), () => ({ text: '', items: [] }));
+        forgetTyped(privateId);
         void api(`/api/projects/${CHATS}/conversations/${privateId}`, { method: 'DELETE' }).catch(() => {});
         qc.removeQueries({ queryKey: ['conversation', CHATS, privateId] });
       }, 0);
@@ -275,6 +277,7 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
   const refresh = () => void qc.invalidateQueries({ queryKey: ['conversations', CHATS] });
   const failed = (e: unknown) => toast.error(t(errorKey(e)));
   const leave = () => on && navigate('/chat');
+  const unread = useUnread();
   const [dialog, ask] = useConfirm();
   const remove = async () => {
     // with its messages and what was made in it (D202)
@@ -283,6 +286,7 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
     void api(at, { method: 'DELETE' })
       .then(() => {
         updateDraft(draftKey(CHATS, c.id), () => ({ text: '', items: [] }));
+        forgetTyped(c.id);
         void qc.invalidateQueries({ queryKey: ['chat-artifacts'] });
         refresh();
         leave();
@@ -311,6 +315,10 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
             aria-label={t('atelier_conv_running')}
             className="ms-auto size-3.5 shrink-0 text-primary motion-safe:animate-spin"
           />
+        ) : unread(CHATS, c) ? (
+          <span className="ms-auto flex">
+            {c.last?.how === 'failed' || c.last?.how === 'limit' ? <DidNotFinish /> : <Unread />}
+          </span>
         ) : null}
       </Link>
       <DropdownMenu>
@@ -407,21 +415,10 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
   const box = useRef<HTMLInputElement>(null);
   const chats = useQuery({
     queryKey: ['conversations', CHATS],
+    // asked for again by News, for every place (D205)
     queryFn: () => api<ConvSummary[]>(`/api/projects/${CHATS}/conversations`),
-    refetchInterval: (q) => (q.state.data?.some((c) => c.running) ? 2000 : 10_000),
   });
   const all = useMemo(() => (Array.isArray(chats.data) ? chats.data : []), [chats.data]);
-  // one that ends while another is open says so, as in Code (D130)
-  const wasRunning = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const now = new Set(all.filter((c) => c.running).map((c) => c.id));
-    for (const c of all)
-      if (!c.running && wasRunning.current.has(c.id) && c.id !== cid)
-        toast.success(t('atelier_conv_done', { title: c.title || t('chat_untitled') }), {
-          action: { label: t('atelier_conv_open'), onClick: () => navigate(convPath(CHATS, c.id)) },
-        });
-    wasRunning.current = now;
-  }, [all, cid, navigate, t]);
   const q = query.trim().toLowerCase();
   const seen = all.filter((c) => (q ? (c.title || '').toLowerCase().includes(q) : !c.archived));
   const groups: [MessageKey, ConvSummary[]][] = [

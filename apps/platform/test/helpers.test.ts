@@ -49,7 +49,7 @@ describe('helpers', () => {
     const c = await p.conversation(pid);
     const { job } = (await c.start('start a helper behind')).body;
     await until(c.read, () => p.app.jobs.get(job)!.events.some((e: any) => /^usage/.test(e.text)), 'it answered');
-    expect((await p.api(c.at('/steer'), { text: 'and this too' })).body).toEqual({ mode: 'live' });
+    expect((await p.api(c.at('/steer'), { text: 'and this too' })).body).toMatchObject({ mode: 'live' });
     expect(await p.app.jobs.wait(job)).toMatchObject({ type: 'done' });
     const t = await last(c);
     expect(t.said).toEqual(

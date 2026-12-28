@@ -51,7 +51,7 @@ import { api, errorKey } from '@/api';
 import { openWindow } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { annotationAttachment, useAttachments, type Capture } from './Attachments';
+import { annotationAttachment, MAX_ATTACHMENTS, roomIn, uploading, useAttachments, type Capture } from './Attachments';
 import { devOf, useForgeSettings } from './forge-settings';
 import { useVersion, VersionStrip } from './Version';
 
@@ -364,11 +364,14 @@ export function BrowserPanel({
   };
   /** "Add to chat": the page's picture with the drawing, uploaded, and attached with what was picked. */
   const addToChat = async () => {
+    if (attachments && !roomIn(attachments.draft))
+      return void toast.warning(t('ai_files_left', { n: 1, max: MAX_ATTACHMENTS }));
     setAdding(true);
     try {
       const c = await capture();
       if (!c?.ok) throw new Error('capture');
-      attachments?.add(await annotationAttachment(projectId, c));
+      if (attachments)
+        await uploading(attachments.draft, async () => attachments.add(await annotationAttachment(projectId, c)));
       if (c.whole === false) toast.warning(t('br_ann_partial'));
       else toast.success(t('br_ann_added'));
       annotate(false);

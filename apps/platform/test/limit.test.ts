@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { limitIn } from '../server/ai.js';
+import { failureIn, limitIn } from '../server/ai.js';
 import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
@@ -104,6 +104,87 @@ describe('a usage limit', () => {
     open = await serve(dir, {}, { home });
     await until(async () => (await open.api(c.at())).body.turns.length === 2, 'it went on after the restart');
   });
+});
+
+describe('a request that failed (D205)', () => {
+  it('says why, and is tried again as it was, by the same AI or the other', async () => {
+    const c = await start();
+    const note = 'the hidden note';
+    expect(await c.ask('break with "API Error: Unable to connect to API (ECONNRESET)"', { note })).toMatchObject({
+      error: 'ai_offline',
+    });
+    const one = await c.read();
+    expect(one.turns).toHaveLength(1);
+    expect(one.turns[0].why).toEqual({ code: 'ai_offline', said: 'API Error: Unable to connect to API (ECONNRESET)' });
+    // what the page needs, not the request itself
+    expect(one.failed).toEqual({ turn: one.turns[0].id, cli: 'claude' });
+    const kept = () =>
+      JSON.parse(fs.readFileSync(path.join(open.home.dir, 'conversations', c.pid, `${c.cid}.json`), 'utf8')).failed;
+    expect(kept().body.note).toBe(note);
+    const [row] = (await open.api(`/projects/${c.pid}/conversations`)).body;
+    expect(row.last).toEqual({ id: one.turns[0].id, how: 'failed' });
+    const r = await open.api(c.at('/continue'), { cli: 'codex' });
+    await open.app.jobs.wait(r.body.job);
+    const two = await c.read();
+    expect(two.turns.map((t: any) => t.cli)).toEqual(['claude', 'codex']);
+    expect(two.turns[1].prompt).toBe(two.turns[0].prompt);
+    expect(two.failed).toBeUndefined();
+  });
+
+  it('is gone with the next message, and stopping leaves nothing to try again', async () => {
+    const c = await start();
+    await c.ask('break with "something new"');
+    expect((await c.read()).turns[0].why).toEqual({ code: 'ai_failed', said: 'something new' });
+    await c.ask('make it better');
+    expect((await c.read()).failed).toBeUndefined();
+    expect((await open.api(c.at('/continue'), {})).body.error).toBe('limit_gone');
+    const job = (await c.start('stay a while')).body.job;
+    await new Promise((r) => setTimeout(r, 1000));
+    await open.api(c.at('/stop'), {});
+    await open.app.jobs.wait(job);
+    const { failed, turns } = await c.read();
+    expect([failed, turns.at(-1).why, turns.at(-1).outcome]).toEqual([undefined, undefined, 'stopped']);
+  });
+
+  it('takes the model picked since, when its own was not available', async () => {
+    const c = await start();
+    expect(
+      await c.ask('break with "There is an issue with the selected model (haiku)."', { model: 'haiku' }),
+    ).toMatchObject({ error: 'ai_model' });
+    const r = await open.api(c.at('/continue'), { choice: { model: 'opus' } });
+    await open.app.jobs.wait(r.body.job);
+    expect((await c.read()).turns.map((t: any) => t.model)).toEqual([
+      expect.stringContaining('haiku'),
+      expect.stringContaining('opus'),
+    ]);
+  });
+
+  it('is no failure when Codex gets over a cut', async () => {
+    const c = await start();
+    expect(await c.ask('the network drops', { cli: 'codex' })).toMatchObject({ type: 'done' });
+    const d = await open.conversation(c.pid);
+    expect(await d.ask('the network drops for good', { cli: 'codex' })).toMatchObject({ error: 'ai_offline' });
+  });
+});
+
+it('reads why a CLI failed in its own sentence (D205)', () => {
+  const code = (said?: string) => failureIn(said).code;
+  expect(code('OAuth token revoked. Please run /login')).toBe('ai_signed_out');
+  expect(code('Your refresh token has expired. Please log out and sign in again.')).toBe('ai_signed_out');
+  expect(code('Prompt is too long')).toBe('ai_too_long');
+  expect(code("Codex ran out of room in the model's context window.")).toBe('ai_too_long');
+  expect(code('There is an issue with the selected model (x). It may not exist')).toBe('ai_model');
+  expect(code('Repeated 529 Overloaded errors')).toBe('ai_overloaded');
+  expect(code('exceeded retry limit, last status: 503 Service Unavailable')).toBe('ai_overloaded');
+  // the cause inside the wrapper
+  expect(code('stream disconnected before completion: We are at capacity')).toBe('ai_overloaded');
+  expect(code('stream disconnected before completion: error sending request')).toBe('ai_offline');
+  // Codex with no network, as it said it here (0.179.0)
+  expect(code('workspace routing discovery failed')).toBe('ai_offline');
+  // a number is no status by itself
+  expect(code('Tool 401 of 529 ended')).toBe('ai_failed');
+  expect(failureIn('a\n  new one').details).toEqual({ said: 'a new one' });
+  expect(failureIn(undefined).details).toEqual({});
 });
 
 describe('reading a CLI’s words about its limit', () => {

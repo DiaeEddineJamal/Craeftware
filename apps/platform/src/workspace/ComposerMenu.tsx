@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@frescokit/ui/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { Switch } from '@frescokit/ui/switch';
+import { toast } from '@frescokit/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { openSettingsAt } from '@/settings-link';
@@ -40,8 +41,6 @@ const markOf = (c: Connector) =>
 
 /** Folders that are never worth sending: dependencies, builds, version control. */
 const SKIP = /(^|\/)(node_modules|\.git|dist|build|\.next|target|\.turbo)(\/|$)/;
-/** At most this many files from one folder. */
-const FOLDER_LIMIT = 100;
 
 const row =
   'flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent';
@@ -140,8 +139,10 @@ export function ComposerMenu({
         // a folder, as browsers let one be picked
         {...({ webkitdirectory: '' } as object)}
         onChange={(e) => {
-          const picked = Array.from(e.target.files ?? []).filter((f) => !SKIP.test(f.webkitRelativePath || f.name));
-          if (picked.length) onFiles(picked.slice(0, FOLDER_LIMIT));
+          const all = Array.from(e.target.files ?? []);
+          const picked = all.filter((f) => !SKIP.test(f.webkitRelativePath || f.name));
+          if (picked.length) onFiles(picked);
+          else if (all.length) toast(t('ai_folder_empty'));
           e.target.value = '';
         }}
       />

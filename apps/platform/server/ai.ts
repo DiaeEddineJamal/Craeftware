@@ -336,12 +336,16 @@ function pastConnector(p: NonNullable<ChatRun['past']>): Connector {
  * Files attached to a message, in the copy's .atelier/ (kept out of its changes by git's exclude): the
  * line that tells the AI about them, and the images' paths for Codex's -i (D116).
  */
+/** Pictures go on Codex's command line, which Windows keeps short: past these, it has their names only. */
+const PICTURES = 20;
 function attachFiles(copy: string, files: { path: string; name: string; image: boolean }[]) {
   if (!files.length) return { text: '', images: [] as string[] };
   const names = putFiles(copy, files);
+  const images = names.filter((_, i) => files[i]!.image);
+  const rest = images.length > PICTURES ? ` If pictures come with this message, only the first ${PICTURES} do.` : '';
   return {
-    text: `The person attached these files to the request (read them): ${names.join(', ')}.\n\n`,
-    images: names.filter((_, i) => files[i]!.image),
+    text: `The person attached these files to the request (read them): ${names.join(', ')}.${rest}\n\n`,
+    images: images.slice(0, PICTURES),
   };
 }
 
@@ -500,6 +504,54 @@ function codexSession(env: NodeJS.ProcessEnv, id: string, since: number): { cont
 
 type Limits = { at: number; windows: { name: string; used: number; resetsAt: number | null }[] };
 const limits: { claude?: Limits } = {};
+
+/**
+ * Why a CLI failed, from its own sentence about it (D205), never from what the AI says: an answer may discuss an error.
+ * An unknown sentence is kept as it is, to be shown. The order matters: Codex wraps every cause in "stream disconnected".
+ */
+const CAUSES: [code: string, said: RegExp][] = [
+  [
+    'ai_signed_out',
+    /authentication_failed|not logged in|please run \/login|invalid api key|(?:log|sign) in again|oauth token|(?:status:?|http|api error:?) ?401\b/i,
+  ],
+  ['ai_too_long', /prompt is too long|ran out of room in the model|context window (?:was |is )?exceeded/i],
+  ['ai_model', /issue with the selected model|model\b.{0,60}\b(?:not found|not supported|does not exist)/i],
+  [
+    'ai_overloaded',
+    /overloaded|at capacity|high demand|(?:status:?|http|api error:?|repeated) ?(?:429|5\d\d)\b|too many requests/i,
+  ],
+  [
+    'ai_offline',
+    /unable to connect|connection refused|routing discovery failed|internet connection|waiting for network|stream disconnected|connection error|error sending request|request timed out|fetch failed|socket hang up|\bE(?:NOTFOUND|CONN\w+|TIMEDOUT|AI_AGAIN)\b/i,
+  ],
+];
+export function failureIn(sentence: unknown): AiError {
+  const said = String(sentence ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+  const code = CAUSES.find(([, re]) => re.test(said))?.[0] ?? 'ai_failed';
+  return new AiError(502, code, said ? { said } : {});
+}
+
+/** Whether Codex ended its turn: an error it said before that was a passing one (D205). */
+const turnDone = (line: string) => {
+  if (!line.includes('turn.completed')) return false;
+  try {
+    return JSON.parse(line).type === 'turn.completed';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A diff of several files, cut in one piece a file. A line of a file never begins this way: it has a space, + or -
+ * before it. Cut on \n alone, as `^` would also match after the lone \r some files have.
+ */
+const byFile = (diff: string) =>
+  diff
+    ? diff.split('\ndiff --git ').map((p, i, all) => (i ? 'diff --git ' : '') + p + (i < all.length - 1 ? '\n' : ''))
+    : [];
 
 /** What one run changed (D158): counted, and the diff itself. */
 export type TurnDiff = { files: number; added: number; removed: number; diff: string };
@@ -1373,7 +1425,7 @@ export function createAi(
           : String(c.content ?? '');
         out.push(tool(command, text, c.is_error ? 1 : 0, keep));
       }
-    if (e.type === 'result' && e.is_error) throw new AiError(502, 'ai_failed');
+    if (e.type === 'result' && e.is_error) throw failureIn(e.result ?? e.errors?.join?.(' '));
     // what the turn used (D115): Claude Code's result, then Codex's turn below
     if (e.type === 'result' && e.usage)
       out.push(
@@ -1469,7 +1521,7 @@ export function createAi(
           output: e.usage.output_tokens ?? 0,
         })}`,
       );
-    if (e.type === 'turn.failed' || e.type === 'error') throw new AiError(502, 'ai_failed');
+    if (e.type === 'turn.failed' || e.type === 'error') throw failureIn(e.error?.message ?? e.message);
     // what a helper does and says is its own (D195)
     return e.parent_tool_use_id ? out.map((l) => ofHelper(e.parent_tool_use_id, l)) : out;
   }
@@ -1552,19 +1604,19 @@ export function createAi(
    * The copy's changes against its start, each with its diff and whether Apply may write it. What the
    * project's list names and what its setup command made stay out (D135): git reads the run's excludes
    * file, and a tracked file the setup changed counts only once the AI changed it again.
+   *
+   * Written once for both ways to run git: `changes` waits for it, `changesSoon` lets the platform answer meanwhile.
    */
-  function changes(run: Pick<Run, 'root' | 'copy' | 'ignore' | 'touched' | 'base'>): Change[] {
+  type Changed = Pick<Run, 'root' | 'copy' | 'ignore' | 'touched' | 'base'>;
+  type GitSaid = { status: number | null; stdout: string; stderr: string };
+  function* changesBy(run: Changed): Generator<string[], Change[], GitSaid> {
     const { root, copy } = run;
-    const git = (...args: string[]) =>
-      spawnSync('git', ['--literal-pathspecs', ...withIgnore(run), ...args], {
-        cwd: copy,
-        encoding: 'utf8',
-        maxBuffer: 64 * 1024 * 1024,
-        windowsHide: true,
-      });
+    function* git(...args: string[]): Generator<string[], GitSaid, GitSaid> {
+      return yield ['--literal-pathspecs', ...withIgnore(run), ...args];
+    }
     /** An answer everything rests on: without it nothing is known, which is not "nothing changed" (D202). */
-    const sure = (...args: string[]) => {
-      const r = git(...args);
+    function* sure(...args: string[]) {
+      const r = yield* git(...args);
       if (r.status !== 0)
         throw new AiError(500, 'ai_changes_unread', {
           why: String(r.stderr ?? '')
@@ -1572,17 +1624,23 @@ export function createAi(
             .slice(-400),
         });
       return r.stdout.split('\0');
-    };
-    git('add', '-A', '--intent-to-add');
+    }
+    yield* git('add', '-A', '--intent-to-add');
     const from = run.base ? [run.base] : [];
     // .atelier/ holds the attachments and the module format, never part of the changes (D116, D129, D130)
-    const said = sure('diff', '--name-status', '-z', '--no-renames', ...from);
+    const said = yield* sure('diff', '--name-status', '-z', '--no-renames', ...from);
     const names: [string, string][] = [];
     for (let i = 0; i + 1 < said.length; i += 2) names.push([said[i]!, said[i + 1]!]);
+    // one diff for them all; file by file only when it does not say which piece is whose (a file become a link)
+    const whole = yield* git('diff', '--no-color', '--no-renames', ...from);
+    const pieces = whole.status === 0 ? byFile(whole.stdout) : [];
+    const diffs = pieces.length === names.length ? new Map(names.map(([, f], i) => [f, pieces[i]!])) : null;
     // new files git could not take in, for a lock a stopped command left for example: listed all the same (D202)
     const listed = new Set(names.map(([, file]) => file));
     const outside = new Set(
-      sure('ls-files', '--others', '--exclude-standard', '-z').filter((f) => f && !f.endsWith('/') && !listed.has(f)),
+      (yield* sure('ls-files', '--others', '--exclude-standard', '-z')).filter(
+        (f) => f && !f.endsWith('/') && !listed.has(f),
+      ),
     );
     // `something > nul` in Git Bash makes a file Windows and git both refuse to work with: never one to apply
     const reserved = (f: string) => win && f.split('/').some((p) => /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(p));
@@ -1592,11 +1650,12 @@ export function createAi(
         !file.startsWith('.atelier/') &&
         (!run.touched?.has(file) || run.touched.get(file) !== hashOf(path.join(copy, file))),
     );
-    return own.map(([status, file]) => {
+    const out: Change[] = [];
+    for (const [status, file] of own) {
       const kind = status === 'D' ? 'deleted' : fs.existsSync(path.join(root, file)) ? 'changed' : 'added';
       const diff = outside.has(file)
-        ? git('diff', '--no-color', '--no-index', '--', '/dev/null', file).stdout
-        : git('diff', '--no-color', '--no-renames', ...from, '--', file).stdout;
+        ? (yield* git('diff', '--no-color', '--no-index', '--', '/dev/null', file)).stdout
+        : (diffs?.get(file) ?? (yield* git('diff', '--no-color', '--no-renames', ...from, '--', file)).stdout);
       let reason: Change['reason'];
       if (kind === 'deleted') reason = 'file_delete';
       else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
@@ -1604,7 +1663,7 @@ export function createAi(
       else if (linked(copy, file)) reason = 'file_link';
       // the Atelier may change the whole project (D116); a core file is applied with a warning: an upgrade replaces it
       const core = isReadOnly(root, file);
-      return {
+      out.push({
         path: file,
         kind,
         // added since the copy was made ('A' with --intent-to-add), so it has no starting version (D129)
@@ -1612,8 +1671,32 @@ export function createAi(
         allowed: !reason,
         ...(reason ? { reason } : core ? { reason: 'file_core' as const } : {}),
         diff,
-      };
-    });
+      });
+    }
+    return out;
+  }
+  const GIT = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true } as const;
+  function changes(run: Changed): Change[] {
+    const steps = changesBy(run);
+    let step = steps.next();
+    while (!step.done) step = steps.next(spawnSync('git', step.value, { ...GIT, cwd: run.copy }));
+    return step.value;
+  }
+  async function changesSoon(run: Changed): Promise<Change[]> {
+    const steps = changesBy(run);
+    let step = steps.next();
+    while (!step.done) {
+      const args = step.value;
+      step = steps.next(
+        await new Promise<GitSaid>((resolve) =>
+          execFile('git', args, { ...GIT, cwd: run.copy }, (e, stdout, stderr) =>
+            // a status it has no number for (not found, too long an answer) is a failure all the same
+            resolve({ status: !e ? 0 : typeof e.code === 'number' ? e.code : null, stdout, stderr }),
+          ),
+        ),
+      );
+    }
+    return step.value;
   }
 
   /**
@@ -1944,7 +2027,13 @@ export function createAi(
     limits: () => ({ claude: limits.claude, codex: codexLimits(envNow()) }),
 
     /** A short summary of a conversation by the CLI, for Compact (D116): no tools, a scratch folder. */
-    async summarize(cli: CliName, text: string, ask?: string): Promise<string> {
+    async summarize(
+      cli: CliName,
+      text: string,
+      ask?: string,
+      /** Given what stops it (D205). */
+      started?: (stop: () => void) => void,
+    ): Promise<string> {
       const exec = which(cli);
       if (!exec) throw new AiError(400, 'ai_unavailable');
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-compact-'));
@@ -1989,6 +2078,8 @@ export function createAi(
         return await new Promise<string>((resolve, reject) => {
           const child = start(exec, args, dir);
           audits.add(child);
+          started?.(() => kill(child));
+          let failure: unknown = null;
           const timer = setTimeout(() => kill(child), SUMMARY_LIMIT);
           let out = '';
           child.stdout!.setEncoding('utf8').on('data', (d: string) => (out += d));
@@ -2002,14 +2093,15 @@ export function createAi(
               .flatMap((l) => {
                 try {
                   return activity(l, dir).filter((x) => !/^(usage \{|context \d+$)/.test(x));
-                } catch {
+                } catch (e) {
+                  failure = e;
                   return [];
                 }
               })
               .join('\n')
               .trim();
             if (said) resolve(said);
-            else reject(new AiError(502, 'ai_failed'));
+            else reject(failure ?? new AiError(502, 'ai_failed'));
           });
           child.stdin!.end(prompt);
         });
@@ -2023,7 +2115,7 @@ export function createAi(
      * not have. The session goes on under the same id. Returns the summary it made; null when it could not, and then
      * the session is as it was.
      */
-    async compact(session: SessionState, model?: string): Promise<string | null> {
+    async compact(session: SessionState, model?: string, started?: (stop: () => void) => void): Promise<string | null> {
       const exec = which('claude');
       if (!exec) return null;
       // it finds a session by its folder, which goes once the changes are applied: there again for a moment
@@ -2041,6 +2133,7 @@ export function createAi(
             session.folder,
           );
           audits.add(child);
+          started?.(() => kill(child));
           const timer = setTimeout(() => kill(child), SUMMARY_LIMIT);
           let out = '';
           child.stdout!.setEncoding('utf8').on('data', (d: string) => (out += d));
@@ -2152,6 +2245,7 @@ export function createAi(
               } catch (e) {
                 failure = e;
               }
+              if (turnDone(l)) failure = null;
             }
           });
           child.stdin!.on('error', () => {});
@@ -2479,6 +2573,15 @@ export function createAi(
       run.before = null;
       let mcp: { claude?: ReturnType<typeof claudeMcp>; codex?: ReturnType<typeof codexMcp> } = {};
       // from here on, whatever fails frees the conversation and its turn to run
+      // its copy stays busy while git reads it: nothing may take it, or read it at the same time
+      const settled = async () => {
+        run.stopSetup = () => {};
+        try {
+          return await changesSoon(run);
+        } finally {
+          run.stopSetup = undefined;
+        }
+      };
       try {
         saveRun(run, { working: true });
         log(`run ${run.id}`);
@@ -2572,7 +2675,12 @@ export function createAi(
                     opts.foreign,
                   ),
               run.copy,
-              { ...opts.vars, ...mcp.codex?.env },
+              {
+                ...opts.vars,
+                ...mcp.codex?.env,
+                // its to-do list as one tool, which the page shows: by default it now has four others (2.1.233)
+                ...(cli === 'claude' ? { CLAUDE_CODE_ENABLE_TASKS: '0' } : {}),
+              },
             );
             run.child = child;
             // what finds this CLI again if the platform dies: Claude Code's configuration file, Codex's folder
@@ -2747,6 +2855,8 @@ export function createAi(
                 } catch (e) {
                   failure = e;
                 }
+                // it got over what it said before
+                if (turnDone(l)) failure = null;
                 // each answer ends one message, or several when it took them in
                 if (cli === 'claude' && l.includes('"type":"result"')) {
                   if (extra) extra = false;
@@ -2798,7 +2908,7 @@ export function createAi(
               if (done && !failure) return resolve();
               if (!signal && !failure && code === 0) return resolve();
               if (hit) return reject(new AiError(429, 'ai_limit', { ...hit }));
-              reject(failure ?? new AiError(502, 'ai_failed'));
+              reject(failure ?? failureIn(stderr.findLast((l) => /^error:/i.test(l.trim()))));
             });
             // files named with @ as plain paths, so the CLI does not read them in by itself (D156)
             const message = withSkill(cli, opts.skill, plainPaths(messageFor(resumed), run.copy));
@@ -2831,7 +2941,8 @@ export function createAi(
         try {
           await attempt(resumable).catch((e) => {
             // its session is gone, or cannot be opened: the same request again, with the conversation as text
-            if (!resumable || worked || !(e instanceof AiError && e.code === 'ai_failed')) throw e;
+            if (!resumable || worked || !(e instanceof AiError && ['ai_failed', 'ai_too_long'].includes(e.code)))
+              throw e;
             state = undefined;
             return attempt();
           });
@@ -2850,8 +2961,9 @@ export function createAi(
         run.stopHelper = undefined;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
         if (cli === 'codex') for (const f of codexImagesSince(startedAt, envNow(), threads)) log(`image ${f}`);
-        run.changes = changes(run);
-        return { run: run.id, changes: run.changes };
+        const made = await settled();
+        run.changes = made;
+        return { run: run.id, changes: made };
       } catch (e) {
         // a run that stops or fails keeps what it did (D129): its copy stays for review, Apply or a follow-up;
         // only a first turn that changed nothing is cleared away
@@ -2860,11 +2972,7 @@ export function createAi(
         run.stopHelper = undefined;
         run.stalled = false;
         // null when git could not say: not known is not nothing, and the copy stays (D202)
-        try {
-          run.changes = changes(run);
-        } catch {
-          run.changes = null;
-        }
+        run.changes = await settled().catch(() => null);
         // a copy whose setup failed is kept, so the person can look at it in the terminal (D135)
         if (!carried && run.changes?.length === 0 && !(e instanceof AiError && SETUP_FAILED.includes(e.code)))
           discard(run.id);
@@ -3334,14 +3442,32 @@ export function createAi(
       const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as UndoRecord;
       if (path.resolve(saved.root) !== path.resolve(root)) throw new AiError(404, 'ai_undo_none');
       const target = (p: string) => path.join(root, inside(root, p));
-      const changed = saved.files
-        .filter((f) => !fs.existsSync(target(f.path)) || sha1(fs.readFileSync(target(f.path))) !== f.hash)
-        .map((f) => f.path);
+      const all = saved.files.map((f) => {
+        const at = target(f.path);
+        const was = f.existed ? fs.readFileSync(path.join(dir, String(saved.slots.indexOf(f.path)))) : null;
+        const now = fs.existsSync(at) ? fs.readFileSync(at) : null;
+        return { path: f.path, at, was, now, back: was && now ? was.equals(now) : was === now, hash: f.hash };
+      });
+      // one already as it was is no change: an undo cut short goes on (D205)
+      const left = all.filter((f) => !f.back);
+      const changed = left.filter((f) => !f.now || sha1(f.now) !== f.hash).map((f) => f.path);
       if (changed.length) throw new AiError(409, 'ai_undo_changed', { files: changed });
-      for (const f of saved.files) {
-        if (f.existed)
-          fs.writeFileSync(target(f.path), fs.readFileSync(path.join(dir, String(saved.slots.indexOf(f.path)))));
-        else fs.rmSync(target(f.path), { force: true });
+      const written: typeof left = [];
+      try {
+        for (const f of left) {
+          written.push(f);
+          if (f.was) fs.writeFileSync(f.at, f.was);
+          else fs.rmSync(f.at);
+        }
+      } catch {
+        // all or nothing, as Apply does: the others go back, and it can be tried again
+        for (const f of written)
+          try {
+            fs.writeFileSync(f.at, f.now!);
+          } catch {
+            // the one that refused: it never changed
+          }
+        throw new AiError(409, 'ai_undo_write', { files: written.slice(-1).map((f) => f.path) });
       }
       fs.rmSync(dir, { recursive: true, force: true });
       return { restored: saved.files.map((f) => f.path) };

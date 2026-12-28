@@ -33,6 +33,10 @@ import {
   useAttachFiles,
   useAttachments,
   uploadAttachments,
+  MAX_ATTACHMENTS,
+  roomIn,
+  uploading,
+  useGoing,
   type Attachment,
   type NewAttachment,
 } from './Attachments';
@@ -44,7 +48,7 @@ import { ConversationMenu, ConversationTitle } from './ConversationHead';
 import { Asks, type Ask } from './Asks';
 import { ComposerMenu } from './ComposerMenu';
 import { useActiveConnectors } from './Connectors';
-import { draftKey, putBack, readDraft, updateDraft, useDraft } from './drafts';
+import { draftKey, putBack, readDraft, updateDraft, useDraft, waitingFor } from './drafts';
 import { useVoice, VoiceButton, VoiceDialog, VoiceGlow } from '@/speech/Voice';
 import { SinopisSkeleton, ThreadSkeleton } from '@/Skeletons';
 import { useForgeMigration, useForgeSettings } from './forge-settings';
@@ -101,13 +105,13 @@ import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
 import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { useJob } from '@/jobs';
+import { useJob, type JobEnd } from '@/jobs';
 import { NextStep } from './NextStep';
 import { PullCard, type HandOff } from './PullFollow';
 import { PullButton, type Pull } from './PullRequest';
 import { ChecksBar } from './Checks';
 import { AppliedCard, type Undo } from './Commit';
-import { LimitCard, type Limited } from '@/workspace/Limit';
+import { FailedCard, LimitCard, type Limited } from '@/workspace/Limit';
 import { FileViewer } from './FileViewer';
 import { isLargePaste, MAX_MESSAGE, PasteDialog, pasteFile } from '@/workspace/Paste';
 import { useTryVersion, VersionButton } from '@/workspace/Version';
@@ -138,6 +142,10 @@ type Conversation = {
   pull?: Pull | null;
   /** The request its AI's usage limit stopped (D154). */
   limited?: Limited;
+  /** The request that failed for another reason, to try again (D205). */
+  failed?: { turn: string; cli: CliName };
+  /** Its AI is compacting it. */
+  compacting?: boolean;
   compactedAt?: string;
   /** At work now (D139): its job, and the first turn that job made. */
   job?: { id: string; turn: string };
@@ -621,17 +629,29 @@ export function Session({
   const activeConnectors = useActiveConnectors(projectId);
   const attachments = useAttachments();
   const attachFiles = useAttachFiles(projectId);
-  const addFiles = (files: FileList | File[]) => void attachFiles(files).catch((e) => toast.error(t(errorKey(e))));
+  const tooMany = (n: number) => toast.warning(t('ai_files_left', { n, max: MAX_ATTACHMENTS }));
+  const addFiles = (files: FileList | File[]) =>
+    void attachFiles(files, tooMany).then(({ failed, why }) => {
+      if (!failed.length) return;
+      const names = failed.slice(0, 3).join(', ') + (failed.length > 3 ? '…' : '');
+      toast.error(t('ai_files_failed', { names }), { description: t(errorKey(why)) });
+    });
   const drop = useFileDrop(addFiles);
   const attachPaste = (pasted: string) => {
+    // not lost: in the box after all, as far as it goes
+    const inBox = () => updateDraft(draft, (d) => ({ text: (d.text + pasted).slice(0, MAX_MESSAGE) }));
+    if (!roomIn(draft)) {
+      inBox();
+      return void tooMany(1);
+    }
     const n = (attachments?.items.filter((a) => a.kind === 'file' && a.pasted).length ?? 0) + 1;
-    void uploadAttachments(projectId, [pasteFile(pasted, n)])
-      .then(([a]) => a?.kind === 'file' && attachments?.add({ ...a, pasted: true }))
-      .catch((e) => {
-        // not lost: in the box after all, as far as it goes
-        updateDraft(draft, (d) => ({ text: (d.text + pasted).slice(0, MAX_MESSAGE) }));
-        toast.error(t(errorKey(e)));
-      });
+    void uploading(draft, async () => {
+      const [a] = await uploadAttachments(projectId, [pasteFile(pasted, n)]);
+      if (a?.kind === 'file') attachments?.add({ ...a, pasted: true });
+    }).catch((e) => {
+      inBox();
+      toast.error(t(errorKey(e)));
+    });
   };
   /** What waits for the person's word because it looks like it holds a secret (D158): its kind, and what to do. */
   const [secret, setSecret] = useState<{ kind: MessageKey; go(): void; back?(): void } | null>(null);
@@ -732,6 +752,8 @@ export function Session({
     until?: Set<string>;
     /** Taken up again on opening (D139): the job's first turn, shown live from there on. */
     from?: string;
+    /** When it left. */
+    since?: number;
   };
   // a conversation just made for the first request: its job comes along in the navigation
   const [arrival] = useState(() => location.state as { job?: string; live?: Live } | null);
@@ -759,7 +781,12 @@ export function Session({
     // a turn left working (another tab, a reload) is followed until it ends
     refetchInterval: (q) => {
       if (live) return false;
-      if (q.state.data?.auditing || q.state.data?.turns.some((x) => x.outcome === 'working')) return 2000;
+      if (
+        q.state.data?.auditing ||
+        q.state.data?.compacting ||
+        q.state.data?.turns.some((x) => x.outcome === 'working')
+      )
+        return 2000;
       // a request that goes on by itself (D154), or a pull request that is watched (D191): seen as it happens
       const { limited, pull } = q.state.data ?? {};
       return limited?.at || pull?.watch?.fix || pull?.watch?.land ? 5000 : false;
@@ -794,7 +821,20 @@ export function Session({
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
   };
 
-  const job = useJob((e) => {
+  /** Back in the box, those that waited for a step which failed or was stopped, and never ran (D140). */
+  const giveBack = (turns: Turn[]) => {
+    const all = waitingFor.get(draft);
+    if (!all) return;
+    waitingFor.delete(draft);
+    // one that ran became a turn, after the one it waited for
+    const ran = (q: { text: string; turn?: string }) =>
+      turns.slice(turns.findIndex((x) => x.id === q.turn) + 1).some((x) => x.prompt === q.text);
+    const lost = all.filter((q) => !ran(q));
+    for (const q of [...lost].reverse()) putBack(draft, q.text, q.items);
+    if (lost.length) toast(t('ai_steer_back'));
+  };
+
+  const ended = (e: JobEnd) => {
     if (e.type === 'failed') {
       setFailed(true);
       toast.error(t(errorKey(new PlatformError(0, e.error))));
@@ -814,15 +854,13 @@ export function Session({
       // the turns this job made: this page watched them, so their pictures are revealed
       const turns = qc.getQueryData<Conversation>(key)?.turns ?? [];
       for (const x of turns) if (!until.has(x.id)) watchTurn(x.id);
-      // a message that waited for a step which failed or was stopped never ran: back in the box (D140)
-      const lost = queued.current.filter((q) => !turns.some((x) => !until.has(x.id) && x.prompt === q.text));
-      queued.current = [];
-      for (const q of [...lost].reverse()) putBack(draft, q.text, q.items);
-      if (lost.length) toast(t('ai_steer_back'));
+      giveBack(turns);
       // after the conversation's new turns have rendered (hidden while `until` holds)
       setTimeout(() => setLive(null), 0);
     });
-  });
+  };
+  // left, it is no longer followed: found again on coming back (D205)
+  const job = useJob(ended, { leaves: true });
 
   useEffect(() => {
     if (arrival?.job) {
@@ -835,8 +873,6 @@ export function Session({
 
   // messages sent while it works (steering, D116): shown under the request, answered in the run
   const [steered, setSteered] = useState<Steered[]>([]);
-  /** Messages waiting for the AI's current step to end (Codex): put back in the box if they never run (D140). */
-  const queued = useRef<{ text: string; items: Attachment[] }[]>([]);
   // a request on its way, before its run exists (D133): nothing else is sent until it starts or fails, so a
   // message typed meanwhile waits in the box instead of being refused as a second request
   const [sending, setSending] = useState(false);
@@ -865,13 +901,27 @@ export function Session({
     followed.current = atWork.id;
     const first = c?.turns.find((x) => x.id === atWork.turn);
     if (!first) return;
-    const { prompt: asked, web, cli: by, model, attached } = first;
-    setLive({ prompt: asked, web, cli: by, model, attached, from: first.id });
+    const { prompt: asked, web, cli: by, model, attached, at } = first;
+    setLive({ prompt: asked, web, cli: by, model, attached, from: first.id, since: Date.parse(at) });
     setSteered(first.steered ?? []);
     job.follow(atWork.id);
     // when the conversation read again names a job this page does not follow
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [atWork?.id]);
+  // on leaving: what is kept of the conversation may not say it is at work, so it is read again on coming back (D205)
+  useEffect(
+    () => () => {
+      followed.current = null;
+      if (cid) void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
+    },
+    [qc, projectId, cid],
+  );
+  // it ended while the person was elsewhere: what waited for it and never ran is back in the box
+  useEffect(() => {
+    if (!c || !conversation.isFetchedAfterMount || conversation.isFetching) return;
+    if (c.job || live || sending || job.running || c.turns.some((x) => x.outcome === 'working')) return;
+    if (waitingFor.get(draft)?.every((q) => !q.turn || c.turns.some((x) => x.id === q.turn))) giveBack(c.turns);
+  });
 
   // a new message, or a reply saved: to the end; while the AI works, the Message Scroller follows it (D122)
   useEffect(() => {
@@ -951,16 +1001,19 @@ export function Session({
       const added: Steered = { text, attached: sentFiles };
       setSteered((x) => [...x, added]);
       try {
-        const r = await api<{ mode: 'live' | 'queued' }>(`/api/projects/${projectId}/conversations/${cid}/steer`, {
-          // what is attached goes with it, as with a request (D140)
-          body: {
-            text,
-            ...(note ? { note } : {}),
-            ...(attached.length ? { files: attachedFiles(items), attachments: attached } : {}),
+        const r = await api<{ mode: 'live' | 'queued'; turn?: string }>(
+          `/api/projects/${projectId}/conversations/${cid}/steer`,
+          {
+            // what is attached goes with it, as with a request (D140)
+            body: {
+              text,
+              ...(note ? { note } : {}),
+              ...(attached.length ? { files: attachedFiles(items), attachments: attached } : {}),
+            },
           },
-        });
+        );
         if (r.mode === 'queued') {
-          queued.current.push({ text, items: waiting });
+          waitingFor.set(draft, [...(waitingFor.get(draft) ?? []), { text, items: waiting, turn: r.turn }]);
           toast(t('ai_steer_queued'));
         }
       } catch (e) {
@@ -977,6 +1030,7 @@ export function Session({
       prompt: text,
       web: useWeb,
       cli: by,
+      since: Date.now(),
       ...(how.model ? { model: how.model } : {}),
       ...(sentFiles.length ? { attached: sentFiles } : {}),
     };
@@ -1028,6 +1082,8 @@ export function Session({
       });
       if (cid) {
         job.follow(r.job);
+        // and read again: opened anew meanwhile, it did not know of this request yet
+        void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
       } else {
         void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
@@ -1051,6 +1107,38 @@ export function Session({
     const added = await uploadAttachments(projectId, files);
     await send(text, added, { note, viewer: true });
   };
+  // the same function at every render, so the answers above are not drawn again for it (D205)
+  const imageChange = useRef(requestImageChange);
+  useEffect(() => {
+    imageChange.current = requestImageChange;
+  });
+  const onImageRequest = useCallback(
+    (text: string, files: File[], note: string) => imageChange.current(text, files, note),
+    [],
+  );
+  // a message sent while its files are on their way up waits for them (D205); held as it was in the box, and let go
+  // when the person changes it or a file fails
+  const going = useGoing(draft);
+  const [held, setHeld] = useState<{ text: string; failed: number } | null>(null);
+  const leave = (said: string) =>
+    guard(said, () => {
+      // send() puts the text back if the request fails
+      setPrompt('');
+      void send(said, [], planFirst ? { plan: 'ask' } : {});
+    });
+  const submit = (said: string) => {
+    if (going.n) setHeld({ text: readDraft(draft).text, failed: going.failed });
+    else leave(said);
+  };
+  useEffect(() => {
+    if (!held) return;
+    if (prompt !== held.text || going.failed > held.failed) return setHeld(null);
+    if (going.n || (sending && !job.running)) return;
+    setHeld(null);
+    leave(held.text.trim());
+    // as things are when one of these changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held, prompt, going, sending, job.running]);
   // the notes written on the proposal's lines, as one request (D150)
   const sendNotes = async (text: string, note: string) => {
     await guarded([text, ...notes.notes.map((n) => n.text)].join('\n'));
@@ -1103,12 +1191,12 @@ export function Session({
     // by its conversation: a request that waits for its turn has no run yet
     if (cid) void api(`/api/projects/${projectId}/conversations/${cid}/stop`, { body: {} });
   };
-  const [discardDialog, askDiscard] = useConfirm();
+  const [confirmDialog, askFirst] = useConfirm();
   const discard = async () => {
     // beside Apply, and with no way back (D202); an answer that changed nothing has nothing to lose
     const n = c?.review?.changes.length ?? 0;
     const ask = { title: t('ai_discard_title', { n }), lead: t('ai_discard_lead'), yes: t('ai_discard') };
-    if (n && !(await askDiscard(ask))) return;
+    if (n && !(await askFirst(ask))) return;
     void api(`/api/projects/${projectId}/conversations/${cid}/discard`, { body: {} })
       .then(() => {
         setReviewing(false);
@@ -1117,6 +1205,22 @@ export function Session({
       .catch((e) => toast.error(t(errorKey(e))));
   };
 
+  /** The request that failed last, to try again (D205), and why. */
+  const why = c?.failed && c.turns.find((x) => x.id === c.failed!.turn)?.why;
+  const failure = c?.failed && why ? { ...c.failed, why } : null;
+  /** A request that goes on, or is tried again: shown as one just sent. */
+  const goesOn = (id: string, by: CliName, turn: string) => {
+    const asked = c?.turns.find((x) => x.id === turn);
+    setFailed(false);
+    setSteered([]);
+    setLive({
+      ...{ prompt: asked?.prompt ?? '', web: asked?.web ?? false, cli: by },
+      ...{ attached: asked?.attached, since: Date.now() },
+    });
+    job.follow(id);
+    void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
+    void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
+  };
   const version = useTryVersion(projectId, cid, onBrowser);
   const review = c?.review ?? null;
   // it carries on a pull request (D185): what the AI changes goes there
@@ -1127,11 +1231,20 @@ export function Session({
   );
   // the AI goes on from these changes: they are not to be applied or thrown away under it
   const moving = job.running || sending || !!live;
-  const apply = (force = false) =>
+  const apply = async (force = false) => {
+    const files = [...picked];
+    // what is not ticked goes with the copy: said before, as Discard does (D205)
+    const left = (review?.changes ?? []).filter((x) => x.allowed && !picked.has(x.path)).map((x) => x.path);
+    const ask = {
+      title: t('ai_apply_rest_title', { n: left.length }),
+      lead: t('ai_apply_rest_lead', { files: left.slice(0, 5).join(', ') + (left.length > 5 ? '…' : '') }),
+      yes: t('ai_apply_rest_yes'),
+    };
+    if (left.length && !force && !(await askFirst(ask))) return;
     void api<{ applied: string[]; merged: string[]; unread?: boolean }>(
       `/api/projects/${projectId}/conversations/${cid}/apply`,
       {
-        body: { files: [...picked], force },
+        body: { files, force },
       },
     )
       .then((r) => {
@@ -1153,6 +1266,7 @@ export function Session({
           toast.error(t('error_ai_apply_write'), { description: (e.details.files ?? []).join(', ') });
         else toast.error(t(errorKey(e)));
       });
+  };
   // the last Apply put back as it was (D129), when nothing changed its files since
   const undo = () =>
     void api<{ restored: string[] }>(`/api/projects/${projectId}/conversations/${cid}/undo`, { body: {} })
@@ -1164,8 +1278,8 @@ export function Session({
         refresh();
       })
       .catch((e) => {
-        if (e instanceof PlatformError && e.code === 'ai_undo_changed')
-          toast.error(t('error_ai_undo_changed'), { description: (e.details.files ?? []).join(', ') });
+        if (e instanceof PlatformError && ['ai_undo_changed', 'ai_undo_write'].includes(e.code))
+          toast.error(t(errorKey(e)), { description: (e.details.files ?? []).join(', ') });
         else toast.error(t(errorKey(e)));
       });
   const committed = () => {
@@ -1217,7 +1331,7 @@ export function Session({
         </ul>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('ai_conflict_keep')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => apply(true)}>
+          <AlertDialogAction variant="destructive" onClick={() => void apply(true)}>
             {t('ai_conflict_force')}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -1229,7 +1343,7 @@ export function Session({
     <>
       {conflictDialog}
       {secretDialog}
-      {discardDialog}
+      {confirmDialog}
       {version.dialog}
     </>
   );
@@ -1283,7 +1397,7 @@ export function Session({
             />
           ) : null}
           {carried ? null : (
-            <Button onClick={() => apply()} disabled={!picked.size || moving}>
+            <Button onClick={() => void apply()} disabled={!picked.size || moving}>
               {t('ai_apply', { n: picked.size })}
             </Button>
           )}
@@ -1509,9 +1623,10 @@ export function Session({
             turn={x}
             projectId={projectId}
             run={c?.review?.run ?? c?.run ?? null}
-            onImageRequest={requestImageChange}
+            onImageRequest={onImageRequest}
             busy={job.running}
             found={found === x.id}
+            carded={x.id === failure?.turn}
             cid={cid}
           />
         ))}
@@ -1528,6 +1643,7 @@ export function Session({
             failed={failed}
             ended={!!live.until}
             answered={!asks.length}
+            since={live.since}
             projectId={projectId}
           />
         ) : null}
@@ -1541,14 +1657,26 @@ export function Session({
             limited={c.limited}
             clis={clis}
             onChanged={refresh}
-            onStarted={(id, by) => {
-              const asked = c.turns.find((x) => x.id === c.limited!.turn);
-              setFailed(false);
-              setSteered([]);
-              setLive({ prompt: asked?.prompt ?? '', web: asked?.web ?? false, cli: by, attached: asked?.attached });
-              job.follow(id);
-              void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
-            }}
+            onStarted={(id, by) => goesOn(id, by, c.limited!.turn)}
+          />
+        ) : null}
+        {failure && cid && !live ? (
+          <FailedCard
+            busy={sending}
+            projectId={projectId}
+            cid={cid}
+            cli={failure.cli}
+            why={failure.why}
+            // another model, once the person picked one
+            choice={failure.why.code === 'ai_model' ? choices.all[failure.cli] : undefined}
+            clis={clis}
+            signIn={
+              failure.why.code === 'ai_signed_out' ? (
+                <SignInButton cli={{ name: failure.cli, label: CLI_LABEL[failure.cli] }} again />
+              ) : null
+            }
+            onChanged={refresh}
+            onStarted={(id, by) => goesOn(id, by, failure.turn)}
           />
         ) : null}
         {c?.unread && !live ? (
@@ -1671,7 +1799,19 @@ export function Session({
           <PromptInput
             textareaRef={box}
             // what is attached sits inside the box, above the text, as in Claude (D116)
-            header={attachments?.items.length ? <AttachmentCards onOpen={setOpened} /> : undefined}
+            header={
+              attachments?.items.length || going.n ? (
+                <>
+                  <AttachmentCards onOpen={setOpened} />
+                  {going.n ? (
+                    <p role="status" className="flex items-center gap-2 px-1 pb-1 text-xs text-muted-foreground">
+                      <Spinner size={12} />
+                      {t(held ? 'ai_files_held' : 'ai_files_going', { n: going.n })}
+                    </p>
+                  ) : null}
+                </>
+              ) : undefined
+            }
             value={voice.shown?.value ?? prompt}
             onValueChange={setPrompt}
             decorate={voice.shown?.decorate ?? decorate}
@@ -1679,15 +1819,9 @@ export function Session({
             readOnly={voice.on}
             onSubmit={(text) => {
               if (sending && !job.running) return;
-              const go = (said: string) =>
-                guard(said, () => {
-                  // send() puts the text back if the request fails
-                  setPrompt('');
-                  void send(said, [], planFirst ? { plan: 'ask' } : {});
-                });
               // Send while the person speaks: the last words first
-              if (voice.on) voice.finish(go);
-              else go(text);
+              if (voice.on) voice.finish(submit);
+              else submit(text);
             }}
             // while the AI works, a message steers it (D116); Stop when the box is empty
             loading={job.running || sending}
@@ -1795,7 +1929,7 @@ export function Session({
                     ·
                   </span>
                   <span className="font-mono" title={byModel}>
-                    {usageText(total, locale)}
+                    {usageText(total, { t, locale })}
                   </span>
                 </>
               ) : null}
@@ -1810,6 +1944,7 @@ export function Session({
             // the picked model's window first
             models={(models.data?.[cli] ?? []).filter((m) => !choice.model || [m.id, m.alias].includes(choice.model))}
             compacted={c?.compactedAt}
+            compacting={c?.compacting}
           />
         </div>
       </div>
@@ -1826,7 +1961,15 @@ const INSTALL: Record<CliName, string> = {
  * Signs a CLI in with its own browser login (D108), then reads the CLIs again. `again`: one already signed
  * in, signed in afresh (Forge's settings, D134).
  */
-export function SignInButton({ cli, size = 'sm', again = false }: { cli: Cli; size?: 'sm' | 'xs'; again?: boolean }) {
+export function SignInButton({
+  cli,
+  size = 'sm',
+  again = false,
+}: {
+  cli: Pick<Cli, 'name' | 'label'>;
+  size?: 'sm' | 'xs';
+  again?: boolean;
+}) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const job = useJob((e) => {

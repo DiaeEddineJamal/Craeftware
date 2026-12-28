@@ -10,7 +10,7 @@ import { Spinner } from '@frescokit/ui/loader';
 import { cn } from '@frescokit/ui/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
 import { toast } from '@frescokit/ui/toast';
-import { api, errorKey } from '@/api';
+import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { CliName, ModelChoice } from './Choices';
 import { ProviderIcon } from './ProviderIcons';
@@ -51,6 +51,7 @@ export function LimitRows({ cli }: { cli: CliName }) {
   const { t, locale } = useI18n();
   const limits = useLimits();
   const l = limits.data?.[cli];
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
   // read again every minute
   const now = limits.dataUpdatedAt;
   if (!l?.windows.length) return <p className="text-xs text-muted-foreground">{t('ai_limits_unknown')}</p>;
@@ -75,7 +76,7 @@ export function LimitRows({ cli }: { cli: CliName }) {
               )}
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-muted-foreground">
-              {restarted(w, now) ? '—' : `${Math.round(w.used * 100)}%`}
+              {restarted(w, now) ? '—' : percent.format(w.used)}
             </span>
           </div>
           <Bar value={restarted(w, now) ? 0 : w.used} />
@@ -106,6 +107,7 @@ export function ContextMeter({
   last,
   models,
   compacted,
+  compacting = false,
 }: {
   projectId: string;
   cid?: string;
@@ -114,6 +116,8 @@ export function ContextMeter({
   last?: Usage;
   models: ModelChoice[];
   compacted?: string;
+  /** It is being compacted, asked here or before this page was opened. */
+  compacting?: boolean;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -124,6 +128,8 @@ export function ContextMeter({
   const inContext = last?.context ?? (cli === 'claude' ? last?.input : undefined);
   const known = inContext !== undefined && !!window;
   const used = known ? inContext / window : 0;
+  const share = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(used);
+  const words = known ? t('ai_context_used', { share }) : `${t('ai_context')}: ${t('ai_context_none')}`;
   const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const compact = useMutation({
     mutationFn: () => api(`/api/projects/${projectId}/conversations/${cid}/compact`, { body: { cli } }),
@@ -131,20 +137,32 @@ export function ContextMeter({
       toast.success(t('ai_compacted'));
       void qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] });
     },
-    onError: (e) => toast.error(t(errorKey(e))),
+    onError: (e) => {
+      // the person stopped it: no fault
+      if (e instanceof PlatformError && e.code === 'ai_stopped') toast(t('ai_compact_stopped'));
+      else toast.error(t(errorKey(e)));
+    },
   });
+  const stop = useMutation({
+    mutationFn: () => api(`/api/projects/${projectId}/conversations/${cid}/stop`, { body: {} }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['conversation', projectId, cid] }),
+  });
+  const atWork = compact.isPending || compacting;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
+          title={words}
           className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-foreground-subtle transition-colors hover:bg-accent hover:text-foreground"
         >
           <ProviderIcon cli={cli} className="size-3.5" />
+          {/* where there is no room, still told */}
+          <span className="@max-xl:sr-only">{t('ai_context')}</span>
           <span className="w-10">
             <Bar value={used} />
           </span>
-          <span className="font-mono">{known ? `${Math.round(used * 100)}%` : '—'}</span>
+          <span className="font-mono">{known ? share : '—'}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="center" className="w-80 p-0">
@@ -167,10 +185,16 @@ export function ContextMeter({
                   })
                 : ''}
             </span>
-            <Button size="sm" variant="outline" disabled={!cid || compact.isPending} onClick={() => compact.mutate()}>
-              {compact.isPending ? <Spinner size={14} className="text-current" /> : null}
-              {t('ai_compact')}
-            </Button>
+            {atWork ? (
+              <Button size="sm" variant="outline" disabled={stop.isPending} onClick={() => stop.mutate()}>
+                <Spinner size={14} className="text-current" />
+                {t('ai_compact_stop')}
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" disabled={!cid} onClick={() => compact.mutate()}>
+                {t('ai_compact')}
+              </Button>
+            )}
           </div>
         </div>
         <div className="grid gap-2 border-t p-3">
