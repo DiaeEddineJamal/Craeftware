@@ -28,11 +28,12 @@ import {
   type SiteOptions,
 } from '@frescokit/cli';
 import { BRAND_ASSET_PATHS, BRAND_ASSETS, brandProblem, checkBrandAsset, type BrandProblem } from '@frescokit/schema';
-import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type CliName, type LimitHit } from './ai.js';
+import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type Change, type CliName, type LimitHit } from './ai.js';
 import {
   contextFor,
   filesOf,
   contextOf,
+  wholeOf,
   ConversationError,
   createConversations,
   newsFor,
@@ -150,6 +151,10 @@ const MAX_INSTRUCTIONS = 8000;
 const MAX_IMPORT = 50;
 /** What the optional summary is given, per CLI, at most. */
 const MAX_CONTEXT_SUMMARY = 24_000;
+/** What an AI sums up in one go (D202): a longer conversation is taken part by part, the summary so far with each. */
+const MAX_WHOLE = 240_000;
+/** A page of another chat, as an AI reads it (D202). */
+const PAST_PAGE = 12_000;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /** Where the Brand tab's preview is built and served (vite.preview.config.ts, D167). */
@@ -174,7 +179,7 @@ export type PlatformOptions = {
   /** The environment the AI CLIs are looked up and run with (tests put fake ones first on PATH, D69). */
   aiEnv?: NodeJS.ProcessEnv;
   /** Set when the desktop app started this server (D111): its window asks it to stop through /api/quit. */
-  quit?: () => void;
+  quit?: () => void | Promise<void>;
   /** How long after a usage limit resets a waiting request goes (D154). */
   limitMargin?: number;
   /** How often a watched pull request is looked at (D191); the tests shorten it. */
@@ -317,6 +322,15 @@ export function createPlatform({
   };
   const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
+  /** A run's changes where an error must not be taken for "none" (D202): `unread` when git could not list them. */
+  const changesIn = (run: string): { changes: Change[] | null; unread?: true } => {
+    try {
+      return { changes: ai.changesOf(run) };
+    } catch (e) {
+      console.error(e);
+      return { changes: null, unread: true };
+    }
+  };
   /**
    * What an earlier launch left (D138), taken up once the platform is up, out of the way of its start: the
    * working copies conversations refer to are kept and the others cleared; a turn that was at work when the
@@ -353,9 +367,10 @@ export function createPlatform({
       watcher.resume(project, c);
       if (!c.turns.some((t) => t.outcome === 'working') || running.has(`${project}:${c.id}`)) continue;
       if (c.run && ai.elsewhere(c.run)) continue;
-      const changes = (c.run && ai.changesOf(c.run)) || [];
-      // a first turn that changed nothing leaves nothing to review
-      const nothing = !changes.length && !c.turns.some((t) => t.outcome === 'pending' || t.kept);
+      const seen = c.run ? changesIn(c.run) : null;
+      const changes = seen?.changes ?? [];
+      // a first turn that changed nothing leaves nothing to review; one git cannot tell of is kept (D202)
+      const nothing = !changes.length && !seen?.unread && !c.turns.some((t) => t.outcome === 'pending' || t.kept);
       if (c.run && nothing) ai.discard(c.run);
       conversations.amend(project, c.id, (x) => {
         if (nothing) x.run = null;
@@ -363,7 +378,7 @@ export function createPlatform({
           if (t.outcome !== 'working') continue;
           t.outcome = 'stopped';
           t.files = changes.map(({ path: p, kind }) => ({ path: p, kind }));
-          if (changes.length) t.kept = true;
+          if (changes.length || seen?.unread) t.kept = true;
           if (project !== CHATS) for (const note of t.memory ?? []) memory.add(project, note, 'ai');
         }
       });
@@ -383,6 +398,8 @@ export function createPlatform({
   const checking = new Map<string, () => void>();
   /** Reviews by another AI at work in a conversation's copy (D189), by conversation: how to stop each. */
   const auditing = new Map<string, () => void>();
+  /** Conversations being compacted (D202). */
+  const compacting = new Set<string>();
   /** Both only read the copy: they give way to whatever changes it. */
   const giveWay = (key: string) => {
     checking.get(key)?.();
@@ -416,14 +433,37 @@ export function createPlatform({
     res.redirect('/');
   });
 
+  /**
+   * The keys of the AIs' own tools (D202): one for each run, good for that run's conversation and the one address its
+   * tools call, and gone when it ends. The platform's own token, which opens everything (Apply, the terminal, the
+   * answer to what an AI asks), is never given to an AI: with commands, it could read it.
+   */
+  const passes = new Map<string, { path: string; says: Record<string, unknown> }>();
+  const passFor = (at: string, says: Record<string, unknown>) => {
+    const key = crypto.randomBytes(24).toString('base64url');
+    passes.set(key, { path: at, says });
+    return key;
+  };
+
   const api = express.Router();
   api.use((req, res, next) => {
     const bearer = req.headers.authorization?.replace(/^Bearer /, '');
+    const pass = passes.get(bearer ?? '');
+    if (pass) {
+      if (req.method !== 'POST' || req.path !== pass.path) return res.status(403).json({ error: 'no_session' });
+      res.locals.says = pass.says;
+      return next();
+    }
     if (cookie(req, COOKIE) !== token && bearer !== token) return res.status(401).json({ error: 'no_session' });
     seenPort = req.socket.localPort ?? seenPort;
     next();
   });
   api.use(express.json({ limit: '2mb' }));
+  // whose tools these are is what their key says, not what they say
+  api.use((req, res, next) => {
+    if (res.locals.says) req.body = { ...req.body, ...res.locals.says };
+    next();
+  });
 
   // a chat is no project (D198): of a project's routes, those of its conversations and their files are there
   const OF_CHATS =
@@ -550,11 +590,19 @@ export function createPlatform({
     });
     res.json({ job: job.id });
   });
-  /** The desktop app is closing (D111): stop what runs, then end. Only the app's server has it. */
-  api.post('/quit', (_req, res) => {
+  /**
+   * The desktop app is closing, or installing its update (D111): what runs is stopped, then it answers and ends. The
+   * app waits for that answer before it ends the server itself, so nothing is cut or left behind (D202).
+   */
+  api.post('/quit', async (_req, res) => {
     if (!quit) fail404();
+    // what is stopped is recorded as such by the time it ends
+    await quit!();
     res.json({ ok: true });
-    setImmediate(quit!);
+  });
+  /** How many conversations have an AI at work: what closing the app would stop (D202). */
+  api.get('/working', (_req, res) => {
+    res.json({ ais: running.size + auditing.size + compacting.size });
   });
   api.put('/settings', (req, res) => {
     const dir = String(req.body?.projectsDir ?? '').trim();
@@ -1138,7 +1186,8 @@ export function createPlatform({
         used.cost += usage?.cost ?? 0;
       }
       if (running.has(`${pid}:${id}`)) working.push({ id, title });
-      else if (c.run && toReview(c)) waiting.push({ id, title, files: (ai.changesOf(c.run) ?? []).map((x) => x.path) });
+      else if (c.run && toReview(c))
+        waiting.push({ id, title, files: (changesIn(c.run).changes ?? []).map((x) => x.path) });
     }
     const run = cid ? conversations.get(pid, cid).run : null;
     res.json({
@@ -1664,18 +1713,50 @@ export function createPlatform({
     const cid = req.params.cid!;
     projectRoot(pid);
     const c = conversations.get(pid, cid);
-    if (running.has(`${pid}:${cid}`)) throw new AiError(409, 'ai_busy');
+    const key = `${pid}:${cid}`;
+    // a request begun meanwhile would write in the session being compacted
+    if (running.has(key) || reading.has(key)) throw new AiError(409, 'ai_busy');
     const cli = (req.body?.cli === 'codex' ? 'codex' : 'claude') as CliName;
-    const summary = await ai.summarize(cli, contextOf(c) || '(nothing yet)');
-    conversations.update(pid, cid, (x) => {
-      x.summary = summary;
-      // the turns summed up, not one begun meanwhile
-      x.summaryUpTo = c.turns.length;
-      // both AIs start afresh from the summary (D141)
-      delete x.sessions;
-      x.compactedAt = new Date().toISOString();
-    });
-    res.json({ summary, summaryUpTo: c.turns.length });
+    reading.set(key, { stopped: false });
+    compacting.add(key);
+    try {
+      // Claude Code compacts its own session, with all it read and did (D202)
+      const own = c.sessions?.claude;
+      const model = c.turns.findLast((t) => t.cli === 'claude')?.model;
+      const native = own && cli === 'claude' ? await ai.compact(own, model) : null;
+      // said at once, whatever follows: its session no longer has the rules and the memory
+      if (native) conversations.amend(pid, cid, (x) => void (x.sessions!.claude = { ...own!, rules: '' }));
+      // its summary is the conversation's when it saw every turn; otherwise all that was said is summed up
+      const done = c.turns.filter((t) => t.outcome !== 'working');
+      let summary = '';
+      if (native && done.every((t) => t.id in own!.told)) {
+        // what became of its changes since, which its session was not told yet
+        const news = newsFor(done, own!.told);
+        summary = news ? `${native}\n\n${news.trim()}` : native;
+      }
+      if (!summary) {
+        const whole = wholeOf(c.turns) || '(nothing yet)';
+        for (let at = 0; at < whole.length; at += MAX_WHOLE)
+          summary = await ai.summarize(
+            cli,
+            (summary ? `The summary of what came before, to complete:\n${summary}\n\nWhat follows:\n` : '') +
+              whole.slice(at, at + MAX_WHOLE),
+          );
+      }
+      conversations.update(pid, cid, (x) => {
+        x.summary = summary;
+        x.summaryUpTo = c.turns.length;
+        // Claude goes on in its session, given the rules and the memory again; an AI whose session was not
+        // compacted starts afresh from the summary (D141)
+        if (native) x.sessions = { claude: { ...own!, rules: '' } };
+        else delete x.sessions;
+        x.compactedAt = new Date().toISOString();
+      });
+      res.json({ summary, summaryUpTo: c.turns.length });
+    } finally {
+      compacting.delete(key);
+      reading.delete(key);
+    }
   });
   /** Each CLI's models with their effort levels (D115). */
   api.get('/ai/models', async (_req, res) => {
@@ -1821,7 +1902,8 @@ export function createPlatform({
   const conversationOut = (pid: string, c: Conversation) => {
     // while a turn works, its copy is not to be reviewed yet
     const settled = !running.has(`${pid}:${c.id}`) && !c.turns.some((t) => t.outcome === 'working');
-    if (c.run && settled && !ai.changesOf(c.run) && !ai.elsewhere(c.run))
+    const seen = c.run && settled ? changesIn(c.run) : null;
+    if (c.run && seen && !seen.changes && !seen.unread && !ai.elsewhere(c.run))
       // its copy went (cleared by hand): what was left pending can no longer be applied
       c = conversations.update(pid, c.id, (x) => {
         x.run = null;
@@ -1833,7 +1915,7 @@ export function createPlatform({
     // an Apply whose undo is gone (its files cleared away) can no longer be undone
     if (c.undo && !ai.canUndo(c.undo.id)) c = conversations.update(pid, c.id, (x) => void (x.undo = null));
     // a chat's files are artifacts, with nothing to review (D198)
-    const changes = c.run && settled && pid !== CHATS ? ai.changesOf(c.run) : null;
+    const changes = c.run && seen && pid !== CHATS ? seen.changes : null;
     const live = running.get(`${pid}:${c.id}`);
     const {
       sessions: _sessions,
@@ -1885,6 +1967,8 @@ export function createPlatform({
           }
         : {}),
       review: c.run && changes ? { run: c.run, changes } : null,
+      // git cannot list what its copy holds, which is kept (D202)
+      ...(c.run && seen?.unread ? { unread: true } : {}),
       // read by another AI (D189); `old`: what waits is not what it read
       ...(auditing.has(`${pid}:${c.id}`) ? { auditing: true } : {}),
       ...(pid === CHATS ? { artifacts: chats.list(c.id) } : {}),
@@ -2079,8 +2163,17 @@ export function createPlatform({
     if (req.body?.action === 'read_past_chat') {
       const c = others.find((x) => x.id === req.body?.chat);
       if (!c) return void res.json({ text: 'There is no such chat.' });
+      // whole, by pages (D202): the last one unless it asks for another, or for the one that says some words
+      const whole = wholeOf(conversations.get(CHATS, c.id).turns);
+      const pages = Math.max(1, Math.ceil(whole.length / PAST_PAGE));
+      const words = String(req.body?.words ?? '')
+        .trim()
+        .toLowerCase();
+      const found = words ? whole.toLowerCase().indexOf(words) : -1;
+      const asked = found >= 0 ? Math.floor(found / PAST_PAGE) + 1 : Math.floor(Number(req.body?.page)) || pages;
+      const page = Math.min(Math.max(asked, 1), pages);
       return void res.json({
-        text: `"${c.title}", ${c.updatedAt.slice(0, 10)}\n\n${contextOf(conversations.get(CHATS, c.id))}`,
+        text: `"${c.title}", ${c.updatedAt.slice(0, 10)}${pages > 1 ? `, page ${page} of ${pages}` : ''}\n\n${whole.slice((page - 1) * PAST_PAGE, page * PAST_PAGE)}`,
       });
     }
     const words = String(req.body?.words ?? '').slice(0, 200);
@@ -2672,6 +2765,9 @@ export function createPlatform({
           }
           log(l);
         };
+        const pass = chat
+          ? passFor('/chats/past', { from: cid })
+          : passFor(`/projects/${pid}/browser/command`, { conversation: cid, agent: step.cli });
         try {
           // Codex opens no file in a chat: their text goes in the message
           const texts = chat ? chats.inline(cid, step.cli, [...(step.files ?? []), ...shared]) : '';
@@ -2682,7 +2778,7 @@ export function createPlatform({
                   chat: {
                     rules: chats.rules(step.cli, { memory: remembers, past: remembers }),
                     private: now.private === true,
-                    ...(remembers ? { past: { url: `http://127.0.0.1:${port}`, token, conversation: cid } } : {}),
+                    ...(remembers ? { past: { url: `http://127.0.0.1:${port}`, token: pass, conversation: cid } } : {}),
                   },
                 }
               : {}),
@@ -2704,7 +2800,9 @@ export function createPlatform({
             connectors: conns,
             account,
             commands,
-            browser: chat ? undefined : { url: `http://127.0.0.1:${port}`, token, projectId: pid, conversation: cid },
+            browser: chat
+              ? undefined
+              : { url: `http://127.0.0.1:${port}`, token: pass, projectId: pid, conversation: cid },
             asking: () => bridge.asking(pid, cid),
             live: log.live,
             // the outputs too long for the conversation, whole, beside it (D195)
@@ -2822,8 +2920,13 @@ export function createPlatform({
         } catch (e) {
           bridge.drop(pid, cid);
           // a run that stops or fails keeps what it did (D129): its copy, with this turn's changes, waits for review
-          const kept = [live.runId, runFrom].find((id) => id && ai.changesOf(id)) ?? null;
-          const all = kept ? (ai.changesOf(kept) ?? []) : [];
+          const kept =
+            [live.runId, runFrom].find((id) => {
+              const seen = id ? changesIn(id) : null;
+              return seen?.changes || seen?.unread;
+            }) ?? null;
+          const seen = kept ? changesIn(kept) : null;
+          const all = seen?.changes ?? [];
           // a chat keeps what was written as artifacts, whatever stopped it: nothing waits (D198)
           const artifacts = chat && kept ? chats.keep(cid, turn.id, all, ai.copyOf(kept)).made : [];
           const keptChanges = chat ? [] : all;
@@ -2858,7 +2961,7 @@ export function createPlatform({
                 outcome:
                   e instanceof AiError && (e.code === 'ai_stopped' || e.code === 'ai_stalled') ? 'stopped' : 'failed',
                 files: keptChanges.map(({ path: p, kind }) => ({ path: p, kind })),
-                ...(keptChanges.length ? { kept: true } : {}),
+                ...(keptChanges.length || (seen?.unread && !chat) ? { kept: true } : {}),
                 ...(artifacts.length ? { artifacts } : {}),
                 ...(chat ? { memory: undefined } : {}),
                 ...(limit ? { limit: true } : {}),
@@ -2874,6 +2977,8 @@ export function createPlatform({
           versions.resume(`${pid}:${cid}`);
           gone(kept);
           throw e;
+        } finally {
+          passes.delete(pass);
         }
       }
       running.delete(`${pid}:${cid}`);
@@ -3332,7 +3437,7 @@ export function createPlatform({
   /** A conversation put away keeps its copy only for what waits in it (D188). */
   const letCopyGo = async (pid: string, cid: string) => {
     const c = conversations.get(pid, cid);
-    if (!c.run || running.has(`${pid}:${cid}`) || ai.changesOf(c.run)?.length !== 0) return c;
+    if (!c.run || running.has(`${pid}:${cid}`) || changesIn(c.run).changes?.length !== 0) return c;
     await versions.end(`${pid}:${cid}`);
     if (running.has(`${pid}:${cid}`) || conversations.get(pid, cid).run !== c.run) return conversations.get(pid, cid);
     ai.discard(c.run);

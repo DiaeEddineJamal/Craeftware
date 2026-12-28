@@ -32,7 +32,8 @@ const app = createPlatform({
   port,
   // the app's install folder is replaced on every update: its module library lives with your data
   ...(desktop ? { libraryDir: path.join(defaultHome(), 'modules') } : {}),
-  ...(desktop ? { quit: () => void stopAll().finally(() => process.exit(0)) } : {}),
+  // it ends once its answer is on its way: the app waits for it (D202)
+  ...(desktop ? { quit: () => stopAll().finally(() => void setTimeout(() => process.exit(0), 500)) } : {}),
 });
 
 app.listen(port, '127.0.0.1', () => {

@@ -111,6 +111,20 @@ const review = async (audit?: object, answer: Parameters<typeof fakeServer>[0] =
 const patches = (server: Server) => server.calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
 
 describe('changes read by another AI', () => {
+  it('are discarded only once the person says so again (D202)', async () => {
+    const server = await review(undefined, ({ url }) => (url.endsWith('/discard') ? { ok: true } : undefined));
+    const discarded = () => server.calls.filter((c) => c.url.endsWith('/discard')).length;
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask.textContent).toMatch(/Discard th(is|ese)/);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(discarded()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(discarded()).toBe(1));
+  });
+
   it('starts on a click, the AI that did not make them first, and can be stopped', async () => {
     const server = await review(undefined, ({ url, method }) =>
       url.endsWith('/audit') ? (method === 'POST' ? { job: 'a1' } : { ok: true }) : undefined,

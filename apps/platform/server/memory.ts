@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { replaceFile } from './replace.js';
+import { readSaved, replaceFile } from './replace.js';
 
 export type MemoryNote = { id: string; text: string; at: string; by: 'ai' | 'you' };
 
@@ -51,13 +51,7 @@ export function createMemory(homeDir: string) {
     replaceFile(file, text);
   };
   const notesFile = (id: string) => path.join(dirOf(id), 'memory.json');
-  const readNotes = (id: string): MemoryNote[] => {
-    try {
-      return JSON.parse(fs.readFileSync(notesFile(id), 'utf8'));
-    } catch {
-      return [];
-    }
-  };
+  const readNotes = (id: string): MemoryNote[] => readSaved(notesFile(id), []);
   const saveNotes = (id: string, notes: MemoryNote[]) => write(notesFile(id), JSON.stringify(notes, null, 2) + '\n');
   const clean = (text: unknown) =>
     String(text ?? '')
@@ -67,13 +61,7 @@ export function createMemory(homeDir: string) {
 
   const proposalsFile = path.join(homeDir, 'atelier', ALL, 'proposals.json');
   type Proposals = { waiting: Proposal[]; refused: string[] };
-  const readProposals = (): Proposals => {
-    try {
-      return JSON.parse(fs.readFileSync(proposalsFile, 'utf8'));
-    } catch {
-      return { waiting: [], refused: [] };
-    }
-  };
+  const readProposals = (): Proposals => readSaved(proposalsFile, { waiting: [], refused: [] });
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const list = (notes: MemoryNote[]) => notes.map((n) => `- ${n.text}`).join('\n');
   const hashes = (notes: MemoryNote[]) => Object.fromEntries(notes.map((n) => [n.id, hash(n.text)]));

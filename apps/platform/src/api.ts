@@ -33,6 +33,19 @@ export async function api<T = unknown>(path: string, o: { method?: string; body?
   return json as T;
 }
 
+/**
+ * How many conversations have an AI at work (D202). None when the server is gone; one that does not answer in time is
+ * busy, with work it may be doing.
+ */
+export async function atWork(): Promise<number> {
+  const late = new Promise<number>((resolve) => setTimeout(() => resolve(1), 4000));
+  const said = api<{ ais: number }>('/api/working').then(
+    (r) => r.ais,
+    () => 0,
+  );
+  return Promise.race([said, late]);
+}
+
 /** Sends a file as the request body (a project's .zip, D108), with the same errors as api(). */
 export const upload = <T = unknown>(path: string, file: File) => send<T>(path, file, file.type || 'application/zip');
 

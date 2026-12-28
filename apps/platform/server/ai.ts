@@ -4,7 +4,7 @@
  * or sees a key). A run works in a throwaway copy of the project; its changes come back with their
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
-import { type Choice, codexImagesDir, noteClaudeVersion } from './harness.js';
+import { type Choice, claudeHome, codexImagesDir, noteClaudeVersion } from './harness.js';
 import { aiEnvironment } from './forge-env.js';
 import { type ForgeGlobal, idleLimitFor, maxRunsFor, withHomes } from './forge-settings.js';
 import { hash, MEMORY_RULE } from './memory.js';
@@ -27,7 +27,7 @@ import { TOOL } from './conversations.js';
 import { claudeHelpers, codexHelpers, HANDBACK, OF_HELPER, ofHelper } from './helpers.js';
 import { alive, runCommand, stopOrphan } from './commands.js';
 import { printed } from './runner.js';
-import { replaceFile } from './replace.js';
+import { dropSaved, keepLast, readSaved, replaceFile } from './replace.js';
 
 export const CLIS = ['claude', 'codex'] as const;
 export type CliName = (typeof CLIS)[number];
@@ -108,6 +108,8 @@ const LOOK_EVERY = 1500;
 const SHOWN = 6000;
 /** The longest another AI reads the changes (D189). */
 const AUDIT_LIMIT = 15 * 60_000;
+/** The longest a conversation takes to be summed up (D202). */
+const SUMMARY_LIMIT = 10 * 60_000;
 const HARD_LIMIT = 4 * 60 * 60_000;
 /** A run at work touches its record this often (D138), so another platform on the same home leaves it alone. */
 const HEARTBEAT = 20_000;
@@ -181,9 +183,12 @@ export type ChatRun = {
   past?: { url: string; token: string; conversation: string };
 };
 
-/** Images Codex generated during a run, in its own folder: shown in the conversation, saved only when asked (D116). */
-function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
-  const dir = codexImagesDir(env);
+/**
+ * Images Codex generated during a run: shown in the conversation, saved only when asked (D116). It keeps them in a
+ * folder for each of its threads: only this run's own, and its helpers', are looked in (D202). Another conversation's
+ * at the same time, a private one's too, are not this one's.
+ */
+function codexImagesSince(since: number, env: NodeJS.ProcessEnv, threads: Iterable<string>): string[] {
   const found: string[] = [];
   const walk = (d: string, left: number) => {
     let entries: fs.Dirent[];
@@ -198,7 +203,7 @@ function codexImagesSince(since: number, env: NodeJS.ProcessEnv): string[] {
       else if (e.isFile() && /\.(png|jpe?g|webp|gif)$/i.test(e.name) && fs.statSync(f).mtimeMs >= since) found.push(f);
     }
   };
-  walk(dir, 2);
+  for (const id of threads) walk(path.join(codexImagesDir(env), id), 1);
   return found;
 }
 
@@ -418,6 +423,31 @@ type Totals = { input?: number; output?: number; cost?: number; models?: Record<
 const FRESH_COPY =
   'This folder is now a fresh copy of the project as it is at present: read a file again before you change it.\n\n';
 
+/** A folder as Claude Code's permission rules name one: `//c/Users/…` on Windows, `//home/…` elsewhere. */
+const ruleFor = (dir: string) => {
+  const p = dir.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  return `Read(/${p}/**)`;
+};
+/** Leave to read the person's skills (D202): each where it really is, as an installed one is often a link. */
+function skillFiles(home: string): string[] {
+  const at = path.join(home, 'skills');
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(at);
+  } catch {
+    // none
+  }
+  const linkedTo = names.flatMap((n) => {
+    try {
+      const real = fs.realpathSync(path.join(at, n));
+      return real !== path.join(at, n) && fs.existsSync(path.join(real, 'SKILL.md')) ? [real] : [];
+    } catch {
+      return [];
+    }
+  });
+  return [at, path.join(home, 'plugins'), ...linkedTo].map(ruleFor);
+}
+
 /** The session a CLI says it started or resumed: Claude Code's init, Codex's thread. */
 function sessionIn(line: string): string | null {
   if (!/"init"|"thread\.started"/.test(line)) return null;
@@ -595,7 +625,10 @@ export function createAi(
    * needs (D136), or the platform's whole one when Sinopis's settings say so; then `extra`: a project's
    * variables and what Sinopis gives it (its connectors' secrets, the browser's address).
    */
+  /** The platform is closing: nothing starts any more (D202). */
+  let closing = false;
   function start(exec: Exec, args: string[], cwd?: string, extra: Record<string, string> = {}): ChildProcess {
+    if (closing) throw new AiError(499, 'ai_stopped');
     const e = { ...aiEnvironment(envNow(), settings().wholeEnv === true), ...extra };
     // through a shell, an argument with spaces (a folder under a name with a space) or an empty one is quoted
     const quoted = args.map((a) => ((!a || /\s/.test(a)) && !/"/.test(a) ? `"${a}"` : a));
@@ -802,29 +835,34 @@ export function createAi(
       ...extra,
     };
     fs.mkdirSync(runsRoot, { recursive: true });
+    keepLast(recordFile(id));
     replaceFile(recordFile(id), JSON.stringify(saved));
   };
   const readRun = (id: string): SavedRun | null => {
     // ids also come from the page's addresses
     if (!runsRoot || !/^[0-9a-f]{16}$/.test(id)) return null;
-    try {
-      return JSON.parse(fs.readFileSync(recordFile(id), 'utf8'));
-    } catch {
-      return null;
-    }
+    // one held by another program throws: its copy is there, and is not to be taken for gone (D202)
+    return readSaved<SavedRun | null>(recordFile(id), null);
   };
-  const savedRuns = (): SavedRun[] => {
+  const recorded = (): { found: SavedRun[]; whole: boolean } => {
     let names: string[] = [];
     try {
-      names = fs.readdirSync(runsRoot ?? '');
-    } catch {
-      return [];
+      names = fs.readdirSync(runsRoot ?? '').filter((n) => n.endsWith('.json'));
+    } catch (e) {
+      return { found: [], whole: !runsRoot || (e as NodeJS.ErrnoException).code === 'ENOENT' };
     }
-    return names
-      .filter((n) => n.endsWith('.json'))
-      .map((n) => readRun(n.slice(0, -5)))
-      .filter((r): r is SavedRun => !!r);
+    let whole = true;
+    const found = names.flatMap((n) => {
+      try {
+        return readRun(n.slice(0, -5)) ?? [];
+      } catch {
+        whole = false;
+        return [];
+      }
+    });
+    return { found, whole };
   };
+  const savedRuns = () => recorded().found;
   /**
    * At work in another platform that shares this home folder (the desktop app beside `npm run platform`):
    * its process lives and it touched the record lately, so a process that only took its number is not it.
@@ -852,7 +890,7 @@ export function createAi(
     const r = readRun(id);
     if (!r || elsewhere(r)) return undefined;
     if (!fs.existsSync(r.copy)) {
-      fs.rmSync(recordFile(id), { force: true });
+      dropSaved(recordFile(id));
       return undefined;
     }
     const run: Run = {
@@ -871,8 +909,12 @@ export function createAi(
     return run;
   }
   /** Whether a name in the copies' folder belongs to a run, this platform's or another's on the same home. */
-  const holds = (name: string) =>
-    [...runs.values(), ...savedRuns()].some((r) => path.basename(r.copy) === name || path.basename(r.ignore) === name);
+  const holds = (name: string) => {
+    const { found, whole } = recorded();
+    // a record that cannot be read may be this very one's (D202)
+    if (!whole) return true;
+    return [...runs.values(), ...found].some((r) => path.basename(r.copy) === name || path.basename(r.ignore) === name);
+  };
   // the silence that stops a run (D129): Sinopis's setting, read at each run's start; tests shorten it
   const idleLimit = () => idleLimitFor(env, settings()) || IDLE_LIMIT;
   /** What each Apply replaced, to undo it (D129): in the platform's home, so it outlives a restart. */
@@ -923,7 +965,12 @@ export function createAi(
   }
 
   function discard(id: string) {
-    const run = runOf(id);
+    let run: Run | undefined;
+    try {
+      run = runOf(id);
+    } catch {
+      // its record is out of reach for now: the copy is a leftover later, for Settings → Storage
+    }
     if (!run) return;
     runs.delete(id);
     const git = (...args: string[]) =>
@@ -933,7 +980,7 @@ export function createAi(
     // a worktree is unregistered from the project's repository too, so its git sees it gone (D130)
     if (run.worktree) git('prune');
     fs.rmSync(run.ignore, { force: true });
-    if (runsRoot) fs.rmSync(recordFile(id), { force: true });
+    if (runsRoot) dropSaved(recordFile(id));
   }
 
   /**
@@ -1497,13 +1544,33 @@ export function createAi(
         cwd: copy,
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
+        windowsHide: true,
       });
+    /** An answer everything rests on: without it nothing is known, which is not "nothing changed" (D202). */
+    const sure = (...args: string[]) => {
+      const r = git(...args);
+      if (r.status !== 0)
+        throw new AiError(500, 'ai_changes_unread', {
+          why: String(r.stderr ?? '')
+            .trim()
+            .slice(-400),
+        });
+      return r.stdout.split('\0');
+    };
     git('add', '-A', '--intent-to-add');
     const from = run.base ? [run.base] : [];
     // .atelier/ holds the attachments and the module format, never part of the changes (D116, D129, D130)
-    const said = git('diff', '--name-status', '-z', '--no-renames', ...from).stdout.split('\0');
+    const said = sure('diff', '--name-status', '-z', '--no-renames', ...from);
     const names: [string, string][] = [];
     for (let i = 0; i + 1 < said.length; i += 2) names.push([said[i]!, said[i + 1]!]);
+    // new files git could not take in, for a lock a stopped command left for example: listed all the same (D202)
+    const listed = new Set(names.map(([, file]) => file));
+    const outside = new Set(
+      sure('ls-files', '--others', '--exclude-standard', '-z').filter((f) => f && !f.endsWith('/') && !listed.has(f)),
+    );
+    // `something > nul` in Git Bash makes a file Windows and git both refuse to work with: never one to apply
+    const reserved = (f: string) => win && f.split('/').some((p) => /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(p));
+    for (const f of outside) if (!reserved(f)) names.push(['A', f]);
     const own = names.filter(
       ([, file]) =>
         !file.startsWith('.atelier/') &&
@@ -1511,7 +1578,9 @@ export function createAi(
     );
     return own.map(([status, file]) => {
       const kind = status === 'D' ? 'deleted' : fs.existsSync(path.join(root, file)) ? 'changed' : 'added';
-      const diff = git('diff', '--no-color', '--no-renames', ...from, '--', file).stdout;
+      const diff = outside.has(file)
+        ? git('diff', '--no-color', '--no-index', '--', '/dev/null', file).stdout
+        : git('diff', '--no-color', '--no-renames', ...from, '--', file).stdout;
       let reason: Change['reason'];
       if (kind === 'deleted') reason = 'file_delete';
       else if (file.split('/').some((p) => SKIP.has(p)) || path.basename(file) === '.env') reason = 'file_forbidden';
@@ -1535,20 +1604,27 @@ export function createAi(
    * Claude Code's flag settings for fast mode and ultracode (D116, D120), merged in one file since it
    * takes one --settings; a file per combination, as JSON's quotes do not survive the Windows shell.
    */
-  function claudeSettings(choice: Choice, off: string[]): string[] {
+  function claudeSettings(choice: Choice, off: string[], skills: boolean): string[] {
     const settings = {
       ...(choice.speed === 'fast' ? { fastMode: true } : {}),
       ...(choice.ultracode ? { ultracode: true } : {}),
       // the connectors this conversation does not use are not even started (D184)
       ...(off.length ? { deniedMcpServers: off.map((serverName) => ({ serverName })) } : {}),
+      // its file tools write in its copy only, whatever is allowed (D202): what is outside skips the review. It may
+      // read the files of the person's skills, as one picked earlier in the conversation still sends it there
+      ...(choice.permission !== 'full'
+        ? {
+            permissions: {
+              ...(skills ? { allow: skillFiles(claudeHome(envNow())) } : {}),
+              blockWritesOutsideWorkingDirectories: true,
+            },
+          }
+        : {}),
     };
     if (!Object.keys(settings).length) return [];
     const text = JSON.stringify(settings);
-    const name = [
-      choice.speed === 'fast' ? 'fast-mode' : '',
-      choice.ultracode ? 'ultracode' : '',
-      off.length ? `connectors-${sha1(Buffer.from(text)).slice(0, 10)}` : '',
-    ]
+    const name = [choice.speed === 'fast' ? 'fast-mode' : '', choice.ultracode ? 'ultracode' : '']
+      .concat(sha1(Buffer.from(text)).slice(0, 12))
       .filter(Boolean)
       .join('-');
     const file = path.join(os.tmpdir(), `frescokit-${name}.json`);
@@ -1587,8 +1663,10 @@ export function createAi(
           '--include-partial-messages',
           ...['--permission-mode', 'acceptEdits'],
           ...claudeSettings(
-            { ...choice, ultracode: undefined },
+            { ...choice, ultracode: undefined, permission: undefined },
             useAccount ? [...account.others.map((n) => `claude.ai ${n}`), ...(account.off ?? [])] : [],
+            // a chat opens none but the one picked (D198)
+            skill,
           ),
           '--tools',
           [
@@ -1680,6 +1758,7 @@ export function createAi(
           ...claudeSettings(
             choice,
             useAccount ? [...account.others.map((n) => `claude.ai ${n}`), ...(account.off ?? [])] : [],
+            true,
           ),
           // a small context (D116): only the tools it may use are defined, and the person's own
           // plugins, hooks and skills load only when a skill is picked
@@ -1705,11 +1784,18 @@ export function createAi(
           [...(skill ? ['user'] : []), ...(foreign ? [] : ['project', 'local'])].join(','),
           '--allowedTools',
           [
-            web
-              ? 'Read,Edit,Write,Glob,Grep,TodoWrite,Task,WebSearch,WebFetch'
-              : 'Read,Edit,Write,Glob,Grep,TodoWrite,Task',
+            // never Read, Edit, Write, Glob or Grep: allowed by name, they would be allowed everywhere (D202).
+            // In its copy they need no word; outside it, reading asks the person and writing is refused
+            ...['TodoWrite', 'Task', ...(web ? ['WebSearch', 'WebFetch'] : [])],
             // only the commands listed, when the project has a list (D136); others are asked or refused
-            ...(commands ? (allowedCommands.length ? allowedCommands.map((c) => `Bash(${c}:*)`) : ['Bash']) : []),
+            ...(commands
+              ? allowedCommands.length
+                ? allowedCommands.map((c) => `Bash(${c}:*)`)
+                : // when it only reads, a command that may write asks first (D202)
+                  choice.permission === 'read'
+                  ? []
+                  : ['Bash']
+              : []),
             ...(choice.ultracode ? ['Workflow'] : []),
             ...(mcp.claude?.allowed ?? []),
             ...account.use.map(prefix),
@@ -1887,14 +1973,19 @@ export function createAi(
               '-',
             ];
       // Compact's request by default; the history import asks for facts to remember instead (D127)
-      const prompt = `${ask ?? 'Summarize this conversation so it can continue from the summary alone: what was asked, what was decided, what was changed (files) and what is still open. Short, factual, no preamble.'}\n\n${text}`;
+      const prompt = `${ask ?? 'Summarize this conversation so it can continue from the summary alone: what was asked, what was decided and why, what the person prefers or refused, names, numbers and addresses that matter, what was changed (files) and what is still open. What was said early counts as much as what was said last. Factual, no preamble.'}\n\n${text}`;
       try {
         return await new Promise<string>((resolve, reject) => {
           const child = start(exec, args, dir);
+          audits.add(child);
+          const timer = setTimeout(() => kill(child), SUMMARY_LIMIT);
           let out = '';
-          child.stdout!.on('data', (d) => (out += d));
-          child.on('error', reject);
+          child.stdout!.setEncoding('utf8').on('data', (d: string) => (out += d));
+          child.stdin!.on('error', () => {});
+          child.on('error', (e) => (clearTimeout(timer), audits.delete(child), reject(e)));
           child.on('close', () => {
+            clearTimeout(timer);
+            audits.delete(child);
             const said = out
               .split(/\r?\n/)
               .flatMap((l) => {
@@ -1913,6 +2004,71 @@ export function createAi(
         });
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+
+    /**
+     * Compacts a Claude Code session itself (D202), with all it read and did, which a summary of what was said does
+     * not have. The session goes on under the same id. Returns the summary it made; null when it could not, and then
+     * the session is as it was.
+     */
+    async compact(session: SessionState, model?: string): Promise<string | null> {
+      const exec = which('claude');
+      if (!exec) return null;
+      // it finds a session by its folder, which goes once the changes are applied: there again for a moment
+      const made = !fs.existsSync(session.folder);
+      try {
+        if (made) fs.mkdirSync(session.folder, { recursive: true });
+        return await new Promise<string | null>((resolve) => {
+          const child = start(
+            exec,
+            [
+              ...['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
+              ...['--permission-mode', 'plan', '--tools', 'Read,Glob,Grep', '--setting-sources', ''],
+              ...['--strict-mcp-config', ...(model ? ['--model', model] : []), '--resume', session.id],
+            ],
+            session.folder,
+          );
+          audits.add(child);
+          const timer = setTimeout(() => kill(child), SUMMARY_LIMIT);
+          let out = '';
+          child.stdout!.setEncoding('utf8').on('data', (d: string) => (out += d));
+          child.stdin!.on('error', () => {});
+          const end = (summary: string | null) => {
+            clearTimeout(timer);
+            audits.delete(child);
+            resolve(summary);
+          };
+          child.on('error', () => end(null));
+          child.on('close', () => {
+            let compacted = false;
+            for (const l of out.split(/\r?\n/))
+              try {
+                const e = JSON.parse(l);
+                if (e.type === 'system' && e.subtype === 'compact_boundary') compacted = true;
+                const text = e.type === 'user' && typeof e.message?.content === 'string' ? e.message.content : '';
+                const at = text.indexOf('\nSummary:\n');
+                if (compacted && at >= 0) return end(text.slice(at + 10).trim() || null);
+              } catch {
+                // not one of its messages
+              }
+            end(null);
+          });
+          const content = [
+            {
+              type: 'text',
+              text: '/compact Keep every decision and its reason, what the person prefers or refused, and what is still open, the early ones too.',
+            },
+          ];
+          child.stdin!.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
+        });
+      } finally {
+        if (made)
+          try {
+            fs.rmdirSync(session.folder);
+          } catch {
+            // something else is there by now
+          }
       }
     },
 
@@ -2227,6 +2383,8 @@ export function createAi(
         let stderr: string[] = [];
         // whether the AI did or said anything in this attempt
         let worked = false;
+        /** Codex's threads in this run: its own, and those of the helpers it started. */
+        const threads = new Set<string>();
         let state: SessionState | undefined;
         const keep = (change: Partial<SessionState>) => {
           if (!state) return;
@@ -2420,7 +2578,11 @@ export function createAi(
               const lines = (rest + chunk).split(/\r?\n/);
               rest = lines.pop() ?? '';
               for (const l of lines) {
-                const id = opts.session ? sessionIn(l) : null;
+                const session = sessionIn(l);
+                if (session) threads.add(session);
+                const spawned = /"receiver_thread_ids":\[([^\]]*)\]/.exec(l)?.[1];
+                for (const [, one] of spawned?.matchAll(/"([\w-]{1,80})"/g) ?? []) threads.add(one!);
+                const id = opts.session ? session : null;
                 if (id) {
                   state = {
                     ...{ id, run: run.id, folder: run.copy, rules: hash(rules) },
@@ -2548,7 +2710,7 @@ export function createAi(
         run.steer = undefined;
         run.stopHelper = undefined;
         // Codex saves its images in its own folder: those made during the run join the copy (D115)
-        if (cli === 'codex') for (const f of codexImagesSince(startedAt, envNow())) log(`image ${f}`);
+        if (cli === 'codex') for (const f of codexImagesSince(startedAt, envNow(), threads)) log(`image ${f}`);
         run.changes = changes(run);
         return { run: run.id, changes: run.changes };
       } catch (e) {
@@ -2558,13 +2720,14 @@ export function createAi(
         run.steer = undefined;
         run.stopHelper = undefined;
         run.stalled = false;
+        // null when git could not say: not known is not nothing, and the copy stays (D202)
         try {
           run.changes = changes(run);
         } catch {
-          run.changes = [];
+          run.changes = null;
         }
         // a copy whose setup failed is kept, so the person can look at it in the terminal (D135)
-        if (!carried && !run.changes.length && !(e instanceof AiError && SETUP_FAILED.includes(e.code)))
+        if (!carried && run.changes?.length === 0 && !(e instanceof AiError && SETUP_FAILED.includes(e.code)))
           discard(run.id);
         throw e;
       } finally {
@@ -2741,11 +2904,11 @@ export function createAi(
         undo = () => {};
         try {
           const record = readRun(id);
-          if (record)
-            replaceFile(
-              recordFile(id),
-              JSON.stringify({ ...record, base, ...(run.touched ? { touched: [...run.touched] } : {}) }),
-            );
+          if (record) keepLast(recordFile(id));
+          replaceFile(
+            recordFile(id),
+            JSON.stringify({ ...record, base, ...(run.touched ? { touched: [...run.touched] } : {}) }),
+          );
           // what came with the pull is not what the AI did in this turn (D158)
           if (run.before) {
             const start = { copy, base: run.before };
@@ -2876,8 +3039,12 @@ export function createAi(
 
     /** Whether another platform on the same home folder is at work on it now (D138). */
     elsewhere(id: string) {
-      const r = readRun(id);
-      return !!r && elsewhere(r);
+      try {
+        const r = readRun(id);
+        return !!r && elsewhere(r);
+      } catch {
+        return false;
+      }
     },
 
     /**
@@ -3149,9 +3316,9 @@ export function createAi(
         })),
     /** Whether a kept copy holds changes; true when unsure, so it is never cleared by mistake. */
     hasChanges(id: string) {
-      const r = runOf(id);
-      if (!r || r.child || r.stopSetup) return true;
       try {
+        const r = runOf(id);
+        if (!r || r.child || r.stopSetup) return true;
         // as the copy is now, not as the run left it
         return changes(r).length > 0;
       } catch {
@@ -3165,6 +3332,7 @@ export function createAi(
 
     /** Stops the CLIs at work: the platform is closing (D138). Their runs come back as stopped. */
     closeAll() {
+      closing = true;
       for (const child of audits) kill(child);
       for (const run of runs.values()) {
         run.stopSetup?.();
@@ -3192,7 +3360,10 @@ export function createAi(
           saveRun({ id, root, copy, worktree, ignore, child: null, changes: null }, { working: false });
         }
       }
-      for (const r of savedRuns()) {
+      const { found, whole } = recorded();
+      // the folder of a run whose record cannot be read is not a leftover (D202)
+      if (!whole) used = null;
+      for (const r of found) {
         if (runs.has(r.id) || elsewhere(r)) continue;
         if (used && !used.has(r.id)) discard(r.id);
         else runOf(r.id);

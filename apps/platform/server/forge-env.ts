@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { replaceFile } from './replace.js';
+import { readSaved, replaceFile } from './replace.js';
 
 const win = process.platform === 'win32';
 
@@ -154,13 +154,7 @@ type Saved = Record<string, Record<string, string>>;
 /** The projects' variables, in `forge-env.json` beside platform.json, by project id. */
 export function createForgeVars(homeDir: string) {
   const file = path.join(homeDir, 'forge-env.json');
-  const read = (): Saved => {
-    try {
-      return JSON.parse(fs.readFileSync(file, 'utf8')) as Saved;
-    } catch {
-      return {};
-    }
-  };
+  const read = (): Saved => readSaved(file, {});
   const save = (all: Saved) => {
     fs.mkdirSync(homeDir, { recursive: true });
     replaceFile(file, JSON.stringify(all, null, 2) + '\n', { mode: 0o600 });

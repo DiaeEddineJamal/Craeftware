@@ -134,6 +134,60 @@ describe('an AI’s questions (D139)', () => {
     expect((await said(cid)).join('\n')).toContain('"behavior":"allow"');
   });
 
+  it('come with a key that opens their own conversation alone, and nothing once the run ended (D202)', async () => {
+    const { cid } = await ask('get permission');
+    await until(marks, (m) => m[cid] === true, 'asked');
+    // what an AI allowed to run commands could read: the configuration of its own tools
+    const runs = path.join(dir, 'home', 'runs');
+    const mine = fs
+      .readdirSync(runs)
+      .map((f) => JSON.parse(fs.readFileSync(path.join(runs, f), 'utf8')))
+      .find((r) => r.working && r.temp?.length && r.copy.includes(cid));
+    const { FK_TOKEN: key } = JSON.parse(fs.readFileSync(mine.temp[0], 'utf8')).mcpServers['atelier-browser'].env;
+    expect(key).not.toBe(TOKEN);
+    const as = (p: string, body?: object) =>
+      fetch(`${base}/api${p}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        body: body && JSON.stringify(body),
+      });
+    const p = page();
+    const [asked] = await until(
+      async () => p.asked(),
+      (x) => x.length > 0,
+      'given to the page',
+    );
+    // it can neither answer its own question, nor apply, nor open a terminal, nor read anything
+    for (const [route, body] of [
+      [`/projects/${pid}/browser/results/${asked.id}`, { ok: true, data: { allow: true } }],
+      [`/projects/${pid}/conversations/${cid}/apply`, { files: ['custom/hooks.ts'] }],
+      [`/projects/${pid}/terminals`, {}],
+      ['/session'],
+      [`/projects/${pid}/conversations/${cid}`],
+    ] as const)
+      expect((await as(route, body)).status, route).toBe(403);
+    // what it asks is its own conversation's, whatever it says
+    const other = (await api(`/projects/${pid}/conversations`, {})).body.id;
+    const late = new AbortController();
+    void fetch(`${base}/api/projects/${pid}/browser/command`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'ask', args: { question: 'mine?' }, conversation: other }),
+      signal: late.signal,
+    }).catch(() => {});
+    const [, second] = await until(
+      async () => p.asked(),
+      (x) => x.length > 1,
+      'asked again',
+    );
+    expect(second.conversation).toBe(cid);
+    late.abort();
+    await api(`/projects/${pid}/browser/results/${asked.id}`, { ok: true, data: { allow: true } });
+    await said(cid);
+    expect((await as(`/projects/${pid}/browser/command`, { action: 'snapshot' })).status).toBe(401);
+    p.close();
+  });
+
   it('go when their run is stopped, and a late answer is refused', async () => {
     const p = page();
     const { cid } = await ask('ask me anything');

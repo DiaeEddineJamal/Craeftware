@@ -55,6 +55,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { EmptyState } from '@frescokit/ui/empty-state';
 import { PageHeader } from '@frescokit/ui/page-header';
 import { api, errorKey, PlatformError, projectHome, useProjects, type ProjectSummary } from '@/api';
+import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';
 import { PicksSkeleton } from '@/Skeletons';
 import type { MessageKey } from '@/i18n/messages';
@@ -427,8 +428,12 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
     await place(move.itemId, to.pid, to.kind === 'f' ? to.x : null);
   };
 
-  const remove = (id: string) => {
+  const [deleteDialog, askDelete] = useConfirm();
+  const remove = async (id: string, title: string) => {
     const row = rowOf(id);
+    // an empty folder has nothing to lose; a conversation goes with what waits in it (D202)
+    const ask = { title: t('ai_conv_delete_title', { title }), lead: t('ai_conv_delete_lead') };
+    if (row.kind === 'c' && !(await askDelete({ ...ask, yes: t('ai_conv_delete_short') }))) return;
     const url =
       row.kind === 'c'
         ? `/api/projects/${row.pid}/conversations/${row.x}`
@@ -484,214 +489,221 @@ export function ProjectTree({ projectId, cid, query }: { projectId: string; cid?
     : [`p:${projectId}`, ...(cid ? (ancestorIds(items, `c:${projectId}:${cid}`) ?? []) : [])];
 
   return (
-    <AISidebar
-      // a new tree when the list, the search or the project changes: the folder of the current one starts open
-      key={`${found.length}:${q}:${projectId}`}
-      items={items}
-      activeId={cid ? `c:${projectId}:${cid}` : `p:${projectId}`}
-      defaultExpandedIds={expanded}
-      renameId={renameId}
-      ariaLabel={t('atelier_projects')}
-      labels={labels}
-      renderIcon={(item) => {
-        // running, or changes waiting for review (D130); pinned (beUI's bookmark); then the CLI an
-        // imported one came from (D127)
-        const c = convById.get(item.id);
-        // first of all, one whose AI waits for an answer (D139)
-        if (c?.asking)
-          return (
-            <ChatCircleDots
-              role="img"
-              aria-label={t('atelier_conv_asking')}
-              weight="fill"
-              className="size-4 text-warning"
-            />
-          );
-        if (c?.running)
-          return (
-            <CircleNotch
-              role="img"
-              aria-label={t('atelier_conv_running')}
-              className="size-4 text-primary motion-safe:animate-spin"
-            />
-          );
-        if (c?.waitsUntil)
-          return <Hourglass role="img" aria-label={t('atelier_conv_waits')} className="size-4 text-muted-foreground" />;
-        // its pull request, as in Claude's app (D185); what waits for review is a dot on it
-        if (c?.pull) {
-          const Icon = c.pull.state === 'merged' ? GitMerge : GitPullRequest;
-          const label = t(`atelier_conv_pull_${c.pull.state}`, { n: c.pull.number });
-          return (
-            <span
-              role="img"
-              aria-label={c.review ? `${label} · ${t('atelier_conv_review')}` : label}
-              title={label}
-              className="relative grid size-4 place-items-center"
-            >
-              <Icon
-                aria-hidden
-                className={cn(
-                  'size-4',
-                  // GitHub's own colours for the three
-                  c.pull.state === 'open' && 'text-success',
-                  c.pull.state === 'merged' && 'text-[#8250df] dark:text-[#a371f7]',
-                  c.pull.state === 'closed' && 'text-destructive',
-                )}
+    <>
+      {deleteDialog}
+      <AISidebar
+        // a new tree when the list, the search or the project changes: the folder of the current one starts open
+        key={`${found.length}:${q}:${projectId}`}
+        items={items}
+        activeId={cid ? `c:${projectId}:${cid}` : `p:${projectId}`}
+        defaultExpandedIds={expanded}
+        renameId={renameId}
+        ariaLabel={t('atelier_projects')}
+        labels={labels}
+        renderIcon={(item) => {
+          // running, or changes waiting for review (D130); pinned (beUI's bookmark); then the CLI an
+          // imported one came from (D127)
+          const c = convById.get(item.id);
+          // first of all, one whose AI waits for an answer (D139)
+          if (c?.asking)
+            return (
+              <ChatCircleDots
+                role="img"
+                aria-label={t('atelier_conv_asking')}
+                weight="fill"
+                className="size-4 text-warning"
               />
-              {c.review ? (
-                <span className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar" />
-              ) : null}
-            </span>
-          );
-        }
-        if (c?.review)
+            );
+          if (c?.running)
+            return (
+              <CircleNotch
+                role="img"
+                aria-label={t('atelier_conv_running')}
+                className="size-4 text-primary motion-safe:animate-spin"
+              />
+            );
+          if (c?.waitsUntil)
+            return (
+              <Hourglass role="img" aria-label={t('atelier_conv_waits')} className="size-4 text-muted-foreground" />
+            );
+          // its pull request, as in Claude's app (D185); what waits for review is a dot on it
+          if (c?.pull) {
+            const Icon = c.pull.state === 'merged' ? GitMerge : GitPullRequest;
+            const label = t(`atelier_conv_pull_${c.pull.state}`, { n: c.pull.number });
+            return (
+              <span
+                role="img"
+                aria-label={c.review ? `${label} · ${t('atelier_conv_review')}` : label}
+                title={label}
+                className="relative grid size-4 place-items-center"
+              >
+                <Icon
+                  aria-hidden
+                  className={cn(
+                    'size-4',
+                    // GitHub's own colours for the three
+                    c.pull.state === 'open' && 'text-success',
+                    c.pull.state === 'merged' && 'text-[#8250df] dark:text-[#a371f7]',
+                    c.pull.state === 'closed' && 'text-destructive',
+                  )}
+                />
+                {c.review ? (
+                  <span className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar" />
+                ) : null}
+              </span>
+            );
+          }
+          if (c?.review)
+            return (
+              <span role="img" aria-label={t('atelier_conv_review')} className="grid size-4 place-items-center">
+                <span className="size-2 rounded-full bg-primary" />
+              </span>
+            );
+          if (c?.pinned) return undefined;
+          return c?.imported ? <ProviderIcon cli={c.imported} className="size-4" /> : undefined;
+        }}
+        onActiveChange={(id) => {
+          const row = rowOf(id);
+          if (row.kind === 'c') navigate(`/atelier/${row.pid}/${row.x}`);
+          else if (row.kind === 'p') navigate(`/atelier/${row.pid}`);
+        }}
+        onRename={async (item, label) => {
+          const row = rowOf(item.id);
+          // a project keeps its name here; the rename rolls back
+          if (row.kind === 'p') throw new Refused('atelier_move_project');
+          try {
+            if (row.kind === 'c')
+              await api(`/api/projects/${row.pid}/conversations/${row.x}`, { method: 'PATCH', body: { title: label } });
+            else await api(`/api/projects/${row.pid}/folders/${row.x}`, { method: 'PATCH', body: { name: label } });
+          } catch (e) {
+            failed(e);
+            throw e;
+          } finally {
+            refresh(row.pid);
+          }
+        }}
+        onMove={onMove}
+        onMoveError={failed}
+        // a + on each project starts a conversation there, without switching first (D116)
+        renderActions={(item) => {
+          const row = rowOf(item.id);
+          if (row.kind !== 'p') return null;
           return (
-            <span role="img" aria-label={t('atelier_conv_review')} className="grid size-4 place-items-center">
-              <span className="size-2 rounded-full bg-primary" />
-            </span>
+            <button
+              type="button"
+              aria-label={t('atelier_new_in', { name: item.label })}
+              title={t('atelier_new_in', { name: item.label })}
+              onClick={() => {
+                rememberAtelierProject(row.pid);
+                navigate(`/atelier/${row.pid}`);
+              }}
+              className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="size-3.5" />
+            </button>
           );
-        if (c?.pinned) return undefined;
-        return c?.imported ? <ProviderIcon cli={c.imported} className="size-4" /> : undefined;
-      }}
-      onActiveChange={(id) => {
-        const row = rowOf(id);
-        if (row.kind === 'c') navigate(`/atelier/${row.pid}/${row.x}`);
-        else if (row.kind === 'p') navigate(`/atelier/${row.pid}`);
-      }}
-      onRename={async (item, label) => {
-        const row = rowOf(item.id);
-        // a project keeps its name here; the rename rolls back
-        if (row.kind === 'p') throw new Refused('atelier_move_project');
-        try {
-          if (row.kind === 'c')
-            await api(`/api/projects/${row.pid}/conversations/${row.x}`, { method: 'PATCH', body: { title: label } });
-          else await api(`/api/projects/${row.pid}/folders/${row.x}`, { method: 'PATCH', body: { name: label } });
-        } catch (e) {
-          failed(e);
-          throw e;
-        } finally {
-          refresh(row.pid);
-        }
-      }}
-      onMove={onMove}
-      onMoveError={failed}
-      // a + on each project starts a conversation there, without switching first (D116)
-      renderActions={(item) => {
-        const row = rowOf(item.id);
-        if (row.kind !== 'p') return null;
-        return (
-          <button
-            type="button"
-            aria-label={t('atelier_new_in', { name: item.label })}
-            title={t('atelier_new_in', { name: item.label })}
-            onClick={() => {
-              rememberAtelierProject(row.pid);
-              navigate(`/atelier/${row.pid}`);
-            }}
-            className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus className="size-3.5" />
-          </button>
-        );
-      }}
-      renderMenu={(item, controls) => {
-        const row = rowOf(item.id);
-        const run = (action: () => void) => () => {
-          controls.close();
-          action();
-        };
-        if (row.kind === 'p') {
-          const p = found.find((x) => x.id === row.pid);
+        }}
+        renderMenu={(item, controls) => {
+          const row = rowOf(item.id);
+          const run = (action: () => void) => () => {
+            controls.close();
+            action();
+          };
+          if (row.kind === 'p') {
+            const p = found.find((x) => x.id === row.pid);
+            return (
+              <>
+                {/* its page, on the other side of the switch (D177); a project from scratch has none */}
+                {p && p.kind !== 'scratch' ? (
+                  <ResourceMenuAction icon={ArrowSquareOut} onSelect={run(() => navigate(projectHome(p)))}>
+                    {t('atelier_open_project')}
+                  </ResourceMenuAction>
+                ) : null}
+                <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, null))}>
+                  {t('atelier_folder_new')}
+                </ResourceMenuAction>
+              </>
+            );
+          }
+          const c = convById.get(item.id);
+          // a folder is deleted only empty (the server says so too); the data, not the rows a search left
+          const empty =
+            row.kind === 'f' &&
+            !foldersOf(row.pid).some((f) => f.parent === row.x) &&
+            !(convs.data[found.findIndex((p) => p.id === row.pid)] ?? []).some(
+              (x) => x.folder === row.x && !x.archived,
+            );
+          const to = destinations(item);
           return (
             <>
-              {/* its page, on the other side of the switch (D177); a project from scratch has none */}
-              {p && p.kind !== 'scratch' ? (
-                <ResourceMenuAction icon={ArrowSquareOut} onSelect={run(() => navigate(projectHome(p)))}>
-                  {t('atelier_open_project')}
+              <ResourceMenuAction icon={PencilSimple} onSelect={() => controls.rename()}>
+                {t('ai_conv_rename_short')}
+              </ResourceMenuAction>
+              {row.kind === 'c' ? (
+                <ResourceMenuAction
+                  icon={BookmarkSimple}
+                  onSelect={run(
+                    () =>
+                      void api(`/api/projects/${row.pid}/conversations/${row.x}`, {
+                        method: 'PATCH',
+                        body: { pinned: !c?.pinned },
+                      })
+                        .then(() => refresh(row.pid))
+                        .catch(failed),
+                  )}
+                >
+                  {c?.pinned ? t('atelier_unpin') : t('atelier_pin')}
                 </ResourceMenuAction>
               ) : null}
-              <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, null))}>
-                {t('atelier_folder_new')}
-              </ResourceMenuAction>
+              {row.kind === 'c' && c && !c.running ? (
+                <ResourceMenuAction
+                  icon={Archive}
+                  onSelect={run(() => {
+                    if (c.archived) return archive.back(row.pid, row.x);
+                    void archive.away(row.pid, c).then((done) => {
+                      // the open one makes room for a new conversation, as when it is deleted
+                      if (done && row.x === cid) navigate(`/atelier/${row.pid}`);
+                    });
+                  })}
+                >
+                  {t(c.archived ? 'archive_back' : 'archive_do')}
+                </ResourceMenuAction>
+              ) : null}
+              {row.kind === 'c' ? null : (
+                <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, row.x))}>
+                  {t('atelier_folder_new')}
+                </ResourceMenuAction>
+              )}
+              {to.length ? (
+                <div role="group" aria-label={t('atelier_move_to')} className="mt-1 border-t pt-1">
+                  <p aria-hidden className="px-3 pb-0.5 pt-1 text-[11px] text-foreground-subtle">
+                    {t('atelier_move_to')}
+                  </p>
+                  <div className="max-h-40 overflow-y-auto">
+                    {to.map((d) => (
+                      <ResourceMenuAction
+                        key={d.folder ?? 'root'}
+                        icon={Folder}
+                        onSelect={run(() => void place(item.id, row.pid, d.folder).catch(failed))}
+                      >
+                        {d.label}
+                      </ResourceMenuAction>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {row.kind === 'c' || empty ? (
+                <div className="mt-1 border-t pt-1">
+                  <ResourceMenuAction icon={Trash} onSelect={run(() => void remove(item.id, item.label))}>
+                    {t('ai_conv_delete_short')}
+                  </ResourceMenuAction>
+                </div>
+              ) : null}
             </>
           );
-        }
-        const c = convById.get(item.id);
-        // a folder is deleted only empty (the server says so too); the data, not the rows a search left
-        const empty =
-          row.kind === 'f' &&
-          !foldersOf(row.pid).some((f) => f.parent === row.x) &&
-          !(convs.data[found.findIndex((p) => p.id === row.pid)] ?? []).some((x) => x.folder === row.x && !x.archived);
-        const to = destinations(item);
-        return (
-          <>
-            <ResourceMenuAction icon={PencilSimple} onSelect={() => controls.rename()}>
-              {t('ai_conv_rename_short')}
-            </ResourceMenuAction>
-            {row.kind === 'c' ? (
-              <ResourceMenuAction
-                icon={BookmarkSimple}
-                onSelect={run(
-                  () =>
-                    void api(`/api/projects/${row.pid}/conversations/${row.x}`, {
-                      method: 'PATCH',
-                      body: { pinned: !c?.pinned },
-                    })
-                      .then(() => refresh(row.pid))
-                      .catch(failed),
-                )}
-              >
-                {c?.pinned ? t('atelier_unpin') : t('atelier_pin')}
-              </ResourceMenuAction>
-            ) : null}
-            {row.kind === 'c' && c && !c.running ? (
-              <ResourceMenuAction
-                icon={Archive}
-                onSelect={run(() => {
-                  if (c.archived) return archive.back(row.pid, row.x);
-                  void archive.away(row.pid, c).then((done) => {
-                    // the open one makes room for a new conversation, as when it is deleted
-                    if (done && row.x === cid) navigate(`/atelier/${row.pid}`);
-                  });
-                })}
-              >
-                {t(c.archived ? 'archive_back' : 'archive_do')}
-              </ResourceMenuAction>
-            ) : null}
-            {row.kind === 'c' ? null : (
-              <ResourceMenuAction icon={FolderSimplePlus} onSelect={run(() => newFolder(row.pid, row.x))}>
-                {t('atelier_folder_new')}
-              </ResourceMenuAction>
-            )}
-            {to.length ? (
-              <div role="group" aria-label={t('atelier_move_to')} className="mt-1 border-t pt-1">
-                <p aria-hidden className="px-3 pb-0.5 pt-1 text-[11px] text-foreground-subtle">
-                  {t('atelier_move_to')}
-                </p>
-                <div className="max-h-40 overflow-y-auto">
-                  {to.map((d) => (
-                    <ResourceMenuAction
-                      key={d.folder ?? 'root'}
-                      icon={Folder}
-                      onSelect={run(() => void place(item.id, row.pid, d.folder).catch(failed))}
-                    >
-                      {d.label}
-                    </ResourceMenuAction>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            {row.kind === 'c' || empty ? (
-              <div className="mt-1 border-t pt-1">
-                <ResourceMenuAction icon={Trash} onSelect={run(() => remove(item.id))}>
-                  {t('ai_conv_delete_short')}
-                </ResourceMenuAction>
-              </div>
-            ) : null}
-          </>
-        );
-      }}
-    />
+        }}
+      />
+    </>
   );
 }
 

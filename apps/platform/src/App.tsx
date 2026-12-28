@@ -23,6 +23,7 @@ import { Toaster } from '@frescokit/ui/toast';
 import { TooltipProvider } from '@frescokit/ui/tooltip';
 import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
+import { AskBeforeClosing } from '@/Closing';
 import { AppSkeleton } from '@/Skeletons';
 import { Dashboard } from '@/screens/Dashboard';
 import { NewClient } from '@/screens/NewClient';
@@ -94,7 +95,12 @@ export function SetupGate() {
   const session = useSession();
   const { pathname } = useLocation();
   if (session.data && !session.data.setup && pathname !== '/setup') return <Navigate to="/setup" replace />;
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <AskBeforeClosing />
+    </>
+  );
 }
 
 /** An old Write with AI address, in the Atelier. */

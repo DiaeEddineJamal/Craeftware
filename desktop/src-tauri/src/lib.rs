@@ -10,10 +10,13 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    Listener, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -27,6 +30,8 @@ struct Server {
     child: Mutex<Option<CommandChild>>,
     /// The platform's address and this launch's token, once it answers.
     address: Mutex<Option<(u16, String)>>,
+    /// Whether the page took up the last × (D202).
+    heard: AtomicBool,
 }
 
 fn free_port() -> u16 {
@@ -50,12 +55,12 @@ fn platform_url(line: &str) -> Option<(u16, String, String)> {
     Some((parsed.port()?, token, url.to_string()))
 }
 
-/// Asks the platform to stop what it runs and end, then waits a moment for it.
+/// Asks the platform to stop what it runs and end. It answers once all of it has stopped, the database too (D202).
 fn quit_server(port: u16, token: &str) {
     if let Ok(mut s) =
         TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2))
     {
-        let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+        let _ = s.set_read_timeout(Some(Duration::from_secs(30)));
         let req = format!(
             "POST /api/quit HTTP/1.1\r\nHost: localhost:{port}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         );
@@ -99,7 +104,9 @@ fn grant_platform(app: &tauri::AppHandle, port: u16) {
         .permission("process:allow-restart")
         .permission("opener:allow-open-url")
         .permission("core:webview:allow-create-webview-window")
-        .permission("core:window:allow-create");
+        .permission("core:window:allow-create")
+        // the page asks before the window closes while an AI is at work, then closes it (D202)
+        .permission("core:window:allow-destroy");
     let _ = app.add_capability(capability);
 }
 
@@ -224,6 +231,10 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             let opener = handle.clone();
+            let hears = handle.clone();
+            app.listen_any("close-heard", move |_| {
+                hears.state::<Server>().heard.store(true, Ordering::SeqCst);
+            });
             // the window: the splash first, then the platform; it only ever shows the platform, anything
             // else (a link to another site) opens in the browser
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -250,6 +261,29 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("FrescoKit could not start")
         .run(|app, event| {
+            if let RunEvent::WindowEvent { label, event, .. } = &event {
+                if label == "main" {
+                    match event {
+                        // the page asks before it closes on an AI at work (D202), and closes the window itself.
+                        // One that is gone or hangs would leave the × dead: the window closes without it
+                        WindowEvent::CloseRequested { .. } => {
+                            app.state::<Server>().heard.store(false, Ordering::SeqCst);
+                            let app = app.clone();
+                            std::thread::spawn(move || {
+                                std::thread::sleep(Duration::from_secs(4));
+                                if !app.state::<Server>().heard.load(Ordering::SeqCst) {
+                                    if let Some(w) = app.get_webview_window("main") {
+                                        let _ = w.destroy();
+                                    }
+                                }
+                            });
+                        }
+                        // a preview in its own window does not keep the app, and its AIs, running unseen
+                        WindowEvent::Destroyed => app.exit(0),
+                        _ => {}
+                    }
+                }
+            }
             if let RunEvent::Exit = event {
                 let state = app.state::<Server>();
                 let address = state.address.lock().unwrap().clone();

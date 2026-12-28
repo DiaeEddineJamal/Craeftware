@@ -111,6 +111,51 @@ describe('changes waiting for review, after the platform died (D138)', () => {
     expect((await p.api(`/projects/${pid}/conversations/${cid}/undo`, {})).body.restored).toEqual([file]);
   });
 
+  it('are never taken for none when git cannot say (D202)', async () => {
+    const home = newHome();
+    let p = await start(home);
+    const pid = await add(p, 'git');
+    const cid = await conversation(p, pid);
+    await send(p, pid, cid, 'add something');
+    const { run } = (await ended(p, pid, cid)).review;
+    const { copy } = JSON.parse(fs.readFileSync(path.join(home, 'runs', `${run}.json`), 'utf8'));
+    await p.crash();
+    up.delete(p);
+    const own = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: copy, encoding: 'utf8' }).trim();
+    // a git command the AI ran was killed: its lock stays, and git takes no new file in
+    fs.writeFileSync(path.join(own, 'index.lock'), '');
+    fs.writeFileSync(path.join(copy, 'late.txt'), 'written last\n');
+    p = await start(home);
+    const seen = (await read(p, pid, cid)).review.changes;
+    expect(seen.map((x: any) => x.path)).toEqual(['core/x.ts', 'late.txt']);
+    expect(seen[1]).toMatchObject({ kind: 'added', isNew: true, allowed: true });
+    expect(seen[1].diff).toContain('+written last');
+    await p.crash();
+    up.delete(p);
+
+    // git cannot read the copy at all, and the turn was cut: nothing is thrown away, and the page says so
+    const head = fs.readFileSync(path.join(own, 'HEAD'));
+    fs.writeFileSync(path.join(own, 'HEAD'), 'broken');
+    const file = path.join(home, 'conversations', pid, `${cid}.json`);
+    const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+    c.turns[0].outcome = 'working';
+    fs.writeFileSync(file, JSON.stringify(c));
+    // and the power cut emptied the record of its run
+    fs.writeFileSync(path.join(home, 'runs', `${run}.json`), '');
+    p = await start(home);
+    const cut = await until(
+      () => read(p, pid, cid),
+      (x) => x.turns[0].outcome !== 'working',
+      'settled',
+    );
+    expect(cut).toMatchObject({ run, unread: true, review: null, turns: [{ outcome: 'stopped', kept: true }] });
+    expect(fs.existsSync(path.join(copy, 'late.txt'))).toBe(true);
+    fs.writeFileSync(path.join(own, 'HEAD'), head);
+    const back = await read(p, pid, cid);
+    expect(back.unread).toBeUndefined();
+    expect(back.review.changes).toHaveLength(2);
+  });
+
   it('lets a follow-up carry on the same copy', async () => {
     const home = newHome();
     let p = await start(home);
@@ -234,7 +279,7 @@ describe('what is cleared at start (D138)', () => {
     fs.writeFileSync(broken, '{');
     p = await start(home);
     expect((await read(p, pid, kept)).review.changes).toHaveLength(1);
-    expect(fs.readdirSync(path.join(home, 'runs'))).toHaveLength(2);
+    expect(fs.readdirSync(path.join(home, 'runs')).filter((n) => n.endsWith('.json'))).toHaveLength(2);
     await p.crash();
     up.delete(p);
     fs.rmSync(broken);

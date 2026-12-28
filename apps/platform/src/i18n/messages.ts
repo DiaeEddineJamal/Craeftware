@@ -875,6 +875,11 @@ export const messages = {
     en: 'Here, FrescoKit updates with its repository. The desktop app updates itself.',
     ar: 'هنا يتحدّث FrescoKit مع مستودعه. أما تطبيق سطح المكتب فيتحدّث تلقائيًا.',
   },
+  upd_failed: {
+    fr: 'La mise à jour n’a pas pu être installée. FrescoKit a redémarré sur la même version.',
+    en: 'The update could not be installed. FrescoKit restarted on the same version.',
+    ar: 'تعذّر تثبيت التحديث. أُعيد تشغيل FrescoKit على الإصدار نفسه.',
+  },
   upd_unavailable: {
     fr: 'Les mises à jour automatiques ne sont pas encore publiées pour cette application. Installez la nouvelle version depuis la page des versions.',
     en: 'Automatic updates are not published for this app yet. Install the new version from the Releases page.',
@@ -1612,10 +1617,11 @@ export const messages = {
   ai_conn_on: { fr: '{n} allumés', en: '{n} on', ar: '{n} مفعّلة' },
   ai_conn_off: { fr: '{n} éteints', en: '{n} off', ar: '{n} غير مفعّلة' },
   ai_conn_for_this: {
-    fr: 'Pour cette conversation',
-    en: 'For this conversation',
-    ar: 'لهذه المحادثة',
+    fr: 'Pour toutes les conversations de ce projet',
+    en: 'For every conversation of this project',
+    ar: 'لكل محادثات هذا المشروع',
   },
+  ai_conn_for_chats: { fr: 'Pour toutes les discussions', en: 'For every chat', ar: 'لكل الدردشات' },
   ai_conn_claude_only: { fr: 'Claude', en: 'Claude', ar: 'Claude' },
   ai_conn_manage: { fr: 'Gérer les connecteurs', en: 'Manage connectors', ar: 'إدارة الموصلات' },
   ai_permission_mode: { fr: 'Mode d’autorisation', en: 'Permission mode', ar: 'وضع الأذونات' },
@@ -1627,15 +1633,15 @@ export const messages = {
   },
   ai_perm_edit: { fr: 'Modifier les fichiers', en: 'Edit files', ar: 'تعديل الملفات' },
   ai_perm_edit_desc: {
-    fr: 'Modifie la copie du projet et demande avant les commandes risquées.',
-    en: 'Edits the copy of the project and asks before risky commands.',
-    ar: 'يعدّل نسخة المشروع ويستأذن قبل الأوامر الخطرة.',
+    fr: 'Modifie la copie du projet. Si les réglages autorisent les commandes, il les lance sans demander.',
+    en: 'Edits the copy of the project. When the settings allow commands, it runs them without asking.',
+    ar: 'يعدّل نسخة المشروع. وإذا سمحت الإعدادات بالأوامر، يشغّلها دون استئذان.',
   },
   ai_perm_auto: { fr: 'Automatique', en: 'Auto', ar: 'تلقائي' },
   ai_perm_auto_desc: {
-    fr: 'Décide seul quand demander ; ses commandes peuvent aller sur le réseau.',
-    en: 'Decides by itself when to ask; its commands may reach the network.',
-    ar: 'يقرّر بنفسه متى يستأذن؛ ويمكن لأوامره الوصول إلى الشبكة.',
+    fr: 'Claude vérifie chaque commande et bloque celles qui semblent risquées. Codex ne demande jamais. Leurs commandes peuvent aller sur le réseau.',
+    en: 'Claude checks each command and blocks the ones that look risky. Codex never asks. Their commands may reach the network.',
+    ar: 'يتحقق Claude من كل أمر ويمنع ما يبدو خطرًا. أما Codex فلا يستأذن أبدًا. ويمكن لأوامرهما الوصول إلى الشبكة.',
   },
   ai_perm_full: { fr: 'Accès complet', en: 'Full access', ar: 'وصول كامل' },
   ai_perm_full_desc: {
@@ -3106,6 +3112,28 @@ export const messages = {
   ai_conv_rename_one: { fr: 'Renommer « {title} »', en: 'Rename “{title}”', ar: 'إعادة تسمية «{title}»' },
   ai_conv_delete_one: { fr: 'Supprimer « {title} »', en: 'Delete “{title}”', ar: 'حذف «{title}»' },
   ai_conv_delete_confirm: { fr: 'Supprimer la conversation', en: 'Delete the conversation', ar: 'حذف المحادثة' },
+  ai_conv_delete_title: { fr: 'Supprimer « {title} » ?', en: 'Delete “{title}”?', ar: 'حذف «{title}»؟' },
+  ai_conv_delete_lead: {
+    fr: 'Ses messages et les changements qui y attendent disparaissent pour de bon. Ce qui a été appliqué au projet reste.',
+    en: 'Its messages and the changes waiting in it are gone for good. What was applied to the project stays.',
+    ar: 'تُحذف رسائلها والتغييرات المنتظرة فيها نهائيًا. ويبقى ما طُبِّق على المشروع.',
+  },
+  chat_delete_lead: {
+    fr: 'Ses messages et tout ce qui y a été créé disparaissent pour de bon.',
+    en: 'Its messages and everything made in it are gone for good.',
+    ar: 'تُحذف رسائلها وكل ما أُنشئ فيها نهائيًا.',
+  },
+  close_title: { fr: 'Fermer FrescoKit ?', en: 'Close FrescoKit?', ar: 'إغلاق FrescoKit؟' },
+  close_lead: {
+    fr: '{n, plural, one {Une IA travaille encore et sera arrêtée} other {# IA travaillent encore et seront arrêtées}}. Ce qui est déjà fait est gardé.',
+    en: '{n, plural, one {An AI is still at work and will be stopped} other {# AIs are still at work and will be stopped}}. What is done so far is kept.',
+    ar: 'ما زال الذكاء الاصطناعي يعمل وسيتوقف (المحادثات: {n}). ويُحفظ ما أُنجز حتى الآن.',
+  },
+  close_yes: { fr: 'Fermer', en: 'Close', ar: 'إغلاق' },
+  close_no: { fr: 'Laisser ouvert', en: 'Keep it open', ar: 'إبقاؤه مفتوحًا' },
+  upd_stop_title: { fr: 'Installer maintenant ?', en: 'Install now?', ar: 'التثبيت الآن؟' },
+  upd_stop_yes: { fr: 'Arrêter et installer', en: 'Stop and install', ar: 'إيقاف وتثبيت' },
+  upd_stop_no: { fr: 'Plus tard', en: 'Later', ar: 'لاحقًا' },
   ai_conv_deleted: { fr: 'Conversation supprimée', en: 'Conversation deleted', ar: 'حُذفت المحادثة' },
   ai_conv_kept: { fr: 'Conservée', en: 'Kept', ar: 'تم الإبقاء عليها' },
   ai_out_pending: {
@@ -4272,6 +4300,16 @@ export const messages = {
     ar: 'لا تُطبَّق عمليات الحذف.',
   },
   ai_apply: { fr: 'Appliquer ({n})', en: 'Apply ({n})', ar: 'تطبيق ({n})' },
+  ai_discard_title: {
+    fr: 'Abandonner {n, plural, one {ce changement} other {ces # changements}} ?',
+    en: 'Discard {n, plural, one {this change} other {these # changes}}?',
+    ar: 'تجاهل هذه التغييرات ({n})؟',
+  },
+  ai_discard_lead: {
+    fr: 'Le travail de l’IA sur ces fichiers disparaît pour de bon. Le projet reste comme il est.',
+    en: 'The AI’s work on these files is gone for good. The project stays as it is.',
+    ar: 'يُحذف عمل الذكاء الاصطناعي على هذه الملفات نهائيًا. ويبقى المشروع كما هو.',
+  },
   ai_discard: { fr: 'Abandonner', en: 'Discard', ar: 'تجاهل' },
   ai_applied: {
     fr: '{n, plural, one {# fichier écrit} other {# fichiers écrits}} dans le projet. Relisez puis commitez.',
@@ -4328,6 +4366,11 @@ export const messages = {
     fr: 'Un fichier n’a pas pu être écrit (protégé, ou ouvert dans un autre programme) : rien n’a été appliqué.',
     en: 'A file could not be written (read-only, or open in another program): nothing was applied.',
     ar: 'تعذّرت الكتابة في ملف (للقراءة فقط أو مفتوح في برنامج آخر): لم يُطبَّق شيء.',
+  },
+  error_ai_changes_unread: {
+    fr: 'Git n’a pas pu lister les changements de l’IA. Son travail est gardé : réessayez dans un instant.',
+    en: 'Git could not list the AI’s changes. Its work is kept: try again in a moment.',
+    ar: 'تعذّر على Git سرد تغييرات الذكاء الاصطناعي. عمله محفوظ: أعد المحاولة بعد لحظات.',
   },
   error_ai_undo_changed: {
     fr: 'Ces fichiers ont changé depuis l’application : rien n’a été annulé.',

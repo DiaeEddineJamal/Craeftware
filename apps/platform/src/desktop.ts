@@ -19,7 +19,11 @@ export type UpdateInfo = { version: string; date?: string; notes?: string };
 
 /** Asks the GitHub releases for a newer version; null when this one is the latest. */
 export async function checkUpdate(): Promise<
-  (UpdateInfo & { install(onProgress: (p: number) => void): Promise<void> }) | null
+  | (UpdateInfo & {
+      download(onProgress: (p: number) => void): Promise<void>;
+      install(): Promise<void>;
+    })
+  | null
 > {
   const { check } = await import('@tauri-apps/plugin-updater');
   const update = await check();
@@ -28,10 +32,12 @@ export async function checkUpdate(): Promise<
     version: update.version,
     date: update.date,
     notes: update.body,
-    async install(onProgress) {
+    // in two steps (D202): what runs is stopped between them, as the installer ends the app at once on Windows
+    install: () => update.install(),
+    async download(onProgress) {
       let total = 0;
       let done = 0;
-      await update.downloadAndInstall((e) => {
+      await update.download((e) => {
         if (e.event === 'Started') total = e.data.contentLength ?? 0;
         if (e.event === 'Progress') {
           done += e.data.chunkLength;
@@ -40,6 +46,17 @@ export async function checkUpdate(): Promise<
       });
     },
   };
+}
+
+/** Asks `may` each time the window is about to close (D202); it stays open on a no. Returns how to stop asking. */
+export async function beforeClose(may: () => Promise<boolean>): Promise<() => void> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const { emit } = await import('@tauri-apps/api/event');
+  return getCurrentWindow().onCloseRequested(async (e) => {
+    // the app closes the window itself when no page takes this up (lib.rs)
+    void emit('close-heard');
+    if (!(await may())) e.preventDefault();
+  });
 }
 
 /** Restarts the app on its new version. */

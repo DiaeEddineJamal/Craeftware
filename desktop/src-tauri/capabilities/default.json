@@ -11,7 +11,8 @@
     "process:allow-restart",
     "opener:allow-open-url",
     "core:webview:allow-create-webview-window",
-    "core:window:allow-create"
+    "core:window:allow-create",
+    "core:window:allow-destroy"
   ],
   "remote": {
     "urls": ["http://localhost:4472/*", "http://127.0.0.1:4472/*"]

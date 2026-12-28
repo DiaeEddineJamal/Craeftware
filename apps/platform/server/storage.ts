@@ -68,14 +68,15 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
   const conversationsDir = path.join(homeDir, 'conversations');
   const filesDir = (pid: string) => path.join(homeDir, 'atelier', pid, 'uploads');
 
-  /** Every saved conversation, read from disk, with its project. */
-  async function allConversations(): Promise<{ project: string; c: Conversation }[]> {
+  /** Every saved conversation, read from disk, with its project; `whole`: none was left out (D202). */
+  async function allConversations(): Promise<{ out: { project: string; c: Conversation }[]; whole: boolean }> {
     const out: { project: string; c: Conversation }[] = [];
+    let whole = true;
     let dirs: string[] = [];
     try {
       dirs = await fs.promises.readdir(conversationsDir);
-    } catch {
-      return out;
+    } catch (e) {
+      return { out, whole: (e as NodeJS.ErrnoException).code === 'ENOENT' };
     }
     for (const pid of dirs) {
       let names: string[] = [];
@@ -84,6 +85,7 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
           /^[0-9a-f]{12}\.json$/.test(f),
         );
       } catch {
+        whole = false;
         continue;
       }
       for (const n of names)
@@ -93,15 +95,16 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
             c: JSON.parse(await fs.promises.readFile(path.join(conversationsDir, pid, n), 'utf8')) as Conversation,
           });
         } catch {
-          // a file being written: read next time
+          // held or damaged: what it refers to is not known, so nothing counts as unused
+          whole = false;
         }
     }
-    return out;
+    return { out, whole };
   }
 
   /** What conversations reference: their working copies, their last Apply's undo, their files by project. */
   async function references() {
-    const convs = await allConversations();
+    const { out: convs, whole } = await allConversations();
     const runs = new Map<string, { project: string; id: string; title: string }[]>();
     const undo = new Set<string>();
     const files = new Map<string, Set<string>>();
@@ -116,7 +119,7 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
       }
       files.set(project, set);
     }
-    return { runs, undo, files };
+    return { runs, undo, files, whole };
   }
 
   const list = async (dir: string) => {
@@ -199,7 +202,8 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
         leftovers,
         undo,
         files,
-        freeable: copiesFree + leftovers.bytes + undoFree + filesFree,
+        // what a conversation that could not be read still needs is not known: nothing goes (D202)
+        freeable: refs.whole ? copiesFree + leftovers.bytes + undoFree + filesFree : 0,
         total: copies.reduce((n, c) => n + c.bytes, 0) + leftovers.bytes + undo.bytes + files.bytes,
       };
     },
@@ -208,6 +212,7 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
     async clean() {
       const refs = await references();
       const removed = { copies: 0, leftovers: 0, undo: 0, files: 0 };
+      if (!refs.whole) return removed;
       for (const c of ai.copies())
         if (!refs.runs.has(c.id) && !c.busy && !ai.hasChanges(c.id)) {
           ai.discard(c.id);

@@ -2079,3 +2079,21 @@ For 0.13.0. The person asked to tap anything attached in the message box and see
 - **Known limits:** 1,000 rows and 200 columns of a sheet, the others counted; no merged cells, colours or charts of Excel; a web page without what it takes from the network; the first 2 million characters of a text.
 - **Alternatives:** only the words of an Office file, as the AI gets them (not what the person attached); opening it with the computer's own program (a file from anyone would run there).
 - **Decided by:** the need by the person asking (2026-12-27); the rest by Claude, open to review.
+
+## D202. Safety, and work never lost
+
+For 0.13.0. The first group of `docs/AUDIT-harness-2026-12-27.md` (1 to 8, and 13), chosen by the person asking. The faults were found by reading; the first was then reproduced with the real Claude Code.
+
+- **Claude's file tools stay in its copy.** They were allowed by name, so everywhere: Claude Code 2.1.353 wrote in a folder beside its own without a question. Now `blockWritesOutsideWorkingDirectories` refuses it (Claude Code 2.1.314 and later) and no file tool is allowed by name, which makes an older one ask. Reading outside asks the person, but for the files of their skills, each where it really is (an installed skill is often a link). Full access keeps both. **Commands are apart:** they still run where they like.
+- **Read only is read only:** a command that may write asks first, instead of running because commands are on. A list of allowed commands still applies.
+- **A key for each run.** The AIs' own tools held the platform's token, which opens everything. They now have a key for one run, good for the one address they call and for their own conversation, gone when the run ends.
+- **The permission menu says what happens.** "Edit files" said it asked before risky commands; it does not. Connectors say they are for the whole project. **Left open:** whether "Edit files" should ask for commands it does not know (D136).
+- **Compact keeps the whole conversation.** It summed up the last 12,000 characters and dropped both AIs' sessions. Claude now compacts its own session and goes on in it; its summary serves Codex when it saw every turn. Otherwise all that was said is summed up, part by part. A past chat is read by pages, from its beginning if asked.
+- **A file that cannot be read is not an empty one.** Reading is tried again for two seconds, then fails, and nothing is saved over it. A damaged file is set aside; the project list and the runs' records go back to their last good copy. A save is on the disk before it takes the old one's place.
+- **"Git cannot say" is not "nothing changed".** The copy stays, and the conversation says so. New files git could not take in, for a lock a stopped command left, are listed all the same. Clean up removes nothing while a conversation cannot be read.
+- **Codex's pictures** come from this run's threads alone.
+- **Closing the app asks** when an AI is at work, and so does installing an update, once it is downloaded. The server answers once all has stopped, and only then does the app end it. A page that does not answer in four seconds no longer holds the window. Closing the main window ends the app, previews included.
+- **Discard and Delete ask first.** There is no undo: a copy kept for one would hold the folder the next request needs.
+- **Alternatives:** a guard in our own approve tool (it is not asked for what is already allowed); a backup of every memory (what the person deleted would stay in it).
+- **Known limits:** a real update was not tried, as none is published. A name such as `nul`, which Windows refuses, is never offered.
+- **Decided by:** the group by the person asking (2026-12-27); the rest by Claude, open to review.

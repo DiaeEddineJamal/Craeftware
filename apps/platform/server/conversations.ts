@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Change, CliName, CopyState, SessionState } from './ai.js';
 import { type Helper, keptHelpers, OF_HELPER } from './helpers.js';
-import { replaceFile } from './replace.js';
+import { readSaved, readText, replaceFile } from './replace.js';
 import { nextIn, type Next } from './harness.js';
 import type { Solved } from './pull-merge.js';
 import type { SavedPull, TriedPull } from './pull-request.js';
@@ -316,15 +316,16 @@ export function newsFor(turns: Turn[], told: Record<string, string>): string {
   );
 }
 
-export function contextFor(
-  turns: Turn[],
-  max = MAX_CONTEXT,
-  head = 'The conversation so far (the same for every AI that takes part, oldest first):\n',
-): string {
+const HEAD = 'The conversation so far (the same for every AI that takes part, oldest first):\n';
+
+/** Everything said in a conversation, nothing cut (D202): what Compact sums up, and what another chat reads by pages. */
+export const wholeOf = (turns: Turn[]) => contextFor(turns, Infinity, HEAD, true);
+
+export function contextFor(turns: Turn[], max = MAX_CONTEXT, head = HEAD, uncut = false): string {
   const done = turns.filter((t) => t.outcome !== 'working');
   if (!done.length) return '';
   // an earlier message is told again no longer than it could be before messages grew (D152)
-  const brief = (text: string) => (text.length > 4000 ? `${text.slice(0, 4000)}… (cut here)` : text);
+  const brief = (text: string) => (text.length > 4000 && !uncut ? `${text.slice(0, 4000)}… (cut here)` : text);
   const block = (t: Turn, n: number, whole: boolean) => {
     const lines = [`${n}. Request (answered by ${LABEL[t.cli]}): ${brief(t.prompt)}`];
     for (const s of t.steered ?? [])
@@ -332,9 +333,10 @@ export function contextFor(
     // a plan is carried out by an AI that may not be the one that wrote it (D189): whole, as it is written
     if (whole && t.plan && t.said.length)
       lines.push(
-        `   Answer, a plan${t.plan.approved ? ' the person approved' : ', not approved'}:\n${t.said.join('\n\n').slice(0, 9000)}`,
+        `   Answer, a plan${t.plan.approved ? ' the person approved' : ', not approved'}:\n${t.said.join('\n\n').slice(0, uncut ? undefined : 9000)}`,
       );
-    else if (whole && t.said.length) lines.push(`   Answer: ${t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
+    else if (whole && t.said.length)
+      lines.push(`   Answer: ${uncut ? t.said.join('\n\n') : t.said.join(' ').replace(/\s+/g, ' ').slice(0, 1500)}`);
     if (t.files.length) lines.push(`   Files changed: ${t.files.map((f) => f.path).join(', ')} (${fate(t)})`);
     else lines.push(`   No files changed (${fate(t)}).`);
     return lines.join('\n');
@@ -358,12 +360,8 @@ export function createConversations(homeDir: string) {
   /** The project's folders (D132), beside its conversations: `conversations/<project>/folders.json`. */
   const foldersFile = (projectId: string) => path.join(dirOf(projectId), 'folders.json');
   const readFolders = (projectId: string): ConversationFolder[] => {
-    try {
-      const all = JSON.parse(fs.readFileSync(foldersFile(projectId), 'utf8'));
-      return Array.isArray(all) ? all : [];
-    } catch {
-      return [];
-    }
+    const all = readSaved<unknown>(foldersFile(projectId), []);
+    return Array.isArray(all) ? all : [];
   };
   const writeFolders = (projectId: string, all: ConversationFolder[]) => {
     fs.mkdirSync(dirOf(projectId), { recursive: true });
@@ -395,9 +393,12 @@ export function createConversations(homeDir: string) {
   };
   const get = (projectId: string, id: string): Conversation => {
     try {
-      return JSON.parse(fs.readFileSync(fileOf(projectId, id), 'utf8'));
+      return JSON.parse(readText(fileOf(projectId, id)));
     } catch (e) {
       if (e instanceof ConversationError) throw e;
+      // held by another program: it is there all the same (D202)
+      const { code } = e as NodeJS.ErrnoException;
+      if (code && code !== 'ENOENT') throw e;
       throw new ConversationError(404, 'conversation_unknown');
     }
   };
@@ -430,7 +431,7 @@ export function createConversations(homeDir: string) {
     for (const project of projects)
       try {
         for (const f of fs.readdirSync(dirOf(project)).filter((n) => /^[0-9a-f]{12}\.json$/.test(n)))
-          all.push({ project, c: JSON.parse(fs.readFileSync(path.join(dirOf(project), f), 'utf8')) });
+          all.push({ project, c: JSON.parse(readText(path.join(dirOf(project), f))) });
       } catch {
         whole = false;
       }

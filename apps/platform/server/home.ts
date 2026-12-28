@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ForgeGlobal, ForgeProject } from './forge-settings.js';
-import { replaceFile } from './replace.js';
+import { keepLast, readSaved, replaceFile } from './replace.js';
 import type { SpeechSettings } from './speech.js';
 
 export type ProjectEntry = {
@@ -49,13 +49,8 @@ export const defaultHome = () => process.env.FRESCOKIT_HOME ?? path.join(os.home
 
 export function createHome(dir: string) {
   const file = path.join(dir, 'platform.json');
-  const read = (): HomeData => {
-    try {
-      return JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch {
-      return { projectsDir: path.join(os.homedir(), 'FrescoKit', 'clients'), projects: [] };
-    }
-  };
+  const read = (): HomeData =>
+    readSaved(file, { projectsDir: path.join(os.homedir(), 'FrescoKit', 'clients'), projects: [] });
   return {
     /** The folder itself: other platform data (the AI conversations, D105) lives beside platform.json. */
     dir,
@@ -65,6 +60,7 @@ export function createHome(dir: string) {
       const d = read();
       change(d);
       fs.mkdirSync(dir, { recursive: true });
+      keepLast(file);
       replaceFile(file, JSON.stringify(d, null, 2) + '\n');
       return d;
     },

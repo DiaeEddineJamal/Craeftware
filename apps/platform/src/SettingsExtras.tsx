@@ -6,7 +6,7 @@
  */
 import { ArrowsClockwise, Check, Copy, DownloadSimple, WarningCircle } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@frescokit/ui/button';
 import { Spinner } from '@frescokit/ui/loader';
 import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
@@ -14,6 +14,7 @@ import { Switch } from '@frescokit/ui/switch';
 import { toast } from '@frescokit/ui/toast';
 import { cn } from '@frescokit/ui/lib/utils';
 import { api, errorKey, useSession } from '@/api';
+import { mayStop } from '@/Closing';
 import { autoUpdateCheck, checkUpdate, inDesktop, relaunch, setAutoUpdateCheck, type UpdateInfo } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
@@ -32,11 +33,46 @@ type State =
 const RELEASES = 'https://github.com/DiaeEddineJamal/FrescoKit/releases';
 const offline = (message: string) => /error sending request|network|dns|timed? ?out|connection/i.test(message);
 
+/** The update goes on with Settings closed, so where it stands is kept outside the page (D202). */
+let updating: State = { kind: 'idle' };
+const followers = new Set<() => void>();
+const following = (f: () => void) => {
+  followers.add(f);
+  return () => void followers.delete(f);
+};
+const setState = (to: State) => {
+  updating = to;
+  followers.forEach((f) => f());
+};
+/** An update that could not be installed, for the app that starts again to say. */
+const FAILED_KEY = 'fk-platform-update-failed';
+
+async function install(update: NonNullable<Found>) {
+  setState({ kind: 'installing', update, progress: 0 });
+  let stopped = false;
+  try {
+    await update.download((progress) => setState({ kind: 'installing', update, progress }));
+    // asked once it is here: an AI may have started meanwhile (D202)
+    if (!(await mayStop('update'))) return setState({ kind: 'available', update });
+    // the installer ends the app at once, and replaces the server's own program: everything stops first
+    stopped = true;
+    await api('/api/quit', { body: {} });
+    await new Promise((r) => setTimeout(r, 1500));
+    await update.install();
+    await relaunch();
+  } catch (e) {
+    if (!stopped) return setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+    // without its server the window can do nothing: the app starts again as it was, and says so
+    localStorage.setItem(FAILED_KEY, update.version);
+    await relaunch();
+  }
+}
+
 export function UpdatesSettings() {
   const { t, locale } = useI18n();
   const session = useSession();
   const desktop = inDesktop();
-  const [state, setState] = useState<State>({ kind: 'idle' });
+  const state = useSyncExternalStore(following, () => updating);
   const [auto, setAuto] = useState(autoUpdateCheck);
 
   const check = async () => {
@@ -48,16 +84,6 @@ export function UpdatesSettings() {
       setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
   };
-  const install = async (update: NonNullable<Found>) => {
-    setState({ kind: 'installing', update, progress: 0 });
-    try {
-      await update.install((progress) => setState({ kind: 'installing', update, progress }));
-      await relaunch();
-    } catch (e) {
-      setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
-    }
-  };
-
   return (
     <SettingsGroup>
       <SettingsRow label={t('about_version')}>
@@ -158,8 +184,14 @@ export function LaunchUpdateCheck({ onOpen }: { onOpen(): void }) {
   const { t } = useI18n();
   const done = useRef(false);
   useEffect(() => {
-    if (done.current || !inDesktop() || !autoUpdateCheck()) return;
+    if (done.current || !inDesktop()) return;
     done.current = true;
+    if (localStorage.getItem(FAILED_KEY)) {
+      localStorage.removeItem(FAILED_KEY);
+      toast.error(t('upd_failed'));
+      return;
+    }
+    if (!autoUpdateCheck()) return;
     checkUpdate()
       .then((u) => {
         if (u)

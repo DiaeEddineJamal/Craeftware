@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { replaceFile } from './replace.js';
+import { readSaved, replaceFile } from './replace.js';
 
 export type Connector = {
   name: string;
@@ -90,13 +90,7 @@ export const forPage = (c: Connector): Connector => ({
 
 export function createConnectors(homeDir: string) {
   const file = path.join(homeDir, 'connectors.json');
-  const read = (): Connector[] => {
-    try {
-      return JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch {
-      return [];
-    }
-  };
+  const read = (): Connector[] => readSaved(file, []);
   const save = (list: Connector[]) => {
     fs.mkdirSync(homeDir, { recursive: true });
     replaceFile(file, JSON.stringify(list, null, 2) + '\n', { mode: 0o600 });

@@ -88,12 +88,12 @@ vi.setConfig({ testTimeout: 120_000 });
 it('gives an AI the picture the other one made, and a file sent to it, once (D175)', async () => {
   const cid = await conversation();
   await turn(cid, 'claude', 'hello');
-  // the picture Codex saves in its own folder while it works
-  const made = path.join(dir, 'codex-home', 'generated_images', 's1');
+  // one another conversation's Codex makes at the same time is not this one's (D202)
+  const made = path.join(dir, 'codex-home', 'generated_images', 'another-thread');
   fs.mkdirSync(made, { recursive: true });
-  fs.writeFileSync(path.join(made, 'camel.png'), 'a camel');
+  fs.writeFileSync(path.join(made, 'secret.png'), 'another client');
   const soon = new Date(Date.now() + 20_000);
-  fs.utimesSync(path.join(made, 'camel.png'), soon, soon);
+  fs.utimesSync(path.join(made, 'secret.png'), soon, soon);
   expect((await turn(cid, 'codex', 'draw a camel')).images).toHaveLength(1);
   fs.rmSync(made, { recursive: true });
 
@@ -215,12 +215,22 @@ describe.each(['claude', 'codex'] as Cli[])('a follow-up to %s', (cli) => {
     await api(at(cid, '/discard'), {});
   });
 
-  it('after Compact, starts a new session from the summary', async () => {
+  it('after Compact, starts from the summary: Claude in its own session, compacted; Codex in a new one', async () => {
     const cid = await conversation();
     await turn(cid, cli, 'first thing');
     const { summary } = await api(at(cid, '/compact'), { cli });
-    // asked with no tools and no session of its own
-    if (cli === 'claude') expect(summary).toBe('A summary.');
+    if (cli === 'claude') {
+      // with all it read and did, not only what was said (D202)
+      expect(summary).toBe("Claude's own summary of 1 message(s).");
+      await turn(cid, cli, 'go on');
+      expect(sessions(cid, cli)).toHaveLength(1);
+      expect(last(cid, cli)).toContain(RULES);
+      expect(last(cid, cli)).not.toContain('first thing');
+      // the other AI is given that summary
+      await turn(cid, 'codex', 'and you');
+      expect(last(cid, 'codex')).toContain("Claude's own summary");
+      return;
+    }
     await turn(cid, cli, 'go on');
     expect(sessions(cid, cli)).toHaveLength(2);
     expect(last(cid, cli)).toContain(RULES);
@@ -228,6 +238,44 @@ describe.each(['claude', 'codex'] as Cli[])('a follow-up to %s', (cli) => {
     expect(last(cid, cli)).not.toContain('first thing');
     await turn(cid, cli, 'and on');
     expect(last(cid, cli)).toBe('and on');
+  });
+
+  it.runIf(cli === 'claude')('keeps the file tools in the copy, but for full access (D202)', async () => {
+    const cid = await conversation();
+    const settingsOf = () => {
+      const args = sessions(cid, cli).at(-1)!.args.at(-1)!;
+      expect(args[args.indexOf('--allowedTools') + 1]).not.toMatch(/\b(Read|Edit|Write|Glob|Grep)\b/);
+      const at = args.indexOf('--settings');
+      return at < 0 ? {} : JSON.parse(fs.readFileSync(args[at + 1]!, 'utf8'));
+    };
+    await turn(cid, cli, 'first thing');
+    expect(settingsOf().permissions.blockWritesOutsideWorkingDirectories).toBe(true);
+    for (const rule of settingsOf().permissions.allow)
+      expect(rule).toMatch(/^Read\(\/\/.+\/(skills|plugins)(\/.*)?\)$/);
+    await turn(cid, cli, 'second thing', { permission: 'full' });
+    expect(settingsOf().permissions).toBeUndefined();
+    await api(at(cid, '/discard'), {});
+  });
+
+  it.runIf(cli === 'claude')('tells the other AI what became of the changes before Compact (D202)', async () => {
+    const cid = await conversation();
+    await turn(cid, cli, 'paint the hall');
+    await api(at(cid, '/discard'), {});
+    await api(at(cid, '/compact'), { cli });
+    await turn(cid, 'codex', 'and you');
+    expect(last(cid, 'codex')).toMatch(/Claude's own summary[\s\S]*"paint the hall": discarded by the person/);
+    await api(at(cid, '/discard'), {});
+  });
+
+  it('compacts what the other AI said too, from the very beginning (D202)', async () => {
+    const cid = await conversation();
+    await turn(cid, cli, 'first thing');
+    await turn(cid, cli === 'claude' ? 'codex' : 'claude', 'second thing');
+    const { summary } = await api(at(cid, '/compact'), { cli });
+    // Claude's session did not see the other's turn, so its own summary is not the conversation's
+    if (cli === 'claude') expect(summary).toBe('A summary.');
+    expect((await api(at(cid))).summaryUpTo).toBe(2);
+    await api(at(cid, '/discard'), {});
   });
 
   it('when its session is gone, gets the conversation as text, in the same turn', async () => {

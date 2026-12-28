@@ -269,7 +269,9 @@ export function ComposerMenu({
 
             {side === 'connectors' ? (
               <div className="absolute bottom-0 start-[calc(100%+0.75rem)] w-72 rounded-xl border bg-popover p-1.5 shadow-lg">
-                <p className="px-2.5 pb-1.5 pt-1 text-xs text-muted-foreground">{t('ai_conn_for_this')}</p>
+                <p className="px-2.5 pb-1.5 pt-1 text-xs text-muted-foreground">
+                  {t(permission ? 'ai_conn_for_this' : 'ai_conn_for_chats')}
+                </p>
                 <div className="max-h-64 overflow-y-auto">
                   {connectors.all.length ? (
                     connectors.all.map((c) => (

@@ -108,6 +108,17 @@ if (args[0] === 'update') {
       });
       return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
     }
+    // its own session compacted (D202): it goes on under the same id, and the summary comes back as a message
+    if (prompt.startsWith('/compact')) {
+      const kept =
+        resumeId && fs.existsSync(sessionFile(resumeId)) && JSON.parse(fs.readFileSync(sessionFile(resumeId)));
+      if (!kept || kept.cwd !== process.cwd()) process.exit(1);
+      say({ type: 'system', subtype: 'init', session_id: resumeId });
+      say({ type: 'system', subtype: 'compact_boundary', session_id: resumeId });
+      const summary = `\nSummary:\nClaude's own summary of ${kept.messages.length} message(s).`;
+      say({ type: 'user', message: { role: 'user', content: `This session is being continued.\n${summary}` } });
+      return say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
     // another AI's changes to review (D189), with the same answers from either
     if (prompt.startsWith('Review the changes below')) return review('claude', args, prompt, say);
     const history = remember(prompt);

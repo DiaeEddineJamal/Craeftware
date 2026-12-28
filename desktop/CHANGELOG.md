@@ -23,6 +23,13 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 - **Pictures in a conversation,** attached or made by an AI, could show as broken once the page was loaded again.
 - **After opening the Browser in Sinopis,** the sidebar folded again as soon as you opened it, the app worked for nothing, and going to another page could leave the old one on screen.
+- **Claude's changes stay in its own copy** until you apply them: its file tools could write anywhere on the computer. Only Full access goes outside. Read only no longer runs a command that may write without asking you.
+- **Compact keeps the whole conversation,** its beginning too, not only its last pages.
+- **Closing the app asks first when an AI is at work,** and so does installing an update. Everything is stopped properly before the app ends.
+- **Discard and Delete ask before they remove anything** for good.
+- **Work is never taken for nothing:** if a file or Git cannot be read for a moment, your projects, memories and the AI's changes stay as they are.
+- **The permission menu says what each mode really does** with commands.
+- **A picture made by Codex** can no longer show up in another conversation.
 
 ## 0.12.0
 

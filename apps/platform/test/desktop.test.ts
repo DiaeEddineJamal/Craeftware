@@ -18,7 +18,7 @@ afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-async function start(quit?: () => void) {
+async function start(quit?: () => void | Promise<void>) {
   const server = createPlatform({
     home: createHome(path.join(dir, `home-${servers.length}`)),
     token: TOKEN,
@@ -42,10 +42,14 @@ describe('the desktop app’s server', () => {
     expect((await (await browser('/api/session')).json()).desktop).toBe(false);
 
     let quit = 0;
-    const app = await start(() => quit++);
+    const app = await start(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+      quit++;
+    });
+    expect(await (await app('/api/working')).json()).toEqual({ ais: 0 });
     expect((await (await app('/api/session')).json()).desktop).toBe(true);
     expect((await app('/api/quit', 'POST')).status).toBe(200);
-    await new Promise((r) => setImmediate(r));
+    // it answers once everything has stopped, as the app ends the server at that answer (D202)
     expect(quit).toBe(1);
   });
 

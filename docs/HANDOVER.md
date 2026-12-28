@@ -1,6 +1,6 @@
 # FrescoKit handover (2026-12-27)
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D199) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D202) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
@@ -16,7 +16,7 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 | `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1` |
 | `next-0.11.0` | dictation, page skeletons, centred setup, D193                          | pushed                                                   |
 | `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                   |
-| `next-0.13.0` | Chat, artifacts and Studio, D198                                        | **on this machine only, not pushed**; carry on from here |
+| `next-0.13.0` | Chat, artifacts, Studio and safety, D198 to D202                        | pushed up to D201 (`4ee7e55`); carry on from here        |
 
 `git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
 
@@ -36,6 +36,7 @@ The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
 - **Then tried for real (D200)**, all working: a claude.ai connector (Claude) and one of Sinopis's own (both AIs); a skill (Claude; Codex has none in a chat); Codex in a private chat; Word, Excel and PowerPoint files saved by Microsoft Office, read by both; Continue in Code on the demo's project with both, which now gives the real files; every kind of artifact, and Export saving files, in the desktop window (a debug build, not an installer).
 - **Export** has HTML and Markdown for almost everything (D200).
 - **An attached file opens before it is sent** (D201): `FileViewer.tsx`, `read-files.ts`. Tried with files saved by Word, Excel and PowerPoint. Word, Excel and PowerPoint files of before 2007 are not shown.
+- **Safety, and work never lost** (D202): the first group of `docs/AUDIT-harness-2026-12-27.md`, an audit beside Claude, ChatGPT/Codex and T3 Code. Tried with both real AIs and in the desktop window (a debug build). **Next:** Luzi picks from the audit by number, and says whether "Edit files" asks before commands it does not know (3, D136). Installing a real update was not tried.
 - **Left for a second version:** Spaces, research, writing styles, office files with charts in Excel, editors for slides, sheets and whiteboards. No plan yet.
 
 ### Done in 0.12.0 (2026-12-26 and 27)

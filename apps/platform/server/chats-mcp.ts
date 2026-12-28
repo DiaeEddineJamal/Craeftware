@@ -13,8 +13,13 @@ const TOOLS = [
   },
   {
     name: 'read_past_chat',
-    description: 'Read one of the other chats, by the id search_past_chats gave.',
-    inputSchema: { type: 'object', properties: { chat: text }, required: ['chat'] },
+    description:
+      'Read one of the other chats, by the id search_past_chats gave. A long one comes by pages, the last first: ask for another page, or for the one that says some words.',
+    inputSchema: {
+      type: 'object',
+      properties: { chat: text, page: { type: 'number' }, words: text },
+      required: ['chat'],
+    },
   },
 ];
 const send = (msg: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');

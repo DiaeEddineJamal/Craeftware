@@ -26,7 +26,7 @@ import {
   wordsOf,
 } from './office/index.js';
 import type { Pictures } from './office/text.js';
-import { replaceFile } from './replace.js';
+import { readSaved, replaceFile } from './replace.js';
 
 /** In the place of a project's id, for every chat. */
 export const CHATS = 'c4a75c4a75c4';
@@ -127,14 +127,7 @@ export function createChats(homeDir: string) {
     fs.mkdirSync(root, { recursive: true });
     return root;
   };
-  const list = (cid: string): Artifact[] => {
-    try {
-      return JSON.parse(fs.readFileSync(path.join(dirOf(cid), 'artifacts.json'), 'utf8'));
-    } catch (e) {
-      if (e instanceof ChatError) throw e;
-      return [];
-    }
-  };
+  const list = (cid: string): Artifact[] => readSaved(path.join(dirOf(cid), 'artifacts.json'), []);
   const write = (file: string, text: string) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     replaceFile(file, text);
@@ -192,13 +185,7 @@ export function createChats(homeDir: string) {
 
   /** The library's folders: each artifact in one at most, as `<chat>:<artifact>`. */
   const foldersFile = path.join(base, 'folders.json');
-  const readFolders = (): ArtifactFolder[] => {
-    try {
-      return JSON.parse(fs.readFileSync(foldersFile, 'utf8'));
-    } catch {
-      return [];
-    }
-  };
+  const readFolders = (): ArtifactFolder[] => readSaved(foldersFile, []);
   const saveFolders = (all: ArtifactFolder[]) => write(foldersFile, JSON.stringify(all, null, 2) + '\n');
   const folders = {
     all: readFolders,
@@ -238,13 +225,10 @@ export function createChats(homeDir: string) {
   };
 
   const memoryFile = path.join(base, 'memory.json');
-  const readMemory = (): ChatMemory => {
-    try {
-      return { paused: false, sensitive: false, notes: [], ...JSON.parse(fs.readFileSync(memoryFile, 'utf8')) };
-    } catch {
-      return { paused: false, sensitive: false, notes: [] };
-    }
-  };
+  const readMemory = (): ChatMemory => ({
+    ...{ paused: false, sensitive: false, notes: [] },
+    ...readSaved<Partial<ChatMemory>>(memoryFile, {}),
+  });
   const saveMemory = (m: ChatMemory) => (write(memoryFile, JSON.stringify(m, null, 2) + '\n'), m);
   const hashes = (notes: ChatNote[]) => Object.fromEntries(notes.map((n) => [n.id, hash(n.topic + n.text)]));
   const shown = (notes: ChatNote[]) => notes.map((n) => `- (${n.id}) [${n.topic}] ${n.text}`).join('\n');

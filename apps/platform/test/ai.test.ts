@@ -227,7 +227,7 @@ describe('a run', () => {
     const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
     expect(
       lines.some((l: string) =>
-        /^--model opus \| --permission-mode plan \| --settings .*frescokit-fast-mode\.json \| no skill$/.test(l),
+        /^--model opus \| --permission-mode plan \| --settings .*frescokit-fast-mode-\w+\.json \| no skill$/.test(l),
       ),
     ).toBe(true);
   });
@@ -240,16 +240,22 @@ describe('a run', () => {
     const claude = (extra: Record<string, unknown>) =>
       run({ cli: 'claude', prompt: 'show choices and show settings', model: 'opus', effort: 'medium', ...extra });
     const alone = await claude({ ultracode: true });
-    expect(alone).toContain('settings x1: {"ultracode":true}');
-    expect(alone.some((l: string) => /^--model opus \| --effort medium \| .*frescokit-ultracode\.json/.test(l))).toBe(
-      true,
-    );
+    /** Its one settings file, without what keeps its file tools in the copy (D202, sessions.test.ts). */
+    const settings = (lines: string[]) => {
+      const [, count, json] = /^settings x(\d): (.*)$/.exec(lines.find((l) => l.startsWith('settings x'))!)!;
+      expect(count).toBe('1');
+      const { permissions, ...rest } = JSON.parse(json!);
+      expect(permissions.blockWritesOutsideWorkingDirectories).toBe(true);
+      return rest;
+    };
+    expect(settings(alone)).toEqual({ ultracode: true });
+    expect(
+      alone.some((l: string) => /^--model opus \| --effort medium \| .*frescokit-ultracode-\w+\.json/.test(l)),
+    ).toBe(true);
     // one --settings carries both
-    expect(await claude({ ultracode: true, speed: 'fast' })).toContain(
-      'settings x1: {"fastMode":true,"ultracode":true}',
-    );
+    expect(settings(await claude({ ultracode: true, speed: 'fast' }))).toEqual({ fastMode: true, ultracode: true });
     // only a real boolean turns it on (the others are in harness.test.ts)
-    expect(await claude({ ultracode: 'true' })).toContain('settings x0: none');
+    expect(settings(await claude({ ultracode: 'true' }))).toEqual({});
     // ultracode orchestrates through the Workflow tool: defined and allowed only when it is on
     const tools = async (extra: Record<string, unknown>) =>
       (await run({ cli: 'claude', prompt: 'show tools', ...extra })).find((l: string) => l.startsWith('tools: '))!;

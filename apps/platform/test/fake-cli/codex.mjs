@@ -76,6 +76,12 @@ if (args[0] === '--version') {
         }
     }
     say({ type: 'thread.started', thread_id: session.id });
+    // a picture, where the real one keeps those of this thread (D202)
+    if (/The request:\n(.*\n)*draw a camel|^draw a camel/.test(prompt) && process.env.CODEX_HOME) {
+      const pictures = path.join(process.env.CODEX_HOME, 'generated_images', session.id);
+      fs.mkdirSync(pictures, { recursive: true });
+      fs.writeFileSync(path.join(pictures, 'camel.png'), 'a camel');
+    }
     if (sandbox === 'read-only') {
       say({ type: 'item.completed', item: { type: 'agent_message', text: 'read only: nothing written' } });
       return finish();

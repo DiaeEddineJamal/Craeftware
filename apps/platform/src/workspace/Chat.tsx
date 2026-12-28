@@ -35,6 +35,7 @@ import {
 import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
 import { toast } from '@frescokit/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
+import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { SinopisSkeleton } from '@/Skeletons';
@@ -270,6 +271,20 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
   const refresh = () => void qc.invalidateQueries({ queryKey: ['conversations', CHATS] });
   const failed = (e: unknown) => toast.error(t(errorKey(e)));
   const leave = () => on && navigate('/chat');
+  const [dialog, ask] = useConfirm();
+  const remove = async () => {
+    // with its messages and what was made in it (D202)
+    const words = { title: t('ai_conv_delete_title', { title }), lead: t('chat_delete_lead') };
+    if (!(await ask({ ...words, yes: t('ai_conv_delete_short') }))) return;
+    void api(at, { method: 'DELETE' })
+      .then(() => {
+        updateDraft(draftKey(CHATS, c.id), () => ({ text: '', items: [] }));
+        void qc.invalidateQueries({ queryKey: ['chat-artifacts'] });
+        refresh();
+        leave();
+      })
+      .catch(failed);
+  };
   return (
     <li
       className={cn(
@@ -277,6 +292,7 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
         on && 'bg-accent',
       )}
     >
+      {dialog}
       <Link
         to={convPath(CHATS, c.id)}
         aria-current={on ? 'page' : undefined}
@@ -328,18 +344,7 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
               {t(c.archived ? 'archive_back' : 'archive_do')}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            onSelect={() =>
-              void api(at, { method: 'DELETE' })
-                .then(() => {
-                  updateDraft(draftKey(CHATS, c.id), () => ({ text: '', items: [] }));
-                  void qc.invalidateQueries({ queryKey: ['chat-artifacts'] });
-                  refresh();
-                  leave();
-                })
-                .catch(failed)
-            }
-          >
+          <DropdownMenuItem onSelect={() => void remove()}>
             <Trash />
             {t('ai_conv_delete_short')}
           </DropdownMenuItem>

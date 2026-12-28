@@ -187,6 +187,24 @@ it('looks in the other chats, never in a private one', async () => {
   expect(fs.existsSync(path.join(s.home.dir, 'chats', hidden.id))).toBe(false);
 }, 60_000);
 
+it('gives a long chat by pages, from its beginning (D202)', async () => {
+  const long = await newChat();
+  await long.ask('hello');
+  await long.ask('reply <<The boat is called Zineb.>>');
+  for (const n of [1, 2, 3]) await long.ask(`hello ${`Line ${n}. `.repeat(900)}`);
+  const asks = await newChat();
+  const read = async (more: object) =>
+    (await s.api('/chats/past', { action: 'read_past_chat', chat: long.id, from: asks.id, ...more })).body
+      .text as string;
+  const last = await read({});
+  const [, page, pages] = /page (\d+) of (\d+)/.exec(last)!;
+  expect(page).toBe(pages);
+  expect(last).toContain('Line 3.');
+  expect(last).not.toContain('Zineb');
+  expect(await read({ page: 1 })).toContain('The boat is called Zineb.');
+  expect(await read({ words: 'called zineb' })).toContain('The boat is called Zineb.');
+}, 60_000);
+
 it('files artifacts in folders, and deletes one for good', async () => {
   const c = await newChat();
   await c.ask('write a.md: # A\nwrite b.md: # B');

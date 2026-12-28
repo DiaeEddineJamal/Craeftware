@@ -104,6 +104,7 @@ import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
 import { toast } from '@frescokit/ui/toast';
 import { cn } from '@frescokit/ui/lib/utils';
 import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
+import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
@@ -137,6 +138,8 @@ type Conversation = {
   audit?: Audit;
   auditing?: boolean;
   review: { run: string; changes: Change[] } | null;
+  /** Git could not list what its copy holds, which is kept (D202). */
+  unread?: boolean;
   undo?: Undo | null;
   pull?: Pull | null;
   /** The request its AI's usage limit stopped (D154). */
@@ -1171,13 +1174,19 @@ export function Session({
     // by its conversation: a request that waits for its turn has no run yet
     if (cid) void api(`/api/projects/${projectId}/conversations/${cid}/stop`, { body: {} });
   };
-  const discard = () =>
+  const [discardDialog, askDiscard] = useConfirm();
+  const discard = async () => {
+    // beside Apply, and with no way back (D202); an answer that changed nothing has nothing to lose
+    const n = c?.review?.changes.length ?? 0;
+    const ask = { title: t('ai_discard_title', { n }), lead: t('ai_discard_lead'), yes: t('ai_discard') };
+    if (n && !(await askDiscard(ask))) return;
     void api(`/api/projects/${projectId}/conversations/${cid}/discard`, { body: {} })
       .then(() => {
         setReviewing(false);
         refresh();
       })
       .catch((e) => toast.error(t(errorKey(e))));
+  };
 
   const version = useTryVersion(projectId, cid, onBrowser);
   const review = c?.review ?? null;
@@ -1295,6 +1304,7 @@ export function Session({
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {conflictDialog}
         {secretDialog}
+        {discardDialog}
         {version.dialog}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b px-6 py-3">
           <Button variant="ghost" size="sm" className="-ms-2" onClick={() => setReviewing(false)}>
@@ -1582,6 +1592,14 @@ export function Session({
               void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
             }}
           />
+        ) : null}
+        {c?.unread && !live ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-pretty">{t('error_ai_changes_unread')}</p>
+            <Button size="sm" variant="outline" onClick={refresh}>
+              {t('retry')}
+            </Button>
+          </div>
         ) : null}
         {review && !live && review.changes.length ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">

@@ -256,3 +256,19 @@ it('reads a table as it is written', () => {
     ['1', '2'],
   ]);
 });
+
+it('asks before it deletes a chat (D202)', async () => {
+  open('/chat');
+  fireEvent.click(await screen.findByRole('button', { name: /Plans/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+  const ask = await screen.findByRole('alertdialog');
+  expect(ask.textContent).toContain('Delete “Plans”?');
+  const gone = () => calls.filter((c) => c.method === 'DELETE' && c.url === `${at}/${C}`).length;
+  fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(gone()).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: /Plans/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(gone()).toBe(1));
+});
