@@ -2087,7 +2087,7 @@ For 0.13.0. The first group of `docs/AUDIT-harness-2026-12-27.md` (1 to 8, and 1
 - **Claude's file tools stay in its copy.** They were allowed by name, so everywhere: Claude Code 2.1.353 wrote in a folder beside its own without a question. Now `blockWritesOutsideWorkingDirectories` refuses it (Claude Code 2.1.314 and later) and no file tool is allowed by name, which makes an older one ask. Reading outside asks the person, but for the files of their skills, each where it really is (an installed skill is often a link). Full access keeps both. **Commands are apart:** they still run where they like.
 - **Read only is read only:** a command that may write asks first, instead of running because commands are on. A list of allowed commands still applies.
 - **A key for each run.** The AIs' own tools held the platform's token, which opens everything. They now have a key for one run, good for the one address they call and for their own conversation, gone when the run ends.
-- **The permission menu says what happens.** "Edit files" said it asked before risky commands; it does not. Connectors say they are for the whole project. **Left open:** whether "Edit files" should ask for commands it does not know (D136).
+- **The permission menu says what happens.** "Edit files" said it asked before risky commands; it does not. Connectors say they are for the whole project. Whether "Edit files" should ask for commands it does not know was left open then: it does since D204.
 - **Compact keeps the whole conversation.** It summed up the last 12,000 characters and dropped both AIs' sessions. Claude now compacts its own session and goes on in it; its summary serves Codex when it saw every turn. Otherwise all that was said is summed up, part by part. A past chat is read by pages, from its beginning if asked.
 - **A file that cannot be read is not an empty one.** Reading is tried again for two seconds, then fails, and nothing is saved over it. A damaged file is set aside; the project list and the runs' records go back to their last good copy. A save is on the disk before it takes the old one's place.
 - **"Git cannot say" is not "nothing changed".** The copy stays, and the conversation says so. New files git could not take in, for a lock a stopped command left, are listed all the same. Clean up removes nothing while a conversation cannot be read.
@@ -2116,3 +2116,18 @@ For 0.13.0. The person asked for the layout of Claude's desktop app, from two pi
 - **Known limits:** Windows 11's layout menu on the maximize button does not show, as the button is ours. A page opened in its own window keeps the system's bar. With the same project open in two windows, the last one to change its tabs is what is kept: a terminal opened in the other may have to be stopped by closing the app.
 - **Alternatives:** Tauri's title bar overlay (macOS only); a library of dock layouts (a second look beside ours, for one row of tabs).
 - **Decided by:** the layout by the person asking (2026-12-28); the rest by Claude, open to review.
+
+## D204. "Edit files" asks before a command it does not know
+
+For 0.13.0. Changes D136, where an empty list of allowed commands meant any command. The person asking said yes on 2026-12-28.
+
+- **In Edit files, Claude asks** before any command the project does not allow, in the conversation, with the command in full. Allowed: the project's list, and its own check and setup commands. What only reads, and simple file commands inside the copy (`rm old.txt`), Claude Code lets through by itself: they are edits of the copy, seen in the review.
+- **"Always allow in this project"** is on the card when the command is one worth allowing for good: it keeps its start (`npm install`, `npm run lint`, `npx vitest`) in the project's list, in Sinopis's settings, where it can be removed. It counts at once, in the answer under way too.
+- **What is kept is what was asked,** not all its tool can do: `npx wrangler dev` does not allow `npx wrangler deploy`. A tool that only checks is kept by its name.
+- **Only once or no** for the rest: what deletes, downloads, publishes or deploys, an inline script (`node -e`), a redirection, a substitution, a file outside the project.
+- **A yes given by FrescoKit itself** (`server/allowed.ts`, for what was allowed since the run began) needs a plain chain of allowed commands. What is not understood for certain is asked.
+- **Auto-fix** works with nobody there: what would be asked is refused at once, and the AI says what it could not run. The project's check command is the way to let it test. Once the person writes to it, it asks them again.
+- **Read only and a plan** use the project's list alone, not its check and setup commands, which write (D202).
+- **Unchanged:** Codex cannot ask (`codex exec`), and runs its commands in its sandbox. Auto: Claude Code checks each command itself. Full access: nothing is asked. A project that had a list keeps it.
+- **Alternatives:** Auto by default (its check costs a model call for each command, and it asks nothing); a list of our own of safe commands for every project (what `npm test` runs is the project's to say).
+- **Decided by:** the person asking (2026-12-28); what is worth allowing for good by Claude, open to review.

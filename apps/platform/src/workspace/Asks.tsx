@@ -3,6 +3,7 @@
  * ask_person in beUI's Approval Card (its options, or their own words), and a permission request
  * from Claude Code in beUI's Tool Approval. The answer goes back to the waiting AI; the run goes on.
  */
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApprovalCard, type ApprovalCardAnswers } from '@frescokit/ui/agents/approval-card';
 import { ToolApproval, type ToolApprovalStatus } from '@frescokit/ui/agents/tool-approval';
@@ -26,15 +27,17 @@ export type Ask = {
 function useAnswer(projectId: string, id: string, onDone: () => void) {
   const { t } = useI18n();
   return async (body: object) => {
+    let said: object = {};
     try {
-      await api(`/api/projects/${projectId}/browser/results/${id}`, { body });
+      said = await api<object>(`/api/projects/${projectId}/browser/results/${id}`, { body });
     } catch (e) {
       const over = e instanceof PlatformError && e.code === 'browser_command_unknown';
       toast.error(t(over ? 'ask_over' : errorKey(e)));
       if (!over) return false;
+      said = { kept: [] };
     }
     onDone();
-    return true;
+    return said;
   };
 }
 
@@ -73,11 +76,18 @@ function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; o
   const answer = useAnswer(projectId, ask.id, onDone);
   const [status, setStatus] = useState<ToolApprovalStatus>('pending');
   const input = (ask.args.input ?? {}) as Record<string, unknown>;
-  const decide = (allow: boolean) => {
+  // the starts of commands a yes for good keeps for the project (D204); none when it is to be looked at each time
+  const always = Array.isArray(ask.args.always) ? ask.args.always.map(String) : [];
+  const qc = useQueryClient();
+  const decide = (allow: boolean, forGood = false) => {
     setStatus(allow ? 'approved' : 'denied');
-    void answer(allow ? { ok: true, data: { allow: true } } : { ok: false, error: 'The person denied it.' }).then(
-      (sent) => sent || setStatus('pending'),
-    );
+    const yes = { ok: true, data: { allow: true, ...(forGood ? { always: true } : {}) } };
+    void answer(allow ? yes : { ok: false, error: 'The person denied it.' }).then((sent) => {
+      if (!sent) return setStatus('pending');
+      if (!forGood) return;
+      if ((sent as { kept?: string[] }).kept) void qc.invalidateQueries({ queryKey: ['forge-settings'] });
+      else toast.error(t('ask_always_full'));
+    });
   };
   return (
     <ToolApproval
@@ -93,6 +103,7 @@ function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; o
         ...{ viewDetails: t('ask_details'), deny: t('ask_deny'), pending: t('ask_pending') },
         ...{ approved: t('ask_allowed'), denied: t('ask_denied') },
         allowOnce: t(ask.args.run === true ? 'ask_allow' : 'ask_allow_once'),
+        alwaysAllow: t('ask_always', { commands: always.join(', ') }),
       }}
       parameters={Object.entries(input)
         .slice(0, 6)
@@ -104,6 +115,7 @@ function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; o
       status={status}
       defaultOpen
       onApprove={() => decide(true)}
+      onAlwaysAllow={always.length ? () => decide(true, true) : undefined}
       onDeny={() => decide(false)}
     />
   );

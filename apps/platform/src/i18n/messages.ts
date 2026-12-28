@@ -1622,9 +1622,9 @@ export const messages = {
   },
   ai_perm_edit: { fr: 'Modifier les fichiers', en: 'Edit files', ar: 'تعديل الملفات' },
   ai_perm_edit_desc: {
-    fr: 'Modifie la copie du projet. Si les réglages autorisent les commandes, il les lance sans demander.',
-    en: 'Edits the copy of the project. When the settings allow commands, it runs them without asking.',
-    ar: 'يعدّل نسخة المشروع. وإذا سمحت الإعدادات بالأوامر، يشغّلها دون استئذان.',
+    fr: 'Modifie la copie du projet. Si les réglages autorisent les commandes, Claude demande avant celles que le projet ne connaît pas ; Codex lance les siennes sans demander, dans un espace protégé.',
+    en: 'Edits the copy of the project. When the settings allow commands, Claude asks before one the project doesn’t know; Codex runs its own without asking, in a sandbox.',
+    ar: 'يعدّل نسخة المشروع. إذا سمحت الإعدادات بالأوامر، يستأذن Claude قبل ما لا يعرفه المشروع منها؛ أما Codex فيشغّل أوامره دون استئذان في بيئة معزولة.',
   },
   ai_perm_auto: { fr: 'Automatique', en: 'Auto', ar: 'تلقائي' },
   ai_perm_auto_desc: {
@@ -1804,6 +1804,16 @@ export const messages = {
   },
   ask_allow: { fr: 'Autoriser', en: 'Allow', ar: 'السماح' },
   ask_allow_once: { fr: 'Autoriser une fois', en: 'Allow once', ar: 'السماح مرة واحدة' },
+  ask_always: {
+    fr: 'Toujours autoriser dans ce projet : {commands}',
+    en: 'Always allow in this project: {commands}',
+    ar: 'السماح دائمًا في هذا المشروع: {commands}',
+  },
+  ask_always_full: {
+    fr: 'Autorisée cette fois. La liste du projet n’a pas pu la garder : elle est peut-être pleine (réglages de Sinopis).',
+    en: 'Allowed this time. The project’s list could not keep it: it may be full (Sinopis settings).',
+    ar: 'سُمح به هذه المرة. تعذّر حفظه في قائمة المشروع: قد تكون ممتلئة (إعدادات سينوبيس).',
+  },
   ask_deny: { fr: 'Refuser', en: 'Deny', ar: 'رفض' },
   ask_details: { fr: 'Voir les détails', en: 'View details', ar: 'عرض التفاصيل' },
   ask_pending: { fr: 'Votre accord est requis', en: 'Approval required', ar: 'موافقتك مطلوبة' },
@@ -5245,9 +5255,9 @@ export const messages = {
     ar: 'الأوامر التي يمكن لـ Claude Code تشغيلها',
   },
   forge_allowed_lead: {
-    fr: 'Pour Claude Code seulement, quand les commandes sont permises : chaque entrée est un début de commande (npm test, git status). Les autres lui sont refusées, ou vous sont demandées. Vide : toute commande. Codex ne se limite pas ainsi : ses commandes sont permises ou non. En accès complet, Claude Code lance toute commande.',
-    en: 'For Claude Code only, when commands are allowed: each entry is the start of a command (npm test, git status). Others are refused, or asked of you. Empty: any command. Codex cannot be limited this way: its commands are on or off. With full access, Claude Code runs any command.',
-    ar: 'لـ Claude Code فقط، عند السماح بالأوامر: كل إدخال هو بداية أمر (npm test، git status). تُرفض الأوامر الأخرى أو تُطلب موافقتك عليها. فارغ: أي أمر. لا يمكن تقييد Codex بهذه الطريقة: أوامره مسموحة أو لا. مع الوصول الكامل، يشغّل Claude Code أي أمر.',
+    fr: 'Quand les commandes sont permises, Claude Code lance celles-ci sans demander : chaque entrée est un début de commande (npm test, git status). Pour toute autre, il vous demande, et vous pouvez l’ajouter ici d’un clic. Les commandes de vérification et de préparation du projet sont permises d’office. Codex ne se limite pas ainsi : ses commandes sont permises ou non. En Automatique et en accès complet, Claude Code ne vous demande rien.',
+    en: 'When commands are allowed, Claude Code runs these without asking: each entry is the start of a command (npm test, git status). For any other it asks you, and you can add it here with one click. The project’s own check and setup commands are always allowed. Codex cannot be limited this way: its commands are on or off. In Auto and with full access, Claude Code asks you nothing.',
+    ar: 'عند السماح بالأوامر، يشغّل Claude Code هذه الأوامر دون استئذان: كل إدخال هو بداية أمر (npm test، git status). ويستأذنك في أي أمر آخر، ويمكنك إضافته هنا بنقرة. أوامر التحقق والإعداد الخاصة بالمشروع مسموحة دائمًا. لا يمكن تقييد Codex بهذه الطريقة: أوامره مسموحة أو لا. في الوضع التلقائي ومع الوصول الكامل، لا يستأذنك Claude Code في شيء.',
   },
   forge_allowed_add_label: { fr: 'Commande permise', en: 'Allowed command', ar: 'أمر مسموح' },
   forge_allowed_remove: { fr: 'Retirer {command}', en: 'Remove {command}', ar: 'إزالة {command}' },
@@ -5387,8 +5397,8 @@ export const messages = {
   },
   error_forge_env_many: { fr: '50 variables au plus.', en: '50 variables at most.', ar: '50 متغيرًا على الأكثر.' },
   error_forge_allowed: {
-    fr: 'Des mots séparés par des espaces : lettres, chiffres et . _ - / = @ +, 200 caractères au plus ; 30 commandes au plus.',
-    en: 'Words separated by spaces: letters, digits and . _ - / = @ +, 200 characters at most; 30 commands at most.',
+    fr: 'Des mots séparés par des espaces : lettres, chiffres et . _ - / = @ + (un deux-points à l’intérieur d’un mot), 200 caractères au plus ; 30 commandes au plus.',
+    en: 'Words separated by spaces: letters, digits and . _ - / = @ + (a colon inside a word), 200 characters at most; 30 commands at most.',
     ar: 'كلمات تفصلها مسافات: أحرف وأرقام و. _ - / = @ +، بحد أقصى 200 حرف؛ و30 أمرًا على الأكثر.',
   },
   // the Brand tab (D167)

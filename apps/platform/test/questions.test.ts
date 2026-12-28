@@ -188,6 +188,37 @@ describe('an AI’s questions (D139)', () => {
     p.close();
   });
 
+  it('are kept for the project when the answer is always, and not asked again (D204)', async () => {
+    const allowed = async () =>
+      (await api(`/forge/settings?project=${pid}`)).body.effective.allowedCommands as string[];
+    const p = page();
+    const { cid } = await ask('get permission');
+    const [asked] = await until(
+      async () => p.asked(),
+      (x) => x.length > 0,
+      'asked',
+    );
+    expect(asked.args).toEqual({ tool_name: 'Bash', input: { command: 'npm test' }, always: ['npm test'] });
+    const answer = await api(`/projects/${pid}/browser/results/${asked.id}`, {
+      ok: true,
+      data: { allow: true, always: true },
+    });
+    expect(answer.body).toEqual({ ok: true, kept: ['npm test'] });
+    await said(cid);
+    expect(await allowed()).toEqual(['npm test']);
+    // the same command again waits for no one
+    const again = await ask('get permission');
+    await said(again.cid);
+    expect(p.asked()).toHaveLength(1);
+    p.close();
+    await fetch(`${base}/api/forge/settings`, {
+      method: 'PUT',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ scope: pid, values: { allowedCommands: null } }),
+    });
+    expect(await allowed()).toEqual([]);
+  });
+
   it('go when their run is stopped, and a late answer is refused', async () => {
     const p = page();
     const { cid } = await ask('ask me anything');

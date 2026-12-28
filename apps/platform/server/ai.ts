@@ -207,6 +207,10 @@ function codexImagesSince(since: number, env: NodeJS.ProcessEnv, threads: Iterab
   return found;
 }
 
+/** Claude's commands are asked of the person unless allowed (D204): said, so that it asks for little and simply. */
+const ASKED_RULE =
+  "- A command the person has not allowed yet is shown to them first, and waits for their answer. Prefer the project's own scripts, run one plain command at a time (no redirection, no substitution), and do not ask for what you can do with your file tools. If one is refused, go on without it and say so.\n";
+
 /** Both AIs work in a copy whose git belongs to the project (D184): the pull is Sinopis's to do, in one call. */
 const PULL_RULE =
   'To pull or get the latest version, call project_pull at once: it knows the branch and says what came, so there is nothing to check or ask before or after. Git in this folder only reads (no pull, fetch, commit or push; the person commits and opens pull requests from Sinopis).\n\n';
@@ -1736,7 +1740,7 @@ export function createAi(
     images: string[] = [],
     skill = false,
     account: Account = { use: [], others: [] },
-    /** The commands Claude Code may run by itself (D136): none listed is any command. */
+    /** The commands Claude Code may run by itself (D136); any other is asked (D204). */
     allowedCommands: string[] = [],
     /** Kept to be resumed (D141), and the one to resume. */
     session: { resume?: string } | null = null,
@@ -1799,15 +1803,10 @@ export function createAi(
             // never Read, Edit, Write, Glob or Grep: allowed by name, they would be allowed everywhere (D202).
             // In its copy they need no word; outside it, reading asks the person and writing is refused
             ...['TodoWrite', 'Task', ...(web ? ['WebSearch', 'WebFetch'] : [])],
-            // only the commands listed, when the project has a list (D136); others are asked or refused
-            ...(commands
-              ? allowedCommands.length
-                ? allowedCommands.map((c) => `Bash(${c}:*)`)
-                : // when it only reads, a command that may write asks first (D202)
-                  choice.permission === 'read'
-                  ? []
-                  : ['Bash']
-              : []),
+            // the commands the project allows (D136); any other is asked of the person (D204), but in Auto, where Claude
+            // Code checks each one itself, and with full access, where nothing is asked
+            ...(commands ? allowedCommands.map((c) => `Bash(${c}:*)`) : []),
+            ...(commands && (choice.permission === 'auto' || choice.permission === 'full') ? ['Bash'] : []),
             ...(choice.ultracode ? ['Workflow'] : []),
             ...(mcp.claude?.allowed ?? []),
             ...account.use.map(prefix),
@@ -2499,6 +2498,7 @@ export function createAi(
           (opts.chat?.rules ?? rulesFor(commands, template)) +
           (opts.browser ? (template ? BROWSER_RULE : BROWSER_RULE_SCRATCH + (opts.dev ? devRule(opts.dev) : '')) : '') +
           (opts.checks ? checksRule(opts.checks, commands) : '') +
+          (cli === 'claude' && commands && !opts.chat && (opts.permission ?? 'edit') === 'edit' ? ASKED_RULE : '') +
           (cli === 'codex' && commands && opts.browser && opts.permission !== 'full' && opts.permission !== 'read'
             ? SANDBOX_RULE(opts.permission === 'auto')
             : '') +

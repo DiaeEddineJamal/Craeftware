@@ -101,6 +101,8 @@ export type Limited = {
   /** The request as the page sent it; `alone`: for this AI only, whatever it mentions. */
   body: Record<string, any>;
   alone: boolean;
+  /** It started by itself (D191), with nobody to ask when it goes on by itself too (D204). */
+  unattended?: boolean;
 };
 
 /**

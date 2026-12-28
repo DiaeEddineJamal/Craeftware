@@ -137,6 +137,13 @@ export function createBridge(waits: { person: number; browser: number } = { pers
       });
     },
 
+    /** The questions and permissions of a project that wait for the person. */
+    waiting: (projectId: string): BrowserCommand[] => asks(projectId).map((w) => w.command),
+    /** A command that waits, as it was asked. */
+    asked(projectId: string, id: string): BrowserCommand | null {
+      const w = waiting.get(id);
+      return w?.projectId === projectId ? w.command : null;
+    },
     /** The page's answer to a command of its project. */
     answer(projectId: string, id: string, result: Result) {
       const w = waiting.get(id);

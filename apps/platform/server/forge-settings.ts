@@ -75,7 +75,7 @@ export type ProjectCommands = {
   checkCommand?: string;
   /**
    * The commands Claude Code may run by itself when commands are allowed (D136): each a prefix, given as
-   * `Bash(<prefix>:*)`; empty is any command. Codex cannot be limited this way: its commands are on or off.
+   * `Bash(<prefix>:*)`; any other is asked (D204). Codex cannot be limited this way: its commands are on or off.
    */
   allowedCommands?: string[];
 };
@@ -134,9 +134,11 @@ export const COMMAND_DEFAULTS: Required<ProjectCommands> = {
 export const MAX_ALLOWED = 30;
 /**
  * An allowed command (D136): words of letters, digits and . _ - / = @ +, separated by single spaces.
- * Nothing a shell or Claude Code's own syntax would read (quotes, %, parentheses, commas, colons, *).
+ * A colon only inside a word (`test:unit`). Nothing a shell or Claude Code's own syntax would read (quotes, %,
+ * parentheses, commas, *).
  */
-const ALLOWED_COMMAND = /^[A-Za-z0-9._\-/=@+]+( [A-Za-z0-9._\-/=@+]+)*$/;
+export const ALLOWED_COMMAND =
+  /^[A-Za-z0-9._\-/=@+]+(:[A-Za-z0-9._\-/=@+]+)*( [A-Za-z0-9._\-/=@+]+(:[A-Za-z0-9._\-/=@+]+)*)*$/;
 /** Patterns in a project's list at most, and characters in one. */
 export const MAX_EXCLUDES = 50;
 export const MAX_PATTERN = 200;

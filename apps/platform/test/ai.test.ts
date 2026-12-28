@@ -1645,7 +1645,18 @@ describe('the AI’s environment, its allowed commands and Forge’s storage (D1
     expect(off).not.toContain('Bash');
     await put(gitId, { allowedCommands: null, commands: null });
     const any = (await turn(gitId, 'claude', 'show tools')).lines.find((l) => l.startsWith('tools: '))!;
-    expect(any.split(' | allowed: ')[1]!.split(',')).toContain('Bash');
+    // none listed: each is asked of the person (D204), but the project's own check
+    const allowedOf = (l: string) =>
+      l
+        .split(' | allowed: ')[1]!
+        .split(',')
+        .filter((x) => x.startsWith('Bash'));
+    expect(any.split(' | allowed: ')[0]).toContain('Bash');
+    expect(allowedOf(any)).toEqual([]);
+    await put(gitId, { checkCommand: 'npm run check' });
+    const own = (await turn(gitId, 'claude', 'show tools')).lines.find((l) => l.startsWith('tools: '))!;
+    expect(allowedOf(own)).toEqual(['Bash(npm run check:*)']);
+    await put(gitId, { checkCommand: null });
   }, 60_000);
 
   it('lists what Forge keeps and cleans up only what no conversation references', async () => {

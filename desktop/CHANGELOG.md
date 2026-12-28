@@ -23,6 +23,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Everything beside a conversation opens as a tab:** the browser, files, a terminal, a side chat, background tasks, the AI's changes and the activity. Open several browsers and terminals, and find them again after a reload.
 - **The sidebar disappears completely** when you close it. Touch the left edge of the window to see it over the page.
 - **The AI's changes are reviewed beside the conversation,** which stays in view.
+- **In "Edit files", Claude asks before a command it does not know.** Allow it once, or always in this project. The project's own check and setup commands need no question, and the list is in Sinopis settings.
 
 ### Fixed
 

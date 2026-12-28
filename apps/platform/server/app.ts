@@ -138,6 +138,7 @@ import { ChatError, CHATS, createChats } from './chats.js';
 import { createTerminals, TerminalError } from './terminals.js';
 import { createPreviews } from './previews.js';
 import { createVersions } from './versions.js';
+import { allowedIn, isAllowed, isOwn, startsToAllow } from './allowed.js';
 import { BridgeError, createBridge, forPerson } from './bridge.js';
 import { hasWinget, installCommand, pickFolderHere, refreshPath, systemTools } from './system.js';
 import { joinProject, unwrapped, unzip, ZipError, zipProject } from './export.js';
@@ -156,6 +157,9 @@ const MAX_CONTEXT_SUMMARY = 24_000;
 const MAX_WHOLE = 240_000;
 /** What a side question is told of the conversation, when its AI cannot go on from the session (D203). */
 const MAX_SIDE = 60_000;
+/** For an AI that would ask when its request started by itself (D204), in English as all it is told. */
+const NOBODY =
+  'Nobody is there to answer: this request started by itself. Go on without it, with the commands allowed already, and say what you could not run or did not know.';
 /** A page of another chat, as an AI reads it (D202). */
 const PAST_PAGE = 12_000;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -322,6 +326,8 @@ export function createPlatform({
     /** What the person lets it do (D116, D115), for what it asks Sinopis to do (D184). */
     permission: string;
     commands: boolean;
+    /** Started by itself, with nobody there to answer (D191): what would be asked is refused. */
+    unattended: boolean;
   };
   const running = new Map<string, Running>();
   const conversations = createConversations(home.dir);
@@ -1538,6 +1544,7 @@ export function createPlatform({
             "Nothing says how this project starts (no dev or start script in its package.json). Ask the person to set its dev command in Sinopis's settings.",
         };
       if (!devCommand && live.permission !== 'full') {
+        if (live.unattended) return { ok: false, error: NOBODY };
         const input = { command: [guess?.install, command].filter(Boolean).join('; ') };
         const said = await bridge.run(pid, 'approve', { tool_name: 'Bash', input, run: true }, agent, cid, gone);
         if (!said.ok || (said.data as { allow?: boolean })?.allow !== true)
@@ -1606,6 +1613,23 @@ export function createPlatform({
     return { ok: true, data: `${pulled.said}\n${yours}` };
   };
   /** The AI's commands for the Atelier's browser (D116): sent by atelier-browser, followed and answered by the panel. */
+  /**
+   * What Claude Code asks to do (D204), as the page shows it: `always`, the starts of commands a "yes, always" would
+   * keep for the project. A word instead when no one needs to be asked: "yes" for what the project allows by now, or
+   * why not when nobody is there.
+   */
+  const asking = (pid: string, cid: string | null, args: unknown): Record<string, unknown> | string => {
+    const { tool_name, input } = (args ?? {}) as { tool_name?: unknown; input?: { command?: unknown } };
+    const command = tool_name === 'Bash' && typeof input?.command === 'string' ? input.command : null;
+    // allowed since this run started: Claude Code only knows the list it was given then
+    const live = running.get(`${pid}:${cid}`);
+    const settings = effectiveFor(home.read(), entry(pid));
+    const allowed = allowedIn(settings, live?.permission);
+    if (command && (isAllowed(command, allowed) || (live?.permission !== 'read' && isOwn(command, settings))))
+      return 'yes';
+    if (live?.unattended) return NOBODY;
+    return { tool_name, input, ...(command ? { always: startsToAllow(command, allowed) } : {}) };
+  };
   api.post('/projects/:id/browser/command', async (req, res) => {
     const pid = req.params.id!;
     projectRoot(pid);
@@ -1615,6 +1639,15 @@ export function createPlatform({
     const gone = new AbortController();
     res.on('close', () => gone.abort());
     const agent = String(req.body?.agent ?? '');
+    // a permission is what the CLI asks and nothing more: how it is shown, and what a yes keeps, is decided here
+    const args =
+      action === 'approve'
+        ? asking(pid, cid, req.body?.args)
+        : action === 'ask' && running.get(`${pid}:${cid}`)?.unattended
+          ? NOBODY
+          : req.body?.args;
+    if (typeof args === 'string')
+      return void res.json({ ok: args === 'yes', ...(args === 'yes' ? { data: { allow: true } } : { error: args }) });
     const own =
       action === 'project_run'
         ? runForAi(pid, cid, agent, gone.signal)
@@ -1623,7 +1656,7 @@ export function createPlatform({
           : null;
     const answer = own
       ? own.catch((e): Told => ({ ok: false, error: String(e?.message ?? e) }))
-      : bridge.run(pid, action, req.body?.args, agent, cid, gone.signal);
+      : bridge.run(pid, action, args, agent, cid, gone.signal);
     if (!own && !forPerson(action)) return void res.json(await answer);
     // a person takes minutes, and the caller's fetch gives up after five without a word (D139): a space
     // now and then keeps it waiting, and JSON allows it before the answer
@@ -1645,9 +1678,37 @@ export function createPlatform({
     bridge.shows(req.params.id!, String(req.body?.view ?? ''), String(req.body?.conversation ?? ''));
     res.json({ ok: true });
   });
-  api.post('/projects/:id/browser/results/:cmd', (req, res) => {
-    bridge.answer(req.params.id!, req.params.cmd!, req.body ?? {});
-    res.json({ ok: true });
+  api.post('/projects/:id/browser/results/:cmd', async (req, res) => {
+    const pid = req.params.id!;
+    const asked = bridge.asked(pid, req.params.cmd!);
+    // a yes for good (D204): what was offered with the question, kept in the project's list first
+    const starts = asked?.action === 'approve' && Array.isArray(asked.args.always) ? asked.args.always.map(String) : [];
+    let kept: string[] | undefined;
+    if (req.body?.ok === true && req.body.data?.always === true && starts.length) {
+      const e = entry(pid);
+      const all = [...new Set([...effectiveFor(home.read(), e).allowedCommands, ...starts])];
+      const values = await checkedValues('project', { allowedCommands: all }, forgeCheck()).catch(() => null);
+      if (values) {
+        home.update((d) => {
+          const p = d.projects.find((x) => x.path === e.path);
+          if (p) p.forge = applyValues(p.forge, values);
+        });
+        kept = starts;
+      }
+    }
+    bridge.answer(pid, req.params.cmd!, req.body ?? {});
+    // the same asked by another helper meanwhile is answered too
+    if (kept)
+      for (const w of bridge.waiting(pid)) {
+        const { input, run } = w.args as { input?: { command?: unknown }; run?: boolean };
+        if (w.action !== 'approve' || run || typeof input?.command !== 'string') continue;
+        const allowed = allowedIn(
+          effectiveFor(home.read(), entry(pid)),
+          running.get(`${pid}:${w.conversation}`)?.permission,
+        );
+        if (isAllowed(input.command, allowed)) bridge.answer(pid, w.id, { ok: true, data: { allow: true } });
+      }
+    res.json({ ok: true, ...(kept ? { kept } : {}) });
   });
   /** The browser's address for a local port (a project's run, a dev server): the proxy's (D115). */
   api.post('/previews', async (req, res) => {
@@ -1847,7 +1908,7 @@ export function createPlatform({
         checks: allowed.checkCommand || undefined,
         // its variables and the commands Claude Code may run (D136)
         vars: vars.values(req.params.id!),
-        allowedCommands: allowed.allowedCommands,
+        allowedCommands: allowedIn(allowed, choice.permission),
       }),
     );
     res.json({ job: job.id });
@@ -1897,7 +1958,7 @@ export function createPlatform({
         const limited = conversations.has(pid, cid) ? conversations.get(pid, cid).limited : undefined;
         if (limited?.at !== at || running.has(`${pid}:${cid}`)) return;
         // refused (signed out, the project moved): the page offers it again, its time passed
-        startTurn(pid, cid, limited.body, seenPort, limited.alone).catch(() => {});
+        startTurn(pid, cid, limited.body, seenPort, limited.alone, limited.unattended).catch(() => {});
       },
       Math.min(Math.max(at - Date.now(), 0), 2 ** 31 - 1),
     );
@@ -2508,7 +2569,7 @@ export function createPlatform({
   /** Conversations on a pull request whose changes are on their way to it (D185). */
   const sending = new Set<string>();
   /** Starts a request; `alone`: the AI named answers, whichever the message mentions (D154). */
-  const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false) => {
+  const startTurn = async (pid: string, cid: string, body: any, port: number, alone = false, unattended = false) => {
     const chat = pid === CHATS;
     // its own folder, with its artifacts (D198); it may do there what its closed tools can, and nothing asks for more
     const root = chat ? chats.rootOf(cid) : projectRoot(pid);
@@ -2695,6 +2756,7 @@ export function createPlatform({
       halt: new AbortController(),
       permission: choice.permission ?? 'edit',
       commands,
+      unattended,
     };
     running.set(`${pid}:${cid}`, live);
     versions.pause(`${pid}:${cid}`);
@@ -2832,7 +2894,7 @@ export function createPlatform({
             dev: !chat && entry(pid).kind === 'scratch' ? devOf(allowed) : null,
             // its variables and the commands Claude Code may run (D136)
             vars: vars.values(pid),
-            allowedCommands: allowed.allowedCommands,
+            allowedCommands: allowedIn(allowed, live.permission),
             // what this turn alone changed, for the thread (D158)
             changed: ({ diff, ...count }) => {
               if (!conversations.has(pid, cid)) return;
@@ -2946,6 +3008,8 @@ export function createPlatform({
                 cli: step.cli,
                 name: limit.name,
                 resetsAt: limit.resetsAt,
+                // it may go on by itself, at night: still nobody to ask (D204)
+                ...(live.unattended ? { unattended: true } : {}),
                 ...(n === 0
                   ? { body, alone }
                   : {
@@ -3066,6 +3130,8 @@ export function createPlatform({
     const { files, attached } = attachmentsOf(pid, req.body);
     if (live.runId) await ai.ready(live.runId);
     if (running.get(`${pid}:${cid}`) !== live) throw new AiError(409, 'ai_not_running');
+    // the person is there now: what it needs is asked of them
+    live.unattended = false;
     const now = live.runId ? ai.steer(live.runId, note + text, files) : false;
     if (!now) {
       // after the ones already waiting, in the order they were sent, and before any hand-over
@@ -3648,7 +3714,7 @@ export function createPlatform({
           // others wrote what it is given, and nobody is there: never without limits; nor without the right to write
           permission: permission === 'auto' ? 'auto' : 'edit',
         };
-        const { job, turn } = await startTurn(pid, cid, body, seenPort, true);
+        const { job, turn } = await startTurn(pid, cid, body, seenPort, true, true);
         await jobs.wait(job);
         const end = conversations.has(pid, cid) ? conversations.get(pid, cid).turns.find((t) => t.id === turn) : null;
         if (end?.outcome === 'pending') return null;
