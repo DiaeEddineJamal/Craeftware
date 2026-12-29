@@ -76,6 +76,8 @@ jobs:
       # the real installer, installed silently and driven through real work (desktop/scripts/smoke.mjs)
       - name: Smoke-test the installed app
         run: node desktop/scripts/smoke.mjs
+      - name: Install over one from before the name Craeftware
+        run: node desktop/scripts/smoke-old.mjs
       - name: Publish the release
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
         shell: bash
