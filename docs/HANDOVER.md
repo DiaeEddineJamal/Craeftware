@@ -23,6 +23,7 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 
 `git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
 
+- **Released as 0.13.0 straight from 0.7.3 (Luzi, 2026-12-29),** before the word of the author of JSL Blackletter, still to be asked. The versions between have no release of their own. The order below is what was planned before.
 - **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0, 0.12.0 and 0.13.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
 - **Pushing needs Luzi's word each time.** Those given so far were for that push only. The Claude app's Auto-fix was on for pull request 1 in the old session; it does not follow to another machine.
 - GitHub's checks on `next-0.10.0` at `0be8048` were still running on 2026-12-26: look at them first. `next-0.11.0` and `next-0.12.0` have no pull request, so no checks run on them.

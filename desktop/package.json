@@ -1,6 +1,6 @@
 {
   "name": "@frescokit/desktop",
-  "version": "0.9.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "description": "Cræftware, the platform as a desktop app: Tauri 2 (Rust) showing the platform's own screens, with its server on a bundled Node.js (DECISIONS.md D111).",
