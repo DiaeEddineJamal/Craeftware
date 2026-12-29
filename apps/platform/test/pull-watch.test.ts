@@ -14,7 +14,7 @@ import { serve } from './serve.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-watch-'));
 const at = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const fake = fileURLToPath(new URL('./fake-cli/gh.mjs', import.meta.url));
-vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
+vi.setConfig({ testTimeout: 300_000, hookTimeout: 60_000 });
 type Served = Awaited<ReturnType<typeof serve>>;
 let p: Served;
 let [root, hub, other, state, pid, base] = ['', '', '', '', '', ''];
@@ -91,7 +91,8 @@ const opened = async () => {
   };
   return { ...c, branch, tip, text, watch, did, turn, words, landing };
 };
-const until = (what: () => Promise<void>) => vi.waitFor(what, { timeout: 100_000, interval: 200 });
+// three rounds of the AI, each committed and sent, take about 90 s on a slow computer with nothing else to do
+const until = (what: () => Promise<void>) => vi.waitFor(what, { timeout: 240_000, interval: 200 });
 
 it('fixes a failing check, sends it, then merges once all passes, and cleans up', async () => {
   const c = await opened();
