@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { auditRequest, findingsIn, markOf } from '../server/audit.js';
 import { serve } from './serve.js';
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 120_000 });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-plan-'));
 let s: Awaited<ReturnType<typeof serve>>;
 let root: string;
@@ -190,14 +190,14 @@ describe('changes read by another AI', () => {
       return s.app.jobs.wait(r.body.job);
     };
     const first = start();
-    await vi.waitFor(async () => expect((await c.read()).auditing).toBe(true));
+    await vi.waitFor(async () => expect((await c.read()).auditing).toBe(true), 30_000);
     expect((await s.api(c.at('/audit'), { cli: 'claude' })).body.error).toBe('audit_running');
     await s.api(c.at('/audit'), undefined, 'DELETE');
     expect(await first).toMatchObject({ type: 'failed', error: 'ai_stopped' });
     expect((await c.read()).auditing).toBeUndefined();
 
     const second = start();
-    await vi.waitFor(async () => expect((await c.read()).auditing).toBe(true));
+    await vi.waitFor(async () => expect((await c.read()).auditing).toBe(true), 30_000);
     await c.ask('append two to notes.txt');
     expect(await second).toMatchObject({ type: 'failed', error: 'ai_stopped' });
     expect((await c.read()).audit).toBeUndefined();

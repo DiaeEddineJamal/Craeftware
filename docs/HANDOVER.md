@@ -1,6 +1,6 @@
 # Cræftware handover (2026-12-29)
 
-**The platform is now Cræftware (D215); FrescoKit stays the name of the code.** The rename is on its own branch, `rename-craeftware`, made from `next-0.13.0`: committed, not pushed, not released.
+**The platform is now Cræftware (D215); FrescoKit stays the name of the code.** The rename is on its own branch, `rename-craeftware`, made from `next-0.13.0`: pushed, with a pull request into `main` that carries everything since 0.9.0; not released.
 
 This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D216) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
@@ -12,14 +12,14 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 
 ### Where the code is
 
-| Branch              | Holds                                                                   | State                                                       |
-| ------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `main`              | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word               |
-| `next-0.10.0`       | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1`    |
-| `next-0.11.0`       | dictation, page skeletons, centred setup, D193                          | pushed                                                      |
-| `next-0.12.0`       | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                      |
-| `rename-craeftware` | the new name, logo and installer step, D215, on top of `next-0.13.0`    | not pushed: only on Luzi's word                             |
-| `next-0.13.0`       | Chat, artifacts, Studio and safety, D198 to D214                        | pushed up to D207 (`f77aac6`), D208 on is group 4; carry on |
+| Branch              | Holds                                                                   | State                                                    |
+| ------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------- |
+| `main`              | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word            |
+| `next-0.10.0`       | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1` |
+| `next-0.11.0`       | dictation, page skeletons, centred setup, D193                          | pushed                                                   |
+| `next-0.12.0`       | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                   |
+| `rename-craeftware` | the new name, logo and installer step, D215, on top of `next-0.13.0`    | pushed; pull request into `main`                         |
+| `next-0.13.0`       | Chat, artifacts, Studio and safety, D198 to D214                        | pushed, all of it inside `rename-craeftware`             |
 
 `git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
 

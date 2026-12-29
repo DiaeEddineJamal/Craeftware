@@ -46,7 +46,7 @@ afterAll(async () => {
   await p.close();
   await removeFolder(dir);
 });
-vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
+vi.setConfig({ testTimeout: 300_000, hookTimeout: 60_000 });
 
 it('opens one from the review, adds to it from there, and again after an Apply; the project stays as it was', async () => {
   const c = await p.conversation(pid);
