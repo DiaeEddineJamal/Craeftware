@@ -3,6 +3,7 @@
  * the project's own check and setup commands. Any other is asked of the person, who may allow it for good. What is
  * decided here is only ever a yes: anything not understood for certain is asked.
  */
+import path from 'node:path';
 import { ALLOWED_COMMAND } from './forge-settings.js';
 
 /** What a shell would read as more than words: a substitution, a redirection, a second line, a command left running. */
@@ -22,18 +23,20 @@ const INSIDE = /^cd +(?!\/|-|~)(?!.*\.\.)[\w.\-/]+$/;
 function partsOf(line: string): string[] | null {
   const plain = line.trim().replace(QUIET, '');
   if (!plain || SHELL.test(plain)) return null;
-  const parts = plain.split(/&&|\|\||;|\|/).map((p) => p.trim().replace(/ +/g, ' '));
+  const parts = plain.split(/&&|\|\||;|\|/).map((p) => p.trim().replace(/[ \t]+/g, ' '));
   return parts.every(Boolean) ? parts : null;
 }
 const harmless = (part: string) => TRIMS.test(part) || INSIDE.test(part);
 /** Options that have git write a file, or read one outside the repository, even where a list says `git diff`. */
 const GIT_FILES = /^git .*(?:^| )--(?:ou|no-i)/;
+/** The same words as git gets them: a shell takes the quotes and the backslashes away first. */
+const asGit = (part: string) => part.replace(/["'\\]/g, '');
 const begins = (part: string, with_: string) => part === with_ || part.startsWith(`${with_} `);
 
 /** Whether every command of a line is allowed already. */
 export function isAllowed(line: string, allowed: string[]): boolean {
   const parts = partsOf(line);
-  if (!parts || parts.some((p) => GIT_FILES.test(p))) return false;
+  if (!parts || parts.some((p) => GIT_FILES.test(asGit(p)))) return false;
   // something of it was allowed: `cd x` alone needs no one's word, and is not ours to give
   return parts.some((p) => !harmless(p)) && parts.every((p) => harmless(p) || allowed.some((a) => begins(p, a)));
 }
@@ -115,3 +118,66 @@ export function allowedIn(p: Commands, permission?: string): string[] {
 /** Whether a line is the project's own check or setup command, word for word, whatever is in it. */
 export const isOwn = (line: string, p: Commands) =>
   [p.checkCommand, p.setupCommand].some((c) => !!c.trim() && c.trim() === line.trim());
+
+/**
+ * What only shows files on Windows, where Codex reads through PowerShell and knows none of it as harmless (D208): it
+ * would ask before each file it opens. A yes runs a line outside Codex's sandbox, so only what is understood word by
+ * word gets one: a command of these, options of these, and paths of the folder.
+ */
+const CMDLETS =
+  /^(?:get-childitem|gci|ls|dir|get-content|gc|cat|type|select-string|sls|get-item|gi|test-path|get-location|gl|pwd|measure-object|select-object|sort-object)$/i;
+const GIT = /^(?:status|diff|log|show|ls-files|rev-parse)$/;
+const OPTIONS: Record<'cmdlet' | 'rg' | 'git', RegExp> = {
+  // PowerShell's own take their value apart: `-Path:x` is asked
+  cmdlet: /^-[A-Za-z]+$/,
+  rg: /^(?:-[nilSwFcvoUHe]+|-[ABCm]\d*|-[gt]|--(?:files|files-with-matches|hidden|line-number|ignore-case|smart-case|word-regexp|fixed-strings|count|no-heading|glob|type|max-count|context|sort))$/,
+  git: /^(?:-s|-p|-n|-\d+|--|--(?:short|stat|oneline|name-only|name-status|cached|staged|porcelain|show-toplevel|abbrev-ref|no-color))$/,
+};
+/** Another folder, a drive, another computer, or what is no file at all (`env:`, `HKCU:`). */
+const ELSEWHERE = /\.\.|~|\w:|(?:^|[=,])[\\/]/;
+/** Quotes a keyboard does not write, which PowerShell takes for its own; and white space that is not a space. */
+const ODD = /[\u2018-\u201f]|[^\S ]/;
+/** A word, or one text in quotes, whole: a quote inside a word would make it another word than it seems. */
+const WORD = /'([^']*)'|"([^"$`]*)"|([^\s'"|;]+)|([|;])/y;
+
+/** Whether a line only shows what is in a folder, run from it: nothing written, run, or read elsewhere. */
+export function onlyReads(line: string, folder: string): boolean {
+  if (ODD.test(line)) return false;
+  const root = path.resolve(folder).toLowerCase().replace(/\//g, '\\');
+  /** A full path in the folder, as one from it. */
+  const local = (w: string) => {
+    const x = w.toLowerCase().replace(/\//g, '\\');
+    return x === root ? '.' : x.startsWith(`${root}\\`) ? w.slice(root.length + 1) : w;
+  };
+  const parts: { word: string; quoted: boolean }[][] = [[]];
+  WORD.lastIndex = 0;
+  for (let at = 0; at < line.length;) {
+    while (line[at] === ' ') at++;
+    if (at === line.length) break;
+    WORD.lastIndex = at;
+    const m = WORD.exec(line);
+    if (!m) return false;
+    at = WORD.lastIndex;
+    if (m[4]) {
+      parts.push([]);
+      continue;
+    }
+    // the next word starts after a space
+    if (at < line.length && !/[ |;]/.test(line[at]!)) return false;
+    const quoted = m[3] === undefined;
+    const word = m[1] ?? m[2] ?? m[3]!;
+    if (!quoted && (SHELL.test(word) || /[&@#*]{2}|^[&@#]/.test(word))) return false;
+    parts.at(-1)!.push({ word: local(word), quoted });
+  }
+  return parts.every(([first, ...words]) => {
+    if (!first || first.quoted) return false;
+    const git = first.word === 'git' && !!words[0] && !words[0].quoted && GIT.test(words[0].word);
+    const kind = git ? 'git' : first.word === 'rg' ? 'rg' : CMDLETS.test(first.word) ? 'cmdlet' : null;
+    if (!kind) return false;
+    return words
+      .slice(git ? 1 : 0)
+      .every(({ word, quoted }) =>
+        word.startsWith('-') ? !quoted && OPTIONS[kind].test(word) : !ELSEWHERE.test(word) && !/\s-/.test(word),
+      );
+  });
+}

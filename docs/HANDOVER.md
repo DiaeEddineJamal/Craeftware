@@ -1,6 +1,6 @@
 # FrescoKit handover (2026-12-27)
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D207) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D208) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
@@ -10,13 +10,13 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 
 ### Where the code is
 
-| Branch        | Holds                                                                   | State                                                                 |
-| ------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `main`        | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word                         |
-| `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1`              |
-| `next-0.11.0` | dictation, page skeletons, centred setup, D193                          | pushed                                                                |
-| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                                |
-| `next-0.13.0` | Chat, artifacts, Studio and safety, D198 to D207                        | pushed up to D205 (`9331637`), D206 and D207 committed only; carry on |
+| Branch        | Holds                                                                   | State                                                       |
+| ------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `main`        | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word               |
+| `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1`    |
+| `next-0.11.0` | dictation, page skeletons, centred setup, D193                          | pushed                                                      |
+| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                      |
+| `next-0.13.0` | Chat, artifacts, Studio and safety, D198 to D208                        | pushed up to D207 (`f77aac6`), D208 on is group 4; carry on |
 
 `git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
 
@@ -36,10 +36,11 @@ The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
 - **Then tried for real (D200)**, all working: a claude.ai connector (Claude) and one of Sinopis's own (both AIs); a skill (Claude; Codex has none in a chat); Codex in a private chat; Word, Excel and PowerPoint files saved by Microsoft Office, read by both; Continue in Code on the demo's project with both, which now gives the real files; every kind of artifact, and Export saving files, in the desktop window (a debug build, not an installer).
 - **Export** has HTML and Markdown for almost everything (D200).
 - **An attached file opens before it is sent** (D201): `FileViewer.tsx`, `read-files.ts`. Tried with files saved by Word, Excel and PowerPoint. Word, Excel and PowerPoint files of before 2007 are not shown.
-- **Safety, and work never lost** (D202): the first group of `docs/AUDIT-harness-2026-12-27.md`, an audit beside Claude, ChatGPT/Codex and T3 Code. Tried with both real AIs and in the desktop window (a debug build). **Next:** Luzi picks from what is left by number: 17, 19, 20, 21, 24, 25, 27, 28. Installing a real update was not tried.
+- **Safety, and work never lost** (D202): the first group of `docs/AUDIT-harness-2026-12-27.md`, an audit beside Claude, ChatGPT/Codex and T3 Code. Tried with both real AIs and in the desktop window (a debug build). **Next:** the fourth group, all of it, asked for on 2026-12-28, one step and one commit at a time, never pushed without a word: 17 with 19 (D208), then 20, 21, 24, 28, 27, 25. Installing a real update was not tried.
 - **"Edit files" asks before unknown commands** (D204): `server/allowed.ts`, `workspace/Asks.tsx`.
 - **Honest and steady** (D205), the second group of the audit: why a request failed and Try again (`failureIn` in `ai.ts`, `FailedCard`), `workspace/News.tsx`, files that wait or are left out, and the polish list. The AI's deletions and renames, each ticked, are D206.
 - **Daily comfort** (D207), the third group: `Waiting.tsx`, `Warnings.tsx`, `asked` and Continue, Ctrl+K and Ctrl+., and in Chat: instructions, names by the AI, questions, sources, Fix.
+- **Codex live** (D208): `server/codex-live.ts` turns `codex app-server` into the lines of `codex exec`; the pretend one is `test/fake-cli/codex-live.mjs`. Messages that wait: `queue` in a conversation, `Queue.tsx`.
 - **The layout of Claude's desktop app** (D203): `WindowBar.tsx`, `workspace/SidePanel.tsx`, `SideChat.tsx`, and `decorations(false)` in `desktop/src-tauri/src/lib.rs`.
 - **Left for a second version:** Spaces, research, writing styles, office files with charts in Excel, editors for slides, sheets and whiteboards. No plan yet.
 

@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chat, isChat } from './chat.mjs';
+import { live } from './codex-live.mjs';
 import { review } from './review.mjs';
 
 // top-level switches (--search) come before the command, as with the real one
@@ -18,6 +19,8 @@ if (args[0] === '--version') {
     process.exit(1);
   }
   console.log('Logged in using ChatGPT');
+} else if (args[2] === 'app-server' && !process.env.FAKE_CODEX_NO_LIVE) {
+  await live(args);
 } else if (args[0] === 'exec') {
   /*
    * Its sessions (D141), as the real one treats them: `-C` and `--sandbox` count only before `resume`; without
@@ -35,7 +38,13 @@ if (args[0] === '--version') {
   const known = resumeId ? JSON.parse(fs.readFileSync(file(resumeId), 'utf8')) : null;
   const cwd = own.includes('-C') ? own[own.indexOf('-C') + 1] : known.cwd;
   const sandbox = own.includes('--sandbox') ? own[own.indexOf('--sandbox') + 1] : 'read-only';
-  const session = known ?? { id: crypto.randomUUID(), cli: 'codex', cwd, messages: [], args: [] };
+  const session = known ?? {
+    id: process.env.FAKE_THREAD ?? crypto.randomUUID(),
+    cli: 'codex',
+    cwd,
+    messages: [],
+    args: [],
+  };
   const finish = () => {
     const calls = session.messages.length;
     if (process.env.CODEX_HOME) {

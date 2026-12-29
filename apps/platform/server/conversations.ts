@@ -117,6 +117,18 @@ export type Limited = {
  */
 export type AiSession = SessionState & KnownMemory & { told: Record<string, string> };
 
+/** A message that waits (D208), with its files; `items`: the page's own notes of them, to put it back in its box. */
+export type Queued = {
+  id: string;
+  /** The first turn of the request it waits for: it follows that one only. */
+  after: string;
+  text: string;
+  /** The whole request, as the page sends one. */
+  request: any;
+  attached?: NonNullable<Turn['attached']>;
+  items?: unknown[];
+};
+
 export type Conversation = {
   id: string;
   title: string;
@@ -166,6 +178,8 @@ export type Conversation = {
   failed?: Pick<Limited, 'turn' | 'cli' | 'body' | 'alone'>;
   /** The request at work (D207), kept from its start: FrescoKit closed, it can go on from there. */
   asked?: Conversation['failed'];
+  /** Said while its AI worked, for when it is done (D208): each its next request, in this order, once the one at work ends well. */
+  queue?: Queued[];
   /** Named after its first request by the platform: its AI may name it better (D207). A name given by a person stays. */
   auto?: true;
   /** The project's folder it is filed in (D132), or none: the project's root. */

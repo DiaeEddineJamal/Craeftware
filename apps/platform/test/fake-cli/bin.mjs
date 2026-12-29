@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** @param {string[]} [only] the fake CLIs to provide (both by default) */
 export function fakeAiEnv(only = ['claude', 'codex']) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-fake-ai-'));
-  for (const f of ['review.mjs', 'chat.mjs']) fs.copyFileSync(path.join(here, f), path.join(bin, f));
+  for (const f of ['review.mjs', 'chat.mjs', 'codex-live.mjs']) fs.copyFileSync(path.join(here, f), path.join(bin, f));
   for (const name of only) {
     fs.copyFileSync(path.join(here, `${name}.mjs`), path.join(bin, `${name}.mjs`));
     if (process.platform === 'win32')

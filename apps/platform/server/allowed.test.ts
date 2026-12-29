@@ -1,6 +1,6 @@
 /* Which commands run without a question, and what "always allow" keeps (D204): a yes only when it is certain. */
 import { describe, expect, it } from 'vitest';
-import { allowedIn, isAllowed, isOwn, startsToAllow } from './allowed.js';
+import { allowedIn, isAllowed, isOwn, onlyReads, startsToAllow } from './allowed.js';
 
 const list = ['npm test', 'npm run build', 'npx prettier'];
 
@@ -120,4 +120,72 @@ it('counts the project’s own check and setup commands, each part of them', () 
   expect(isOwn('npm test -- --grep "a b"', p)).toBe(true);
   expect(isOwn('npm test -- --grep "a b" && rm x', p)).toBe(false);
   expect(isOwn('', { ...p, setupCommand: '' })).toBe(false);
+});
+
+it.runIf(process.platform === 'win32')('knows what only shows files on Windows, for Codex (D208)', () => {
+  const at = 'C:\\Users\\me\\copy';
+  for (const yes of [
+    'Get-ChildItem -Force -Name',
+    'Get-Content -LiteralPath README.md -TotalCount 40',
+    `Get-Content '${at}\\src\\app.ts'`,
+    'Get-Content C:/Users/me/copy/src/app.ts',
+    "rg -n 'price|cost (net)' src",
+    'rg --files | Select-Object -First 50',
+    'rg -n -C 3 price -g *.ts src',
+    "Select-String -Path src/*.ts -Pattern 'a b|c'",
+    'git log --oneline -5',
+    'git status --short; git diff -- src/app.ts',
+    'Get-ChildItem src | Sort-Object Name',
+  ])
+    expect([yes, onlyReads(yes, at)]).toEqual([yes, true]);
+  for (const no of [
+    'Remove-Item a.txt',
+    'Get-Content a.txt > b.txt',
+    'Get-Content a.txt | Set-Content b.txt',
+    'Get-Content ../other/.env',
+    'Get-Content C:\\Users\\me\\.ssh\\id_rsa',
+    'Get-Content C:\\Users\\me\\copy-of-another\\a.txt',
+    'Get-Content \\\\server\\share\\a',
+    "Get-Content '\\\\server\\share\\a'",
+    'Get-ChildItem env:',
+    'Get-Content ~/.ssh/id_rsa',
+    'Get-Content $HOME/x',
+    'Get-Content "$HOME/x"',
+    // a word that is another once its quotes are gone, an option after what is no plain space, one with its path
+    `rg --p're=${at}\\evil.cmd' x .`,
+    'rg x\t--pre=evil.cmd .',
+    'rg x\u00a0--pre=evil.cmd .',
+    "git diff --o'utput=.git/config'",
+    'git log -1\t--output=out',
+    'rg -f\\\\srv\\share\\x .',
+    'rg -f/Users/me/x .',
+    'git diff -O\\\\srv\\share\\x',
+    'rg -f patterns .',
+    'git -c core.fsmonitor=evil status',
+    'Get-Content -Path:C:/x',
+    'Get-Content a.txt, ..\\b',
+    '& evil',
+    'rg --pre evil x',
+    "rg '--pre=evil' x",
+    'git diff --output=x',
+    'git diff --ext-diff',
+    'Get-ChildItem | ForEach-Object { Remove-Item $_ }',
+    "Get-Content 'a\u2019; Remove-Item b; \u2019'",
+    "Get-Content a'",
+    'Get-Contents a',
+    'git push',
+    'node -e "x"',
+  ])
+    expect([no, onlyReads(no, at)]).toEqual([no, false]);
+});
+
+it('sees git’s file options through quotes, tabs and backslashes', () => {
+  for (const line of [
+    'git diff "--output=C:/x"',
+    'git diff x\t--output=/etc/x',
+    'git diff -\\-output=x',
+    "git diff '--no-index' a b",
+  ])
+    expect([line, isAllowed(line, ['git diff'])]).toEqual([line, false]);
+  expect(isAllowed('git diff\t--stat', ['git diff'])).toBe(true);
 });

@@ -24,6 +24,8 @@ import type { Log } from './jobs.js';
 import type { AppliedFile } from './commit.js';
 import { AUDIT_SCHEMA, findingsIn, type Finding } from './audit.js';
 import { TOOL } from './conversations.js';
+import { onlyReads } from './allowed.js';
+import { codexLive, isInside, LIVE_FROM, liveArgs } from './codex-live.js';
 import { claudeHelpers, codexHelpers, HANDBACK, OF_HELPER, ofHelper } from './helpers.js';
 import { alive, runCommand, stopOrphan } from './commands.js';
 import { printed } from './runner.js';
@@ -97,6 +99,11 @@ export class AiError extends Error {
     super(code);
   }
 }
+
+/** Codex's live protocol did not start: nothing was asked yet (D208). */
+class Unready extends Error {}
+/** How long before it is tried again. */
+const LIVE_LATER = 60 * 60_000;
 
 /** A text with \n line ends: git may have given the copy others (core.autocrlf). A binary file as it is. */
 const lf = (b: Buffer) => (b.includes(0) ? b : Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1'));
@@ -733,6 +740,8 @@ export function createAi(
    */
   /** The platform is closing: nothing starts any more (D202). */
   let closing = false;
+  /** Until when Codex is run the older way: its live protocol did not start here (D208). */
+  let liveAgain = 0;
   function start(exec: Exec, args: string[], cwd?: string, extra: Record<string, string> = {}): ChildProcess {
     if (closing) throw new AiError(499, 'ai_stopped');
     const e = { ...aiEnvironment(envNow(), settings().wholeEnv === true), ...extra };
@@ -850,6 +859,8 @@ export function createAi(
     stopHelper?: (id: string) => boolean;
     /** Its copy being noted, just before its CLI starts (D158): a message sent meanwhile waits for it. */
     starting?: Promise<unknown>;
+    /** Codex getting ready to hear (D208): a message sent meanwhile waits for it too. */
+    opening?: Promise<void>;
     /**
      * What stays out of its changes (D135), a gitignore file outside the copy: the person's own global
      * excludes, the project's list, and what its setup command made.
@@ -2522,10 +2533,12 @@ export function createAi(
 
     /** When a run about to start its CLI has done so, or could not. */
     async ready(id: string) {
-      const starting = runs.get(id)?.starting;
-      if (!starting) return;
-      await starting;
-      await new Promise((r) => setImmediate(r));
+      const run = runs.get(id);
+      if (run?.starting) {
+        await run.starting;
+        await new Promise((r) => setImmediate(r));
+      }
+      await run?.opening;
     },
 
     /** Send a running AI a message (D116): false when it cannot take one now (Codex, or not running). */
@@ -2645,6 +2658,8 @@ export function createAi(
         start?: string;
         /** The commands Claude Code may run by itself (D136); Codex's are on or off. */
         allowedCommands?: string[];
+        /** The person's word on a command of Codex's (D208), as Claude Code asks for its own through its tool. */
+        allow?(command: string, whole: boolean, gone: AbortSignal): Promise<boolean>;
         /** A project from scratch's dev server (D135): the AI is told where it runs. */
         dev?: { command: string; url: string } | null;
       } = {},
@@ -2723,16 +2738,29 @@ export function createAi(
         // a new copy is set up first; a follow-up in the same copy is not, unless its setup failed (D135)
         if (opts.setup && (!carried || run.setupFailed || run.bare)) await setUp(run, opts.setup, log, opts.vars);
         const commands = opts.commands === true;
-        const rules =
+        const version = (cache?.clis ?? (await detect())).find((c) => c.name === cli)?.version ?? '0';
+        // Codex through its own live protocol (D208), unless it cannot start that way here
+        let live = cli === 'codex' && Date.now() > liveAgain && atLeast(version, LIVE_FROM);
+        /** It asks before a command the project does not know, as Claude Code does (D204). */
+        const asks = () => live && commands && !opts.chat && !!opts.allow && (opts.permission ?? 'edit') === 'edit';
+        const rulesNow = () =>
           (opts.chat?.rules ?? rulesFor(commands, template)) +
           (opts.browser ? (template ? BROWSER_RULE : BROWSER_RULE_SCRATCH + (opts.dev ? devRule(opts.dev) : '')) : '') +
           (opts.checks ? checksRule(opts.checks, commands) : '') +
-          (cli === 'claude' && commands && !opts.chat && (opts.permission ?? 'edit') === 'edit' ? ASKED_RULE : '') +
-          (cli === 'codex' && commands && opts.browser && opts.permission !== 'full' && opts.permission !== 'read'
+          (asks() || (cli === 'claude' && commands && !opts.chat && (opts.permission ?? 'edit') === 'edit')
+            ? ASKED_RULE
+            : '') +
+          (cli === 'codex' &&
+          !asks() &&
+          commands &&
+          opts.browser &&
+          opts.permission !== 'full' &&
+          opts.permission !== 'read'
             ? SANDBOX_RULE(opts.permission === 'auto')
             : '') +
           (opts.web ? WEB_RULE : '') +
           (opts.rules ?? '');
+        let rules = rulesNow();
         // Claude Code finds a session by its folder, so one from another folder starts afresh (D141)
         const same = (x: string) => path.resolve(x).toLowerCase() === path.resolve(run.copy).toLowerCase();
         const prior = opts.session?.resume;
@@ -2779,42 +2807,56 @@ export function createAi(
             };
             const account = cli === 'claude' ? opts.account : undefined;
             const kept = opts.session ? { resume: resumed?.id } : null;
-            const child = start(
-              exec,
-              opts.chat
-                ? chatArgs(
-                    ...([cli, run.copy, opts.web === true, picked, mcp, attached.images, !!opts.skill] as const),
-                    account ?? { use: [], others: [] },
-                    kept,
-                  )
-                : argsFor(
-                    cli,
-                    run.copy,
-                    opts.web === true,
-                    picked,
-                    mcp,
-                    opts.commands === true,
-                    attached.images,
-                    !!opts.skill,
-                    account,
-                    cli === 'claude' ? opts.allowedCommands : undefined,
-                    kept,
-                    opts.foreign,
-                  ),
-              run.copy,
-              {
-                ...opts.vars,
-                ...mcp.codex?.env,
-                // its to-do list as one tool, which the page shows: by default it now has four others (2.1.233)
-                ...(cli === 'claude'
-                  ? {
-                      CLAUDE_CODE_ENABLE_TASKS: '0',
-                      // an answer that ended well is no failure because Auto could not look at one action (D207)
-                      CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR: '1',
-                    }
-                  : {}),
-              },
-            );
+            const line = opts.chat
+              ? chatArgs(
+                  ...([cli, run.copy, opts.web === true, picked, mcp, attached.images, !!opts.skill] as const),
+                  account ?? { use: [], others: [] },
+                  kept,
+                )
+              : argsFor(
+                  cli,
+                  run.copy,
+                  opts.web === true,
+                  picked,
+                  mcp,
+                  opts.commands === true,
+                  attached.images,
+                  !!opts.skill,
+                  account,
+                  cli === 'claude' ? opts.allowedCommands : undefined,
+                  kept,
+                  opts.foreign,
+                );
+            const other = live ? liveArgs(line) : null;
+            const started = start(exec, other?.args ?? line, run.copy, {
+              ...opts.vars,
+              ...mcp.codex?.env,
+              // its to-do list as one tool, which the page shows: by default it now has four others (2.1.233)
+              ...(cli === 'claude'
+                ? {
+                    CLAUDE_CODE_ENABLE_TASKS: '0',
+                    // an answer that ended well is no failure because Auto could not look at one action (D207)
+                    CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR: '1',
+                  }
+                : {}),
+            });
+            const over = new AbortController();
+            const codex = other
+              ? codexLive(
+                  started,
+                  other.params,
+                  asks()
+                    ? {
+                        inside: (f) => isInside(run.copy, f),
+                        command: async (c, whole, powershell) =>
+                          (powershell && onlyReads(c, run.copy)) || (await opts.allow!(c, whole, over.signal)),
+                      }
+                    : null,
+                  kill,
+                )
+              : null;
+            const child = codex ?? started;
+            run.opening = codex?.opened;
             run.child = child;
             // what finds this CLI again if the platform dies: Claude Code's configuration file, Codex's folder
             const temp = mcp.claude?.file ? [mcp.claude.file] : [];
@@ -3032,6 +3074,7 @@ export function createAi(
             );
             child.on('error', (e) => reject(e));
             child.on('close', (code, signal) => {
+              over.abort();
               clearTimeout(idle);
               clearTimeout(hard);
               clearTimeout(look);
@@ -3049,6 +3092,7 @@ export function createAi(
               const cut = written();
               if (cut) tell(cut);
               if (run.child === null) return reject(new AiError(499, run.stalled ? 'ai_stalled' : 'ai_stopped'));
+              if (codex?.unready) return reject(new Unready(codex.unready));
               if (done && !failure) return resolve();
               if (!signal && !failure && code === 0) return resolve();
               if (hit) return reject(new AiError(429, 'ai_limit', { ...hit }));
@@ -3059,7 +3103,11 @@ export function createAi(
             const go = () => {
               // stopped, or ended by itself, meanwhile
               if (run.child !== child || child.exitCode !== null) return;
-              if (cli === 'codex') return void child.stdin!.end(message);
+              if (cli === 'codex') {
+                child.stdin!.end(message);
+                if (codex) run.steer = (text) => run.child === child && codex.tell(text);
+                return;
+              }
               const send = (text: string) =>
                 child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`);
               send(message);
@@ -3083,12 +3131,22 @@ export function createAi(
             else go();
           });
         try {
-          await attempt(resumable).catch((e) => {
+          const either = (resumed?: SessionState) =>
+            attempt(resumed).catch((e) => {
+              if (!(e instanceof Unready)) throw e;
+              // not that way on this computer: the way it has always been, for this request and the next ones
+              console.error(`Codex's live protocol: ${e.message}`);
+              liveAgain = Date.now() + LIVE_LATER;
+              live = false;
+              rules = rulesNow();
+              return attempt(resumed);
+            });
+          await either(resumable).catch((e) => {
             // its session is gone, or cannot be opened: the same request again, with the conversation as text
             if (!resumable || worked || !(e instanceof AiError && ['ai_failed', 'ai_too_long'].includes(e.code)))
               throw e;
             state = undefined;
-            return attempt();
+            return either();
           });
         } catch (e) {
           // the CLI's own diagnostics stay out of the reply, but for a run that failed

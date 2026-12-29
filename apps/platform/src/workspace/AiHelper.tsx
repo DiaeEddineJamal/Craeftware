@@ -7,7 +7,15 @@
  * next turn with everything said before. Turns work on one copy of the project until its changes are
  * applied (only the files ticked and allowed) or discarded.
  */
-import { ArrowLeft, ChatCircle, FileCode, GitDiff, NotePencil, TerminalWindow } from '@phosphor-icons/react';
+import {
+  ClockCountdown,
+  ArrowLeft,
+  ChatCircle,
+  FileCode,
+  GitDiff,
+  NotePencil,
+  TerminalWindow,
+} from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -48,7 +56,8 @@ import { ConversationMenu, ConversationTitle } from './ConversationHead';
 import { Asks, type Ask } from './Asks';
 import { ComposerMenu } from './ComposerMenu';
 import { useActiveConnectors } from './Connectors';
-import { draftKey, putBack, readDraft, updateDraft, useDraft, waitingFor } from './drafts';
+import { draftKey, putBack, readDraft, updateDraft, useDraft } from './drafts';
+import { takeBack, type Waiting, WaitingMessages } from './Queue';
 import { useVoice, VoiceButton, VoiceDialog, VoiceGlow } from '@/speech/Voice';
 import { SinopisSkeleton, ThreadSkeleton } from '@/Skeletons';
 import { useForgeMigration, useForgeSettings } from './forge-settings';
@@ -130,6 +139,10 @@ export type Cli = {
 };
 type Change = { path: string; kind: 'added' | 'changed' | 'deleted'; allowed: boolean; reason?: string; diff: string };
 type Conversation = {
+  /** Said for when the AI is done (D208). */
+  queue?: Waiting[];
+  /** The first of them is about to start. */
+  launching?: boolean;
   id: string;
   title: string;
   createdAt: string;
@@ -834,17 +847,21 @@ export function Session({
     void qc.invalidateQueries({ queryKey: ['conversations', projectId] });
   };
 
-  /** Back in the box, those that waited for a step which failed or was stopped, and never ran (D140). */
-  const giveBack = (turns: Turn[]) => {
-    const all = waitingFor.get(draft);
-    if (!all) return;
-    waitingFor.delete(draft);
-    // one that ran became a turn, after the one it waited for
-    const ran = (q: { text: string; turn?: string }) =>
-      turns.slice(turns.findIndex((x) => x.id === q.turn) + 1).some((x) => x.prompt === q.text);
-    const lost = all.filter((q) => !ran(q));
-    for (const q of [...lost].reverse()) putBack(draft, q.text, q.items);
-    if (lost.length) toast(t('ai_steer_back'));
+  /** Back in the box, those that waited for a request which failed, was stopped or was cut (D140, D208). */
+  const giving = useRef(false);
+  const giveBack = async (queue: { id: string }[]) => {
+    if (giving.current) return;
+    giving.current = true;
+    let back = false;
+    // the last first: each goes above the one before
+    for (const q of [...queue].reverse()) {
+      const x = await takeBack(`/api/projects/${projectId}/conversations/${cid}`, q.id);
+      if (x) putBack(draft, x.text, x.items);
+      back ||= !!x;
+    }
+    giving.current = false;
+    refresh();
+    if (back) toast(t('ai_steer_back'));
   };
 
   const ended = (e: JobEnd) => {
@@ -867,7 +884,6 @@ export function Session({
       // the turns this job made: this page watched them, so their pictures are revealed
       const turns = qc.getQueryData<Conversation>(key)?.turns ?? [];
       for (const x of turns) if (!until.has(x.id)) watchTurn(x.id);
-      giveBack(turns);
       // after the conversation's new turns have rendered (hidden while `until` holds)
       setTimeout(() => setLive(null), 0);
     });
@@ -929,11 +945,19 @@ export function Session({
     },
     [qc, projectId, cid],
   );
-  // it ended while the person was elsewhere: what waited for it and never ran is back in the box
+  /** Said to the AI at work, as any message sent meanwhile. */
+  const onSentNow = ({ text, attached = [] }: Waiting) => setSteered((x) => [...x, { text, attached }]);
+  // nothing is at work any more, and some still wait: they never ran, and are back in the box
   useEffect(() => {
     if (!c || !conversation.isFetchedAfterMount || conversation.isFetching) return;
     if (c.job || live || sending || job.running || c.turns.some((x) => x.outcome === 'working')) return;
-    if (waitingFor.get(draft)?.every((q) => !q.turn || c.turns.some((x) => x.id === q.turn))) giveBack(c.turns);
+    if (c.launching) {
+      // its job is not known yet
+      const again = setTimeout(refresh, 400);
+      return () => clearTimeout(again);
+    }
+    if (c.queue?.length) void giveBack(c.queue);
+    return undefined;
   });
 
   // a new message, or a reply saved: to the end; while the AI works, the Message Scroller follows it (D122)
@@ -980,6 +1004,8 @@ export function Session({
       viewer?: boolean;
       merge?: boolean;
       alone?: boolean;
+      /** Read once the AI at work is done, not now (D208). */
+      after?: boolean;
       /** The AI that takes it, when it is not the one picked (D189). */
       cli?: CliName;
       /** A plan first, or the word that starts one. */
@@ -1009,26 +1035,56 @@ export function Session({
     const attached = sentFiles.map(({ upload, name, size }) => ({ upload, name, size }));
     // what goes leaves the composer as the message shows in the thread, at once (D174); a failure puts it back
     attachments?.remove(...waiting.map((x) => x.id));
+    const skill = skillIn(text);
+    const asked = skill ? text.slice(skill.length + 1).trim() : text;
+    /** The whole request, with what is picked now. */
+    const request = {
+      cli: by,
+      prompt: asked,
+      ...(from.plan === 'ask' ? { plan: true } : {}),
+      ...(from.plan === 'approve' ? { approve: true } : {}),
+      ...(note ? { note } : {}),
+      // with the files of its pull request that clash (D183)
+      ...(from.merge ? { merge: true } : {}),
+      ...(from.alone ? { alone: true } : {}),
+      model: how.model,
+      effort: how.effort,
+      speed: how.speed,
+      ultracode: how.ultracode === true,
+      // an approved plan is to be carried out, which reading alone cannot do
+      permission: from.plan === 'approve' && permission.permission === 'read' ? 'edit' : permission.permission,
+      skill,
+      connectors: activeConnectors.names,
+      choices: choices.all,
+      files: attachedFiles(items),
+      attachments: attached,
+    };
     if (job.running && cid) {
       if (!from.viewer) setPrompt('');
       const added: Steered = { text, attached: sentFiles };
-      setSteered((x) => [...x, added]);
+      if (!from.after) setSteered((x) => [...x, added]);
       try {
-        const r = await api<{ mode: 'live' | 'queued'; turn?: string }>(
-          `/api/projects/${projectId}/conversations/${cid}/steer`,
+        const r = await api<{ mode?: 'live' | 'queued' }>(
+          `/api/projects/${projectId}/conversations/${cid}/${from.after ? 'queue' : 'steer'}`,
           {
             // what is attached goes with it, as with a request (D140)
             body: {
               text,
               ...(note ? { note } : {}),
               ...(attached.length ? { files: attachedFiles(items), attachments: attached } : {}),
+              // to put it back in the box as it was
+              ...(waiting.length ? { items: waiting.map(({ ...a }) => ({ ...a, preview: undefined })) } : {}),
+              ...(from.after ? { request } : {}),
             },
           },
         );
         if (r.mode === 'queued') {
-          waitingFor.set(draft, [...(waitingFor.get(draft) ?? []), { text, items: waiting, turn: r.turn }]);
+          setSteered((x) => x.filter((m) => m !== added));
           toast(t('ai_steer_queued'));
         }
+        // said for that one: the next starts from what the conversation is at
+        if (from.after && from.plan) updateDraft(draft, () => ({ plan: undefined }));
+        if (from.after || r.mode === 'queued') refresh();
       } catch (e) {
         setSteered((x) => x.filter((m) => m !== added));
         failed(e);
@@ -1068,31 +1124,7 @@ export function Session({
             body: chat ? { private: chat.private, forgetful: chat.forgetful } : {},
           })
         ).id;
-      const skill = skillIn(text);
-      const asked = skill ? text.slice(skill.length + 1).trim() : text;
-      const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, {
-        body: {
-          cli: by,
-          prompt: asked,
-          ...(from.plan === 'ask' ? { plan: true } : {}),
-          ...(from.plan === 'approve' ? { approve: true } : {}),
-          ...(note ? { note } : {}),
-          // with the files of its pull request that clash (D183)
-          ...(from.merge ? { merge: true } : {}),
-          ...(from.alone ? { alone: true } : {}),
-          model: how.model,
-          effort: how.effort,
-          speed: how.speed,
-          ultracode: how.ultracode === true,
-          // an approved plan is to be carried out, which reading alone cannot do
-          permission: from.plan === 'approve' && permission.permission === 'read' ? 'edit' : permission.permission,
-          skill,
-          connectors: activeConnectors.names,
-          choices: choices.all,
-          files: attachedFiles(items),
-          attachments: attached,
-        },
-      });
+      const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, { body: request });
       if (cid) {
         job.follow(r.job);
         // and read again: opened anew meanwhile, it did not know of this request yet
@@ -1140,23 +1172,23 @@ export function Session({
   // a message sent while its files are on their way up waits for them (D205); held as it was in the box, and let go
   // when the person changes it or a file fails
   const going = useGoing(draft);
-  const [held, setHeld] = useState<{ text: string; failed: number } | null>(null);
-  const leave = (said: string) =>
+  const [held, setHeld] = useState<{ text: string; failed: number; after: boolean } | null>(null);
+  const leave = (said: string, after = false) =>
     guard(said, () => {
       // send() puts the text back if the request fails
       setPrompt('');
-      void send(said, [], planFirst ? { plan: 'ask' } : {});
+      void send(said, [], { after, ...(planFirst ? { plan: 'ask' as const } : {}) });
     });
-  const submit = (said: string) => {
-    if (going.n) setHeld({ text: readDraft(draft).text, failed: going.failed });
-    else leave(said);
+  const submit = (said: string, after = false) => {
+    if (going.n) setHeld({ text: readDraft(draft).text, failed: going.failed, after });
+    else leave(said, after);
   };
   useEffect(() => {
     if (!held) return;
     if (prompt !== held.text || going.failed > held.failed) return setHeld(null);
     if (going.n || (sending && !job.running)) return;
     setHeld(null);
-    leave(held.text.trim());
+    leave(held.text.trim(), held.after);
     // as things are when one of these changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held, prompt, going, sending, job.running]);
@@ -1594,6 +1626,8 @@ export function Session({
     .join('\n');
   // until its run starts, a request has said nothing: what is there is the last run's
   const lines = sending ? [] : failed ? job.lines.slice(0, -1) : job.lines;
+  /** Something to say for when the AI at work is done. */
+  const canWait = job.running && !!cid && !!prompt.trim() && !voice.on;
   const empty = !saved.length && !live;
   const needs = chat && !live ? c?.turns.at(-1)?.needs : undefined;
   const last = c?.turns.at(-1);
@@ -1858,6 +1892,15 @@ export function Session({
         <SkillMenu menu={mentionMenu} prefix="@" label={t('ai_mentions')} />
         {/* beUI's Prompt Input (D133): Enter sends, Shift+Enter breaks the line, / lists the skills; its
             send sound plays (Chat App's sounds are on in Forge, D131) */}
+        {cid && c?.queue ? (
+          <WaitingMessages
+            at={`/api/projects/${projectId}/conversations/${cid}`}
+            draft={draft}
+            queue={c.queue}
+            onSent={onSentNow}
+            onChange={() => box.current?.focus()}
+          />
+        ) : null}
         <div className="relative">
           <PromptInput
             textareaRef={box}
@@ -1912,6 +1955,12 @@ export function Session({
                   e.preventDefault();
                   voice.finish();
                 }
+                return;
+              }
+              // for when the AI is done, not now (D208)
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canWait) {
+                e.preventDefault();
+                submit(prompt.trim(), true);
                 return;
               }
               mentionMenu.onKeyDown(e);
@@ -1974,7 +2023,22 @@ export function Session({
                 />
               </>
             }
-            trailingAction={<VoiceButton voice={voice} place={setMic} />}
+            trailingAction={
+              <>
+                {canWait ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    title={`${t('queue_add')} (Ctrl+Enter)`}
+                    aria-label={t('queue_add')}
+                    onClick={() => submit(prompt.trim(), true)}
+                  >
+                    <ClockCountdown />
+                  </Button>
+                ) : null}
+                <VoiceButton voice={voice} place={setMic} />
+              </>
+            }
           />
           <VoiceGlow voice={voice} target={mic} />
         </div>

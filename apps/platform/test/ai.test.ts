@@ -586,17 +586,14 @@ describe('two AIs in one conversation (D116)', () => {
       { text: 'use this one', attached: [{ name: 'shade.txt' }] },
     ]);
 
-    // Codex reads them after its step, in the order they were sent, each with its own files
+    // so does Codex (D208)
     const b = await start('codex', 'an image of the wall');
-    expect((await send(b.id, 'steer', { text: 'second' })).body.mode).toBe('queued');
-    expect((await send(b.id, 'steer', { text: 'third', ...(await files('the third')) })).body.mode).toBe('queued');
+    expect((await send(b.id, 'steer', { text: 'second' })).body.mode).toBe('live');
+    expect((await send(b.id, 'steer', { text: 'third', ...(await files('the third')) })).body.mode).toBe('live');
     await p.follow(b.job);
-    const turns = (await read(b.id)).turns;
-    expect(turns.map((t: any) => [t.prompt, t.attached?.length ?? 0])).toEqual([
-      ['an image of the wall', 1],
-      ['second', 0],
-      ['third', 1],
-    ]);
+    const { turns } = await read(b.id);
+    expect(turns).toHaveLength(1);
+    expect(turns[0].steered).toMatchObject(['second', { text: 'third', attached: [{ name: 'shade.txt' }] }]);
 
     // a file no longer kept is said, never left out in silence
     expect(await send(b.id, 'turns', { cli: 'codex', prompt: 'x', files: ['00000000-gone.txt'] })).toMatchObject({

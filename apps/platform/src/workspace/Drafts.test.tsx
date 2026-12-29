@@ -253,60 +253,108 @@ describe('a message sent while the AI works', () => {
     expect(within((await box()).closest('form')!).queryByText('shade.pdf')).toBeNull();
   });
 
-  it('is back in the box when the step it waited for was stopped', async () => {
-    const { conversations, job } = await atWork((c) => (c.url.endsWith('/steer') ? { mode: 'queued' } : undefined));
+  /** A platform that keeps what waits, as the real one does (D208). */
+  const waits = async (steer: 'live' | 'queued' = 'live') => {
+    const all: any = {};
+    let n = 0;
+    const w = await atWork((c) => {
+      if (!all.conversations) return undefined;
+      const list = (all.conversations[A].queue ??= []);
+      if (c.url.endsWith('/queue') || (c.url.endsWith('/steer') && steer === 'queued')) {
+        list.push({ id: `q${++n}`, text: c.body.text, attached: c.body.attachments, items: c.body.items });
+        return c.url.endsWith('/steer') ? { mode: 'queued', turn: 't1' } : { id: `q${n}` };
+      }
+      const id = /\/queue\/(\w+)/.exec(c.url)?.[1];
+      if (!id) return c.url.endsWith('/steer') ? { mode: 'live' } : undefined;
+      const at = list.findIndex((q: any) => q.id === id);
+      if (at < 0) return new Response('{"error":"ai_queue_gone"}', { status: 409 });
+      const [q] = list.splice(at, 1);
+      return c.url.endsWith('/send') ? { ok: true } : { text: q.text, items: q.items ?? [] };
+    });
+    all.conversations = w.conversations;
+    return { ...w, list: () => w.conversations[A].queue as any[] };
+  };
+  const stopped = (conversations: any) => {
+    conversations[A].turns = [{ ...conversations[A].turns[0], outcome: 'stopped' }];
+    delete conversations[A].job;
+  };
+  const later = async (text: string) => {
+    await type(text);
+    fireEvent.keyDown(await box(), { key: 'Enter', ctrlKey: true });
+  };
+
+  it('waits for the end when asked to: sent now, changed or taken away (D208)', async () => {
+    const { calls } = await waits();
+    await attach('shade.pdf');
+    await card('shade.pdf');
+    await later('this shade');
+    const list = await screen.findByRole('region', { name: 'Waiting messages' });
+    expect(within(list).getByText('this shade')).toBeTruthy();
+    expect((await box()).value).toBe('');
+    // the button does the same
+    await type('and that one');
+    fireEvent.click(screen.getByRole('button', { name: 'Send when it is done' }));
+    await within(list).findByText('and that one');
+    // changed: back in the box, with its file
+    const row = (text: string) => within(within(list).getByText(text).closest('li')!);
+    fireEvent.click(row('this shade').getByRole('button', { name: 'Change' }));
+    await waitFor(async () => expect((await box()).value).toBe('this shade'));
+    expect(await card('shade.pdf')).toBeTruthy();
+    // now: under the request, as any message sent while it works
+    fireEvent.click(row('and that one').getByRole('button', { name: 'Send now' }));
+    const live = screen.getByRole('group', { name: 'Paint it' });
+    expect(await within(live).findByText('and that one')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Waiting messages' })).toBeNull());
+    expect(calls.filter((c) => c.url.endsWith('/steer'))).toHaveLength(0);
+    // taken away, and back
+    await later('third');
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back in the box' }));
+    await waitFor(async () => expect((await box()).value).toContain('third'));
+  });
+
+  it('goes with what is picked for it, and is followed as the next request (D208)', async () => {
+    const { calls, conversations, job, list } = await waits();
+    await later('next, the door');
+    await screen.findByRole('region', { name: 'Waiting messages' });
+    expect(calls.find((c) => c.url.endsWith('/queue'))!.body.request).toMatchObject({
+      ...{ cli: 'codex', prompt: 'next, the door', permission: 'edit' },
+    });
+    // done: the platform starts it by itself, and says so until its job is known
+    const [first] = conversations[A].turns;
+    conversations[A].turns = [{ ...first, outcome: 'pending' }];
+    delete conversations[A].job;
+    conversations[A].launching = true;
+    job.send({ type: 'done', result: {} });
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await box()).value).toBe('');
+    list().length = 0;
+    delete conversations[A].launching;
+    conversations[A].turns.push({ ...first, id: 't2', prompt: 'next, the door', outcome: 'working' });
+    conversations[A].job = { id: 'j10', turn: 't2' };
+    await waitFor(() => expect(FakeSource.at('/api/jobs/j10/events')).toBeTruthy(), { timeout: 3000 });
+    expect(await screen.findByRole('group', { name: 'next, the door' })).toBeTruthy();
+    expect((await box()).value).toBe('');
+  });
+
+  it('is back in the box when the request it waited for was stopped, wherever the person was', async () => {
+    const { conversations, job, page } = await waits('queued');
     await attach('shade.pdf');
     await card('shade.pdf');
     await type('this shade');
     fireEvent.keyDown(await box(), { key: 'Enter' });
-    expect(await screen.findByText('Codex will read it right after its current step.')).toBeTruthy();
+    expect(await screen.findByText('The AI cannot read it while it works: it waits until it is done.')).toBeTruthy();
+    await screen.findByRole('region', { name: 'Waiting messages' });
     expect((await box()).value).toBe('');
-    conversations[A].turns = [{ ...conversations[A].turns[0], outcome: 'stopped' }];
-    delete conversations[A].job;
-    job.send({ type: 'failed', error: 'ai_stopped' });
-    await waitFor(async () => expect((await box()).value).toBe('this shade'));
-    expect(await card('shade.pdf')).toBeTruthy();
-  });
-
-  it('is back in the box when its step stopped while the person was elsewhere, not before (D205)', async () => {
-    const { conversations, page } = await atWork((c) =>
-      c.url.endsWith('/steer') ? { mode: 'queued', turn: 't1' } : undefined,
-    );
-    await type('this shade');
-    fireEvent.keyDown(await box(), { key: 'Enter' });
-    await screen.findByText('Codex will read it right after its current step.');
     // there and back while it works: it still waits
     await page.go(B);
     await page.go(A);
-    await waitFor(() => expect(FakeSource.at('/api/jobs/j9/events')).toBeTruthy());
+    await screen.findByRole('region', { name: 'Waiting messages' });
     expect((await box()).value).toBe('');
-    await page.go(B);
-    conversations[A].turns = [{ ...conversations[A].turns[0], outcome: 'stopped' }];
-    delete conversations[A].job;
-    await page.go(A);
-    // the platform tells the end again to whoever asks
-    FakeSource.at('/api/jobs/j9/events')?.send({ type: 'failed', error: 'ai_stopped' });
+    stopped(conversations);
+    (FakeSource.at('/api/jobs/j9/events') ?? job).send({ type: 'failed', error: 'ai_stopped' });
     await waitFor(async () => expect((await box()).value).toBe('this shade'));
-  });
-
-  it('that ran while the person was elsewhere is not put back (D205)', async () => {
-    const { conversations, page } = await atWork((c) =>
-      c.url.endsWith('/steer') ? { mode: 'queued', turn: 't1' } : undefined,
-    );
-    await type('this shade');
-    fireEvent.keyDown(await box(), { key: 'Enter' });
-    await screen.findByText('Codex will read it right after its current step.');
-    await page.go(B);
-    const [first] = conversations[A].turns;
-    conversations[A].turns = [
-      { ...first, outcome: 'pending' },
-      { ...first, id: 't2', prompt: 'this shade', outcome: 'pending' },
-    ];
-    delete conversations[A].job;
-    await page.go(A);
-    FakeSource.at('/api/jobs/j9/events')?.send({ type: 'done', result: {} });
-    await screen.findByRole('group', { name: 'this shade' });
-    expect((await box()).value).toBe('');
+    expect(await card('shade.pdf')).toBeTruthy();
   });
 
   it('stays in the box when the pull request’s card asks the AI for something, and Stop ends that in time', async () => {

@@ -138,10 +138,10 @@ describe('Settings → Sinopis, D136', () => {
     await waitFor(() => expect(screen.queryByText('STRIPE_KEY')).toBeNull());
   });
 
-  it('lists the commands Claude Code may run, for this project, and says it is Claude Code only', async () => {
+  it('lists the commands an AI may run, for this project, and says which Codex it does not hold for', async () => {
     page('p1');
     const field = await screen.findByRole('textbox', { name: 'Allowed command' });
-    expect(screen.getByText(/Codex cannot be limited this way/)).toBeTruthy();
+    expect(screen.getByText(/When Codex cannot run live .* it cannot be limited this way/)).toBeTruthy();
     fireEvent.change(field, { target: { value: 'npm test' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() =>

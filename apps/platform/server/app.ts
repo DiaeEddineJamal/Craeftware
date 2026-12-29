@@ -40,6 +40,7 @@ import {
   newsFor,
   toldOf,
   type Conversation,
+  type Queued,
   type Turn,
   onPull,
   toReview,
@@ -153,6 +154,8 @@ import { isProject, projectId, summarize, summarizeAll } from './projects.js';
 
 export const COOKIE = 'fk_platform';
 /** The project's instructions stay within this many characters (memory.ts). */
+/** Messages that may wait in a conversation at once (D208). */
+const MAX_QUEUE = 20;
 const MAX_INSTRUCTIONS = 8000;
 /** Sessions brought in at once, at most (D127, question 2). */
 const MAX_IMPORT = 50;
@@ -333,8 +336,12 @@ export function createPlatform({
     commands: boolean;
     /** Started by itself, with nobody there to answer (D191): what would be asked is refused. */
     unattended: boolean;
+    /** The request, as it was sent: what waits for its end goes the same way (D208). */
+    body: any;
   };
   const running = new Map<string, Running>();
+  /** Conversations whose next request, one that waited, is about to start (D208). */
+  const launching = new Set<string>();
   const conversations = createConversations(home.dir);
   /** A run's changes where an error must not be taken for "none" (D202): `unread` when git could not list them. */
   const changesIn = (run: string): { changes: Change[] | null; unread?: true } => {
@@ -1635,17 +1642,26 @@ export function createPlatform({
    * keep for the project. A word instead when no one needs to be asked: "yes" for what the project allows by now, or
    * why not when nobody is there.
    */
-  const asking = (pid: string, cid: string | null, args: unknown): Record<string, unknown> | string => {
+  const asking = (
+    pid: string,
+    cid: string | null,
+    args: unknown,
+    /** The command is all of what would be done: else it is always asked, and never for good (D208). */
+    whole = true,
+  ): Record<string, unknown> | string => {
     const { tool_name, input } = (args ?? {}) as { tool_name?: unknown; input?: { command?: unknown } };
     const command = tool_name === 'Bash' && typeof input?.command === 'string' ? input.command : null;
     // allowed since this run started: Claude Code only knows the list it was given then
     const live = running.get(`${pid}:${cid}`);
     const settings = effectiveFor(home.read(), entry(pid));
     const allowed = allowedIn(settings, live?.permission);
-    if (command && (isAllowed(command, allowed) || (live?.permission !== 'read' && isOwn(command, settings))))
+    if (command && whole && (isAllowed(command, allowed) || (live?.permission !== 'read' && isOwn(command, settings))))
       return 'yes';
     if (live?.unattended) return NOBODY;
-    return { tool_name, input, ...(command ? { always: startsToAllow(command, allowed) } : {}) };
+    return {
+      ...{ tool_name, input },
+      ...(!whole ? { once: true } : command ? { always: startsToAllow(command, allowed) } : {}),
+    };
   };
   api.post('/projects/:id/browser/command', async (req, res) => {
     const pid = req.params.id!;
@@ -1719,8 +1735,8 @@ export function createPlatform({
     // the same asked by another helper meanwhile is answered too
     if (kept)
       for (const w of bridge.waiting(pid)) {
-        const { input, run } = w.args as { input?: { command?: unknown }; run?: boolean };
-        if (w.action !== 'approve' || run || typeof input?.command !== 'string') continue;
+        const { input, run, once } = w.args as { input?: { command?: unknown }; run?: boolean; once?: boolean };
+        if (w.action !== 'approve' || run || once || typeof input?.command !== 'string') continue;
         const allowed = allowedIn(
           effectiveFor(home.read(), entry(pid)),
           running.get(`${pid}:${w.conversation}`)?.permission,
@@ -2039,12 +2055,15 @@ export function createPlatform({
       given: _given,
       audit,
       watch,
+      queue,
       ...shown
     } = c;
     // the title is its author's, shown as text
     const carries = onPull(c);
     return {
       ...shown,
+      ...(queue ? { queue: queue.map(({ id, text, attached }) => ({ id, text, attached })) } : {}),
+      ...(launching.has(`${pid}:${c.id}`) ? { launching: true } : {}),
       turns: c.turns.map(({ state: _state, ...t }) => t),
       ...(pull
         ? {
@@ -2129,7 +2148,8 @@ export function createPlatform({
   const forgetChat = (c: Conversation) => {
     chats.forget(c.id);
     if (!c.private) return;
-    for (const { upload } of filesOf(c.turns)) {
+    const waiting = (c.queue ?? []).flatMap((q) => (q.request.files as string[]) ?? []);
+    for (const upload of [...filesOf(c.turns).map((f) => f.upload), ...waiting]) {
       const f = uploads.file(CHATS, upload);
       if (f) fs.rmSync(f, { force: true });
     }
@@ -2819,6 +2839,7 @@ export function createPlatform({
       permission: choice.permission ?? 'edit',
       commands,
       unattended,
+      body,
     };
     running.set(`${pid}:${cid}`, live);
     versions.pause(`${pid}:${cid}`);
@@ -2862,8 +2883,7 @@ export function createPlatform({
       // five turns at most for one message, hand-overs included (D116); what the person sends meanwhile always runs
       let handed = 0;
       let tries = 0;
-      for (let n = 0; steps.length; n++) {
-        const step = steps.shift()!;
+      for (let n = 0, step = steps.shift(); step; step = steps.shift(), n++) {
         if (n > 0 && !step.mine && ++handed > 4) continue;
         const turn = n === 0 ? firstTurn : begin(step);
         Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
@@ -3002,6 +3022,14 @@ export function createPlatform({
             // its variables and the commands Claude Code may run (D136)
             vars: vars.values(pid),
             allowedCommands: allowedIn(allowed, live.permission),
+            // what Codex asks by itself (D208): the same question, with the same answers
+            allow: async (command, whole, over) => {
+              const args = asking(pid, cid, { tool_name: 'Bash', input: { command } }, whole);
+              if (typeof args === 'string') return args === 'yes';
+              const gone = AbortSignal.any([over, live.halt.signal]);
+              const said = await bridge.run(pid, 'approve', args, 'codex', cid, gone);
+              return said.ok && (said.data as { allow?: boolean })?.allow === true;
+            },
             // what this turn alone changed, for the thread (D158)
             changed: ({ diff, ...count }) => {
               if (!conversations.has(pid, cid)) return;
@@ -3160,11 +3188,16 @@ export function createPlatform({
     };
     // whatever ended it, the conversation is free again
     const job = jobs.start('ai', (log) =>
-      work(log).finally(() => {
-        if (running.get(`${pid}:${cid}`) !== live) return;
-        running.delete(`${pid}:${cid}`);
-        versions.resume(`${pid}:${cid}`);
-      }),
+      work(log)
+        .finally(() => {
+          if (running.get(`${pid}:${cid}`) !== live) return;
+          running.delete(`${pid}:${cid}`);
+          versions.resume(`${pid}:${cid}`);
+        })
+        .then((r) => {
+          void queued.next(pid, cid, live, port);
+          return r;
+        }),
     );
     live.job = job.id;
     return { job: job.id, turn: firstTurn.id };
@@ -3251,17 +3284,122 @@ export function createPlatform({
     live.unattended = false;
     const now = live.runId ? ai.steer(live.runId, note + text, files) : false;
     if (!now) {
-      // after the ones already waiting, in the order they were sent, and before any hand-over
-      const at = live.steps.findIndex((s) => !s.mine);
-      const step: Step = { cli: live.cli, prompt: text, mine: true, note, files, attached };
-      live.steps.splice(at < 0 ? live.steps.length : at, 0, step);
+      queued.add(pid, cid, live, req.body);
+      return void res.json({ mode: 'queued', turn: live.turnId });
     }
     conversations.update(pid, cid, (c) => {
       const t = c.turns.find((x) => x.id === live.turnId);
       if (t) t.steered = [...(t.steered ?? []), attached.length ? { text, attached } : text];
     });
     // `turn`: the one at work, so the page knows later which came after
-    res.json({ mode: now ? 'live' : 'queued', turn: live.turnId });
+    res.json({ mode: 'live', turn: live.turnId });
+  });
+  /** Messages that wait for the AI to be done (D208), kept with the conversation until they go, or are taken back. */
+  const queued = {
+    /** `request`: the whole of it, as the page would send it; without one, as the request at work. */
+    add(pid: string, cid: string, live: Running, body: any) {
+      const text = String(body?.text ?? '').trim();
+      const note = typeof body?.note === 'string' ? body.note : '';
+      if (!text || text.length > MAX_PROMPT || note.length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
+      const { files, attached } = attachmentsOf(pid, body);
+      const items = Array.isArray(body?.items) && JSON.stringify(body.items).length < MAX_NOTE * 4 ? body.items : [];
+      const own = body?.request && typeof body.request === 'object' ? body.request : null;
+      if (own && JSON.stringify(own).length > MAX_NOTE) throw new AiError(400, 'ai_prompt');
+      const one: Queued = {
+        ...{ id: crypto.randomBytes(6).toString('hex'), after: live.first, text },
+        request: {
+          ...(own ?? { ...bodyFor(live.body, live.cli), skill: undefined, plan: undefined }),
+          ...{ prompt: typeof own?.prompt === 'string' ? own.prompt : text, note },
+          ...{ files: files.map((f) => path.basename(f.path)), attachments: attached },
+          ...{ merge: undefined, approve: undefined },
+        },
+        ...(attached.length ? { attached } : {}),
+        ...(items.length ? { items } : {}),
+      };
+      conversations.amend(pid, cid, (c) => {
+        if ((c.queue?.length ?? 0) >= MAX_QUEUE) throw new AiError(400, 'ai_queue_full');
+        c.queue = [...(c.queue ?? []), one];
+      });
+      return one.id;
+    },
+    remove(pid: string, cid: string, id: string): Queued | null {
+      let found: Queued | undefined;
+      conversations.amend(pid, cid, (c) => {
+        found = c.queue?.find((q) => q.id === id);
+        c.queue = c.queue?.filter((q) => q !== found);
+        if (!c.queue?.length) delete c.queue;
+      });
+      return found ?? null;
+    },
+    /**
+     * The request that ended was the one they waited for: the first of them is the next one. Nothing goes by itself
+     * after one that failed, was stopped, or proposes a plan, which waits for the person's word.
+     */
+    async next(pid: string, cid: string, live: Running, port: number) {
+      const key = `${pid}:${cid}`;
+      if (live.halt.signal.aborted || ai.isClosing() || !conversations.has(pid, cid)) return;
+      const { queue, turns } = conversations.get(pid, cid);
+      const last = turns.at(-1);
+      const [q] = queue ?? [];
+      if (!q || q.after !== live.first || (last?.plan && !last.plan.approved)) return;
+      launching.add(key);
+      try {
+        // said by the person, who is there
+        const r = await startTurn(pid, cid, q.request, port, false);
+        conversations.amend(pid, cid, (c) => {
+          c.queue = c.queue
+            ?.filter((x) => x.id !== q.id)
+            .map((x) => (x.after === q.after ? { ...x, after: r.turn } : x));
+          if (!c.queue?.length) delete c.queue;
+        });
+      } catch (e) {
+        // it stays where it is, and the page puts it back in the box
+        console.error(e);
+      } finally {
+        launching.delete(key);
+      }
+    },
+  };
+  const queueAt = '/projects/:id/conversations/:cid/queue';
+  api.post(queueAt, async (req, res) => {
+    const { id: pid, cid } = req.params as { id: string; cid: string };
+    projectRoot(pid);
+    const live = running.get(`${pid}:${cid}`);
+    if (!live) throw new AiError(409, 'ai_not_running');
+    const id = queued.add(pid, cid, live, req.body);
+    // the person is there now: what it needs is asked of them
+    live.unattended = false;
+    await wrote(pid, cid);
+    res.json({ id });
+  });
+  /** Taken back: whole, for the page to put in its box. */
+  api.delete(`${queueAt}/:q`, (req, res) => {
+    const { id: pid, cid, q } = req.params as { id: string; cid: string; q: string };
+    projectRoot(pid);
+    const one = queued.remove(pid, cid, q);
+    if (!one) throw new AiError(409, 'ai_queue_gone');
+    res.json({ text: one.text, items: one.items ?? [] });
+  });
+  /** Read now, in the middle of the work, when the AI can. */
+  api.post(`${queueAt}/:q/send`, async (req, res) => {
+    const { id: pid, cid, q } = req.params as { id: string; cid: string; q: string };
+    projectRoot(pid);
+    const live = running.get(`${pid}:${cid}`);
+    if (live?.runId) await ai.ready(live.runId);
+    const one = conversations.get(pid, cid).queue?.find((x) => x.id === q);
+    if (!one) throw new AiError(409, 'ai_queue_gone');
+    if (!live || running.get(`${pid}:${cid}`) !== live) throw new AiError(409, 'ai_not_running');
+    const files = uploads.pick(pid, one.request.files ?? []);
+    if (!live.runId || !ai.steer(live.runId, (one.request.note ?? '') + one.text, files))
+      throw new AiError(409, 'ai_queue_later');
+    live.unattended = false;
+    queued.remove(pid, cid, q);
+    conversations.update(pid, cid, (c) => {
+      const t = c.turns.find((x) => x.id === live.turnId);
+      const { text, attached } = one;
+      if (t) t.steered = [...(t.steered ?? []), attached?.length ? { text, attached } : text];
+    });
+    res.json({ ok: true });
   });
   /** Apply, Undo and Discard wait for the AI to be done: they would pull its copy from under it. */
   const idle = (pid: string, cid: string) => {

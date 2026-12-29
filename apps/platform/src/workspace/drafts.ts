@@ -90,12 +90,6 @@ export function draftUploads(): string[] {
   return [...keys].flatMap((k) => readDraft(k).items.map((a) => a.upload));
 }
 
-/**
- * Messages that wait for the AI's current step to end (Codex), by draft: put back in the box if they never run (D140),
- * also when the conversation was left meanwhile (D205). `turn`: the step they wait for.
- */
-export const waitingFor = new Map<string, { text: string; items: Attachment[]; turn?: string }[]>();
-
 /** Text put back in the box, above what was written there since. */
 export const putBack = (key: string, text: string, items: Attachment[] = []) =>
   updateDraft(key, (d) => ({
