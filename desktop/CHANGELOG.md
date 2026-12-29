@@ -70,6 +70,7 @@ What changes in the Cræftware desktop app (FrescoKit until 0.12.0), version by 
 - **Closing the app asks first when an AI is at work,** and so does installing an update. Everything is stopped properly before the app ends.
 - **Discard and Delete ask before they remove anything** for good.
 - **Work is never taken for nothing:** if a file or Git cannot be read for a moment, your projects, memories and the AI's changes stay as they are.
+- **Saving no longer fails** or waits up to two seconds when another program keeps reading the same file.
 - **The permission menu says what each mode really does** with commands.
 - **A picture made by Codex** can no longer show up in another conversation.
 

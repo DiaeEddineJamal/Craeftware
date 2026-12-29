@@ -19,6 +19,9 @@ function insist<T>(what: () => T): T {
     } catch (e) {
       if (!HELD.includes(codeOf(e)) || Date.now() > end) throw e;
       Atomics.wait(pause, 0, 0, 5);
+      // Windows ends every wait on the same clock tick, so another program that waits too would have the file open at
+      // each try: a moment more, never the same, tries between two ticks
+      for (const past = performance.now() + Math.random() * 8; performance.now() < past;);
     }
 }
 
