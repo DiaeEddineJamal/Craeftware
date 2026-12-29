@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defaultClientConditions } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { licencesOf } from '../../packages/admin/font-licences';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,7 +12,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // `npm run dev -w @frescokit/platform` proxies /api and the built preview of the
 // back office (vite.preview.config.ts) to a server started with `npm run platform`.
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    licencesOf(() => [
+      '@fontsource-variable/texturina',
+      '@fontsource-variable/geist-mono',
+      '@fontsource/ibm-plex-sans-arabic',
+    ]),
+  ],
   resolve: {
     // @frescokit/ui is read from its sources and bundled in (DECISIONS.md D49)
     alias: { '@': path.join(here, 'src'), '@frescokit/ui': path.join(here, '../../packages/ui/src') },

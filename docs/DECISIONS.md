@@ -2297,3 +2297,13 @@ Asked for by Luzi on 2026-12-28, with the name and the choices marked "Luzi" bel
 - **Tried with real installers** (trial builds: another key, address, identifier and home folder): updated from inside the old app, installed silently over it, installed on its own, uninstalled. Same folder, one line in Windows' list, both shortcuts renamed, 91 saved files unchanged, language and theme kept.
 - **Arabic in the tray's menu:** Windows lays it out from left to right, so each Arabic line carries its own direction (`Closing.tsx`).
 - **Alternatives:** keep the Windows name FrescoKit, safe but two names for one app; rename everything, which would break the updates, what is saved and every client project.
+
+## D216. The platform's text is in Texturina
+
+Asked for by Luzi on 2026-12-29: a beautiful, easily read font in the spirit of the name's letters. Changes D95 for the platform.
+
+- **Texturina** (Luzi, among four shown in the app), by Guillermo Torres for Omnibus-Type, SIL OFL 1.1: drawn from blackletter, with broken and softened curves, and a drawing of its own for small sizes. In place of Geist, in the whole platform.
+- **Unchanged:** Geist Mono for versions, paths, shortcuts and code; IBM Plex Sans Arabic for Arabic; the name's own letters (D215). Client back offices keep Geist or the font of their brand.
+- **Two corrections** (`apps/platform/src/fonts.css`): its box put the text lower than its icons, so it has Geist's; its small letters are 4 % larger, as tall as Geist's. Its figures are lining ones, as tables and versions need.
+- **Its licence is in the built app** (`licences/fonts.txt`), with those of the two others, and its credit in Settings, About.
+- **Alternatives:** Grenze, closer to the logo but dense in long text; Piazzolla and Alegreya Sans, very readable but far from the logo.

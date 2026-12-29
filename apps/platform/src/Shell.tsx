@@ -798,6 +798,7 @@ export function Credits() {
     ['ReUI', 'https://reui.io'],
     ['Beautiful UI', 'https://www.beautifului.dev'],
     ['libraries.dev', 'https://libraries.dev'],
+    ['Texturina', 'https://github.com/Omnibus-Type/Texturina'],
     // the engine dictation runs on (D193)
     ['sherpa-onnx', 'https://k2-fsa.github.io/sherpa/onnx'],
     ['Phosphor Icons', 'https://phosphoricons.com'],

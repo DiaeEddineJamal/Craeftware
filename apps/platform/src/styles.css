@@ -2,6 +2,15 @@
 @import '../../../packages/ui/src/styles.css';
 
 /*
+ * The platform's own text font (D216): Texturina, drawn from blackletter as the name's own letters are, and made to be
+ * read. The back offices keep theirs. Its figures are lining ones, as tables and versions need, not old-style.
+ */
+:root {
+  --font-brand: 'Texturina Variable';
+  font-feature-settings: 'lnum';
+}
+
+/*
  * Fresco pigments for the canvas blocks only (D95): the client's pages, collections and forms. The
  * core keeps the plain grey of the ramp. Muted earth colours, so the terracotta accent still leads.
  */

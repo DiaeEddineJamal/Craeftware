@@ -33,7 +33,7 @@ Then read `docs/ROADMAP.md` to see which phase is in progress, and `docs/DECISIO
 
 ## UI rules (from phase 3 on; BRIEF §4)
 
-- Feel: Linear / Vercel dashboard. One neutral grey scale, **one** accent colour (terracotta on the platform, the client's colour in the back office), **one** font (Geist, plus Geist Mono for versions, paths, shortcuts and code only), Tailwind. The design language is D95. Dark mode from day one.
+- Feel: Linear / Vercel dashboard. One neutral grey scale, **one** accent colour (terracotta on the platform, the client's colour in the back office), **one** font (Texturina in the platform (D216), Geist in the back office, plus Geist Mono for versions, paths, shortcuts and code only), Tailwind. The design language is D95. Dark mode from day one.
 - Restyle every library component with our tokens. Nothing may look like default shadcn.
 - **Icons: Phosphor (`@phosphor-icons/react`) only. Never Lucide.**
 - Libraries: ReUI as the base, beUI for motion, libraries.dev only for AI moments, the 8 listed free Bencho blocks, beautifului for canvas and diffs (check its licence first). The fallbacks are cmdk, react-resizable-panels, react-arborist, Monaco and Radix. **Free tiers only**: check that every component installs without a Pro key, and record its licence in `docs/DECISIONS.md`. Rare UI is allowed since D99 (keep its credit in Settings → About and its notice in each copied file); coss ui and Lucide are not used; transitions.dev is a timing reference only.

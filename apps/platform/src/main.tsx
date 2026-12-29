@@ -1,4 +1,4 @@
-import '@fontsource-variable/geist';
+import './fonts.css';
 import '@fontsource-variable/geist-mono';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';

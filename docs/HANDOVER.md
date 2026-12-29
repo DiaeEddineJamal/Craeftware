@@ -2,7 +2,7 @@
 
 **The platform is now Cræftware (D215); FrescoKit stays the name of the code.** The rename is on its own branch, `rename-craeftware`, made from `next-0.13.0`: committed, not pushed, not released.
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D215) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D216) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
@@ -45,7 +45,7 @@ The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
 - **Daily comfort** (D207), the third group: `Waiting.tsx`, `Warnings.tsx`, `asked` and Continue, Ctrl+K and Ctrl+., and in Chat: instructions, names by the AI, questions, sources, Fix.
 - **Codex live** (D208): `server/codex-live.ts` turns `codex app-server` into the lines of `codex exec`; the pretend one is `test/fake-cli/codex-live.mjs`. Messages that wait: `queue` in a conversation, `Queue.tsx`.
 - **The rest of group 4** (D209 to D214): `verify` in `app.ts` (checks until they pass), the tray in `lib.rs` and `Closing.tsx`, `ask_secret` and `KeepSecret.tsx`, `client-look.ts`, `Spaces.tsx` with `spaces` in `chats.ts`, `project_try` (`tryForAi`).
-- **Cræftware** (D215): `Logo.tsx`, `Wordmark.tsx`, `desktop/splash`, `desktop/icon.svg`, `desktop/src-tauri/nsis/hooks.nsh`. Before a release, write to the author of JSL Blackletter (Jeffrey S. Lee, in the font's own text file) for their word on a commercial app.
+- **Cræftware** (D215): `Logo.tsx`, `Wordmark.tsx`, `desktop/splash`, `desktop/icon.svg`, `desktop/src-tauri/nsis/hooks.nsh`. Before a release, write to the author of JSL Blackletter (Jeffrey S. Lee, in the font's own text file) for their word on a commercial app. The text is in Texturina (D216): `apps/platform/src/fonts.css`.
 - **The layout of Claude's desktop app** (D203): `WindowBar.tsx`, `workspace/SidePanel.tsx`, `SideChat.tsx`, and `decorations(false)` in `desktop/src-tauri/src/lib.rs`.
 - **Left for a second version:** Spaces, research, writing styles, office files with charts in Excel, editors for slides, sheets and whiteboards. No plan yet.
 
