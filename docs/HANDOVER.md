@@ -12,21 +12,21 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 
 ### Where the code is
 
-| Branch              | Holds                                                                   | State                                                    |
-| ------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------- |
-| `main`              | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word            |
-| `next-0.10.0`       | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1` |
-| `next-0.11.0`       | dictation, page skeletons, centred setup, D193                          | pushed                                                   |
-| `next-0.12.0`       | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                   |
-| `rename-craeftware` | the new name, logo and installer step, D215, on top of `next-0.13.0`    | pushed; pull request into `main`                         |
-| `next-0.13.0`       | Chat, artifacts, Studio and safety, D198 to D214                        | pushed, all of it inside `rename-craeftware`             |
+| Branch              | Holds                                                                   | State                                                     |
+| ------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------- |
+| `main`              | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word             |
+| `next-0.10.0`       | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/Craeftware#1` |
+| `next-0.11.0`       | dictation, page skeletons, centred setup, D193                          | pushed                                                    |
+| `next-0.12.0`       | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                    |
+| `rename-craeftware` | the new name, logo and installer step, D215, on top of `next-0.13.0`    | pushed; pull request into `main`                          |
+| `next-0.13.0`       | Chat, artifacts, Studio and safety, D198 to D214                        | pushed, all of it inside `rename-craeftware`              |
 
 `git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
 
 - **Released as 0.13.0 straight from 0.7.3 (Luzi, 2026-12-29),** before the word of the author of JSL Blackletter, still to be asked. The versions between have no release of their own. The order below is what was planned before.
 - **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0, 0.12.0 and 0.13.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
 - **Pushing needs Luzi's word each time.** Those given so far were for that push only. The Claude app's Auto-fix was on for pull request 1 in the old session; it does not follow to another machine.
-- GitHub's checks on `next-0.10.0` at `0be8048` were still running on 2026-12-26: look at them first. `next-0.11.0` and `next-0.12.0` have no pull request, so no checks run on them.
+- GitHub's checks on `next-0.10.0` at `8f81149` were still running on 2026-12-26: look at them first. `next-0.11.0` and `next-0.12.0` have no pull request, so no checks run on them.
 
 ### Done in 0.13.0 (2026-12-27)
 
@@ -186,7 +186,7 @@ These are defaults. A project's own CLAUDE.md, AGENTS.md or saved memory wins wh
 4. **Install and verify:** `npm install`, then `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`. What passed and what did not is in §5.
 5. **Secrets that do not travel with git:**
    - The Tauri updater signing key lives at `%USERPROFILE%\.tauri\frescokit-updater.key` (no password). Copy it by hand from the old machine if releases will be built locally. Never commit it, never paste it anywhere. CI uses the `TAURI_SIGNING_PRIVATE_KEY` GitHub secret instead (whether Luzi has added it is not known; without it CI builds without updater files).
-   - GitHub: the repository is `DiaeEddineJamal/FrescoKit` (private), on Luzi's **personal** account `DiaeEddineJamal`, not their work account. `gh auth login` with the personal account.
+   - GitHub: the repository is `DiaeEddineJamal/Craeftware` (private), on Luzi's **personal** account `DiaeEddineJamal`, not their work account. `gh auth login` with the personal account.
 6. **Memory.** The old machine kept Claude memory files outside the repo; they do not travel. Everything in them that matters is in §2 and §6 below. If you keep memory on the new machine, start it from those sections.
 7. **Reference repos (read-only):** the Legacy repositories were cloned at `C:\Users\Luziv\reference\` on the old machine. They are only needed for importer work (D89 to D94); never edit, commit or push there.
 
@@ -221,7 +221,7 @@ These come from `CLAUDE.md`, `docs/BRIEF.md` and Luzi's standing instructions. F
 - Every release carries an organised changelog section in `desktop/CHANGELOG.md` (`## <version>` with `### Added`, `### Changed`, `### Fixed`), written in plain language for colleagues who install the app, **no emojis**. The release workflow fails without that section.
 - Bump the version in `desktop/package.json` and `desktop/src-tauri/Cargo.toml` (and the `frescokit` entry of `Cargo.lock`); `tauri.conf.json` reads it from `package.json`.
 - Tag `v<version>` and push the tag: `.github/workflows/desktop.yml` builds the Windows installer, creates a draft release, runs `desktop/scripts/smoke.mjs` on the real installer, and publishes only if the smoke test passes (D113).
-- Watch CI after pushing (`gh run watch <id> --repo DiaeEddineJamal/FrescoKit --exit-status` with the personal account's token).
+- Watch CI after pushing (`gh run watch <id> --repo DiaeEddineJamal/Craeftware --exit-status` with the personal account's token).
 
 ### Product rules
 
@@ -323,9 +323,9 @@ The request being carried out, Luzi's words and answers are in `docs/PLAN-sinopi
 - Build: passed with the Brand tab in it.
 - Brand tab: 72 of 72 tests (its screen, the wizard, the CLI's brand functions). Its server routes: 12 of 12. The real back office and the preview differ by at most 0.06 % of pixels on the sign-in page.
 - Back office and schema: 159 of 159 tests on the final code.
-- Platform suite at `56c976a` (before the Brand tab): 424 passed, 2 failed on time limits, 1 skipped; both files pass alone (57 of 57, 38 of 38).
+- Platform suite at `d5a73fa` (before the Brand tab): 424 passed, 2 failed on time limits, 1 skipped; both files pass alone (57 of 57, 38 of 38).
 - Packages suite (before the Brand tab): 35 failures in 8 files under load; all 8 files pass on rerun without any change (generated projects: 128 of 128 on Express, Nest and Spring Boot).
-- End-to-end, back office: 16 of 16 (before the Brand tab). Platform: **11 of 13** at `a92a205` (see §6).
+- End-to-end, back office: 16 of 16 (before the Brand tab). Platform: **11 of 13** at `8de065e` (see §6).
 - **The whole suite has not passed in one run since these changes, and the end-to-end tests have not run with the Brand tab.** The old laptop was overloaded and slept on an empty battery.
 
 ---

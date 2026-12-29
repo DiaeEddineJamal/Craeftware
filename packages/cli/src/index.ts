@@ -2,7 +2,13 @@
 export { create, projectName, type CreateOptions } from './create.js';
 export { BACKENDS, checkModule, CliError, frescokitVersion, readManifest, REPO, type Manifest } from './core.js';
 export { generate, generateNest, readSpecs } from './generate.js';
-export { importLegacyData, importLegacyEngine, withJsExtensions, type DataReport, type LegacyImport } from './import.js';
+export {
+  importLegacyData,
+  importLegacyEngine,
+  withJsExtensions,
+  type DataReport,
+  type LegacyImport,
+} from './import.js';
 export { deployGuide, deployManifest, parseEnvExample, type DeployManifest, type EnvVar } from './deploy.js';
 export { applyUpgrade, compareVersions, formatPlan, notesBetween, planUpgrade, type UpgradePlan } from './upgrade.js';
 export {

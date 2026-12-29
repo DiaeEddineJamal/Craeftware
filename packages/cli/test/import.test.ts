@@ -140,7 +140,9 @@ describe('a Legacy-engine site, imported', () => {
   });
 
   it('refuses to import twice into the same database', async () => {
-    await expect(importLegacyData({ project: root, from: source, into: target })).rejects.toThrow(/already has content/);
+    await expect(importLegacyData({ project: root, from: source, into: target })).rejects.toThrow(
+      /already has content/,
+    );
   });
 
   it('serves what was imported: pages, entries, media, the team, answers and new pages', async () => {
@@ -291,7 +293,12 @@ describe.skipIf(!Legacy)('Legacy, imported from a scratch copy of its backend', 
     });
     legacy = await serve([tsx, 'src/server.ts'], Legacy!, env);
 
-    const { root } = await importLegacyEngine({ from: Legacy!, folder: path.join(dir, 'legacy'), name: 'Legacy', git: false });
+    const { root } = await importLegacyEngine({
+      from: Legacy!,
+      folder: path.join(dir, 'legacy'),
+      name: 'Legacy',
+      git: false,
+    });
     execSync('npm install --prefer-offline --no-audit --no-fund', { cwd: root, stdio: 'pipe', timeout: 300_000 });
     execSync('npm run build', { cwd: root, stdio: 'pipe', timeout: 300_000 });
     site = (await import(path.join(root, 'dist/custom/site/index.js'))).site;

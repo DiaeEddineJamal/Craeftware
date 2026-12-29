@@ -38,7 +38,7 @@ type State =
   | { kind: 'error'; message: string };
 
 /** Where the app's installers are published (desktop/README.md). */
-const RELEASES = 'https://github.com/DiaeEddineJamal/FrescoKit/releases';
+const RELEASES = 'https://github.com/DiaeEddineJamal/Craeftware/releases';
 const offline = (message: string) => /error sending request|network|dns|timed? ?out|connection/i.test(message);
 
 /** The update goes on with Settings closed, so where it stands is kept outside the page (D202). */

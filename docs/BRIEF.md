@@ -20,7 +20,7 @@ Paste this whole file into Claude Code at the start of the project, or save it i
 
 **Name:** Cræftware, since D215 (2026-12-29). Written Craeftware where "æ" is not safe: file names, the installer, the Start menu, web addresses. "Cræft" is the Old English spelling of "craft": skill. **FrescoKit**, the first name, stays the name of the code: the repo, the npm scope (`@frescokit/*`), the CLI, and the core inside client projects.
 
-**Repo:** `github.com/DiaeEddineJamal/FrescoKit`, private, on my personal account (not the work account `djamal-g9`).
+**Repo:** `github.com/DiaeEddineJamal/Craeftware`, private, on my personal account (not the work account `djamal-g9`).
 
 **The problem:** each client project (the car brand, Legacy, festival-type sites, banks) has the same shape: a public front end, a back end and a back office. Clients need different features (content, leads, media, payments, test drives, ticketing, a page builder…), but I keep rebuilding the same plumbing from scratch every time.
 

@@ -2308,3 +2308,12 @@ Asked for by Luzi on 2026-12-29: a beautiful, easily read font in the spirit of 
 - **Two corrections** (`apps/platform/src/fonts.css`): its box put the text lower than its icons, so it has Geist's; its small letters are 4 % larger, as tall as Geist's. Its figures are lining ones, as tables and versions need.
 - **Its licence is in the built app** (`licences/fonts.txt`), with those of the two others, and its credit in Settings, About.
 - **Alternatives:** Grenze, closer to the logo but dense in long text; Piazzolla and Alegreya Sans, very readable but far from the logo.
+
+## D217. The repository is Craeftware, and its history names no client
+
+Asked for by Luzi on 2026-12-29.
+
+- **The repository** is `DiaeEddineJamal/Craeftware`, in place of FrescoKit, and the app looks for its updates there. Changes D215 for these two only: packages, CLI, variables, saved data and the app's identifier keep their names.
+- **The history was rewritten:** the names of clients and links to their repositories are gone from every version, commit message and tag. The site the engine was lifted from is called "Legacy". Every commit has a new number, so a copy cloned before must be cloned again.
+- **The import command** is now `frescokit import --from-legacy-engine`, with `LEGACY_BACKEND_DIR` for its test.
+- **The core stays as it was.**

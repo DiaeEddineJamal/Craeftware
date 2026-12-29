@@ -2,18 +2,18 @@
 
 Engine first, then the platform UI (see `BRIEF.md` §8).
 
-| Phase | What                                                                                                                                                        | Status |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                       | done   |
-| 1     | Engine extraction: `@frescokit/schema`, `@frescokit/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                | done   |
+| Phase | What                                                                                                                                                           | Status |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                          | done   |
+| 1     | Engine extraction: `@frescokit/schema`, `@frescokit/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                   | done   |
 | 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done   |
-| 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                   | done   |
-| 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                        | done   |
-| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                         | done   |
-| 6     | Module builder and custom code slots                                                                                                                        | done   |
-| 7     | Generators: Nest; spec tests on every stack                                                                                                                 | done   |
-| 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                      | done   |
-| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                  | done   |
+| 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                      | done   |
+| 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                           | done   |
+| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                            | done   |
+| 6     | Module builder and custom code slots                                                                                                                           | done   |
+| 7     | Generators: Nest; spec tests on every stack                                                                                                                    | done   |
+| 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                         | done   |
+| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                     | done   |
 | 9     | DevOps hand-off and importing: A (ready to hand off) and C (importing Legacy-engine sites) done; B (the hand-off) waits (PLAN-phase-9)                         |        |
 
 ## Design pass (D95)

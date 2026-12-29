@@ -38,7 +38,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwQkQ4MUQxNDk0QTkyQUEKUldTcWtrcEowWUc5QUxtWGU4ZmliT0lyQU8xRTc0dkZ0cWFzQWxHcEF4U280bTl6R1FWOVk0WjQK",
-      "endpoints": ["https://github.com/DiaeEddineJamal/FrescoKit/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/DiaeEddineJamal/Craeftware/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
       }
