@@ -1,8 +1,8 @@
 /* Small things of the message box (D158): the last message again, a secret noticed, a quotation. */
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { A, box, fakeServer, openSinopis } from '@/test/sinopis';
+import { A, box, FakeSource, fakeServer, openSinopis, P } from '@/test/sinopis';
 import { asQuote } from './Quote';
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
@@ -68,6 +68,48 @@ describe('the message box', () => {
     fireEvent.keyDown(await box(), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('button', { name: 'Send anyway' }));
     await waitFor(() => expect(sent(calls)).toHaveLength(1));
+  });
+
+  it('keeps a pasted key as a variable of the project, its name in the message instead (D211)', async () => {
+    const { calls } = open();
+    await screen.findByText('The title is blue now.');
+    fireEvent.change(await box(), { target: { value: `use stripe_token=${SECRET} for it` } });
+    fireEvent.keyDown(await box(), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep as a project variable' }));
+    const name = await screen.findByLabelText<HTMLInputElement>(/Variable name/);
+    expect(name.value).toBe('STRIPE_TOKEN');
+    expect(screen.getByRole('dialog').textContent).not.toContain(SECRET);
+    fireEvent.change(name, { target: { value: 'stripe_key' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    await waitFor(async () => expect((await box()).value).toBe('use stripe_token=STRIPE_KEY for it'));
+    expect(calls.find((c) => c.url.includes('/forge/env/'))).toMatchObject({
+      ...{ method: 'PUT', body: { values: { STRIPE_KEY: SECRET } } },
+    });
+    // the person still sends it
+    expect(sent(calls)).toHaveLength(0);
+  });
+
+  it('gives a password the AI asks for to the platform alone (D211)', async () => {
+    const { calls } = open();
+    await screen.findByText('The title is blue now.');
+    const source = await waitFor(() => {
+      const s = FakeSource.at(`/api/projects/${P}/browser/commands`);
+      expect(s).toBeTruthy();
+      return s!;
+    });
+    const ask = { id: 'aaaaaaaaaaaa', action: 'secret', agent: 'Claude', args: { name: 'STRIPE_KEY', why: 'To pay.' } };
+    act(() => source.send({ ...ask, conversation: A }));
+    const card = await screen.findByRole('form', { name: 'Claude needs a password or a key' });
+    const field = within(card).getByLabelText<HTMLInputElement>('STRIPE_KEY');
+    expect(field.type).toBe('password');
+    fireEvent.change(field, { target: { value: 'very-secret-1' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Keep it' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.url.includes('/browser/results/'))?.body).toEqual({
+        ...{ ok: true, data: { value: 'very-secret-1' } },
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('form', { name: /needs a password/ })).toBeNull());
   });
 
   it('quotes the words selected in a reply', async () => {

@@ -39,7 +39,7 @@ beforeAll(async () => {
       'clash.txt': 'start\n',
       'old.txt': 'old\n',
       'package.json': JSON.stringify({ scripts: { dev: 'node dev.cjs' } }),
-      'dev.cjs': `require('http').createServer((q, r) => r.end('<h1>Up</h1>')).listen(${port}, () => console.log('Local: http://localhost:${port}/'))`,
+      'dev.cjs': `require('http').createServer((q, r) => r.end(q.url === '/notes' ? require('fs').readFileSync('notes.txt') : '<h1>Up</h1>')).listen(${port}, () => console.log('Local: http://localhost:${port}/'))`,
     },
     'first',
   );
@@ -254,4 +254,50 @@ it('runs the project once its command is allowed, keeps it for next time, and le
   await s.api(`/projects/${pid}/run/stop`, {});
   await c.ask('use project_run');
   expect((await c.read()).turns[2].said.join(' ')).toContain('The project runs at');
+});
+
+it('runs the AI’s own version for it to look at, and still knows its work from the server’s (D214)', async () => {
+  await s.api(`/projects/${pid}/run/stop`, {});
+  const c = await s.conversation(pid);
+  await c.ask('append mine to notes.txt');
+  // what it wrote would run: the person is asked, once for each message
+  const job = (await c.start('use project_try')).body.job as string;
+  await until(
+    async () => (await s.api(`/projects/${pid}/conversations`)).body.some((x: any) => x.asking),
+    (x) => x === true,
+    'the person is asked',
+  );
+  const page = await fetch(`${s.base}/projects/${pid}/browser/commands`, {
+    headers: { authorization: `Bearer ${s.token}` },
+  });
+  const reader = page.body!.getReader();
+  const { value } = await reader.read();
+  await reader.cancel();
+  const [ask] = JSON.parse(new TextDecoder().decode(value).split('\n')[0]!.slice(6)).asks;
+  expect(ask.args).toMatchObject({ input: { command: 'npm run dev' }, run: true });
+  await s.api(`/projects/${pid}/browser/results/${ask.id}`, { ok: true, data: { allow: true } });
+  await s.app.jobs.wait(job);
+  const said = async () => (await c.read()).turns.at(-1).said.join(' ');
+  expect(await said()).toContain('Your version runs at http://localhost:');
+  // what it changed, which the project does not have
+  const version = (await s.api(c.at('/version'))).body;
+  expect(version.state).toBe('running');
+  expect(await (await fetch(`http://localhost:${version.port}/notes`)).text()).toContain('mine');
+  expect(text('notes.txt')).not.toContain('mine');
+  // what it writes while its version runs is still its own
+  await c.ask('append mine to clash.txt');
+  expect((await c.read()).review.changes.map((x: any) => x.path)).toEqual(
+    expect.arrayContaining(['clash.txt', 'notes.txt']),
+  );
+  // again, with full access: a new start, with nobody asked, and no word given for the next times
+  await c.ask('use project_try', { permission: 'full' });
+  expect(await said()).toContain('Your version runs at');
+  expect((await s.api(c.at('/version'), {})).body.error).toBe('version_confirm');
+  // another conversation's is not ended for it
+  const d = await s.conversation(pid);
+  await d.ask('use project_try', { permission: 'full' });
+  expect((await d.read()).turns.at(-1).said.join(' ')).toContain('another conversation');
+  await s.api(c.at('/version'), undefined, 'DELETE');
+  await c.ask('use project_try', { permission: 'read' });
+  expect(await said()).toContain('does not let you run commands');
 });

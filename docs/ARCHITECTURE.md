@@ -243,6 +243,7 @@ UI (`apps/platform/src/`):
 - Step 6 (D148 to D158): `workspace/Commit.tsx`, `DiffNotes.tsx` (notes on the review's lines), `Version.tsx` (the AI's version in the browser), `Paste.tsx` (a large paste as a file), `Limit.tsx`, `Search.tsx`, `Mentions.tsx`, `Quote.tsx`, `secrets.ts`, `TurnChanges.tsx`.
 - `workspace/Attachments.tsx`: cards inside the message box (files of any type up to 25 MB, images, browser picks, annotations), drag and drop anywhere on the conversation, kept with the sent message; `uploadAttachments` is shared with the image viewer and the browser's Add to chat.
 - `workspace/Browser.tsx` (the integrated browser, with the annotation toolbar `AnnotationBar`, D124), `workspace/Terminal.tsx`, and `workspace/PanelSplit.tsx`, which stacks them in the right panel with a handle that shares the height (D118).
+- `server/client-look.ts` (D212): a client's colours, font and logo for what a chat makes; `workspace/Spaces.tsx` (D213): chats together, with what they share (`spaces` in `server/chats.ts`).
 - `server/codex-live.ts` (D208): Codex's live protocol, said as `codex exec` would; `workspace/Queue.tsx`: messages that wait for the AI to be done.
 - `workspace/Waiting.tsx` and `Warnings.tsx` (D207): what waits for the person, from the lists News reads, and what is about to stand in the way.
 - `workspace/News.tsx` (D205): what happens in every conversation while the person is elsewhere, the unread marks, and the one place that asks for the lists again and again.

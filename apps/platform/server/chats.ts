@@ -13,6 +13,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Change } from './ai.js';
+import { createLooks, inLook, type Look, lookRule } from './client-look.js';
+import { legible } from './office/text.js';
 import { hash, type KnownMemory, MemoryError } from './memory.js';
 import {
   type Format,
@@ -62,6 +64,11 @@ const safe = (file: string) =>
   !path.isAbsolute(file) &&
   !/^[a-z]:/i.test(file) &&
   file.split(/[\\/]/).every((p) => p && p !== '..' && p !== '.' && !p.startsWith('.'));
+
+/** What a space's chats are given to read. */
+export type SpaceFile = { upload: string; name: string; size: number };
+export type Space = { id: string; name: string; at: string; instructions: string; files: SpaceFile[] };
+const MAX_SPACE_FILES = 20;
 
 /** A folder of the library. */
 export type ArtifactFolder = { id: string; name: string; at: string; items: string[] };
@@ -238,109 +245,179 @@ export function createChats(homeDir: string) {
       return t;
     },
   };
-  const memoryFile = path.join(base, 'memory.json');
-  const readMemory = (): ChatMemory => ({
-    ...{ paused: false, sensitive: false, notes: [] },
-    ...readSaved<Partial<ChatMemory>>(memoryFile, {}),
-  });
-  const saveMemory = (m: ChatMemory) => (write(memoryFile, JSON.stringify(m, null, 2) + '\n'), m);
-  const hashes = (notes: ChatNote[]) => Object.fromEntries(notes.map((n) => [n.id, hash(n.topic + n.text)]));
-  const shown = (notes: ChatNote[]) => notes.map((n) => `- (${n.id}) [${n.topic}] ${n.text}`).join('\n');
-  const add = (note: { topic?: unknown; text?: unknown }, by: ChatNote['by']): ChatNote | null => {
-    const text = flat(note.text, MAX_NOTE);
-    if (!text) throw new MemoryError(400, 'memory_empty');
-    if (by === 'ai' && PRIVATE.test(text)) return null;
-    const m = readMemory();
-    if (m.notes.some((n) => n.text.toLowerCase() === text.toLowerCase())) return null;
-    const topic = flat(note.topic, MAX_TOPIC);
-    const like = m.notes.find((n) => n.topic.toLowerCase() === topic.toLowerCase())?.topic;
-    const one: ChatNote = {
-      id: crypto.randomBytes(5).toString('hex'),
-      ...{ topic: like ?? topic, text, at: new Date().toISOString(), by },
+  /** A memory in a file of its own: the person's, or a space's (D213). `toldFor`: what the person asks there. */
+  const memoryIn = (memoryFile: string, toldFor: () => string, space = false) => {
+    const what = space ? 'this space' : 'every chat';
+    const readMemory = (): ChatMemory => ({
+      ...{ paused: false, sensitive: false, notes: [] },
+      ...readSaved<Partial<ChatMemory>>(memoryFile, {}),
+    });
+    const saveMemory = (m: ChatMemory) => (write(memoryFile, JSON.stringify(m, null, 2) + '\n'), m);
+    const hashes = (notes: ChatNote[]) => Object.fromEntries(notes.map((n) => [n.id, hash(n.topic + n.text)]));
+    const shown = (notes: ChatNote[]) => notes.map((n) => `- (${n.id}) [${n.topic}] ${n.text}`).join('\n');
+    const add = (note: { topic?: unknown; text?: unknown }, by: ChatNote['by']): ChatNote | null => {
+      const text = flat(note.text, MAX_NOTE);
+      if (!text) throw new MemoryError(400, 'memory_empty');
+      if (by === 'ai' && PRIVATE.test(text)) return null;
+      const m = readMemory();
+      if (m.notes.some((n) => n.text.toLowerCase() === text.toLowerCase())) return null;
+      const topic = flat(note.topic, MAX_TOPIC);
+      const like = m.notes.find((n) => n.topic.toLowerCase() === topic.toLowerCase())?.topic;
+      const one: ChatNote = {
+        id: crypto.randomBytes(5).toString('hex'),
+        ...{ topic: like ?? topic, text, at: new Date().toISOString(), by },
+      };
+      saveMemory({ ...m, notes: [...m.notes, one].slice(-MAX_NOTES) });
+      return one;
     };
-    saveMemory({ ...m, notes: [...m.notes, one].slice(-MAX_NOTES) });
-    return one;
-  };
-  const memory = {
-    read: readMemory,
-    add,
-    set(to: { paused?: unknown; sensitive?: unknown }) {
-      const m = readMemory();
-      if (typeof to.paused === 'boolean') m.paused = to.paused;
-      if (typeof to.sensitive === 'boolean') m.sensitive = to.sensitive;
-      return saveMemory(m);
-    },
-    update(id: string, to: { topic?: unknown; text?: unknown }) {
-      const m = readMemory();
-      const note = m.notes.find((n) => n.id === id);
-      if (!note) throw new MemoryError(404, 'memory_unknown');
-      if (to.text !== undefined && !flat(to.text, MAX_NOTE)) throw new MemoryError(400, 'memory_empty');
-      if (to.text !== undefined) note.text = flat(to.text, MAX_NOTE);
-      if (to.topic !== undefined) note.topic = flat(to.topic, MAX_TOPIC);
-      saveMemory(m);
-      return note;
-    },
-    remove(id: string) {
-      const m = readMemory();
-      saveMemory({ ...m, notes: m.notes.filter((n) => n.id !== id) });
-    },
-    /** Every note gone; what the person chose for it stays. */
-    reset: () => saveMemory({ ...readMemory(), notes: [] }),
-    /** What the AI wrote on its MEMORY lines, done; and what the person is told of it. */
-    learn(lines: string[]): { kept: string[]; gone: string[] } {
-      const [kept, gone]: [string[], string[]] = [[], []];
-      if (readMemory().paused) return { kept, gone };
-      for (const line of lines) {
-        const said = memoryLine(line);
-        if (!('id' in said)) {
-          const one = said.text ? add(said, 'ai') : null;
-          if (one) kept.push(one.text);
-          continue;
+    const memory = {
+      read: readMemory,
+      add,
+      set(to: { paused?: unknown; sensitive?: unknown }) {
+        const m = readMemory();
+        if (typeof to.paused === 'boolean') m.paused = to.paused;
+        if (typeof to.sensitive === 'boolean') m.sensitive = to.sensitive;
+        return saveMemory(m);
+      },
+      update(id: string, to: { topic?: unknown; text?: unknown }) {
+        const m = readMemory();
+        const note = m.notes.find((n) => n.id === id);
+        if (!note) throw new MemoryError(404, 'memory_unknown');
+        if (to.text !== undefined && !flat(to.text, MAX_NOTE)) throw new MemoryError(400, 'memory_empty');
+        if (to.text !== undefined) note.text = flat(to.text, MAX_NOTE);
+        if (to.topic !== undefined) note.topic = flat(to.topic, MAX_TOPIC);
+        saveMemory(m);
+        return note;
+      },
+      remove(id: string) {
+        const m = readMemory();
+        saveMemory({ ...m, notes: m.notes.filter((n) => n.id !== id) });
+      },
+      /** Every note gone; what the person chose for it stays. */
+      reset: () => saveMemory({ ...readMemory(), notes: [] }),
+      /** What the AI wrote on its MEMORY lines, done; and what the person is told of it. */
+      learn(lines: string[]): { kept: string[]; gone: string[] } {
+        const [kept, gone]: [string[], string[]] = [[], []];
+        if (readMemory().paused) return { kept, gone };
+        for (const line of lines) {
+          const said = memoryLine(line);
+          if (!('id' in said)) {
+            const one = said.text ? add(said, 'ai') : null;
+            if (one) kept.push(one.text);
+            continue;
+          }
+          const was = readMemory().notes.find((n) => n.id === said.id);
+          if (!was) continue;
+          if (!said.text) {
+            this.remove(was.id);
+            gone.push(was.text);
+          } else if (!PRIVATE.test(said.text)) kept.push(this.update(was.id, { text: said.text }).text);
         }
-        const was = readMemory().notes.find((n) => n.id === said.id);
-        if (!was) continue;
-        if (!said.text) {
-          this.remove(was.id);
-          gone.push(was.text);
-        } else if (!PRIVATE.test(said.text)) kept.push(this.update(was.id, { text: said.text }).text);
-      }
-      return { kept, gone };
-    },
-    /** `on`: whether this chat has the memory; `own`: whether it has the person's instructions. */
-    contextFor({ on, own }: Has): string {
-      const { notes, paused } = readMemory();
-      const said = own ? instructions.read() : '';
-      return (
-        (said ? `The person's instructions for every chat:\n${said}\n\n` : '') +
-        (on && !paused && notes.length
-          ? `What you remember of the person, from other chats (use it when it helps, without saying so):\n${shown(notes)}\n\n`
-          : '')
-      );
-    },
-    known({ on, own }: Has): KnownMemory {
-      const { notes, paused } = readMemory();
-      return { instructions: hash(own ? instructions.read() : ''), notes: on && !paused ? hashes(notes) : {} };
-    },
-    newsFor(has: Has, known: KnownMemory): string {
-      const said = has.own ? instructions.read() : '';
-      if (hash(said) === known.instructions) return this.changed(has.on, known);
-      return (
-        (said
-          ? `The person changed their instructions for every chat. They are now:\n${said}\n\n`
-          : 'The person removed their instructions for every chat.\n\n') + this.changed(has.on, known)
-      );
-    },
-    changed(on: boolean, known: KnownMemory): string {
-      const { notes, paused } = readMemory();
-      const now = on && !paused ? hashes(notes) : {};
-      const same = (a: object, b: object) =>
-        JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-      if (same(now, known.notes)) return '';
-      return Object.keys(now).length
-        ? `What you remember of the person changed. It is now:\n${shown(notes)}\n\n`
-        : 'What you remembered of the person is no longer to be used.\n\n';
-    },
+        return { kept, gone };
+      },
+      /** `on`: whether this chat has the memory; `own`: whether it has the person's instructions. */
+      contextFor({ on, own }: Has): string {
+        const { notes, paused } = readMemory();
+        const said = own ? toldFor() : '';
+        return (
+          (said ? `The person's instructions for ${what}:\n${said}\n\n` : '') +
+          (on && !paused && notes.length
+            ? `What you remember ${space ? 'in this space, from its other chats' : 'of the person, from other chats'} (use it when it helps, without saying so):\n${shown(notes)}\n\n`
+            : '')
+        );
+      },
+      known({ on, own }: Has): KnownMemory {
+        const { notes, paused } = readMemory();
+        return { instructions: hash(own ? toldFor() : ''), notes: on && !paused ? hashes(notes) : {} };
+      },
+      newsFor(has: Has, known: KnownMemory): string {
+        const said = has.own ? toldFor() : '';
+        if (hash(said) === known.instructions) return this.changed(has.on, known);
+        return (
+          (said
+            ? `The person changed their instructions for ${what}. They are now:\n${said}\n\n`
+            : `The person removed their instructions for ${what}.\n\n`) + this.changed(has.on, known)
+        );
+      },
+      changed(on: boolean, known: KnownMemory): string {
+        const { notes, paused } = readMemory();
+        const now = on && !paused ? hashes(notes) : {};
+        const same = (a: object, b: object) =>
+          JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+        if (same(now, known.notes)) return '';
+        return Object.keys(now).length
+          ? `What you remember of the person changed. It is now:\n${shown(notes)}\n\n`
+          : 'What you remembered of the person is no longer to be used.\n\n';
+      },
+    };
+    return memory;
   };
+  const memory = memoryIn(path.join(base, 'memory.json'), instructions.read);
+
+  /** A client's or a subject's chats together (D213), with what they share: instructions, files, memory and a look. */
+  const spacesFile = path.join(base, 'spaces.json');
+  const readSpaces = (): Space[] => readSaved(spacesFile, []);
+  const saveSpaces = (all: Space[]) => write(spacesFile, JSON.stringify(all, null, 2) + '\n');
+  const spaces = {
+    all: readSpaces,
+    get(id: string): Space {
+      const one = readSpaces().find((s) => s.id === id);
+      if (!one) throw new ChatError(404, 'space_unknown');
+      return one;
+    },
+    make(name: unknown): Space {
+      const n = flat(name, 80);
+      if (!n) throw new ChatError(400, 'space_name');
+      const all = readSpaces();
+      if (all.length >= 200) throw new ChatError(400, 'space_limit');
+      const one: Space = {
+        ...{ id: crypto.randomBytes(6).toString('hex'), name: n, at: new Date().toISOString() },
+        ...{ instructions: '', files: [] },
+      };
+      saveSpaces([...all, one]);
+      return one;
+    },
+    set(id: string, to: { name?: unknown; instructions?: unknown; files?: SpaceFile[] }): Space {
+      const all = readSpaces();
+      const one = all.find((s) => s.id === id);
+      if (!one) throw new ChatError(404, 'space_unknown');
+      if (to.name !== undefined) {
+        const n = flat(to.name, 80);
+        if (!n) throw new ChatError(400, 'space_name');
+        one.name = n;
+      }
+      if (to.instructions !== undefined) {
+        const t = String(to.instructions ?? '').trim();
+        if (t.length > MAX_INSTRUCTIONS) throw new MemoryError(400, 'instructions_too_long');
+        one.instructions = t;
+      }
+      if (to.files) {
+        if (to.files.length > MAX_SPACE_FILES) throw new ChatError(400, 'space_files');
+        one.files = to.files;
+      }
+      saveSpaces(all);
+      return one;
+    },
+    /** The space alone, its memory and its look: its chats stay, on their own. */
+    remove(id: string) {
+      this.get(id);
+      saveSpaces(readSpaces().filter((s) => s.id !== id));
+      fs.rmSync(memoryOf(id), { force: true });
+      looks.drop(id);
+    },
+    memory: (id: string) =>
+      memoryIn(
+        memoryOf(id),
+        () => {
+          const { name, instructions: own } = spaces.get(id);
+          const mine = instructions.read();
+          return [mine, own && `In the space ${JSON.stringify(name)}:\n${own}`].filter(Boolean).join('\n\n');
+        },
+        true,
+      ),
+  };
+  const memoryOf = (id: string) => path.join(base, 'spaces', `${id}.json`);
+  const looks = createLooks(path.join(base, 'looks'));
 
   return {
     rootOf,
@@ -350,14 +427,23 @@ export function createChats(homeDir: string) {
       return { ...r, artifact: seen(r.artifact) };
     },
     /** One version as a file, made once. */
-    async as(cid: string, id: string, n: number | undefined, format: Format, pictures: Pictures) {
+    async as(
+      cid: string,
+      id: string,
+      n: number | undefined,
+      format: Format,
+      pictures: Pictures,
+      look: Look | null = null,
+    ) {
       const { artifact, n: of, text } = read(cid, id, n);
       const name = `${nameOf(artifact.path).replace(/\.\w+$/, '')}.${format === 'source' ? path.extname(artifact.path).slice(1) || 'txt' : format}`;
-      const file = path.join(madeDir(cid), `${id}.${of}.${format}`);
+      const file = path.join(madeDir(cid), `${id}.${of}.${look ? `${look.id}.` : ''}${format}`);
       // what takes no time is always made anew
       const quick = !['docx', 'pptx', 'xlsx', 'pdf', 'png'].includes(format);
       if (!quick && fs.existsSync(file)) return { name, bytes: fs.readFileSync(file) };
-      const bytes = await make(artifact.path, text, format, pictures);
+      // its own text stays as its AI wrote it
+      const dressed = ['source', 'md', 'csv'].includes(format) ? text : inLook(artifact.path, text, look);
+      const bytes = await make(artifact.path, dressed, format, pictures, look?.accent && legible(look.accent));
       // deleted meanwhile: nothing of it is left behind
       if (!quick && fs.existsSync(versionFile(cid, id, of))) {
         fs.mkdirSync(madeDir(cid), { recursive: true });
@@ -369,12 +455,20 @@ export function createChats(homeDir: string) {
     folders,
     memory,
     instructions,
-    /** The rules of a chat, for this AI. `memory` and `past`: whether it has them here. */
-    rules: (cli: 'claude' | 'codex', has: { memory: boolean; past: boolean }) =>
+    spaces,
+    looks,
+    /** The rules of a chat, for this AI. `memory` and `past`: whether it has them here; `look`: its client's (D212). */
+    rules: (
+      cli: 'claude' | 'codex',
+      has: { memory: boolean; past: boolean },
+      look: Look | null = null,
+      from: typeof memory = memory,
+    ) =>
       CHAT_RULES +
+      (look ? lookRule(look) : '') +
       (cli === 'codex' ? CODEX_RULE : '') +
       (has.past ? PAST_RULE : '') +
-      (has.memory && !readMemory().paused ? MEMORY_RULES(readMemory().sensitive) : ''),
+      (has.memory && !from.read().paused ? MEMORY_RULES(from.read().sensitive) : ''),
     /**
      * What an answer left in its copy: a version for each file it made or changed. One that cannot be made into the
      * file it is for is not kept, and comes back as a problem for the AI, unless it is the last try.

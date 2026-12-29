@@ -59,9 +59,9 @@ describe('the browser tools', () => {
     expect(asked.at(-1)).toMatchObject({ action: 'view', args: { width: 'phone', dark: true } });
   });
 
-  it('stay small: under 3,400 characters for all of them (2,900 before the two of D184)', async () => {
+  it('stay small: under 3,900 characters for all of them (3,400 before the two of D211 and D214)', async () => {
     const { tools } = await ask('tools/list');
-    expect(tools).toHaveLength(16);
-    expect(JSON.stringify(tools).length).toBeLessThan(3400);
+    expect(tools).toHaveLength(18);
+    expect(JSON.stringify(tools).length).toBeLessThan(3900);
   });
 });

@@ -16,6 +16,8 @@ export type Draft = {
   notes?: DiffNote[];
   /** Whether the next request wants a plan first (D189), once the person said so either way. */
   plan?: boolean;
+  /** Whether requests go on until the project's checks pass (D209): stays until it is switched off. */
+  until?: boolean;
 };
 
 const PREFIX = 'fk-draft:';
@@ -51,6 +53,7 @@ export function readDraft(key: string): Draft {
       }),
       ...(d.notes?.length ? { notes: d.notes } : {}),
       ...(typeof d.plan === 'boolean' ? { plan: d.plan } : {}),
+      ...(d.until ? { until: true } : {}),
     };
   } catch {
     // not one of ours
@@ -64,7 +67,7 @@ export function updateDraft(key: string, change: (d: Draft) => Partial<Draft>) {
   const next = { ...now, ...change(now) };
   for (const a of next.items) if (a.preview?.startsWith('blob:')) previews.set(a.upload, a.preview);
   unstored.delete(key);
-  if (!next.text && !next.items.length && !next.notes?.length && next.plan === undefined)
+  if (!next.text && !next.items.length && !next.notes?.length && next.plan === undefined && !next.until)
     localStorage.removeItem(PREFIX + key);
   else {
     const raw = JSON.stringify({ ...next, items: next.items.map(({ preview: _preview, ...a }) => a) });

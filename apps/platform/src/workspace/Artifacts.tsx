@@ -146,20 +146,30 @@ const FIT =
  */
 const WATCH =
   "<script>(()=>{let n=0;const say=(x)=>{x=String(x||'').slice(0,500);if(x&&n<3&&!/ResizeObserver loop/.test(x)){n++;parent.postMessage({sinopisPageError:x},'*')}};addEventListener('error',(e)=>say(e.message&&e.message+(e.lineno?' (line '+e.lineno+')':'')));addEventListener('unhandledrejection',(e)=>say(e.reason&&(e.reason.message||e.reason)));addEventListener('securitypolicyviolation',(e)=>/^(script|style)-src/.test(e.effectiveDirective)&&say('The page asks for '+e.blockedURI+', and has no network.'))})()</script>";
-export const framed = (text: string, kind: ArtifactKind = 'page', watched = false) =>
-  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${POLICY}">${watched ? WATCH : ''}${kind === 'drawing' ? FIT : ''}${text.replace(/^\s*<!doctype[^>]*>/i, '')}`;
+/** The client's logo where a page names it (D212): it has no file beside it. */
+const withLogo = (text: string, logo?: string) =>
+  logo
+    ? text.replace(
+        /(["'(])(?:\.\/)?client-logo\.(?:png|svg|jpe?g|webp)(?=["')])/gi,
+        (_all, open: string) => open + logo,
+      )
+    : text;
+export const framed = (text: string, kind: ArtifactKind = 'page', watched = false, logo?: string) =>
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${POLICY}">${watched ? WATCH : ''}${kind === 'drawing' ? FIT : ''}${withLogo(text, logo).replace(/^\s*<!doctype[^>]*>/i, '')}`;
 
 function Preview({
   cid,
   a,
   n,
   text,
+  logo,
   onError,
 }: {
   cid: string;
   a: Artifact;
   n: number;
   text: string;
+  logo?: string;
   /** What a page says went wrong in it. */
   onError?(said: string): void;
 }) {
@@ -195,7 +205,7 @@ function Preview({
         // an origin of its own: its scripts reach nothing of the platform's. Its text is given, not asked for: some
         // browsers block what such a frame asks of a local address
         sandbox="allow-scripts"
-        srcDoc={framed(text, a.kind, a.kind === 'page' && !!onError)}
+        srcDoc={framed(text, a.kind, a.kind === 'page' && !!onError, logo)}
         className="min-h-0 w-full flex-1 border-0 bg-white"
       />
     );
@@ -324,7 +334,7 @@ export function ArtifactPanel({
   }, []);
   const read = useQuery({
     queryKey: ['artifact', cid, a?.id, n],
-    queryFn: () => api<{ text: string }>(`/api/chats/${cid}/artifacts/${a!.id}?n=${n}`),
+    queryFn: () => api<{ text: string; logo?: string }>(`/api/chats/${cid}/artifacts/${a!.id}?n=${n}`),
     enabled: !!a,
     staleTime: Infinity,
   });
@@ -599,6 +609,7 @@ export function ArtifactPanel({
             a={a}
             n={n}
             text={text}
+            logo={read.data?.logo}
             onError={(said) =>
               setWrong((w) =>
                 w.of !== of

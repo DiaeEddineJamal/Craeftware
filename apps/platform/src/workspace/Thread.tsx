@@ -8,10 +8,11 @@
  * the turn ended and what it used. While it works: the thinking orbs (D114) and beUI's Thinking Shimmer.
  */
 import {
-  Browser,
   Brain,
+  Browser,
   ChatCircle,
   Check,
+  CheckCircle,
   CloudArrowDown,
   Copy,
   DownloadSimple,
@@ -20,6 +21,7 @@ import {
   ListMagnifyingGlass,
   Play,
   Trash,
+  WarningCircle,
   Wrench,
 } from '@phosphor-icons/react';
 import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -52,6 +54,7 @@ import { useTheme } from '@frescokit/ui/theme/theme';
 import { toast } from '@frescokit/ui/toast';
 import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { api, errorKey } from '@/api';
+import { cn } from '@frescokit/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { AgainButton, QUIET } from './Again';
 import { SentFiles, type SentFile } from './Attachments';
@@ -80,6 +83,9 @@ export type Turn = {
   needs?: string;
   /** Asked by the platform, for files that could not be made (D199). */
   fix?: string[];
+  /** Asked by the platform too: what the project's checks found (D209). */
+  retry?: number;
+  checks?: { passed: boolean; why?: 'tries' | 'same' | 'missing' | 'timeout' };
   /** The choice it ended with (D180). */
   next?: Next;
   id: string;
@@ -133,7 +139,13 @@ const TOOL =
 
 /** Sinopis's own tools, said in words (D187): the project's two, its browser, its question. */
 type Own = 'pull' | 'run' | 'browser' | 'ask';
-const OWN: Record<string, Own> = { project_pull: 'pull', project_run: 'run', ask_person: 'ask' };
+const OWN: Record<string, Own> = {
+  project_pull: 'pull',
+  project_run: 'run',
+  project_try: 'run',
+  ask_person: 'ask',
+  ask_secret: 'ask',
+};
 /** The tool of an "MCP …" line: ours, or a connector's with its name made readable. */
 export function toolOf(arg = ''): { own: Own } | { name: string } {
   const [, server = '', tool = ''] = /^mcp__(.+?)__(.+)$/.exec(arg) ?? /^(\S+)(?: (.*))?$/.exec(arg) ?? [];
@@ -162,6 +174,8 @@ export type Activity = {
   queued: boolean;
   /** Forge setting up the new working copy, before the AI starts (D135). */
   setup: boolean;
+  /** The project's checks are running (D209). */
+  checking: boolean;
   /** Its service does not answer, and it tries again (D207), until its next word. */
   retry?: { n: number; of: number; busy: boolean };
   /** The pages its searches found, with their titles. */
@@ -187,6 +201,7 @@ export function readActivity(lines: string[]): Activity {
   const tools: Activity['tools'] = [];
   let queued = false;
   let setup = false;
+  let checking = false;
   let retry: Activity['retry'];
   const found: Source[] = [];
   for (const line of lines) {
@@ -208,6 +223,12 @@ export function readActivity(lines: string[]): Activity {
     }
     retry = undefined;
     // the setup command at work (D135), until its result comes as a command
+    // the project's checks at work, once the AI is done (D209)
+    if (line.startsWith('checks {')) {
+      checking = true;
+      [state, own, detail] = ['thinking', undefined, undefined];
+      continue;
+    }
     if (line.startsWith('setup {')) {
       setup = true;
       try {
@@ -220,9 +241,10 @@ export function readActivity(lines: string[]): Activity {
     // waiting for a slot until its run starts (D130)
     if (line === 'queued') {
       queued = true;
+      checking = false;
       continue;
     }
-    if (line.startsWith('run ')) queued = false;
+    if (line.startsWith('run ')) queued = checking = false;
     // what it is at now, until its result comes (D187)
     if (line.startsWith('doing {')) {
       try {
@@ -290,7 +312,21 @@ export function readActivity(lines: string[]): Activity {
     } else if (/^(Read|Glob|Grep|LS)$/.test(name)) state = 'analyzing';
     else state = 'writing';
   }
-  return { text: said.join('\n\n'), state, own, detail, query, pages, todos, tools, queued, setup, retry, found };
+  return {
+    text: said.join('\n\n'),
+    state,
+    own,
+    detail,
+    query,
+    pages,
+    todos,
+    tools,
+    queued,
+    setup,
+    checking,
+    retry,
+    found,
+  };
 }
 
 /**
@@ -803,6 +839,22 @@ function Request({
   );
 }
 
+/** How the project's checks went once it was done (D209); what fails and went back to it has its own turn. */
+function Checked({ checks }: { checks: NonNullable<Turn['checks']> }) {
+  const { t } = useI18n();
+  const Icon = checks.passed ? CheckCircle : WarningCircle;
+  return (
+    <p className="flex items-start gap-1.5 text-sm text-pretty">
+      <Icon
+        aria-hidden
+        weight="fill"
+        className={cn('mt-0.5 size-4 shrink-0', checks.passed ? 'text-success' : 'text-warning')}
+      />
+      {t(checks.passed ? 'until_passed' : checks.why ? `until_${checks.why}` : 'until_failed')}
+    </p>
+  );
+}
+
 /** The AI's side of a turn: its mark beside it, its header, then what it did and said (D133). */
 function Answer({
   cli,
@@ -1005,11 +1057,17 @@ export const SavedTurn = memo(function SavedTurn({
       className="min-w-0 group/turn scroll-mt-6 rounded-xl outline-none transition-shadow duration-200 motion-reduce:transition-none data-found:bg-primary/5 data-found:shadow-[0_0_0_10px_color-mix(in_oklab,var(--primary)_5%,transparent)]"
     >
       <Request
-        prompt={turn.fix ? t('chat_fix', { names: turn.fix.join(', ') }) : turn.prompt}
+        prompt={
+          turn.fix
+            ? t('chat_fix', { names: turn.fix.join(', ') })
+            : turn.retry
+              ? t('until_retry', { n: turn.retry })
+              : turn.prompt
+        }
         attached={turn.attached}
         steered={turn.steered ?? []}
         projectId={projectId}
-        mine={!turn.fix}
+        mine={!turn.fix && !turn.retry}
         again={cid && turn.outcome !== 'working' ? <AgainButton {...{ projectId, cid, turn }} before /> : null}
       />
       <Answer cli={turn.cli} model={turn.model} at={turn.at}>
@@ -1023,6 +1081,7 @@ export const SavedTurn = memo(function SavedTurn({
           <Reply text={text} status={stopped ? 'error' : 'complete'} pages={activity.pages} known={turn.sources} />
         ) : null}
         {turn.denied?.length ? <Denied items={turn.denied} /> : null}
+        {turn.checks ? <Checked checks={turn.checks} /> : null}
         <TurnImages turn={turn} projectId={projectId} run={run} onRequest={onImageRequest} busy={busy} />
         {turn.artifacts?.length ? <ArtifactCards made={turn.artifacts} /> : null}
         {turn.forgot?.length ? (
@@ -1115,7 +1174,13 @@ function WorkStatus({
     );
   const states: Record<Activity['state'], { label: string; orb: OrbState }> = {
     thinking: {
-      label: activity.setup ? t('ai_st_setup') : activity.queued ? t('ai_st_queued') : t('ai_st_thinking'),
+      label: activity.checking
+        ? t('until_running')
+        : activity.setup
+          ? t('ai_st_setup')
+          : activity.queued
+            ? t('ai_st_queued')
+            : t('ai_st_thinking'),
       orb: 'working',
     },
     researching: { label: t('ai_st_researching'), orb: 'searching' },

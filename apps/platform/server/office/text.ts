@@ -45,6 +45,16 @@ export const escapeHtml = (text: string) =>
 
 export const colour = (value: unknown, or: string) =>
   typeof value === 'string' && /^#?[0-9a-f]{6}$/i.test(value.trim()) ? `#${value.trim().replace('#', '')}` : or;
+/** The same colour, dark enough for white words on it, or to be read on white (WCAG's 4.5). */
+export function legible(hex: string): string {
+  let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const light = () =>
+    rgb
+      .map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+      .reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  while (1.05 / (light() + 0.05) < 4.5) rgb = rgb.map((v) => Math.floor(v * 0.92));
+  return `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
 /** A font's name, and nothing else. */
 export const fontName = (value: unknown, or: string) => {
   const name = String(value ?? '')
@@ -122,3 +132,10 @@ export function pictureOf(data: Buffer): Picture | null {
 }
 export const dataUrl = (p: Picture) =>
   `data:image/${p.type === 'jpg' ? 'jpeg' : p.type};base64,${p.data.toString('base64')}`;
+
+/** A client's logo (D212), by the name its AI knows, whatever the client's own file is. */
+export const LOGO = 'client-logo.png';
+const NAMED = /(["'(])(?:\.\/)?client-logo\.(?:png|svg|jpe?g|webp)(?=["')])/gi;
+/** A page or a drawing with the logo inside it, where it names it: it has no file beside it, and no network. */
+export const withLogo = (text: string, logo: Picture | null) =>
+  logo ? text.replace(NAMED, (_all, open: string) => `${open}${dataUrl(logo)}`) : text;

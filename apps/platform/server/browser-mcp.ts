@@ -29,6 +29,13 @@ const ALL = [
     'question',
   ),
   tool(
+    'ask_secret',
+    'Ask the person for a password or key: typed in a private card, kept as a variable of the project, never shown to you. name: like STRIPE_KEY.',
+    { name: text, why: text },
+    'name',
+    'why',
+  ),
+  tool(
     'approve',
     'For the CLI: asks the person to allow a tool use.',
     { tool_name: text, input: { type: 'object' } },
@@ -68,6 +75,9 @@ const ALL = [
     'project_run',
     'Install the project if needed, start it, open it in the browser and read the page. It stays on after you finish.',
   ),
+  tool('project_try', 'Run your working copy as it is now and open it in the browser. Again after other changes.', {
+    path: text,
+  }),
   tool(
     'project_pull',
     'Pull the project and your working copy up to date; your changes are kept. settled: files an earlier pull said clash, once you merged them.',
@@ -81,7 +91,7 @@ const TOOLS = process.env.FK_TOOLS === 'ask' ? ALL.slice(0, 1) : ALL;
 const send = (msg: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
 
 async function call(name: string, args: Record<string, unknown>) {
-  const action = name === 'ask_person' ? 'ask' : name.replace(/^browser_/, '');
+  const action = name === 'ask_person' ? 'ask' : name === 'ask_secret' ? 'secret' : name.replace(/^browser_/, '');
   const res = await fetch(`${URL_BASE}/api/projects/${PROJECT}/browser/command`, {
     method: 'POST',
     headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },

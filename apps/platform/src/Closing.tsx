@@ -7,6 +7,7 @@ import { atWork } from '@/api';
 import { useConfirm } from '@/Confirm';
 import { beforeClose, inDesktop } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
+import { useForgeSettings } from '@/workspace/forge-settings';
 
 let asker: ((why: 'close' | 'update') => Promise<boolean>) | undefined;
 /** Whether what runs may be stopped: yes with no AI at work, else the person's answer. */
@@ -16,6 +17,12 @@ export function AskBeforeClosing() {
   const { t } = useI18n();
   const [dialog, ask] = useConfirm();
   const asking = useRef<Promise<boolean>>(undefined);
+  // the window only hides beside the clock when the person chose it (D210)
+  const { tray } = useForgeSettings().effective;
+  const words = useRef<{ open: string; quit: string } | null>(null);
+  useEffect(() => {
+    words.current = tray ? { open: t('tray_open'), quit: t('tray_quit') } : null;
+  });
   const may = async (why: 'close' | 'update') => {
     const n = await atWork();
     if (!n) return true;
@@ -33,7 +40,10 @@ export function AskBeforeClosing() {
   });
   useEffect(() => {
     if (!inDesktop()) return;
-    const listening = beforeClose(() => mayStop('close'));
+    const listening = beforeClose(
+      () => mayStop('close'),
+      () => words.current,
+    );
     return () => {
       asker = undefined;
       void listening.then((stop) => stop());

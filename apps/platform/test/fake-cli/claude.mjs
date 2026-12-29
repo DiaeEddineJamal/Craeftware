@@ -161,6 +161,13 @@ if (args[0] === 'update') {
       if (failed) process.exit(1);
       return;
     }
+    // what the project's checks found, sent back (D209): one more file each time, or nothing when it says so
+    if (prompt.includes('failed after your work')) {
+      if (!fs.existsSync('stubborn.txt')) fs.writeFileSync(`try-${fs.readdirSync('.').length}.txt`, 'fixed\n');
+      const usage = { input_tokens: 10, output_tokens: 5 };
+      await write(prompt.includes('NOT FIXED YET') ? 'I saw NOT FIXED YET.' : 'I saw nothing.');
+      return say({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', usage });
+    }
     // looks something up, its service slow to answer, and is refused an edit (D207)
     if (request.includes('look it up')) {
       say({

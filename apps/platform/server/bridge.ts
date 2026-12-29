@@ -39,12 +39,13 @@ const ACTIONS = new Set([
   'logs',
   'ask',
   'approve',
+  'secret',
 ]);
 /** A question or an approval waits for the person (D116); the browser's actions do not wait long. */
 export const WAIT_PERSON = 30 * 60_000;
 const WAIT = 60_000;
-/** Whether an action is for the person: a question, or a permission. */
-export const forPerson = (action: string) => action === 'ask' || action === 'approve';
+/** Whether an action is for the person: a question, a permission, or a password to type (D211). */
+export const forPerson = (action: string) => action === 'ask' || action === 'approve' || action === 'secret';
 
 export class BridgeError extends Error {
   constructor(

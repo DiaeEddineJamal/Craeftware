@@ -4,10 +4,11 @@
  */
 import {
   Archive,
-  Brain,
   BookmarkSimple,
+  Brain,
   ChatCircleDots,
   CircleNotch,
+  CirclesFour,
   CodeSimple,
   DotsThree,
   Ghost,
@@ -45,7 +46,8 @@ import { ArchivedDialog, useArchive } from './Archived';
 import { ArtifactPanel, ChatHeader, forgetTyped } from './Artifacts';
 import { DidNotFinish, didNotEnd, Unread, type ConvSummary } from './Atelier';
 import { AttachmentsProvider } from './Attachments';
-import { ArtifactsCtx, CHATS, convPath, type Artifact } from './chats';
+import { ArtifactsCtx, CHATS, convPath, type Artifact, type ClientLook, useSpaces } from './chats';
+import { LookDot, MoveToSpace } from './Spaces';
 import { draftKey, updateDraft } from './drafts';
 import { useForgeSettings } from './forge-settings';
 import { useChatAsks } from './Asks';
@@ -61,6 +63,8 @@ type OpenChat = {
   title: string;
   private?: boolean;
   forgetful?: boolean;
+  space?: string;
+  look?: ClientLook | null;
   artifacts: Artifact[];
   turns: { id: string; outcome: string; artifacts?: { id: string; n: number }[] }[];
   job?: unknown;
@@ -83,6 +87,29 @@ export function ChatPage() {
   const chat = read.data;
   const isPrivate = cid ? chat?.private === true : params.has(NEW_PRIVATE);
   const [forgetful, setForgetful] = useState(false);
+  // the space it is in, or begins in (D213)
+  const space = cid ? chat?.space : isPrivate ? undefined : (params.get('space') ?? undefined);
+  const inSpace = useSpaces(!!space).data?.find((x) => x.id === space);
+  // the client whose look it takes (D212): its own, else its space's
+  const [newLook, setNewLook] = useState<string | null>(null);
+  if (cid && newLook) setNewLook(null);
+  const look = cid ? (chat?.look?.own ? chat.look.project : null) : newLook;
+  const ofSpace = inSpace?.look?.name;
+  const setLook = (project: string | null) => {
+    if (!cid) return setNewLook(project);
+    void api(`/api/chats/${cid}/look`, { method: 'PUT', body: { project } })
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: ['conversation', CHATS, cid] });
+        // drawn again with it
+        for (const queryKey of [
+          ['artifact', cid],
+          ['artifact-look', cid],
+          ['artifact-file', cid],
+        ])
+          void qc.invalidateQueries({ queryKey });
+      })
+      .catch((e) => toast.error(t(errorKey(e))));
+  };
 
   // a private chat is gone once the person leaves it
   const leaving = useRef<string | null>(null);
@@ -163,6 +190,16 @@ export function ChatPage() {
               <ChatHeader
                 title={
                   <>
+                    {inSpace ? (
+                      <Link
+                        to={`/chat/spaces/${inSpace.id}`}
+                        className="flex min-w-0 shrink items-center gap-1.5 font-normal text-muted-foreground hover:text-foreground"
+                      >
+                        <LookDot accent={inSpace.look?.accent} />
+                        <bdi className="truncate">{inSpace.name}</bdi>
+                        <span aria-hidden>/</span>
+                      </Link>
+                    ) : null}
                     <span className="truncate">
                       <bdi>{cid ? chat?.title || t('chat_untitled') : t('chat_new')}</bdi>
                     </span>
@@ -213,7 +250,7 @@ export function ChatPage() {
               />
               {clis.ready.length ? (
                 <Session
-                  key={cid ?? (isPrivate ? NEW_PRIVATE : 'new')}
+                  key={cid ?? (isPrivate ? NEW_PRIVATE : `new${space ?? ''}`)}
                   projectId={CHATS}
                   cid={cid}
                   clis={clis.ready}
@@ -221,7 +258,8 @@ export function ChatPage() {
                     draft,
                     private: isPrivate,
                     forgetful: cid ? chat?.forgetful === true : forgetful,
-                    ...(cid || isPrivate ? {} : { setForgetful }),
+                    ...(cid || isPrivate ? {} : { setForgetful, space: inSpace?.id }),
+                    ...(isPrivate ? {} : { look: { project: look, ofSpace, set: setLook } }),
                     onCode: (ask) => setToCode({ ask }),
                     sender,
                   }}
@@ -279,7 +317,7 @@ export function ChatPage() {
 /** The words of a header's button, only heard where an open artifact leaves the chat no room for them. */
 const InRoom = ({ children }: { children: string }) => <span className="sr-only @xl/chat:not-sr-only">{children}</span>;
 
-function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename(): void }) {
+function ChatRow({ c, on, onRename, onMove }: { c: ConvSummary; on: boolean; onRename(): void; onMove(): void }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -354,6 +392,10 @@ function ChatRow({ c, on, onRename }: { c: ConvSummary; on: boolean; onRename():
           <DropdownMenuItem onSelect={onRename}>
             <PencilSimple />
             {t('ai_conv_rename_short')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onMove}>
+            <CirclesFour />
+            {t('space_move')}
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() =>
@@ -430,6 +472,7 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [moving, setMoving] = useState<ConvSummary | null>(null);
   const [archived, setArchived] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const chats = useQuery({
@@ -449,13 +492,19 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
   ];
   const place = (to: string, label: MessageKey, icon: React.ReactNode) => (
     <AnimatedSidebarMenuItem>
-      <AnimatedSidebarMenuButton icon={icon} href={to} navigate={navigate} isActive={pathname === to}>
+      <AnimatedSidebarMenuButton
+        icon={icon}
+        href={to}
+        navigate={navigate}
+        isActive={pathname === to || (to === '/chat/spaces' && pathname.startsWith(`${to}/`))}
+      >
         {t(label)}
       </AnimatedSidebarMenuButton>
     </AnimatedSidebarMenuItem>
   );
   return (
     <nav aria-label={t('chat_chats')} className="flex min-h-0 flex-1 flex-col">
+      <MoveToSpace c={moving} onClose={() => setMoving(null)} />
       <AnimatedSidebarHeader className="pt-0">
         <AnimatedSidebarMenu>
           {place('/chat', 'chat_new', <NotePencil />)}
@@ -471,6 +520,7 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
               {t('search')}
             </AnimatedSidebarMenuButton>
           </AnimatedSidebarMenuItem>
+          {place('/chat/spaces', 'space_title', <CirclesFour />)}
           {place('/chat/artifacts', 'art_title', <Shapes />)}
           {place('/chat/memory', 'chat_mem_title', <Brain />)}
         </AnimatedSidebarMenu>
@@ -505,7 +555,13 @@ export function ChatNav({ cid, pathname }: { cid?: string; pathname: string }) {
                     renaming === c.id ? (
                       <RenameRow key={c.id} c={c} onDone={() => setRenaming(null)} />
                     ) : (
-                      <ChatRow key={c.id} c={c} on={c.id === cid} onRename={() => setRenaming(c.id)} />
+                      <ChatRow
+                        onMove={() => setMoving(c)}
+                        key={c.id}
+                        c={c}
+                        on={c.id === cid}
+                        onRename={() => setRenaming(c.id)}
+                      />
                     ),
                   )}
                 </ul>

@@ -2217,3 +2217,68 @@ For 0.13.0. The first step of the fourth group of `docs/AUDIT-harness-2026-12-27
 - **Messages that wait** (19): Ctrl+Enter, or the clock beside the microphone, keeps a message for when the AI is done. Enter still sends it at once (D116), now to both AIs. The list above the box: send now, change, remove. Each is a whole request, with the model, the permission and the plan picked when it was written. When the work ends well, the first is the next request. When it fails or is stopped, they are back in the box (D140); after a plan too, which waits for the person's word. The server keeps them with the conversation, so a restart loses nothing.
 - **Alternatives:** Codex's `on-request`, which asks only to leave its sandbox: fewer questions, but an unknown command would run without one, unlike Claude's. Waiting by default, as Codex's app: it would change what Enter does today.
 - **Decided by:** the group and the question before unknown commands by the person asking; the rest by Claude, open to review.
+
+## D209. Work until the project's checks pass
+
+For 0.13.0. The second step of the fourth group (20), asked for on 2026-12-28.
+
+- **A switch in the + menu,** where the project has a check command and lets the AI run commands. It stays on for the conversation until it is switched off, and stands beside the + meanwhile.
+- **The platform runs the checks,** in the AI's copy, once the AI is done and every hand-over with it. What fails goes back to it as a turn of its own, three times at most. The answer says how it went.
+- **It stops before that** when a try changed nothing and they still fail, when the copy lacks its packages, or when the checks take too long: the AI cannot help there.
+- **What the checks print is output, not an instruction:** quoted, cut, and told apart. The AI is told never to pass a check by removing or loosening it.
+- **Alternatives:** leaving the AI to run them, as today, which it may forget or misreport; no limit, which could use up a subscription alone.
+- **Decided by:** three tries and then the review, from the audit the person chose from; the rest by Claude, open to review.
+
+## D210. The desktop app beside the clock
+
+For 0.13.0. The third step (21).
+
+- **Off until the person turns it on** (Settings, "Keep running when the window is closed"). Then the × hides the window and an icon stands beside the clock: a click brings the window back, a right click has Open and Quit.
+- **Everything goes on:** the server, the AIs at work, the notifications. The icon is there only while the window is hidden.
+- **Quit asks as the × did** when an AI is at work (D202); the window comes back only for that question. A page that hangs does not keep the app open.
+- **When the server stops for good** while the window is hidden, the window comes back and says so (D205).
+- **Decided by:** off by default by the person; the rest by Claude, open to review.
+
+## D211. Passwords and keys in a private card
+
+For 0.13.0. The fourth step (24).
+
+- **The AI asks for one with a tool of its own,** `ask_secret`: a name and a reason. The person types it in a card. It becomes a variable of the project (D136), and the AI is told its name only. Where the platform itself gives the AI what a command printed (the checks, its version), the values are replaced by their names.
+- **A key found in a message** can be kept the same way: its name takes its place in the text, which the person still sends.
+- **What it does not do:** hide the value from the AI's commands, which run with the variable. The card and the messages say so. The commands of the request at work do not have it yet; those of the next do.
+- **Not in Chat,** which has no project and no commands.
+- **Decided by:** Claude, open to review.
+
+## D212. A client's look in what a chat makes
+
+For 0.13.0. The fifth step (28).
+
+- **A chat, or a space, takes the look of a client project:** the main colour, the other colours, the font and the logo of its Brand tab (`server/client-look.ts`).
+- **As it is when picked,** and kept with the chat: a document stays as it was made when the brand changes. Picking it again takes the new one.
+- **Defaults, never over what a text says.** Word, PDF and slides take the colour and the font where the AI wrote none, sheets the colour. A light colour is darkened where white words stand on it, to stay readable.
+- **The logo is a picture the AI places by its name,** in a document, a slide or a page. A drawing (SVG) is made into a picture once, by the browser that prints; with none, the look goes on without a logo.
+- **The font is named, not carried:** on a computer without it, Word shows another.
+- **Only template projects** have a Brand tab, so only they are offered.
+- **Decided by:** Claude, open to review.
+
+## D213. Spaces
+
+For 0.13.0. The sixth step (27).
+
+- **A client's or a subject's chats together,** with their instructions, up to twenty files, a memory of their own and a client's look. In the sidebar, under Chat.
+- **What is said in a space stays there.** Its chats read and fill its own memory, not the person's, and find each other but no other chat. Chats outside do not find those inside. The person's own instructions still go everywhere.
+- **A chat can be moved** in or out: from its next answer it knows what is shared where it is. A private chat stays out.
+- **Deleting a space keeps its chats,** outside any. Its instructions, memory and list of files go.
+- **Alternatives:** the person's memory in every space, simpler, but one client's facts would show in another's documents.
+- **Decided by:** Claude, open to review.
+
+## D214. The AI looks at its own work
+
+For 0.13.0. The last step (25).
+
+- **`project_try`** runs what the AI's copy holds now, as "Try this version" does (D151), and opens it in Sinopis's browser. The AI is told to look, at a phone's width too, before it says that something visible is done.
+- **The person says yes first, once for each message,** but with full access: what the AI wrote runs outside any sandbox, before anyone read it. With nobody there it is refused.
+- **With the limits of "Try this version":** one version at a time, and another conversation's is never ended for it; a template project runs on a copy of its database, never on one online, nor while the project itself runs.
+- **What the AI writes while its version runs is its own.** The server's files were told apart by when they were written, which would have left the AI's later work out of the review.
+- **The version stays on** after the answer, for the person to look at too.
+- **Decided by:** Claude, open to review.

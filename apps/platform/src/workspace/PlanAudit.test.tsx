@@ -45,6 +45,25 @@ describe('a plan', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /Stop asking for a plan/ })).toBeNull());
   });
 
+  it('or to work until the checks pass, where the project has some, for as long as it is on (D209)', async () => {
+    const effective = { checkCommand: 'npm test', commands: true, permission: 'edit' };
+    const server = fakeServer((c) => turns(c) ?? (c.url.startsWith('/api/forge/settings') ? { effective } : undefined));
+    server.conversations[A].turns = [
+      turn({ checks: { passed: false } }),
+      turn({ id: 't2', prompt: 'x', retry: 1, checks: { passed: false, why: 'same' } }),
+    ];
+    openSinopis(A);
+    await box();
+    // what was sent back is the platform's, in the person's language, and how it went is said
+    expect(await screen.findByText('Correct what the checks found (try 1 of 3)')).toBeTruthy();
+    expect(screen.getByText(/the AI changed nothing more/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Work until the checks pass' }));
+    await write('A shop');
+    expect(await sent(server)).toMatchObject({ prompt: 'A shop', until: true });
+    expect(await screen.findByRole('button', { name: /Switch it off/ })).toBeTruthy();
+  });
+
   it('is still asked for when the request could not leave', async () => {
     const refused = () => new Response(JSON.stringify({ error: 'ai_busy' }), { status: 409 });
     const server = fakeServer(({ url }) => (url.endsWith('/turns') ? refused() : undefined));

@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
 import { Switch } from '@frescokit/ui/switch';
 import { api, useProjects } from '@/api';
+import { inDesktop } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { SignInButton, type Cli } from './AiHelper';
@@ -213,6 +214,11 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
                 aria-label={t('forge_awake')}
               />
             </SettingsRow>
+            {inDesktop() ? (
+              <SettingsRow label={t('tray_keep')} description={t('tray_keep_lead')}>
+                <Switch checked={e.tray} onCheckedChange={(v) => void set({ tray: v })} aria-label={t('tray_keep')} />
+              </SettingsRow>
+            ) : null}
           </SettingsGroup>
           <NotificationsGroup />
           <StorageGroup />

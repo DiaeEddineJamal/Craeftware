@@ -17,6 +17,12 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Try again:** a request that failed says why (no internet, the AI's service overloaded, signed out, conversation too long) and starts again in one click, with the same AI or the other.
 - **Codex writes live,** reads your messages while it works, and in "Edit files" asks before a command the project doesn't know, as Claude does. It needs Codex 0.179 or newer; when its own settings prevent it, Codex runs as before.
 - **Messages that wait:** Ctrl+Enter keeps a message for when the AI is done. Until then you can send it now, change it or remove it.
+- **Work until the checks pass:** switch it on in the + menu and the AI goes on until your project's checks pass, three corrections at most.
+- **Keep running when the window is closed:** a setting, off at first. FrescoKit then stays beside the clock with its AIs at work.
+- **Passwords and keys in a private card:** the AI asks for one there, and you can keep one found in your message the same way. It becomes a variable of the project, and its value stays out of the conversation.
+- **A client's look:** Word, PDF, slides and pages made in Chat take the colour, font and logo of a client's Brand tab, and sheets its colour.
+- **Spaces:** a client's chats together, with their files, instructions and own memory.
+- **The AI looks at its own work** in the browser before it says it is done.
 - **Waiting for you:** one list, over all your projects and chats, of questions, changes to review and work that did not finish. Ctrl+. goes to the next one, and Ctrl+K finds any conversation by its name.
 - **Continue** in one click when FrescoKit closed, was updated or stopped in the middle of the AI's work.
 - **Your own instructions for every chat,** in Chat's Memory page.

@@ -9,7 +9,7 @@ import { pageMarkdown, sheetMarkdown, slidesMarkdown, textMarkdown } from './mar
 import { NoPrinter, POLICY, print, textPage } from './page.js';
 import { bookOf, csvOf, makeSheet, readBook, sheetPage, viewOf } from './sheet.js';
 import { makeSlides, readDeck, slidesPage } from './slides.js';
-import { OfficeError, type Pictures, readText } from './text.js';
+import { LOGO, OfficeError, type Pictures, readText, withLogo } from './text.js';
 import { makeWord } from './word.js';
 
 export { NoPrinter, OfficeError };
@@ -132,14 +132,21 @@ const ALONE: Partial<Record<Kind, string>> = {
 };
 
 /** One as a page of its own, to print or to open in any browser. */
-function pageOf(file: string, text: string, pictures: Pictures): string {
+function pageOf(file: string, text: string, pictures: Pictures, accent?: string): string {
   const kind = kindOf(file);
   if (kind === 'slides') return slidesPage(text, pictures);
-  if (kind === 'sheet' || kind === 'table') return sheetPage(book(file, text), bare(file));
-  return kind === 'drawing' ? drawing(text, sizeOf(text)) : textPage(text, pictures);
+  if (kind === 'sheet' || kind === 'table') return sheetPage(book(file, text), bare(file), accent);
+  return kind === 'drawing' ? drawing(withLogo(text, pictures(LOGO)), sizeOf(text)) : textPage(text, pictures);
 }
 
-export async function make(file: string, text: string, format: Format, pictures: Pictures): Promise<Buffer> {
+export async function make(
+  file: string,
+  text: string,
+  format: Format,
+  pictures: Pictures,
+  /** The colour of a sheet's headers, which its text does not say (D212). */
+  accent?: string,
+): Promise<Buffer> {
   if (!formatsOf(file).includes(format)) throw new OfficeError('It cannot be taken as that.');
   const kind = kindOf(file);
   switch (format) {
@@ -148,15 +155,19 @@ export async function make(file: string, text: string, format: Format, pictures:
     case 'pptx':
       return makeSlides(text, pictures);
     case 'xlsx':
-      return makeSheet(book(file, text));
+      return makeSheet(book(file, text), accent);
     case 'csv':
       return Buffer.from(kind === 'table' && !tabs(file) ? text : csvOf(book(file, text)[0]!));
     case 'png':
-      return print(drawing(text, sizeOf(text)), sizeOf(text));
+      return print(drawing(withLogo(text, pictures(LOGO)), sizeOf(text)), sizeOf(text));
     case 'pdf':
-      return print(/\.html?$/i.test(file) ? own(text) : pageOf(file, text, pictures));
+      return print(/\.html?$/i.test(file) ? own(withLogo(text, pictures(LOGO))) : pageOf(file, text, pictures, accent));
     case 'html':
-      return Buffer.from(/\.html?$/i.test(file) ? text : `${pageOf(file, text, pictures)}${ALONE[kind] ?? ''}`);
+      return Buffer.from(
+        /\.html?$/i.test(file)
+          ? withLogo(text, pictures(LOGO))
+          : `${pageOf(file, text, pictures, accent)}${ALONE[kind] ?? ''}`,
+      );
     case 'md':
       return Buffer.from(
         kind === 'slides'

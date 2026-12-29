@@ -90,7 +90,9 @@ import { QuoteButton } from './Quote';
 import { ChatStart } from './ChatStart';
 import { convPath } from './chats';
 import { NeedsProject } from './ToCode';
-import { secretIn, WentBack } from './secrets';
+import { type Keep, KeepSecret } from './KeepSecret';
+import { LookDialog } from './Spaces';
+import { secretIn, secretsOf, WentBack } from './secrets';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -402,7 +404,7 @@ function ProjectPage({ id, cid }: { id: string; cid?: string }) {
         return mark();
       }
       const c = e;
-      if (c.action === 'ask' || c.action === 'approve') {
+      if (c.action === 'ask' || c.action === 'approve' || c.action === 'secret') {
         const ask = c as Ask;
         if (covers.current && ask.conversation === openCid.current) standAside();
         setAsks((all) => [...all.filter((x) => x.id !== ask.id), ask]);
@@ -411,7 +413,7 @@ function ProjectPage({ id, cid }: { id: string; cid?: string }) {
         const n = notifyRef.current;
         if (n.on)
           void notify({
-            title: n.t(c.action === 'ask' ? 'forge_notify_ask' : 'forge_notify_approve', { name: c.agent }),
+            title: n.t(c.action === 'approve' ? 'forge_notify_approve' : 'forge_notify_ask', { name: c.agent }),
             body: c.action === 'ask' ? String(c.args.question ?? '').slice(0, 200) : undefined,
             tag: `forge-ask-${c.id}`,
             open: () => ask.conversation && navigateRef.current(`/atelier/${id}/${ask.conversation}`),
@@ -599,6 +601,9 @@ type ChatOptions = {
   /** Without the memory; it can be changed before the first message. */
   forgetful: boolean;
   setForgetful?(on: boolean): void;
+  /** The space a new one begins in (D213), and the client whose look it takes (D212). */
+  space?: string;
+  look?: { project: string | null; ofSpace?: string; set(project: string | null): void };
   /** What its AI would need a project for. */
   onCode(ask: string): void;
   /** Filled with the way to send it something from the panel beside (D207), what is in the message box left alone. */
@@ -679,10 +684,14 @@ export function Session({
     });
   };
   /** What waits for the person's word because it looks like it holds a secret (D158): its kind, and what to do. */
-  const [secret, setSecret] = useState<{ kind: MessageKey; go(): void; back?(): void } | null>(null);
-  const guard = (text: string, go: () => void) => {
+  const [secret, setSecret] = useState<{ kind: MessageKey; go(): void; back?(): void; keep?: Keep } | null>(null);
+  const [keeping, setKeeping] = useState<Keep | null>(null);
+  const [looking, setLooking] = useState(false);
+  /** `put`: the text again without it, once it is a variable of the project (D211). */
+  const guard = (text: string, go: () => void, put?: (text: string) => void) => {
     const kind = secretIn(text);
-    if (kind) setSecret({ kind, go });
+    const found = !chat && put ? secretsOf(text) : null;
+    if (kind) setSecret({ kind, go, ...(found?.length ? { keep: { text, found, put: put! } } : {}) });
     else go();
   };
   /** The same for a request whose sender waits: it throws when the person goes back. */
@@ -832,6 +841,10 @@ export function Session({
   const plan = !live && waits ? planned : null;
   const asksPlan = useDraft(draft).plan ?? !!plan;
   const planFirst = asksPlan && !chat;
+  const untilPasses = useDraft(draft).until === true;
+  /** Its checks can be run for the AI (D209). */
+  const canCheck =
+    !chat && !!forge.effective.checkCommand && forge.effective.commands && permission.permission !== 'read';
   const cliPicked = useRef(false);
   useEffect(() => {
     if (!cliPicked.current && lastCli && clis.some((x) => x.name === lastCli)) setCli(lastCli);
@@ -1042,6 +1055,7 @@ export function Session({
       cli: by,
       prompt: asked,
       ...(from.plan === 'ask' ? { plan: true } : {}),
+      ...(untilPasses && canCheck && from.plan !== 'ask' ? { until: true } : {}),
       ...(from.plan === 'approve' ? { approve: true } : {}),
       ...(note ? { note } : {}),
       // with the files of its pull request that clash (D183)
@@ -1121,7 +1135,12 @@ export function Session({
         cid ??
         (
           await api<Conversation>(`/api/projects/${projectId}/conversations`, {
-            body: chat ? { private: chat.private, forgetful: chat.forgetful } : {},
+            body: chat
+              ? {
+                  ...{ private: chat.private, forgetful: chat.forgetful, space: chat.space },
+                  look: chat.look?.project ?? undefined,
+                }
+              : {},
           })
         ).id;
       const r = await api<{ job: string }>(`/api/projects/${projectId}/conversations/${id}/turns`, { body: request });
@@ -1174,11 +1193,15 @@ export function Session({
   const going = useGoing(draft);
   const [held, setHeld] = useState<{ text: string; failed: number; after: boolean } | null>(null);
   const leave = (said: string, after = false) =>
-    guard(said, () => {
-      // send() puts the text back if the request fails
-      setPrompt('');
-      void send(said, [], { after, ...(planFirst ? { plan: 'ask' as const } : {}) });
-    });
+    guard(
+      said,
+      () => {
+        // send() puts the text back if the request fails
+        setPrompt('');
+        void send(said, [], { after, ...(planFirst ? { plan: 'ask' as const } : {}) });
+      },
+      setPrompt,
+    );
   const submit = (said: string, after = false) => {
     if (going.n) setHeld({ text: readDraft(draft).text, failed: going.failed, after });
     else leave(said, after);
@@ -1370,33 +1393,48 @@ export function Session({
     refresh();
   };
   const secretDialog = (
-    <AlertDialog
-      open={!!secret}
-      onOpenChange={(o) => {
-        if (o) return;
-        // after Send this changes nothing: the answer was given
-        secret?.back?.();
-        setSecret(null);
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('secret_title')}</AlertDialogTitle>
-          <AlertDialogDescription>{t('secret_lead', { kind: secret ? t(secret.kind) : '' })}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('secret_back')}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              secret?.go();
-              setSecret(null);
-            }}
-          >
-            {t('secret_send')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <KeepSecret projectId={projectId} keep={keeping} onClose={() => setKeeping(null)} />
+      <AlertDialog
+        open={!!secret}
+        onOpenChange={(o) => {
+          if (o) return;
+          // after Send this changes nothing: the answer was given
+          secret?.back?.();
+          setSecret(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('secret_title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('secret_lead', { kind: secret ? t(secret.kind) : '' })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('secret_back')}</AlertDialogCancel>
+            {secret?.keep ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setKeeping(secret.keep!);
+                  secret.back?.();
+                  setSecret(null);
+                }}
+              >
+                {t('secret_keep')}
+              </Button>
+            ) : null}
+            <AlertDialogAction
+              onClick={() => {
+                secret?.go();
+                setSecret(null);
+              }}
+            >
+              {t('secret_send')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
   const isGone = (f: string) => !!review?.changes.some((x) => x.path === f && x.kind === 'deleted');
   const conflictDialog = (
@@ -1984,7 +2022,7 @@ export function Session({
               const pasted = e.clipboardData.getData('text/plain').replace(/\r\n/g, '\n');
               if (isLargePaste(pasted)) {
                 e.preventDefault();
-                guard(pasted, () => attachPaste(pasted));
+                guard(pasted, () => attachPaste(pasted), attachPaste);
               }
             }}
             labels={{
@@ -2005,8 +2043,20 @@ export function Session({
                   }}
                   connectors={activeConnectors}
                   {...(chat
-                    ? { memory: chat.setForgetful && { on: !chat.forgetful, set: (on) => chat.setForgetful!(!on) } }
-                    : { permission, plan: { on: planFirst, set: (on) => updateDraft(draft, () => ({ plan: on })) } })}
+                    ? {
+                        memory: chat.setForgetful && { on: !chat.forgetful, set: (on) => chat.setForgetful!(!on) },
+                        look: chat.look && {
+                          on: !!(chat.look.project ?? chat.look.ofSpace),
+                          pick: () => setLooking(true),
+                        },
+                      }
+                    : {
+                        permission,
+                        plan: { on: planFirst, set: (on) => updateDraft(draft, () => ({ plan: on })) },
+                        until: canCheck
+                          ? { on: !!untilPasses, set: (on) => updateDraft(draft, () => ({ until: on })) }
+                          : undefined,
+                      })}
                 />
                 {/* the AI, its model and its effort in one menu; web search and commands are theirs to use, as in Claude and Codex (D115) */}
                 <AgentMenu
@@ -2043,6 +2093,15 @@ export function Session({
           <VoiceGlow voice={voice} target={mic} />
         </div>
         <VoiceDialog voice={voice} />
+        {chat?.look ? (
+          <LookDialog
+            open={looking}
+            value={chat.look.project}
+            ofSpace={chat.look.ofSpace}
+            onPick={chat.look.set}
+            onClose={() => setLooking(false)}
+          />
+        ) : null}
         <SignInHint />
         {/* one signed out meanwhile is no longer among them */}
         {seen ? (

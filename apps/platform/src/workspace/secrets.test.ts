@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { secretIn } from './secrets';
+import { secretIn, secretsOf } from './secrets';
 
 // made up here, in pieces, so no scanner takes them for real ones
 const made = (start: string, n = 40) => start + 'a1B2'.repeat(n / 4);
@@ -26,4 +26,22 @@ it('leaves ordinary requests and code alone', () => {
     'postgres://localhost:5432/app',
   ])
     expect(secretIn(text), text).toBeNull();
+});
+
+it('finds each secret whole, with the name it was given (D211)', () => {
+  const key = made('sk-ant-');
+  expect(secretsOf(`stripeKey_token = "${key}" and again ${key}`)).toEqual([{ value: key, name: 'stripeKey_token' }]);
+  expect(secretsOf(`db: postgres://me:hunter22@host/db then ${key}`).map((x) => x.value)).toEqual([
+    'postgres://me:hunter22@host/db',
+    key,
+  ]);
+  expect(secretsOf('DB_PASSWORD=Kx81mPq2z;9vRt!, then')).toEqual([{ value: 'Kx81mPq2z;9vRt!', name: 'DB_PASSWORD' }]);
+  expect(secretsOf(`password: "abcdefgh9 and ,more" x`)[0]!.value).toBe('abcdefgh9 and ,more');
+  expect(secretsOf('password = your-password')).toEqual([]);
+  expect(secretsOf('-----BEGIN PRIVATE KEY-----\nabc')).toEqual([]);
+});
+
+it('does not take a variable’s name for its value', () => {
+  expect(secretIn('use stripe_token=STRIPE_KEY for it')).toBeNull();
+  expect(secretIn('password=HUNTER22X')).toBe('secret_named');
 });

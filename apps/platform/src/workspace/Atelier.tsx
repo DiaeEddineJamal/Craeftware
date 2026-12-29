@@ -155,6 +155,8 @@ export function AtelierHome() {
 export type ConvSummary = {
   id: string;
   title: string;
+  /** The space a chat is in (D213). */
+  space?: string;
   updatedAt: string;
   imported?: CliName;
   /** Running now, or with changes waiting for review (D130). */

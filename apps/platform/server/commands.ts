@@ -245,7 +245,10 @@ const MISSING =
  * (package.json with dependencies and no node_modules, a Python project without its environment), or the output naming a
  * module or program that is not there. Said in the review when the project has no setup command.
  */
-export function lacksDependencies(copy: string, lines: string[]): boolean {
+export const lacksDependencies = (copy: string, lines: string[]): boolean =>
+  withoutPackages(copy) || MISSING.test(lines.join('\n'));
+/** The same from its folders alone: a wrong import says "cannot find module" too. */
+export function withoutPackages(copy: string): boolean {
   const has = (f: string) => fs.existsSync(path.join(copy, f));
   if (has('package.json') && !has('node_modules')) {
     try {
@@ -256,5 +259,5 @@ export function lacksDependencies(copy: string, lines: string[]): boolean {
     }
   }
   if ((has('pyproject.toml') || has('requirements.txt')) && !has('.venv') && !has('venv')) return true;
-  return MISSING.test(lines.join('\n'));
+  return false;
 }

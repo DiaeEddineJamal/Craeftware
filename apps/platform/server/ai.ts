@@ -307,7 +307,7 @@ const LEFT_RULE =
 
 /** The rule that tells both CLIs about Sinopis's browser (D116). */
 export const BROWSER_RULE =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address) opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. Use it to check your changes on the running project when it helps; the project runs what is applied, not your copy.\n" +
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. A password, key or token goes through the ask_secret tool, never through the conversation. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open (\"backoffice\" for the project's back office, or a local address) opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. The project runs what is applied, not your copy: to see your own work, project_try runs your copy and opens it, which takes a minute or more. When you changed how a page looks or behaves, look at it that way before you say it is done, at a phone's width too, and correct what you see wrong.\n" +
   LEFT_RULE +
   PULL_RULE;
 
@@ -316,7 +316,7 @@ export const BROWSER_RULE =
  * person's dev server can be started from Sinopis once its dev command is set (D135).
  */
 export const BROWSER_RULE_SCRATCH =
-  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. This project has no back office. To run the project or show it, call project_run at once: do not start its server or install its packages for that. It runs the project as applied, not your copy.\n" +
+  "When something is unclear or a choice is the person's, ask them with the ask_person tool and wait for the answer, instead of guessing. A password, key or token goes through the ask_secret tool, never through the conversation. You can use Sinopis's browser, which the person sees beside the conversation, with the atelier-browser tools: browser_open with a local address opens a page and reads it, browser_screenshot shows it, then the others to act, check widths and dark mode, wait, and read errors. This project has no back office. To run the project or show it, call project_run at once: do not start its server or install its packages for that. It runs the project as applied, not your copy: to see your own work, project_try runs your copy and opens it. When you changed how a page looks or behaves, look at it that way before you say it is done, at a phone's width too, and correct what you see wrong.\n" +
   LEFT_RULE +
   PULL_RULE;
 

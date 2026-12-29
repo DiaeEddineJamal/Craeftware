@@ -10,11 +10,14 @@ import {
   ArrowUpRight,
   Brain,
   CaretRight,
+  Check,
   FolderSimple,
   ListChecks,
+  Palette,
   Paperclip,
   Plug,
   Plus,
+  SealCheck,
   ShieldCheck,
   X,
 } from '@phosphor-icons/react';
@@ -63,6 +66,8 @@ export function ComposerMenu({
   connectors,
   permission,
   plan,
+  look,
+  until,
   memory,
 }: {
   onFiles(files: File[]): void;
@@ -72,6 +77,10 @@ export function ComposerMenu({
   permission?: ReturnType<typeof useAtelierPermission>;
   /** Whether the next request wants a plan first (D189). */
   plan?: { on: boolean; set(on: boolean): void };
+  /** The client whose look a chat's documents take (D212): whether there is one, and how to pick it. */
+  look?: { on: boolean; pick(): void };
+  /** Whether requests go on until the project's checks pass (D209), where it has some. */
+  until?: { on: boolean; set(on: boolean): void };
   /** Whether a chat that has not begun uses the memory (D198). */
   memory?: { on: boolean; set(on: boolean): void };
 }) {
@@ -234,6 +243,21 @@ export function ComposerMenu({
                 />
               </label>
             ) : null}
+            {look ? (
+              <button
+                type="button"
+                className={row}
+                onMouseEnter={() => setSide(null)}
+                onClick={() => {
+                  close();
+                  look.pick();
+                }}
+              >
+                <Palette aria-hidden className="size-4 text-muted-foreground" />
+                {t('look_title')}
+                {look.on ? <Check aria-hidden className="ms-auto size-4 text-primary" /> : null}
+              </button>
+            ) : null}
             {plan ? (
               <label className={cn(row, 'cursor-pointer')} onMouseEnter={() => setSide(null)}>
                 <ListChecks aria-hidden className="size-4 text-muted-foreground" />
@@ -243,6 +267,18 @@ export function ComposerMenu({
                   checked={plan.on}
                   onCheckedChange={(on) => plan.set(on)}
                   aria-label={t('plan_first')}
+                />
+              </label>
+            ) : null}
+            {until ? (
+              <label className={cn(row, 'cursor-pointer')} onMouseEnter={() => setSide(null)}>
+                <SealCheck aria-hidden className="size-4 text-muted-foreground" />
+                {t('until_checks')}
+                <Switch
+                  className="ms-auto"
+                  checked={until.on}
+                  onCheckedChange={(on) => until.set(on)}
+                  aria-label={t('until_checks')}
                 />
               </label>
             ) : null}
@@ -379,6 +415,19 @@ export function ComposerMenu({
         >
           <ListChecks aria-hidden className="size-3.5" />
           {t('plan_label')}
+          <X aria-hidden className="size-3" />
+        </button>
+      ) : null}
+      {until?.on && !plan?.on ? (
+        <button
+          type="button"
+          title={t('until_off')}
+          aria-label={`${t('until_checks')} · ${t('until_off')}`}
+          onClick={() => until.set(false)}
+          className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-primary/12 px-2 text-xs text-primary outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <SealCheck aria-hidden className="size-3.5" />
+          {t('until_label')}
           <X aria-hidden className="size-3" />
         </button>
       ) : null}

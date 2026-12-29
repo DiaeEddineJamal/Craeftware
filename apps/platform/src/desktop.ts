@@ -49,14 +49,35 @@ export async function checkUpdate(): Promise<
 }
 
 /** Asks `may` each time the window is about to close (D202); it stays open on a no. Returns how to stop asking. */
-export async function beforeClose(may: () => Promise<boolean>): Promise<() => void> {
+export async function beforeClose(
+  may: () => Promise<boolean>,
+  /** The words of the menu beside the clock when the window only hides there (D210); null when it closes. */
+  tray: () => { open: string; quit: string } | null = () => null,
+): Promise<() => void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  const { emit } = await import('@tauri-apps/api/event');
-  return getCurrentWindow().onCloseRequested(async (e) => {
+  const { emit, listen } = await import('@tauri-apps/api/event');
+  const closing = await getCurrentWindow().onCloseRequested(async (e) => {
     // the app closes the window itself when no page takes this up (lib.rs)
     void emit('close-heard');
+    const words = tray();
+    if (words) {
+      e.preventDefault();
+      return void emit('to-tray', [words.open, words.quit]);
+    }
     if (!(await may())) e.preventDefault();
   });
+  // Quit, from the menu there: the window comes back only for the question
+  const quitting = await listen('quit-asked', async () => {
+    void emit('close-heard');
+    const show = setTimeout(() => void emit('from-tray'), 600);
+    const yes = await may();
+    clearTimeout(show);
+    if (yes) await getCurrentWindow().destroy();
+  });
+  return () => {
+    closing();
+    quitting();
+  };
 }
 
 /** Minimize, maximize, close or move the window (D203): its bar is the page's own. */

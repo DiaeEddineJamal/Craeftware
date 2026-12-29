@@ -36,6 +36,7 @@ import { AtelierHome } from '@/workspace/Atelier';
 import { ArtifactsPage } from './workspace/Library';
 import { ChatPage } from './workspace/Chat';
 import { ChatMemoryPage } from './workspace/ChatMemory';
+import { SpacePage, SpacesPage } from './workspace/Spaces';
 import { Shell } from './Shell';
 
 export const newQueryClient = () =>
@@ -136,6 +137,8 @@ export const routes: RouteObject[] = [
           { path: 'chat', element: <ChatPage /> },
           { path: 'chat/artifacts', element: <ArtifactsPage /> },
           { path: 'chat/memory', element: <ChatMemoryPage /> },
+          { path: 'chat/spaces', element: <SpacesPage /> },
+          { path: 'chat/spaces/:sid', element: <SpacePage /> },
           { path: 'chat/:cid', element: <ChatPage /> },
           { path: 'atelier/:id', element: <AiPage /> },
           { path: 'atelier/:id/:cid', element: <AiPage /> },

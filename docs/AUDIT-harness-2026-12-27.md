@@ -1,6 +1,6 @@
 # Audit: Sinopis beside Claude, ChatGPT/Codex and T3 Code (2026-12-27)
 
-Status: **1 to 8 and 13 are built (D202), and 18 as the side chat (D203)**, the second half of 3 as D204, **9 to 12 and 14 to 16 as D205** (and the AI's deletions and renames as D206). **22, 23, 26 (without writing styles) and 29 to 34 as D207.** **17 and 19 as D208.** The rest of the fourth group is under way.
+Status: **1 to 8 and 13 are built (D202), and 18 as the side chat (D203)**, the second half of 3 as D204, **9 to 12 and 14 to 16 as D205** (and the AI's deletions and renames as D206). **22, 23, 26 (without writing styles) and 29 to 34 as D207.** **17 and 19 as D208, 20 as D209, 21 as D210, 24 as D211, 28 as D212, 27 as D213, 25 as D214.** What is left is part C.
 
 **Read:** Claude Code's changelog (to 2.1.358) and docs, claude.com's changelog and help pages, OpenAI's ChatGPT and Codex notes and docs (to 0.180.0), T3 Code at `46a97e28` (2026-12-27, release 0.1.18, MIT), and our own code on `next-0.13.0` at `4ee7e55`. T3 Code was first audited on 2026-12-21 (`AUDIT-firstmate-t3code.md`); only what is new or was left is here.
 

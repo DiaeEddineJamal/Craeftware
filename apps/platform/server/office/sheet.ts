@@ -399,7 +399,7 @@ const x = (text: string) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-export function makeSheet(sheets: Sheet[]): Buffer {
+export function makeSheet(sheets: Sheet[], accent = '#1f3a5f'): Buffer {
   const codes: Record<string, string> = {
     integer: '#,##0',
     decimal: '#,##0.00',
@@ -468,7 +468,7 @@ export function makeSheet(sheets: Sheet[]): Buffer {
       )}</sheetData>${s.rows.length ? `<autoFilter ref="A1:${end}"/>` : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${s.columns.length > 6 ? 'landscape' : 'portrait'}" fitToHeight="0"/></worksheet>`;
   });
   const thin = (c: string) => `<bottom style="thin"><color rgb="${c}"/></bottom>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="${formats.length || 1}">${(formats.length ? formats : ['General']).map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(f)}"/>`).join('')}</numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3A5F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/>${thin('FFE3E3E3')}<diagonal/></border><border><left/><right/><top style="medium"><color rgb="FF1F3A5F"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${looks.length + 3}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>${looks.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="${formats.length || 1}">${(formats.length ? formats : ['General']).map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(f)}"/>`).join('')}</numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${accent.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/>${thin('FFE3E3E3')}<diagonal/></border><border><left/><right/><top style="medium"><color rgb="FF${accent.slice(1).toUpperCase()}"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${looks.length + 3}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>${looks.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const pack = 'http://schemas.openxmlformats.org/package/2006';
   const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
@@ -513,12 +513,12 @@ export const csvOf = (s: Sheet) =>
     .map((r) => r.map((c) => (/[",\n;]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(','))
     .join('\r\n');
 
-export function sheetPage(sheets: Sheet[], title: string): string {
+export function sheetPage(sheets: Sheet[], title: string, accent = '${accent}'): string {
   const many = sheets.length > 1;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${POLICY(false)}<title>${escapeHtml(title)}</title><style>
 @page{size:A4 ${sheets.some((s) => s.columns.length > 6) ? 'landscape' : 'portrait'};margin:14mm;@bottom-center{content:counter(page);font:9pt Calibri,Arial;color:#767676}}
-html{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font:10pt Calibri,Carlito,Arial,sans-serif}section+section{break-before:page}h2{font-size:14pt;margin:0 0 8pt;color:#1f3a5f}
-table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{break-inside:avoid}th{background:#1f3a5f;color:#fff;text-align:start}th,td{padding:4pt 6pt;border-bottom:.5pt solid #e3e3e3;overflow-wrap:break-word}.n{text-align:end;font-variant-numeric:tabular-nums}.b{font-weight:700}.t td{border-top:1.25pt solid #1f3a5f;border-bottom:0}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font:10pt Calibri,Carlito,Arial,sans-serif}section+section{break-before:page}h2{font-size:14pt;margin:0 0 8pt;color:${accent}}
+table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{break-inside:avoid}th{background:${accent};color:#fff;text-align:start}th,td{padding:4pt 6pt;border-bottom:.5pt solid #e3e3e3;overflow-wrap:break-word}.n{text-align:end;font-variant-numeric:tabular-nums}.b{font-weight:700}.t td{border-top:1.25pt solid ${accent};border-bottom:0}
 @media screen{body{max-width:75rem;margin-inline:auto;padding:32px 24px;font-size:11pt}section{overflow-x:auto}section+section{margin-top:32px}}
 </style></head><body>${viewOf(sheets)
     .map(

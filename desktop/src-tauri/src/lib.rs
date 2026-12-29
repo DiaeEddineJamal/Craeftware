@@ -6,7 +6,8 @@
 //! open in the browser. Closing the app asks the server to stop what it runs (projects, the local
 //! database), then ends it. Updates come from the GitHub releases (the updater plugin), checked from
 //! the platform's Settings. A server that ends by itself is started again, twice at the most in ten minutes;
-//! after that the splash says so, with Restart (D205, watch.rs).
+//! after that the splash says so, with Restart (D205, watch.rs). When the person chose it, closing the window
+//! leaves the app beside the clock, with its server and its AIs at work (D210).
 
 mod watch;
 
@@ -17,7 +18,9 @@ use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{Listener, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::menu::MenuBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Listener, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -113,6 +116,10 @@ fn show_page(app: &tauri::AppHandle, state: &str, said: &str) {
             .append_pair("state", state)
             .append_pair("said", said);
         let _ = w.navigate(url);
+        // hidden beside the clock, nobody would know
+        if !w.is_visible().unwrap_or(true) {
+            show_window(app);
+        }
     }
 }
 
@@ -362,6 +369,91 @@ fn server_ended(
     }
 }
 
+/// The window as it was, in front; the icon beside the clock goes with it being hidden (D210).
+fn show_window(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_visible(false);
+    }
+}
+
+const TRAY: &str = "main";
+
+/// The window leaves, and everything else goes on (D210). The page asks for it, with the menu's words in its language.
+fn to_tray(app: &tauri::AppHandle, open: &str, quit: &str) -> tauri::Result<()> {
+    let menu = MenuBuilder::new(app)
+        .text("open", open)
+        .text("quit", quit)
+        .build()?;
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        tray.set_menu(Some(menu))?;
+        tray.set_visible(true)?;
+    } else {
+        let mut tray = TrayIconBuilder::with_id(TRAY)
+            .tooltip("FrescoKit")
+            .menu(&menu)
+            .show_menu_on_left_click(false)
+            .on_menu_event(|app, e| match e.id().as_ref() {
+                "open" => show_window(app),
+                "quit" => ask_quit(app),
+                _ => {}
+            })
+            .on_tray_icon_event(|tray, e| {
+                if let TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } = e
+                {
+                    show_window(tray.app_handle());
+                }
+            });
+        if let Some(icon) = app.default_window_icon() {
+            tray = tray.icon(icon.clone());
+        }
+        tray.build(app)?;
+    }
+    // last: with no icon, the window would be out of reach
+    if let Some(w) = app.get_webview_window("main") {
+        w.hide()?;
+    }
+    Ok(())
+}
+
+/// Quit, beside the clock: the page asks when an AI is at work, as with the × (D202).
+fn ask_quit(app: &tauri::AppHandle) {
+    let gone = unheard(app);
+    let _ = app.emit("quit-asked", ());
+    close_unheard(app, gone);
+}
+
+/// Nothing heard yet; whether there is no server, so nothing at work to ask about (D205).
+fn unheard(app: &tauri::AppHandle) -> bool {
+    let server = app.state::<Server>();
+    server.heard.store(false, Ordering::SeqCst);
+    let gone = server.address.lock().unwrap().is_none();
+    gone
+}
+
+/// Closes the window by itself when its page does not take the question up: gone, or it hangs.
+fn close_unheard(app: &tauri::AppHandle, gone: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if !gone {
+            std::thread::sleep(Duration::from_secs(4));
+        }
+        if gone || !app.state::<Server>().heard.load(Ordering::SeqCst) {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.destroy();
+            }
+        }
+    });
+}
+
 /// Links to other sites open in the browser; the platform's own pages stay in the window.
 fn is_platform(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
@@ -375,10 +467,7 @@ pub fn run() {
     tauri::Builder::default()
         // a second launch brings the open window forward instead of starting another server
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            show_window(app);
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -402,6 +491,31 @@ pub fn run() {
             let hears = handle.clone();
             app.listen_any("close-heard", move |_| {
                 hears.state::<Server>().heard.store(true, Ordering::SeqCst);
+            });
+            let hides = handle.clone();
+            app.listen_any("to-tray", move |e| {
+                let words: Vec<String> = serde_json::from_str(e.payload()).unwrap_or_default();
+                let [open, quit] = [0, 1].map(|i| words.get(i).cloned().unwrap_or_default());
+                let (open, quit) = if open.is_empty() || quit.is_empty() {
+                    ("Open FrescoKit".into(), "Quit".into())
+                } else {
+                    (open, quit)
+                };
+                let app = hides.clone();
+                let _ = hides.run_on_main_thread(move || {
+                    if let Err(e) = to_tray(&app, &open, &quit) {
+                        // no icon: small in the task bar, and still there
+                        app.state::<Server>().log.line(&format!("no tray icon: {e}"));
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.minimize();
+                        }
+                    }
+                });
+            });
+            let shows = handle.clone();
+            app.listen_any("from-tray", move |_| {
+                let app = shows.clone();
+                let _ = shows.run_on_main_thread(move || show_window(&app));
             });
             // the window: the splash first, then the platform; it only ever shows the platform, anything
             // else (a link to another site) opens in the browser
@@ -435,21 +549,8 @@ pub fn run() {
                         // the page asks before it closes on an AI at work (D202), and closes the window itself.
                         // One that is gone or hangs would leave the × dead: the window closes without it
                         WindowEvent::CloseRequested { .. } => {
-                            let server = app.state::<Server>();
-                            server.heard.store(false, Ordering::SeqCst);
-                            // no server, so nothing at work to ask about: at once (D205)
-                            let gone = server.address.lock().unwrap().is_none();
-                            let app = app.clone();
-                            std::thread::spawn(move || {
-                                if !gone {
-                                    std::thread::sleep(Duration::from_secs(4));
-                                }
-                                if gone || !app.state::<Server>().heard.load(Ordering::SeqCst) {
-                                    if let Some(w) = app.get_webview_window("main") {
-                                        let _ = w.destroy();
-                                    }
-                                }
-                            });
+                            let gone = unheard(app);
+                            close_unheard(app, gone);
                         }
                         // a preview in its own window does not keep the app, and its AIs, running unseen
                         WindowEvent::Destroyed => app.exit(0),

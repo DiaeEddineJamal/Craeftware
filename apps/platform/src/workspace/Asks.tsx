@@ -8,7 +8,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApprovalCard, type ApprovalCardAnswers } from '@frescokit/ui/agents/approval-card';
 import { ToolApproval, type ToolApprovalStatus } from '@frescokit/ui/agents/tool-approval';
+import { Button } from '@frescokit/ui/button';
+import { Input } from '@frescokit/ui/input';
+import { Label } from '@frescokit/ui/label';
 import { toast } from '@frescokit/ui/toast';
+import { LockKey } from '@phosphor-icons/react';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { CHATS, convPath } from './chats';
@@ -17,7 +21,7 @@ import { notify } from './notify';
 
 export type Ask = {
   id: string;
-  action: 'ask' | 'approve';
+  action: 'ask' | 'approve' | 'secret';
   args: Record<string, unknown>;
   agent: string;
   /** The conversation it belongs to (D139): shown there only. */
@@ -137,8 +141,8 @@ function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; o
       {...(ask.args.run === true
         ? {
             tool: t('ai_tool_terminal'),
-            title: t('ask_run_title', { name: ask.agent }),
-            description: t('ask_run_lead'),
+            title: t(ask.args.own === true ? 'ask_try_title' : 'ask_run_title', { name: ask.agent }),
+            description: t(ask.args.own === true ? 'ask_try_lead' : 'ask_run_lead'),
           }
         : { tool: String(ask.args.tool_name ?? ''), title: t('ask_permission', { name: ask.agent }) })}
       labels={{
@@ -163,6 +167,69 @@ function Permission({ projectId, ask, onDone }: { projectId: string; ask: Ask; o
   );
 }
 
+/** A password or a key the AI needs (D211): typed here, kept as a variable of the project, never told to the AI. */
+function Secret({ projectId, ask, onDone }: { projectId: string; ask: Ask; onDone(): void }) {
+  const { t } = useI18n();
+  const answer = useAnswer(projectId, ask.id, onDone);
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const name = String(ask.args.name ?? '');
+  const send = (body: object) => {
+    setBusy(true);
+    void answer(body).then((sent) => !sent && setBusy(false));
+  };
+  return (
+    <form
+      aria-label={t('ask_secret_title', { name: ask.agent })}
+      className="grid gap-3 rounded-xl border bg-card p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value && !busy) send({ ok: true, data: { value } });
+      }}
+    >
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <LockKey aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {t('ask_secret_title', { name: ask.agent })}
+      </p>
+      <p dir="auto" className="text-sm text-pretty">
+        {String(ask.args.why ?? '')}
+      </p>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`secret-${ask.id}`} className="font-mono text-xs" dir="ltr">
+          {name}
+        </Label>
+        <Input
+          id={`secret-${ask.id}`}
+          type="password"
+          dir="ltr"
+          autoComplete="off"
+          maxLength={4000}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      {ask.args.exists === true ? <p className="text-xs text-warning">{t('secret_replaces')}</p> : null}
+      <p className="text-xs text-pretty text-muted-foreground">{t('ask_secret_lead')}</p>
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          onClick={() =>
+            send({ ok: false, error: 'The person did not give it: go on without it, and say what lacks.' })
+          }
+        >
+          {t('ask_secret_no')}
+        </Button>
+        <Button type="submit" size="sm" disabled={!value || busy}>
+          {t('ask_secret_yes')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /** The questions and permissions waiting, in the thread. */
 export function Asks({ projectId, asks, onDone }: { projectId: string; asks: Ask[]; onDone(id: string): void }) {
   if (!asks.length) return null;
@@ -171,6 +238,8 @@ export function Asks({ projectId, asks, onDone }: { projectId: string; asks: Ask
       {asks.map((a) =>
         a.action === 'ask' ? (
           <Question key={a.id} projectId={projectId} ask={a} onDone={() => onDone(a.id)} />
+        ) : a.action === 'secret' ? (
+          <Secret key={a.id} projectId={projectId} ask={a} onDone={() => onDone(a.id)} />
         ) : (
           <Permission key={a.id} projectId={projectId} ask={a} onDone={() => onDone(a.id)} />
         ),

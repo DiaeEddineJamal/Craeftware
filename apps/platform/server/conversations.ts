@@ -53,6 +53,10 @@ export type Turn = {
   needs?: string;
   /** Asked by the platform (D199): files its AI had to correct, by their names. */
   fix?: string[];
+  /** Asked by the platform (D209): what the project's checks found, sent back for the nth time. */
+  retry?: number;
+  /** The project's checks, run once it was done, when the request was to work until they pass (D209). */
+  checks?: Checked;
   /** The choice it ended with (D180), shown while it is the last turn. */
   next?: Next;
   /** Images it generated, kept by the Atelier until saved (D116). */
@@ -117,6 +121,12 @@ export type Limited = {
  */
 export type AiSession = SessionState & KnownMemory & { told: Record<string, string> };
 
+/**
+ * How the project's checks went (D209). `why` it stops at a failure: the tries are used up, the last one changed
+ * nothing, the copy lacks its packages, or they took too long.
+ */
+export type Checked = { passed: boolean; why?: 'tries' | 'same' | 'missing' | 'timeout' };
+
 /** A message that waits (D208), with its files; `items`: the page's own notes of them, to put it back in its box. */
 export type Queued = {
   id: string;
@@ -180,6 +190,8 @@ export type Conversation = {
   asked?: Conversation['failed'];
   /** Said while its AI worked, for when it is done (D208): each its next request, in this order, once the one at work ends well. */
   queue?: Queued[];
+  /** The space a chat is in (D213). */
+  space?: string;
   /** Named after its first request by the platform: its AI may name it better (D207). A name given by a person stays. */
   auto?: true;
   /** The project's folder it is filed in (D132), or none: the project's root. */
@@ -207,6 +219,8 @@ export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'createdAt
   imported?: CliName;
   folder: string | null;
   pinned: boolean;
+  /** The space a chat is in (D213). */
+  space?: string;
   /** Put away then (D188). */
   archived?: string;
   /** A request goes on by itself then, as the person asked (D154). */
@@ -546,6 +560,7 @@ export function createConversations(homeDir: string) {
             folder: c.folder ?? null,
             pinned: c.pinned === true,
             ...(c.archived ? { archived: c.archived } : {}),
+            ...(c.space ? { space: c.space } : {}),
             ...(c.limited?.at ? { waitsUntil: c.limited.at } : {}),
             ...(c.pull ? { pull: { number: c.pull.number, state: c.pull.state } } : {}),
             ...(c.watch?.log.length ? { watched: c.watch.log.at(-1) } : {}),
@@ -712,7 +727,7 @@ export function createConversations(homeDir: string) {
     begin(
       projectId: string,
       id: string,
-      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill' | 'attached' | 'plan' | 'fix'>,
+      turn: Pick<Turn, 'cli' | 'prompt' | 'web' | 'model' | 'effort' | 'skill' | 'attached' | 'plan' | 'fix' | 'retry'>,
     ): Turn {
       const t: Turn = {
         id: crypto.randomBytes(6).toString('hex'),

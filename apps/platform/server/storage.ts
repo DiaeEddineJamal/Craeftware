@@ -11,6 +11,7 @@
  * the last minute (its conversation is being saved). Then each project's repository forgets the worktrees
  * that are gone (`git worktree prune`).
  */
+import { CHATS } from './chats.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,7 +122,20 @@ export function createStorage(homeDir: string, ai: Ai, projects: () => Project[]
       for (const q of c.queue ?? []) for (const f of q.request?.files ?? []) set.add(f);
       files.set(project, set);
     }
-    return { runs, undo, files, whole };
+    // the files of the chats' spaces (D213)
+    let read = whole;
+    try {
+      const spaces = JSON.parse(await fs.promises.readFile(path.join(homeDir, 'chats', 'spaces.json'), 'utf8')) as {
+        files?: { upload: string }[];
+      }[];
+      const set = files.get(CHATS) ?? new Set<string>();
+      for (const s of spaces) for (const f of s.files ?? []) set.add(f.upload);
+      files.set(CHATS, set);
+    } catch (e) {
+      // not known is not none
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') read = false;
+    }
+    return { runs, undo, files, whole: read };
   }
 
   const list = async (dir: string) => {

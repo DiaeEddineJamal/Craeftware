@@ -55,6 +55,20 @@ export type ArtifactFolder = { id: string; name: string; at: string; items: stri
 export const useArtifactFolders = () =>
   useQuery({ queryKey: ['chat-artifacts', 'folders'], queryFn: () => api<ArtifactFolder[]>('/api/chats/folders') });
 
+/** A client's or a subject's chats together (D213), and what they share. */
+export type ClientLook = { project: string; name: string; accent: string | null; own?: boolean };
+export type Space = {
+  id: string;
+  name: string;
+  instructions: string;
+  files: { upload: string; name: string; size: number }[];
+  notes: ChatNote[];
+  look: ClientLook | null;
+  chats: number;
+};
+export const useSpaces = (on = true) =>
+  useQuery({ queryKey: ['chat-spaces'], queryFn: () => api<Space[]>('/api/chats/spaces'), enabled: on });
+
 export type ChatNote = { id: string; topic: string; text: string; at: string; by: 'ai' | 'you' };
 export type ChatMemory = { paused: boolean; sensitive: boolean; notes: ChatNote[]; instructions?: string };
 export const useChatMemory = () =>

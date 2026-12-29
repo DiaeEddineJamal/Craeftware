@@ -35,6 +35,8 @@ export type ForgeValues = {
   wholeEnv: boolean;
   notifications: boolean;
   keepAwake: boolean;
+  /** Closing the desktop app's window leaves it beside the clock (D210). */
+  tray: boolean;
   /** Whether a conversation is put away once its pull request is merged and dealt with (D188, Luzi: on). */
   archiveMerged: boolean;
 };
@@ -92,6 +94,7 @@ export const FORGE_DEFAULTS: ForgeEffective = {
   wholeEnv: false,
   notifications: false,
   keepAwake: true,
+  tray: false,
   archiveMerged: true,
   exclude: [],
   setupCommand: '',

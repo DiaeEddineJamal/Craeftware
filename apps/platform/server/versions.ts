@@ -42,6 +42,8 @@ type Wanted = {
   env: NodeJS.ProcessEnv;
   /** A project from scratch's dev command and address. */
   dev?: { command: string; url: string } | null;
+  /** Started by the AI at work in the copy (D214): what is written there from now on is its own. */
+  working?: boolean;
 };
 type Version = Wanted & {
   state: VersionStatus['state'];
@@ -275,7 +277,7 @@ export function createVersions(homeDir: string, runner: Runner, copies: Copies) 
     const configured = Number(address.port || 80);
     // the project's own server, already there: never taken for this one
     const taken = await answers(v.dev!.url);
-    v.before = copies.marksOf(v.run) ?? undefined;
+    v.before = v.working ? undefined : (copies.marksOf(v.run) ?? undefined);
     v.left.before = v.before;
     const port = await freePort();
     check(v);
@@ -320,6 +322,8 @@ export function createVersions(homeDir: string, runner: Runner, copies: Copies) 
   });
 
   return {
+    /** Whether another conversation's is on: one runs at a time. */
+    busy: (key: string) => !!live && live.key !== key && (live.state === 'starting' || live.state === 'running'),
     status(key: string, isScratch: boolean): VersionStatus {
       const v = live?.key === key ? live : null;
       return {

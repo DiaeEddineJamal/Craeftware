@@ -7,13 +7,16 @@ import type * as Desktop from '@/desktop';
 import { AskBeforeClosing } from './Closing';
 
 let close: () => Promise<boolean>;
+let tray: () => object | null;
+let hides = false;
 vi.mock('@/desktop', async (real) => ({
   ...(await real<typeof Desktop>()),
   inDesktop: () => true,
   windowIs: () => () => {},
   windowDo: () => {},
-  beforeClose: async (may: () => Promise<boolean>) => {
+  beforeClose: async (may: () => Promise<boolean>, words: () => object | null) => {
     close = may;
+    tray = words;
     return () => {};
   },
 }));
@@ -22,7 +25,8 @@ beforeEach(async () => {
   localStorage.setItem('fk-platform-locale', 'en');
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => {
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/forge/settings')) return new Response(JSON.stringify({ effective: { tray: hides } }));
       if (ais === null) throw new TypeError('Failed to fetch');
       return new Response(JSON.stringify({ ais }));
     }),
@@ -57,4 +61,17 @@ it.each([
   expect((await screen.findByRole('alertdialog')).textContent).toContain('2 AIs are still at work');
   fireEvent.click(screen.getByRole('button', { name: button }));
   expect(await answer).toBe(closes);
+});
+
+it('closes for good unless the person chose to keep it beside the clock (D210)', async () => {
+  expect(tray()).toBeNull();
+  cleanup();
+  hides = true;
+  render(
+    <Providers client={newQueryClient()}>
+      <AskBeforeClosing />
+    </Providers>,
+  );
+  await waitFor(() => expect(tray()).toEqual({ open: 'Open FrescoKit', quit: 'Quit' }));
+  hides = false;
 });
