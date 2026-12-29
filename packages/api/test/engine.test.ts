@@ -10,8 +10,8 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
-import { withModules } from '@frescokit/schema';
+import { everyField, forEditors, specSuite, type SpecTarget } from '@craeftware/spec-tests';
+import { withModules } from '@craeftware/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApi, localDiskStorage, type Api } from '../src/index.js';
 import { PASSWORD, createTestDatabase, OWNER, requester } from './helpers.js';
@@ -30,7 +30,7 @@ afterAll(async () => {
 beforeAll(async () => {
   const db = await createTestDatabase();
   closers.push(db.drop);
-  const uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-engine-'));
+  const uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-engine-'));
   closers.push(() => fs.rmSync(uploads, { recursive: true, force: true }));
   api = createApi(withModules(site, specs), {
     databaseUrl: db.url,

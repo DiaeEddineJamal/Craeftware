@@ -30,7 +30,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     adminUrl:
       env.ADMIN_URL?.trim() ||
       (env.NODE_ENV === 'production' ? undefined : `http://localhost:${num(env.PORT) ?? 4100}/admin`),
-    // set by the FrescoKit platform when it runs the project on this machine (D110); local origins only
+    // set by the Craeftware platform when it runs the project on this machine (D110); local origins only
     adminFrameAncestors: list(env.ADMIN_FRAME_ANCESTORS),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     storage: localDiskStorage({ dir: env.UPLOAD_DIR || 'uploads' }),

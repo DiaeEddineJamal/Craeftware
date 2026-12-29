@@ -15,7 +15,7 @@ import {
   type CollectionDef,
   type Field,
   type Site,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import type { Db } from './db.js';
 import { fingerprint, statusOf } from './drafts.js';
 import { cleanContent, cleanSettings } from './security/sanitize.js';

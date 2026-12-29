@@ -1,5 +1,5 @@
 /*
- * `frescokit upgrade`: shows what moving a project's core to this FrescoKit changes (files, diff,
+ * `craeftware upgrade`: shows what moving a project's core to this Craeftware changes (files, diff,
  * the packages' upgrade notes), applies it only when asked, never touches custom/, and refuses
  * while the project's core has local changes.
  */
@@ -12,14 +12,14 @@ import { create } from '../src/create.js';
 import { applyUpgrade, compareVersions, notesBetween, planUpgrade } from '../src/upgrade.js';
 import { REPO } from '../src/core.js';
 
-/** This FrescoKit's API version: what an upgrade brings. */
+/** This Craeftware's API version: what an upgrade brings. */
 const API = JSON.parse(fs.readFileSync(path.join(REPO, 'packages/api/package.json'), 'utf8')).version as string;
 
 let dir: string;
 let root: string;
 const file = (f: string) => path.join(root, f);
 
-/** Make the project look like one made by an older FrescoKit, with a valid manifest. */
+/** Make the project look like one made by an older Craeftware, with a valid manifest. */
 async function makeOld() {
   const { fingerprint } = await checkModule();
   const m = readManifest(root);
@@ -27,15 +27,15 @@ async function makeOld() {
   m.files['core/server.ts'] = fingerprint(file('core/server.ts'));
   fs.rmSync(file('core/HOOKS.md'));
   delete m.files['core/HOOKS.md'];
-  const api = m.packages['@frescokit/api']!;
-  fs.renameSync(file(`core/vendor/${api.file}`), file('core/vendor/frescokit-api-0.1.0.tgz'));
-  m.files['core/vendor/frescokit-api-0.1.0.tgz'] = m.files[`core/vendor/${api.file}`]!;
+  const api = m.packages['@craeftware/api']!;
+  fs.renameSync(file(`core/vendor/${api.file}`), file('core/vendor/craeftware-api-0.1.0.tgz'));
+  m.files['core/vendor/craeftware-api-0.1.0.tgz'] = m.files[`core/vendor/${api.file}`]!;
   delete m.files[`core/vendor/${api.file}`];
-  m.packages['@frescokit/api'] = { version: '0.1.0', file: 'frescokit-api-0.1.0.tgz' };
-  m.frescokit = '0.0.9';
+  m.packages['@craeftware/api'] = { version: '0.1.0', file: 'craeftware-api-0.1.0.tgz' };
+  m.craeftware = '0.0.9';
   fs.writeFileSync(file('core/manifest.json'), JSON.stringify(m, null, 2));
   const pkg = JSON.parse(fs.readFileSync(file('package.json'), 'utf8'));
-  pkg.dependencies['@frescokit/api'] = 'file:core/vendor/frescokit-api-0.1.0.tgz';
+  pkg.dependencies['@craeftware/api'] = 'file:core/vendor/craeftware-api-0.1.0.tgz';
   pkg.scripts.lint = 'echo the client’s own script';
   fs.writeFileSync(file('package.json'), JSON.stringify(pkg, null, 2));
   fs.appendFileSync(file('custom/hooks.ts'), '\n// the client’s own hook\n');
@@ -44,7 +44,7 @@ async function makeOld() {
 }
 
 beforeAll(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-upgrade-test-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-upgrade-test-'));
   root = (await create(path.join(dir, 'client'), { from: 'starter', git: false })).root;
   await makeOld();
 }, 120_000);
@@ -64,7 +64,7 @@ describe('upgrade notes', () => {
   });
 });
 
-describe('frescokit upgrade', () => {
+describe('craeftware upgrade', () => {
   it('shows the changed core files, a diff and the notes, without changing anything', async () => {
     const before = fs.readFileSync(file('core/server.ts'), 'utf8');
     const p = await planUpgrade(root);
@@ -73,14 +73,14 @@ describe('frescokit upgrade', () => {
       expect.arrayContaining([
         { file: 'core/server.ts', kind: 'changed' },
         { file: 'core/HOOKS.md', kind: 'added' },
-        { file: `core/vendor/frescokit-api-${API}.tgz`, kind: 'added' },
-        { file: 'core/vendor/frescokit-api-0.1.0.tgz', kind: 'removed' },
+        { file: `core/vendor/craeftware-api-${API}.tgz`, kind: 'added' },
+        { file: 'core/vendor/craeftware-api-0.1.0.tgz', kind: 'removed' },
       ]),
     );
     expect(p.changes.some((c) => c.file.startsWith('custom/'))).toBe(false);
     expect(p.diff).toContain('--- a/core/server.ts');
     expect(p.diff).toContain('-// the older core');
-    const api = p.notes.find((n) => n.package === '@frescokit/api')!;
+    const api = p.notes.find((n) => n.package === '@craeftware/api')!;
     expect(api).toMatchObject({ from: '0.1.0', to: API });
     expect(api.text.startsWith(`## ${API}`)).toBe(true);
     expect(api.text).not.toContain('## 0.1.0');
@@ -115,9 +115,9 @@ describe('frescokit upgrade', () => {
     await applyUpgrade(root);
     expect((await checkModule()).checkCore(root)).toEqual([]);
     expect(fs.readFileSync(file('core/server.ts'), 'utf8')).not.toContain('the older core');
-    expect(fs.existsSync(file('core/vendor/frescokit-api-0.1.0.tgz'))).toBe(false);
+    expect(fs.existsSync(file('core/vendor/craeftware-api-0.1.0.tgz'))).toBe(false);
     const pkg = JSON.parse(fs.readFileSync(file('package.json'), 'utf8'));
-    expect(pkg.dependencies['@frescokit/api']).toBe(`file:core/vendor/frescokit-api-${API}.tgz`);
+    expect(pkg.dependencies['@craeftware/api']).toBe(`file:core/vendor/craeftware-api-${API}.tgz`);
     expect(pkg.scripts.lint).toBe('echo the client’s own script');
     expect(fs.readFileSync(file('custom/hooks.ts'), 'utf8')).toContain('the client’s own hook');
     expect(fs.readFileSync(file('custom/modules/index.ts'), 'utf8')).toContain('export const modules');
@@ -127,7 +127,7 @@ describe('frescokit upgrade', () => {
       '// the client’s own list\nexport const modules = [];\nexport const slots = [];\n',
     );
     expect((await planUpgrade(root)).scaffold).toEqual([]);
-    expect(readManifest(root).packages['@frescokit/api']!.version).toBe(API);
+    expect(readManifest(root).packages['@craeftware/api']!.version).toBe(API);
     expect((await planUpgrade(root)).changes).toEqual([]);
   }, 120_000);
 });
@@ -145,7 +145,7 @@ it('sends Claude Code to the team’s AGENTS.md from 0.8.0 on, and leaves that f
   const { fingerprint, checkCore } = await checkModule();
   const m = readManifest(old);
   m.files['CLAUDE.md'] = fingerprint(at('CLAUDE.md'));
-  m.frescokit = '0.8.0';
+  m.craeftware = '0.8.0';
   fs.writeFileSync(at('core/manifest.json'), JSON.stringify(m, null, 2));
   fs.writeFileSync(at('AGENTS.md'), 'Ours.\n');
   expect(checkCore(old)).toEqual([]);
@@ -155,7 +155,7 @@ it('sends Claude Code to the team’s AGENTS.md from 0.8.0 on, and leaves that f
   expect(p.changes).toEqual([{ file: 'CLAUDE.md', kind: 'changed' }]);
   expect(p.diff).toContain('+@AGENTS.md');
   // its own note, of the versions since alone
-  expect(p.notes).toMatchObject([{ package: '@frescokit/cli', from: '0.8.0', to: p.to }]);
+  expect(p.notes).toMatchObject([{ package: '@craeftware/cli', from: '0.8.0', to: p.to }]);
   expect(p.notes[0]!.text).toContain('AGENTS.md');
   expect(p.notes[0]!.text).not.toContain('## 0.8.0');
   await applyUpgrade(old);
@@ -163,3 +163,39 @@ it('sends Claude Code to the team’s AGENTS.md from 0.8.0 on, and leaves that f
   expect(text('AGENTS.md')).toBe('Ours.\n');
   expect(checkCore(old)).toEqual([]);
 }, 120_000);
+
+describe('a project from before the name Craeftware (D218)', () => {
+  it('takes the new names, in the client’s imports too, and nothing else of the client’s changes', async () => {
+    const at = (f: string) => path.join(dir, 'before', f);
+    const { root } = await create(path.join(dir, 'before'), { from: 'starter', git: false });
+    const old = (t: string) => t.replaceAll('@craeftware/', '@frescokit/').replaceAll('craeftware', 'frescokit');
+    fs.writeFileSync(at('custom/hooks.ts'), "import '@frescokit/api';\n// frescokit is a word here\n");
+    fs.writeFileSync(at('custom/X.java'), 'package frescokit.custom.x;\nimport frescokit.core.ModuleKit;\n');
+    fs.writeFileSync(at('package.json'), old(fs.readFileSync(at('package.json'), 'utf8')));
+    fs.renameSync(at('.github/workflows/craeftware.yml'), at('.github/workflows/frescokit.yml'));
+    const m = JSON.parse(fs.readFileSync(at('core/manifest.json'), 'utf8'));
+    for (const p of Object.values<{ version: string; file: string }>(m.packages)) {
+      const file = old(p.file);
+      fs.renameSync(at(`core/vendor/${p.file}`), at(`core/vendor/${file}`));
+      p.file = file;
+    }
+    m.craeftware = '0.9.0';
+    fs.writeFileSync(at('core/manifest.json'), old(JSON.stringify(m)));
+
+    const p = await planUpgrade(root);
+    expect(p.from).toBe('0.9.0');
+    expect(p.notes[0]!.text).toContain('`custom/hooks.ts`');
+    expect(fs.readFileSync(at('custom/hooks.ts'), 'utf8')).toContain('@frescokit/api');
+    await applyUpgrade(root);
+    expect((await checkModule()).checkCore(root)).toEqual([]);
+    expect(fs.readFileSync(at('custom/hooks.ts'), 'utf8')).toBe(
+      "import '@craeftware/api';\n// frescokit is a word here\n",
+    );
+    expect(fs.readFileSync(at('custom/X.java'), 'utf8')).toBe(
+      'package craeftware.custom.x;\nimport craeftware.core.ModuleKit;\n',
+    );
+    expect(fs.readFileSync(at('package.json'), 'utf8')).not.toContain('frescokit');
+    expect(fs.readdirSync(at('.github/workflows'))).toEqual(['craeftware.yml']);
+    expect((await planUpgrade(root)).changes).toEqual([]);
+  }, 180_000);
+});

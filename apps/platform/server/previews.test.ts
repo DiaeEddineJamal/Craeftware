@@ -32,14 +32,14 @@ describe('a preview', () => {
     const page = await fetch(`http://localhost:${port}/`);
     expect(page.headers.get('x-frame-options')).toBeNull();
     expect(page.headers.get('content-security-policy')).toBeNull();
-    expect(await page.text()).toContain('<script src="/__frescokit/overlay.js"></script></head>');
+    expect(await page.text()).toContain('<script src="/__craeftware/overlay.js"></script></head>');
     // its errors are heard from the first script on (D153)
     expect(await (await fetch(`http://localhost:${port}/`)).text()).toContain(
-      '<head><script src="/__frescokit/log.js"></script>',
+      '<head><script src="/__craeftware/log.js"></script>',
     );
     expect(await (await fetch(`http://localhost:${port}/app.js`)).text()).toBe('console.log(1)');
-    expect(await (await fetch(`http://localhost:${port}/__frescokit/overlay.js`)).text()).toContain(
-      'frescokit-overlay',
+    expect(await (await fetch(`http://localhost:${port}/__craeftware/overlay.js`)).text()).toContain(
+      'craeftware-overlay',
     );
   });
 
@@ -82,7 +82,7 @@ describe('a preview', () => {
   });
 
   it('hears the errors of a page that leaves its head out, as HTML allows', () => {
-    const log = '<script src="/__frescokit/log.js"></script>';
+    const log = '<script src="/__craeftware/log.js"></script>';
     expect(withLog('<!doctype html><title>x</title><h1>Hi</h1>')).toBe(
       `<!doctype html>${log}<title>x</title><h1>Hi</h1>`,
     );

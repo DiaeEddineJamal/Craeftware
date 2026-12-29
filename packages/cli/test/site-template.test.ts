@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Site } from '@frescokit/schema';
+import type { Site } from '@craeftware/schema';
 import { readManifest } from '../src/core.js';
 import { create } from '../src/create.js';
 import {
@@ -17,7 +17,7 @@ import {
   type SiteOptions,
 } from '../src/site-template.js';
 
-// inside the repository, so the generated file resolves @frescokit/schema
+// inside the repository, so the generated file resolves @craeftware/schema
 const tmp = fs.mkdtempSync(path.join(import.meta.dirname, '.generated-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -131,7 +131,7 @@ describe('the wizard’s site definitions', () => {
   });
 
   it('creates a project from them, its stacks in the manifest, and refuses bad ones before writing', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-wizard-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-wizard-'));
     try {
       const { root } = await create(path.join(dir, 'acme'), {
         site: base,

@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkModule, create } from '@frescokit/cli';
+import { checkModule, create } from '@craeftware/cli';
 import { createPlatform } from '../server/app.js';
 import { isReadOnly } from '../server/files.js';
 import { createHome } from '../server/home.js';
@@ -17,7 +17,7 @@ import { createUploads } from '../server/memory.js';
 import { projectId } from '../server/projects.js';
 
 const TOKEN = 'test-token-0123456789';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-platform-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-platform-'));
 let base: string;
 let platform: ReturnType<typeof createPlatform>;
 let server: ReturnType<ReturnType<typeof createPlatform>['listen']>;
@@ -113,7 +113,7 @@ describe('the project list', () => {
 
   it('shows versions, stacks, git state, an intact core, no upgrade, no health without an address', async () => {
     const [p] = (await json(await api('/api/projects'))).body;
-    expect(p.packages['@frescokit/api']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(p.packages['@craeftware/api']).toMatch(/^\d+\.\d+\.\d+$/);
     expect(p.stacks).toEqual({ backend: 'express', frontend: 'by-hand' });
     expect(p.git).toMatchObject({ lastCommit: null });
     expect(p.git.changes).toBeGreaterThan(0);
@@ -147,14 +147,14 @@ describe('the project list', () => {
   it('reads what is deployed from the project’s health check (D84)', async () => {
     const prod = http.createServer((_req, res) => {
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ ok: true, db: true, version: { app: '1.4.0', frescokit: '0.4.0', extra: 'x' } }));
+      res.end(JSON.stringify({ ok: true, db: true, version: { app: '1.4.0', craeftware: '0.4.0', extra: 'x' } }));
     });
     await new Promise<void>((r) => prod.listen(0, '127.0.0.1', r));
     try {
       const url = `http://127.0.0.1:${(prod.address() as AddressInfo).port}`;
       await api(`/api/projects/${projectId(acme)}`, { method: 'PATCH', body: JSON.stringify({ url }) });
       const [p] = (await json(await api('/api/projects'))).body;
-      expect(p.health).toEqual({ url, ok: true, status: 200, version: { app: '1.4.0', frescokit: '0.4.0' } });
+      expect(p.health).toEqual({ url, ok: true, status: 200, version: { app: '1.4.0', craeftware: '0.4.0' } });
     } finally {
       await new Promise((r) => prod.close(r));
     }
@@ -179,7 +179,7 @@ describe('reading a project’s site definition', () => {
     }
     fs.writeFileSync(
       path.join(acme, 'custom', 'hooks.ts'),
-      `import { defineHooks } from '@frescokit/api';\nexport default defineHooks({\n  // 'entry.afterDelete': () => {},\n  'submission.afterSave': () => {},\n});\n`,
+      `import { defineHooks } from '@craeftware/api';\nexport default defineHooks({\n  // 'entry.afterDelete': () => {},\n  'submission.afterSave': () => {},\n});\n`,
     );
     const p = (await json(await api(`/api/projects/${projectId(acme)}`))).body;
     expect(p.site.ok).toBe(true);
@@ -315,7 +315,7 @@ describe('the code tab’s files', () => {
   const put = (p: string, content: string) =>
     api(`/api/projects/${id}/file`, { method: 'PUT', body: JSON.stringify({ path: p, content }) });
 
-  it('has no read-only files in a folder without FrescoKit’s manifest (D126), and keeps core read-only in a template', () => {
+  it('has no read-only files in a folder without Craeftware’s manifest (D126), and keeps core read-only in a template', () => {
     const plain = fs.mkdtempSync(path.join(dir, 'plain-'));
     fs.mkdirSync(path.join(plain, 'core'));
     fs.writeFileSync(path.join(plain, 'core', 'x.ts'), '');
@@ -372,14 +372,14 @@ describe('the upgrades view', () => {
   });
   const manifestFile = () => path.join(root, 'core', 'manifest.json');
 
-  it('has nothing to do on a project made by this FrescoKit', async () => {
+  it('has nothing to do on a project made by this Craeftware', async () => {
     const plan = (await json(await api(`/api/projects/${id}/upgrade`))).body;
     expect(plan.changes).toEqual([]);
     expect(plan.notes).toEqual([]);
   }, 120_000);
 
   it('shows what an older core would get: the files, the diff', async () => {
-    const { fingerprint } = await import('@frescokit/cli').then((m) => m.checkModule());
+    const { fingerprint } = await import('@craeftware/cli').then((m) => m.checkModule());
     fs.appendFileSync(path.join(root, 'core', 'server.ts'), '\n// an older core\n');
     const m = JSON.parse(fs.readFileSync(manifestFile(), 'utf8'));
     m.files['core/server.ts'] = fingerprint(path.join(root, 'core', 'server.ts'));
@@ -412,11 +412,11 @@ describe('the upgrades view', () => {
     expect(end).toMatchObject({ type: 'done', result: { changes: 1 } });
     expect(fs.readFileSync(path.join(root, 'core', 'server.ts'), 'utf8')).not.toContain('an older core');
     git('add -A');
-    git('commit -qm "FrescoKit upgrade" --no-verify');
+    git('commit -qm "Craeftware upgrade" --no-verify');
     const history = (await json(await api(`/api/projects/${id}/history`))).body;
-    expect(history.map((h: any) => h.subject)).toEqual(['FrescoKit upgrade', 'first version']);
-    expect(history[0].frescokit).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(history[0].packages['@frescokit/api']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(history.map((h: any) => h.subject)).toEqual(['Craeftware upgrade', 'first version']);
+    expect(history[0].craeftware).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(history[0].packages['@craeftware/api']).toMatch(/^\d+\.\d+\.\d+$/);
   }, 120_000);
 });
 
@@ -468,7 +468,7 @@ describe('the module builder', () => {
     expect((await json(await save('Bad Name', { spec: spec([customer]) }))).body.error).toBe('module_invalid');
   });
 
-  it('promotes a module to FrescoKit, and adds a shared one to a project', async () => {
+  it('promotes a module to Craeftware, and adds a shared one to a project', async () => {
     const p = await json(await api(`/api/projects/${id}/modules/test-drives/promote`, { method: 'POST' }));
     expect(p.status).toBe(200);
     expect(fs.existsSync(path.join(dir, 'library/test-drives/module.json'))).toBe(true);
@@ -498,7 +498,7 @@ describe('the module builder', () => {
     expect(fs.readFileSync(path.join(root, 'custom/modules/index.ts'), 'utf8')).toContain(
       'export const modules: ModuleSpec[] = [];',
     );
-    // now it can come back from FrescoKit, marked as shared
+    // now it can come back from Craeftware, marked as shared
     const added = await json(
       await api(`/api/projects/${id}/modules/from-library`, {
         method: 'POST',
@@ -674,7 +674,7 @@ describe('projects from scratch (D126)', () => {
     expect(list.find((p) => p.id === id)).toMatchObject({
       kind: 'scratch',
       found: true,
-      frescokit: null,
+      craeftware: null,
       upgrade: { available: false },
       core: { intact: true },
       health: null,

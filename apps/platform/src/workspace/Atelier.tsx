@@ -33,10 +33,10 @@ import {
   type AISidebarMessages,
   type SidebarResource,
   type SidebarResourceMove,
-} from '@frescokit/ui/agents/ai-sidebar';
-import { ResourceMenuAction } from '@frescokit/ui/agents/ai-sidebar/resource-menu-action';
-import { cn } from '@frescokit/ui/lib/utils';
-import { ancestorIds, moveResource } from '@frescokit/ui/agents/ai-sidebar/tree';
+} from '@craeftware/ui/agents/ai-sidebar';
+import { ResourceMenuAction } from '@craeftware/ui/agents/ai-sidebar/resource-menu-action';
+import { cn } from '@craeftware/ui/lib/utils';
+import { ancestorIds, moveResource } from '@craeftware/ui/agents/ai-sidebar/tree';
 import {
   AnimatedSidebarContent,
   AnimatedSidebarGroup,
@@ -46,14 +46,14 @@ import {
   AnimatedSidebarMenu,
   AnimatedSidebarMenuButton,
   AnimatedSidebarMenuItem,
-} from '@frescokit/ui/motion/animated-sidebar';
-import { Input } from '@frescokit/ui/input';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/motion/animated-sidebar';
+import { Input } from '@craeftware/ui/input';
+import { toast } from '@craeftware/ui/toast';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { buttonClass } from '@frescokit/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { PageHeader } from '@frescokit/ui/page-header';
+import { buttonClass } from '@craeftware/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { PageHeader } from '@craeftware/ui/page-header';
 import { api, errorKey, PlatformError, projectHome, useProjects, type ProjectSummary } from '@/api';
 import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';

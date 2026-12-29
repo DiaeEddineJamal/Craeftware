@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { f } from '@frescokit/schema';
+import { f } from '@craeftware/schema';
 import type { AdminSchema } from '@/api/schema';
 import { blockDef } from './defs';
 import { blockContent } from './Outline';

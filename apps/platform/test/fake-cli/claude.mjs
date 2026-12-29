@@ -434,11 +434,11 @@ if (args[0] === 'update') {
       const answer = await callTool(asked, settled ? { settled: [settled] } : {});
       say({ type: 'assistant', message: { content: [{ type: 'text', text: `tool: ${answer}` }] } });
     }
-    // a project from scratch (D126): no FrescoKit manifest, neutral rules; it writes a core/ file of its own
+    // a project from scratch (D126): no Craeftware manifest, neutral rules; it writes a core/ file of its own
     if (!fs.existsSync(path.join(process.cwd(), 'core', 'manifest.json'))) {
       if (!history.includes('You are working on the project in this folder')) process.exit(3);
       const said = [
-        prompt.includes('FrescoKit client project') ? 'template rules' : 'scratch rules',
+        prompt.includes('Craeftware client project') ? 'template rules' : 'scratch rules',
         prompt.includes('"backoffice"') ? 'backoffice' : 'no backoffice',
         prompt.includes('French, English and Arabic') ? 'languages' : 'no languages',
         // what its working copy left out (D126)
@@ -520,7 +520,7 @@ if (args[0] === 'update') {
       void later?.();
       return;
     }
-    if (!history.includes('You are changing a FrescoKit client project')) process.exit(3);
+    if (!history.includes('You are changing a Craeftware client project')) process.exit(3);
     // a template run reports whether it got the back office's browser rule (D126)
     if (request.includes('show browser rule'))
       say({

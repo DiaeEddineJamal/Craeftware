@@ -1,5 +1,5 @@
 /*
- * FrescoKit core: the Spring Boot side, started by the Node host. Do not edit (CLAUDE.md).
+ * Craeftware core: the Spring Boot side, started by the Node host. Do not edit (CLAUDE.md).
  *
  * The modules run in a Spring Boot app (core/spring, built into dist/spring/app.jar), which the
  * host starts as a child process on a local port, with the database, the site's languages and a
@@ -67,8 +67,8 @@ export async function prepareSpring(env: NodeJS.ProcessEnv = process.env) {
         ...jdbcSettings(databaseUrl),
         SERVER_PORT: String(port),
         SERVER_ADDRESS: '127.0.0.1',
-        FRESCOKIT_SECRET: secret,
-        FRESCOKIT_SITE: JSON.stringify(site),
+        CRAEFTWARE_SECRET: secret,
+        CRAEFTWARE_SITE: JSON.stringify(site),
       },
       stdio: ['ignore', 'inherit', 'inherit'],
     });
@@ -87,7 +87,7 @@ export async function prepareSpring(env: NodeJS.ProcessEnv = process.env) {
     const ready = (async () => {
       while (Date.now() < deadline) {
         try {
-          const r = await fetch(`${url}/internal/ready`, { headers: { 'x-frescokit-secret': secret } });
+          const r = await fetch(`${url}/internal/ready`, { headers: { 'x-craeftware-secret': secret } });
           if (r.ok) return;
         } catch {
           /* not listening yet */

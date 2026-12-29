@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AppliedFile, commitApplied, commitMessage, commitPlan } from './commit.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-commit-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-commit-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 
 let root = '';

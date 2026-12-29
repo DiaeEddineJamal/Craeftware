@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import type { DocStatus } from './status';
 
 export type Saved<V> = { value: V; base: string; status: DocStatus; warnings?: string[] };

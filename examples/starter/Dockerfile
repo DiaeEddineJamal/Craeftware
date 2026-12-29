@@ -1,5 +1,5 @@
-# Build from the repository root:  docker build -f examples/starter/Dockerfile -t frescokit-starter .
-# Run:  docker run --env-file examples/starter/.env -p 4100:4100 -v starter-uploads:/repo/examples/starter/uploads frescokit-starter
+# Build from the repository root:  docker build -f examples/starter/Dockerfile -t craeftware-starter .
+# Run:  docker run --env-file examples/starter/.env -p 4100:4100 -v starter-uploads:/repo/examples/starter/uploads craeftware-starter
 
 FROM node:22-alpine AS build
 WORKDIR /repo
@@ -9,14 +9,14 @@ COPY packages/api/package.json packages/api/
 COPY packages/admin/package.json packages/admin/
 COPY examples/starter/package.json examples/starter/
 # the back office is built here (Vite); only its static files go into the image
-RUN npm ci --workspace @frescokit/starter --workspace @frescokit/admin --include-workspace-root
+RUN npm ci --workspace @craeftware/starter --workspace @craeftware/admin --include-workspace-root
 COPY packages/schema packages/schema
 COPY packages/api packages/api
 COPY packages/admin packages/admin
 COPY examples/starter examples/starter
 RUN npx tsc -b examples/starter \
- && npm run build -w @frescokit/admin \
- && npm prune --omit=dev --workspace @frescokit/starter --include-workspace-root
+ && npm run build -w @craeftware/admin \
+ && npm prune --omit=dev --workspace @craeftware/starter --include-workspace-root
 
 FROM node:22-alpine
 ENV NODE_ENV=production

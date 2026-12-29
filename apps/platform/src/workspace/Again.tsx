@@ -15,10 +15,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { Button } from '@frescokit/ui/button';
-import { Spinner } from '@frescokit/ui/loader';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Button } from '@craeftware/ui/button';
+import { Spinner } from '@craeftware/ui/loader';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { SentFile } from './Attachments';

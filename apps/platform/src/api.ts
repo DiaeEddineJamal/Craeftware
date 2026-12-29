@@ -86,11 +86,11 @@ export type Stacks = { backend: string; frontend: string };
 export type ProjectSummary = {
   id: string;
   path: string;
-  /** A FrescoKit template project, or a project from scratch that only Forge works on (D126). */
+  /** A Craeftware template project, or a project from scratch that only Forge works on (D126). */
   kind: 'template' | 'scratch';
   found: boolean;
   name: string;
-  frescokit: string | null;
+  craeftware: string | null;
   packages: Record<string, string>;
   stacks: Stacks;
   installed: boolean;
@@ -106,7 +106,7 @@ export type ProjectSummary = {
     ok: boolean;
     status: number | null;
     /** What is deployed, from the project's health check (D84); null when it doesn't say. */
-    version: { app?: string; frescokit?: string } | null;
+    version: { app?: string; craeftware?: string } | null;
   } | null;
 };
 /** Where a project opens (D126): Forge for a project from scratch, its workspace for a template one. */
@@ -114,7 +114,7 @@ export const projectHome = (p: Pick<ProjectSummary, 'id' | 'kind'>) =>
   p.kind === 'scratch' ? `/atelier/${p.id}` : `/projects/${p.id}`;
 
 export type Session = {
-  frescokit: string;
+  craeftware: string;
   projectsDir: string;
   desktop?: boolean;
   /** Whether the first-launch onboarding is done (D114). */

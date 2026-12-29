@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  FrescoKit core. Do not edit (CLAUDE.md).
+  Craeftware core. Do not edit (CLAUDE.md).
   The Spring Boot side of the project (DECISIONS.md D72-D76): the modules, generated from their specs
   into core/modules, with the client's services in custom/modules. Built into dist/spring/app.jar by
   `npm run build`; the Node host starts it.
@@ -16,7 +16,7 @@
     <relativePath/>
   </parent>
 
-  <groupId>frescokit.client</groupId>
+  <groupId>craeftware.client</groupId>
   <artifactId>{{name}}</artifactId>
   <version>0.1.0</version>
 
@@ -42,7 +42,7 @@
   </dependencies>
 
   <build>
-    <!-- built outside core/, which holds only FrescoKit's fingerprinted files -->
+    <!-- built outside core/, which holds only Craeftware's fingerprinted files -->
     <directory>${project.basedir}/../../dist/spring</directory>
     <finalName>app</finalName>
     <plugins>

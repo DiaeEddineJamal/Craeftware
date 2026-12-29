@@ -87,7 +87,7 @@ describe('the back office credentials card', () => {
     const card = cards[0]!;
     await waitFor(() => expect(card.firstElementChild!.getAttribute('style')).toContain('--metal: #0f766e'));
     expect(asked.some((u) => u.endsWith('/api/projects/p1/brand'))).toBe(true);
-    // the project's name beside FrescoKit's mark, the one strip to scratch, nothing revealed yet
+    // the project's name beside Craeftware's mark, the one strip to scratch, nothing revealed yet
     expect(within(card).getByText('atlas-cafe')).toBeTruthy();
     expect(within(card).getByText('Scratch to see your sign-in')).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Reveal credentials' })).toBeTruthy();

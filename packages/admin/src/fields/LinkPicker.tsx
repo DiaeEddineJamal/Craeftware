@@ -6,19 +6,19 @@
 import { ArrowBendDownRight, LinkSimple, MagnifyingGlass } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { isSafeAddress } from '@frescokit/schema';
+import { isSafeAddress } from '@craeftware/schema';
 import { api } from '@/api/client';
 import { useSchema } from '@/api/schema';
 import { withLocale } from '@/app/contentLocale';
 import { useI18n } from '@/i18n/i18n';
 import { MediaGrid } from '@/media/MediaGrid';
-import { Button } from '@frescokit/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Segmented } from '@frescokit/ui/segmented';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import { EmptyState, Skeleton } from '@craeftware/ui/empty-state';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Segmented } from '@craeftware/ui/segmented';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useEdit } from './context';
 
 export type LinkTarget = {

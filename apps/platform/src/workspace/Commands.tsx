@@ -5,9 +5,9 @@
  */
 import { CaretDown, Check, Copy } from '@phosphor-icons/react';
 import { useId, useState, type ReactNode } from 'react';
-import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
-import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
-import { cn } from '@frescokit/ui/lib/utils';
+import { AgentDisclosure } from '@craeftware/ui/agents/agent-disclosure';
+import { useCopy } from '@craeftware/ui/lib/hooks/use-copy';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { useTasks } from './tasks';
 

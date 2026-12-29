@@ -1,5 +1,5 @@
 // beui.dev/components/agents/agent-activity (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/agent-activity.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons
+// https://beui.dev/r/agent-activity.json, checked 2026-12-21, no Pro key). Craeftware (D131): Phosphor icons
 // (Phosphor has no stroke width: beUI's strokeWidth props dropped), logical sides, our tokens (success and
 // destructive for added and removed lines, at File Diff's contrast); an active step stops pulsing under
 // reduced motion.
@@ -17,9 +17,9 @@ import {
   Wrench,
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { IconSwap } from '@frescokit/ui/agents/icon-swap';
-import { EASE_OUT, SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { IconSwap } from '@craeftware/ui/agents/icon-swap';
+import { EASE_OUT, SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 import type { AgentActivityTranslate } from './messages';
 import type {
   AgentActivityItem,
@@ -54,7 +54,7 @@ function StepRow({ item }: { item: AgentActivityStep }) {
             <span className="relative grid size-3 place-items-center">
               <motion.span
                 className="absolute inset-0 rounded-full bg-foreground/10"
-                // FrescoKit: still under reduced motion (beUI pulses regardless)
+                // Craeftware: still under reduced motion (beUI pulses regardless)
                 animate={reduce ? { opacity: 0.6 } : { opacity: [0.35, 0.8, 0.35] }}
                 transition={
                   reduce ? { duration: 0 } : { duration: 1.5, ease: 'easeInOut', repeat: Number.POSITIVE_INFINITY }

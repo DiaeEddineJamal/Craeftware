@@ -2,7 +2,7 @@
 // beui.dev/components/motion/multi-select
 
 import type { ReactNode } from 'react';
-import { ListboxPanel, type ListboxPanelPlacement } from '@frescokit/ui/motion/combobox/listbox-panel';
+import { ListboxPanel, type ListboxPanelPlacement } from '@craeftware/ui/motion/combobox/listbox-panel';
 import { useMultiSelectContext } from './context';
 
 export interface MultiSelectContentProps extends ListboxPanelPlacement {

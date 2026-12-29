@@ -5,7 +5,7 @@
  * `media`, `submissions`. Superadmin always has every permission and is the only role that
  * manages the team, the roles and the activity log.
  */
-import { labelText, type Label, type Site } from '@frescokit/schema';
+import { labelText, type Label, type Site } from '@craeftware/schema';
 import type { Db } from '../db.js';
 
 export const SUPERADMIN = 'superadmin';

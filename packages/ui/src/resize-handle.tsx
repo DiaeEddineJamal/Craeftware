@@ -7,7 +7,7 @@
  * keys Up and Down, and no right-to-left flip (top and bottom do not mirror).
  */
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 

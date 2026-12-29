@@ -186,7 +186,7 @@ export type Conversation = {
   limited?: Limited;
   /** The request that failed for another reason (D205), to try again, until another one is sent. */
   failed?: Pick<Limited, 'turn' | 'cli' | 'body' | 'alone'>;
-  /** The request at work (D207), kept from its start: FrescoKit closed, it can go on from there. */
+  /** The request at work (D207), kept from its start: Craeftware closed, it can go on from there. */
   asked?: Conversation['failed'];
   /** Said while its AI worked, for when it is done (D208): each its next request, in this order, once the one at work ends well. */
   queue?: Queued[];
@@ -346,7 +346,7 @@ function fate(t: Turn): string {
 /** What an AI was told of each turn (D141): when this changes, it is told again. */
 const fateKey = (t: Turn) =>
   t.outcome === 'working' ? 'pending' : [t.outcome, t.kept ? 'kept' : '', fate(t)].join('|');
-/** Said with a request that goes on from where FrescoKit closed (D207): its work is in the folder, not in its session. */
+/** Said with a request that goes on from where Craeftware closed (D207): its work is in the folder, not in its session. */
 export function cutRule(t: Pick<Turn, 'steered'>): string {
   const said = (t.steered ?? []).map((s) => `- ${typeof s === 'string' ? s : s.text}`);
   return `(You were at work on this request when the application closed. What you had done is in your folder: look at it first, then go on from there, without doing again what is done.${

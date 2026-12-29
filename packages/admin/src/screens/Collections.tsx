@@ -36,8 +36,8 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { toast } from '@frescokit/ui/toast';
-import { untranslated, type CollectionDef } from '@frescokit/schema';
+import { toast } from '@craeftware/ui/toast';
+import { untranslated, type CollectionDef } from '@craeftware/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
@@ -73,18 +73,18 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { Button } from '@frescokit/ui/button';
+} from '@craeftware/ui/dialog';
+import { Button } from '@craeftware/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { Input } from '@frescokit/ui/input';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { cn } from '@frescokit/ui/lib/utils';
+} from '@craeftware/ui/dropdown-menu';
+import { Input } from '@craeftware/ui/input';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { cn } from '@craeftware/ui/lib/utils';
 import { NotFound } from './Soon';
 
 type Entry = {

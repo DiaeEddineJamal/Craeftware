@@ -1,6 +1,6 @@
 /*
  * The memory of every project and a project's instructions for everyone (DECISIONS.md D197), over the routes with the
- * fake Claude Code: an AI only proposes, the person decides, and no file of FrescoKit's core is written.
+ * fake Claude Code: an AI only proposes, the person decides, and no file of Craeftware's core is written.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +11,7 @@ import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-shared-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-shared-'));
 let p: Awaited<ReturnType<typeof serve>>;
 let [one, two] = ['', ''];
 const folder = (name: string) => {

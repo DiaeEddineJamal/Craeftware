@@ -12,18 +12,18 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: frescokit
-          POSTGRES_PASSWORD: frescokit
-          POSTGRES_DB: frescokit_test
+          POSTGRES_USER: craeftware
+          POSTGRES_PASSWORD: craeftware
+          POSTGRES_DB: craeftware_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U frescokit"
+          --health-cmd "pg_isready -U craeftware"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
       # When set, the API tests use this server instead of starting an embedded Postgres.
-      TEST_DATABASE_URL: postgresql://frescokit:frescokit@localhost:5432/frescokit_test
+      TEST_DATABASE_URL: postgresql://craeftware:craeftware@localhost:5432/craeftware_test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -54,7 +54,7 @@ jobs:
         run: npm run e2e
         env:
           # e2e/serve.mjs creates its own database on this server
-          E2E_DATABASE_URL: postgresql://frescokit:frescokit@localhost:5432/frescokit_test
+          E2E_DATABASE_URL: postgresql://craeftware:craeftware@localhost:5432/craeftware_test
       - name: Dependency scan
         run: npm audit --audit-level=high
 
@@ -65,12 +65,12 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: frescokit
-          POSTGRES_PASSWORD: frescokit
-          POSTGRES_DB: frescokit_test
+          POSTGRES_USER: craeftware
+          POSTGRES_PASSWORD: craeftware
+          POSTGRES_DB: craeftware_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U frescokit"
+          --health-cmd "pg_isready -U craeftware"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -86,4 +86,4 @@ jobs:
       - name: Docker images (Express, Nest, Spring Boot)
         run: node e2e/docker-smoke.mjs
         env:
-          DOCKER_DATABASE_URL: postgresql://frescokit:frescokit@localhost:5432/postgres
+          DOCKER_DATABASE_URL: postgresql://craeftware:craeftware@localhost:5432/postgres

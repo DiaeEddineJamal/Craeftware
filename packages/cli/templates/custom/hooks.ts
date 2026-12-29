@@ -3,7 +3,7 @@
  * refuse with a HookError (its message in each of the site's languages); an `after…` hook runs
  * once the data is stored and never undoes it.
  */
-import { defineHooks } from '@frescokit/api';
+import { defineHooks } from '@craeftware/api';
 
 export default defineHooks({
   // 'submission.afterSave': async ({ type, data, ref }) => {

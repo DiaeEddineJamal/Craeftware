@@ -4,7 +4,7 @@
  * The app gives the language and its direction (the toast stack sits at the inline end).
  */
 import { createContext, useContext, type ReactNode } from 'react';
-import { LocaleProvider, type LocaleMessages } from '@frescokit/ui/lib/i18n';
+import { LocaleProvider, type LocaleMessages } from '@craeftware/ui/lib/i18n';
 
 export type UiLocale = 'fr' | 'en' | 'ar';
 

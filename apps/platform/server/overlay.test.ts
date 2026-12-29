@@ -11,10 +11,10 @@ const last = (type: string) => posts.filter((p) => p.data.type === type).at(-1);
 /** A message from the Atelier, as the framing window sends it. */
 function tell(data: Record<string, unknown>, source: unknown = window) {
   window.dispatchEvent(
-    new MessageEvent('message', { data: { source: 'frescokit-atelier', ...data }, origin: ATELIER, source } as never),
+    new MessageEvent('message', { data: { source: 'craeftware-atelier', ...data }, origin: ATELIER, source } as never),
   );
 }
-const layer = () => document.querySelector('[data-frescokit][style*="inset"]') as HTMLElement;
+const layer = () => document.querySelector('[data-craeftware][style*="inset"]') as HTMLElement;
 const svg = () => layer().querySelector('svg')!;
 function pointer(type: string, x: number, y: number, target: Element = svg()) {
   target.dispatchEvent(
@@ -65,7 +65,7 @@ describe('the annotation layer', () => {
     expect(layer().style.display).toBe('block');
     expect(last('annotation')).toEqual({
       data: {
-        source: 'frescokit-overlay',
+        source: 'craeftware-overlay',
         type: 'annotation',
         canUndo: false,
         canRedo: false,
@@ -330,7 +330,7 @@ describe('the annotation layer', () => {
     // the page (without the overlay, its scripts or its hit areas), then the drawing over it
     const page = images.find((s) => s.includes('foreignObject'))!;
     expect(page).toContain('Some text');
-    expect(page).not.toContain('data-frescokit');
+    expect(page).not.toContain('data-craeftware');
     const ink = images.find((s) => !s.includes('foreignObject'))!;
     expect(ink).toContain('Too small');
     expect(ink).not.toContain('data-hit');

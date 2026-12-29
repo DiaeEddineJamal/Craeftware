@@ -17,8 +17,8 @@
     "types": ["vite/client", "node"],
     "baseUrl": ".",
     "paths": {
-      "@frescokit/ui": ["src"],
-      "@frescokit/ui/*": ["src/*"]
+      "@craeftware/ui": ["src"],
+      "@craeftware/ui/*": ["src/*"]
     }
   },
   "include": ["src"]

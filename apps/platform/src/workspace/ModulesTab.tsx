@@ -1,14 +1,14 @@
 /*
  * The module builder (BRIEF §2.4, DECISIONS.md D51–D56): a project's modules, and an editor for one:
  * its key and labels in the site's languages, its fields and relations, its back-office screen,
- * its public route, whether editors see it, its code slot. Modules can be promoted to FrescoKit
+ * its public route, whether editors see it, its code slot. Modules can be promoted to Craeftware
  * and added from it. The main rules are checked here, in the interface's language; the server
  * checks them all again.
  */
 import { Code, Plus, ShareNetwork, Trash, UploadSimple } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, buttonClass } from '@frescokit/ui/button';
+import { Button, buttonClass } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,15 +23,15 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Loader } from '@frescokit/ui/loader';
-import { Checkbox } from '@frescokit/ui/motion/checkbox';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { Switch } from '@frescokit/ui/switch';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Loader } from '@craeftware/ui/loader';
+import { Checkbox } from '@craeftware/ui/motion/checkbox';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { Switch } from '@craeftware/ui/switch';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { TabSkeleton } from '@/Skeletons';
@@ -191,14 +191,14 @@ function Included({ projectId }: { projectId: string }) {
 
 export default function ModulesTab({
   projectId,
-  frescokit,
+  craeftware,
   backend = 'express',
   locales,
   collections,
 }: {
   projectId: string;
-  /** The project's FrescoKit: modules need 0.2.0's core. */
-  frescokit: string | null;
+  /** The project's Craeftware: modules need 0.2.0's core. */
+  craeftware: string | null;
   /** On Nest and Spring Boot, a module's code slot is its generated service's subclass (D60, D75). */
   backend?: string;
   locales: Locale[];
@@ -232,7 +232,7 @@ export default function ModulesTab({
     },
   });
 
-  if (!atLeast(frescokit, '0.2.0'))
+  if (!atLeast(craeftware, '0.2.0'))
     return (
       <p className="m-6 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">{t('modules_need_upgrade')}</p>
     );

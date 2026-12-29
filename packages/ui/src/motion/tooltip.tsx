@@ -21,13 +21,13 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { TooltipSurface } from '@frescokit/ui/motion/tooltip-surface';
-import { devWarn } from '@frescokit/ui/lib/dev-warn';
-import { type DismissReason, useDismiss } from '@frescokit/ui/lib/hooks/use-dismiss';
-import { useHoverGesture } from '@frescokit/ui/lib/hooks/use-hover-gesture';
-import { useTapGesture } from '@frescokit/ui/lib/hooks/use-tap-gesture';
-import { assignRef } from '@frescokit/ui/lib/merge-refs';
-import { cn } from '@frescokit/ui/lib/utils';
+import { TooltipSurface } from '@craeftware/ui/motion/tooltip-surface';
+import { devWarn } from '@craeftware/ui/lib/dev-warn';
+import { type DismissReason, useDismiss } from '@craeftware/ui/lib/hooks/use-dismiss';
+import { useHoverGesture } from '@craeftware/ui/lib/hooks/use-hover-gesture';
+import { useTapGesture } from '@craeftware/ui/lib/hooks/use-tap-gesture';
+import { assignRef } from '@craeftware/ui/lib/merge-refs';
+import { cn } from '@craeftware/ui/lib/utils';
 import { focusFromKeyboard, graceArea, inBox, inPolygon, watchModality } from './tooltip/grace';
 import { TooltipArrow, TooltipPositioner } from './tooltip/positioner';
 import {

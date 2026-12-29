@@ -326,7 +326,7 @@ CREATE TABLE translation_checks (
   },
 ];
 
-/** An arbitrary constant: the advisory lock key FrescoKit migrations hold while they run. */
+/** An arbitrary constant: the advisory lock key Craeftware migrations hold while they run. */
 const LOCK_KEY = 4_172_026;
 
 /** Applies pending migrations. Returns the ids applied by this call. */
@@ -338,7 +338,7 @@ export async function migrate(db: Db, migrations: Migration[] = MIGRATIONS): Pro
   );
   if (enc && enc.e !== 'UTF8')
     throw new Error(
-      `The database encoding is ${enc.e}: FrescoKit needs a UTF8 database (CREATE DATABASE … ENCODING 'UTF8' TEMPLATE template0).`,
+      `The database encoding is ${enc.e}: Craeftware needs a UTF8 database (CREATE DATABASE … ENCODING 'UTF8' TEMPLATE template0).`,
     );
   return db.tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock($1)', [LOCK_KEY]);

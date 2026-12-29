@@ -1,6 +1,6 @@
 /* What every field of the Brand tab needs: the file being edited, the project's own values, and how to change one. */
 import { createContext, useContext } from 'react';
-import type { BrandAssetKind, BrandFile, BrandProblem, UiText } from '@frescokit/schema';
+import type { BrandAssetKind, BrandFile, BrandProblem, UiText } from '@craeftware/schema';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey, UiLocale } from '@/i18n/messages';
 import { changedFromProject, effective, problemsOf, same, valueAt, type Field, type Identity } from './model';

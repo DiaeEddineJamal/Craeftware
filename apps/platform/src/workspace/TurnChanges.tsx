@@ -4,8 +4,8 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { Loader } from '@frescokit/ui/loader';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import { Loader } from '@craeftware/ui/loader';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { DiffView } from './DiffView';

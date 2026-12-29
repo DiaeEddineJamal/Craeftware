@@ -5,7 +5,7 @@
 import { Quotes } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import { useI18n } from '@/i18n/i18n';
 
 const LONGEST = 2000;

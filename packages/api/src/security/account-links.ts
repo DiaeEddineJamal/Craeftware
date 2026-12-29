@@ -8,7 +8,7 @@
  * - Neither gives a session: the person signs in after, with their code when codes are on.
  */
 import crypto from 'node:crypto';
-import type { Site } from '@frescokit/schema';
+import type { Site } from '@craeftware/schema';
 import type { Db } from '../db.js';
 import type { Mailer } from '../mail.js';
 import type { MailLayout } from '../mail-layout.js';

@@ -1,6 +1,10 @@
-# Upgrading @frescokit/api
+# Upgrading @craeftware/api
 
 Newest first. Each version says what changed and what a client project must do.
+
+## 0.10.0
+
+- The package is `@craeftware/api`, before `@frescokit/api` (D218), and `/api/health` says `version.craeftware`. Nothing else changes, the database included.
 
 ## 0.9.0
 

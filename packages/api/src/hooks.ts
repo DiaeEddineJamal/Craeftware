@@ -14,7 +14,7 @@
  */
 import crypto from 'node:crypto';
 import { Router as newRouter, type NextFunction, type Request, type Response, type Router } from 'express';
-import { labelText, type Label, type Site } from '@frescokit/schema';
+import { labelText, type Label, type Site } from '@craeftware/schema';
 import type { Logger } from './config.js';
 import type { Db } from './db.js';
 import type { SessionUser } from './security/rbac.js';

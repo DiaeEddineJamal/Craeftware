@@ -1,12 +1,12 @@
 /*
- * The upgrades view (BRIEF §2.3, §4.1): before an upgrade, what this FrescoKit would change in the
+ * The upgrades view (BRIEF §2.3, §4.1): before an upgrade, what this Craeftware would change in the
  * project's core (the files, a diff, each package's upgrade notes); applying it after a
  * confirmation, as a job (upgrade, npm install, build, core check); and the project's history.
  */
 import { ArrowCircleUp, CheckCircle } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,17 +16,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { Checkbox } from '@frescokit/ui/motion/checkbox';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Checkbox } from '@craeftware/ui/motion/checkbox';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import { TabSkeleton } from '@/Skeletons';
 import { JobLog, useJob } from '@/jobs';
 import { DiffView } from '@/workspace/DiffView';
-import { ProximitySidebar } from '@frescokit/ui/rare/proximity-sidebar';
+import { ProximitySidebar } from '@craeftware/ui/rare/proximity-sidebar';
 
 type Plan = {
   from: string;
@@ -40,7 +40,7 @@ type HistoryEntry = {
   commit: string;
   date: string;
   subject: string;
-  frescokit: string | null;
+  craeftware: string | null;
   packages: Record<string, string>;
 };
 

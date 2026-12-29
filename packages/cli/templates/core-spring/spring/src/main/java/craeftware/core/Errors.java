@@ -1,11 +1,11 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  *
  * Errors in the shape the engine reads: `{ key, params?, ...extra }`, a key of its catalogue that
  * it translates; `{ error, field? }`, a module's own refusal, already in the user's language. A
  * server error is logged here with a reference, and the user gets the reference only.
  */
-package frescokit.core;
+package craeftware.core;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.sql.SQLException;

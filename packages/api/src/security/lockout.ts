@@ -11,7 +11,7 @@
  * - E-mails that match no account get the same treatment in memory, so the responses do not
  *   reveal which e-mails exist.
  *
- * TODO(frescokit): the unknown-e-mail counters are per process (DECISIONS.md D11).
+ * TODO(craeftware): the unknown-e-mail counters are per process (DECISIONS.md D11).
  */
 import type { Db } from '../db.js';
 

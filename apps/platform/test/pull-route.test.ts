@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-pull-route-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-pull-route-'));
 const root = path.join(dir, 'app');
 const hub = path.join(dir, 'hub', 'Acme', 'app.git');
 const state = path.join(dir, 'gh.json');

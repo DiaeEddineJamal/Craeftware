@@ -5,9 +5,9 @@
  * Sections and their texts come from the app, so they go through its catalogue.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
-import { cn } from '@frescokit/ui/lib/utils';
-import { BounceList } from '@frescokit/ui/rare/bounce-list';
+import { Dialog, DialogContent, DialogTitle } from '@craeftware/ui/dialog';
+import { cn } from '@craeftware/ui/lib/utils';
+import { BounceList } from '@craeftware/ui/rare/bounce-list';
 
 export type SettingsSection = {
   id: string;

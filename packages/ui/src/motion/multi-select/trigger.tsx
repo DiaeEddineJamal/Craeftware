@@ -1,13 +1,13 @@
 'use client';
 // beui.dev/components/motion/multi-select
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { CaretUpDown as ChevronsUpDown, MagnifyingGlass as Search, X } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from 'react';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
-import { mergeRefs } from '@frescokit/ui/lib/merge-refs';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
+import { mergeRefs } from '@craeftware/ui/lib/merge-refs';
 import { useMultiSelectContext } from './context';
 
 export interface MultiSelectTriggerProps {

@@ -6,16 +6,21 @@
 import { ArrowsClockwise, ArrowUpRight, CaretRight, Check, MagnifyingGlass, Plug, Plus } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Checkbox } from '@frescokit/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Segmented } from '@frescokit/ui/segmented';
-import { Switch } from '@frescokit/ui/switch';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Checkbox } from '@craeftware/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@craeftware/ui/dropdown-menu';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Segmented } from '@craeftware/ui/segmented';
+import { Switch } from '@craeftware/ui/switch';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
@@ -32,7 +37,7 @@ import {
   type Found,
 } from './ConnectorCatalog';
 import { ConnectorDialog, type Managed } from './ConnectorDialog';
-import { Spinner } from '@frescokit/ui/loader';
+import { Spinner } from '@craeftware/ui/loader';
 import { useForgeSettings, useSaveForgeSettings } from './forge-settings';
 
 export type Connector = {

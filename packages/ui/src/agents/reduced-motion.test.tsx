@@ -2,8 +2,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAudioContext, prefersReducedMotion } from '@frescokit/ui/lib/audio-context';
-import { pressSound } from '@frescokit/ui/lib/sounds/press';
+import { getAudioContext, prefersReducedMotion } from '@craeftware/ui/lib/audio-context';
+import { pressSound } from '@craeftware/ui/lib/sounds/press';
 import { AgentActivity } from './agent-activity';
 import { PromptInput } from './prompt-input';
 

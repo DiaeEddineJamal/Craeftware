@@ -7,10 +7,10 @@
 import { ArrowsClockwise, CaretDown } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { Spinner } from '@frescokit/ui/loader';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Dialog, DialogContent, DialogTitle } from '@craeftware/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { Spinner } from '@craeftware/ui/loader';
+import { cn } from '@craeftware/ui/lib/utils';
 import { api } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';

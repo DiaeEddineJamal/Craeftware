@@ -1,5 +1,5 @@
 /*
- * Rare UI: GitHub activity (https://rareui.com), adapted for FrescoKit (D108): a project's commits over
+ * Rare UI: GitHub activity (https://rareui.com), adapted for Craeftware (D108): a project's commits over
  * the last year, from its own git history, on its Activity tab. Changes: nothing is fetched from GitHub
  * (the days and the people come from the caller), our tokens and the theme's accent, labels and dates
  * from the app's catalogue and language, logical classes; the panel lists who made the most commits.
@@ -9,7 +9,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -18,7 +18,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion, type Transition } from 'motion/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ContributionLevel = 0 | 1 | 2 | 3 | 4;
 

@@ -6,13 +6,13 @@ import { ArrowDown, Check } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import type { Locale } from '@frescokit/schema';
+import type { Locale } from '@craeftware/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { toast } from '@frescokit/ui/toast';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { toast } from '@craeftware/ui/toast';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type TranslationKind = 'page' | 'custom-page' | 'entry' | 'settings';
 export type LanguageCount = { missing: number; outdated: number };

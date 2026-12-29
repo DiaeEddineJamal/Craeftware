@@ -13,14 +13,14 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import {
   CenterMorphModal,
   CenterMorphModalClose,
   CenterMorphModalContent,
   CenterMorphModalTrigger,
-} from '@frescokit/ui/motion/center-morph-modal';
-import { Button, type ButtonProps } from '@frescokit/ui/button';
+} from '@craeftware/ui/motion/center-morph-modal';
+import { Button, type ButtonProps } from '@craeftware/ui/button';
 
 type Ids = { title: string; description: string; describe(on: boolean): void };
 const IdsCtx = createContext<Ids | null>(null);

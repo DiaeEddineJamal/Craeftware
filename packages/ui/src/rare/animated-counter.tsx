@@ -1,5 +1,5 @@
 /*
- * Rare UI: Animated counter (https://rareui.com), adapted for FrescoKit (D99): no overshoot (BRIEF
+ * Rare UI: Animated counter (https://rareui.com), adapted for Craeftware (D99): no overshoot (BRIEF
  * §4.3), and the number always reads left to right, even inside an Arabic screen.
  *
  * Copyright (c) 2026 Swami Malode
@@ -7,7 +7,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -23,7 +23,7 @@ import {
   type Transition,
 } from 'motion/react';
 
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const FACES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 // the trailing 0 makes the wrap from 9 back to 0 land on an identical face

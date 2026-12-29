@@ -11,7 +11,7 @@
  */
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
-import { labelText, type FormPrivacy, type Label } from '@frescokit/schema';
+import { labelText, type FormPrivacy, type Label } from '@craeftware/schema';
 import { body, fail, messageLocale, need, type Ctx } from '../http.js';
 import { t } from '../messages.js';
 import { BUILDER_FORM, formNotice } from '../privacy.js';
@@ -154,7 +154,7 @@ export function adminPrivacyRoutes(ctx: Ctx): Router {
 
   // ---- the register of requests (who asked what, when, by when it is due, how it was answered).
   // Identity is checked by looking at a document, never by keeping a copy of it: there is no upload here.
-  // TODO(frescokit): retention of closed requests, once a client's CNDP declaration says how long.
+  // TODO(craeftware): retention of closed requests, once a client's CNDP declaration says how long.
   const KINDS = ['access', 'rectification', 'opposition', 'erasure'] as const;
   const STATUSES = ['open', 'done', 'refused'];
   function requestOut(x: any) {

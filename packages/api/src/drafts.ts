@@ -108,7 +108,7 @@ const isVersion = (row: any, v: Snapshot) => row && same(row.data, v.data) && sa
 
 /**
  * A version for a save. The state before it is kept too when the history doesn't hold it: the
- * content before anyone saved, or what a FrescoKit without drafts stored last.
+ * content before anyone saved, or what a Craeftware without drafts stored last.
  */
 export async function saveVersion(
   q: Run,

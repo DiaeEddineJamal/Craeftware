@@ -1,5 +1,5 @@
 /*
- * FrescoKit UI tokens, shared by the back office and the platform (D49; BRIEF §4.2): one neutral grey scale, one accent, one font.
+ * Craeftware UI tokens, shared by the back office and the platform (D49; BRIEF §4.2): one neutral grey scale, one accent, one font.
  * The accent is the client's brand colour (`--primary`, shadcn's name), set at run time by theme/brand.ts.
  * Token names follow shadcn's, which beUI and ReUI use too, so their components take our palette as they are.
  * Logical properties only (BRIEF §5): ms-/me-/ps-/pe-/start-/end-, never left/right.

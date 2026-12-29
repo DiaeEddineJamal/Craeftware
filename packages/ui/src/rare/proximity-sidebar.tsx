@@ -1,5 +1,5 @@
 /*
- * Rare UI: Proximity sidebar (https://rareui.com), adapted for FrescoKit (D100): a minimap of a long
+ * Rare UI: Proximity sidebar (https://rareui.com), adapted for Craeftware (D100): a minimap of a long
  * page's sections whose dashes grow as the pointer nears them. Changes: start/end sides (it mirrors in
  * Arabic), labels from the app's catalogue, the section in view marked in the accent, and the address
  * bar left alone.
@@ -9,7 +9,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -181,7 +181,7 @@ export const ProximitySidebar = ({
   const pointerInside = useRef(false);
   const resetTimer = useRef<number | null>(null);
   const [activeId, setActiveId] = useState(sections[0]?.id);
-  // FrescoKit: the kinds come with the sections (no reading of headings from the page)
+  // Craeftware: the kinds come with the sections (no reading of headings from the page)
   const detectedKinds = useMemo(
     () => Object.fromEntries(sections.map((x) => [x.id, getSectionKind(x)])) as Record<string, SectionKind>,
     [sections],

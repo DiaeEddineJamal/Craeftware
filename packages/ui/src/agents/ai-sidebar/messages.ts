@@ -1,4 +1,4 @@
-// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (Craeftware D116)
 export const aiSidebarMessages = {
   label: 'Resources',
   rename: 'Rename',

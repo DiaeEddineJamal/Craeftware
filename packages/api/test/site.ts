@@ -1,5 +1,5 @@
 /** A small neutral site in French, English and Arabic, for the API tests. */
-import { defineSite, f, type SiteInput } from '@frescokit/schema';
+import { defineSite, f, type SiteInput } from '@craeftware/schema';
 
 export const siteInput: SiteInput = {
   name: 'Demo',

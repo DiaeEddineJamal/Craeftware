@@ -16,9 +16,9 @@ import { useStats } from '@/app/Shell';
 import { ListSkeleton } from '@/editor/skeletons';
 import { editorOf, useTranslationWords, type TranslationKind } from '@/editor/translations';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { cn } from '@frescokit/ui/lib/utils';
-import { AnimatedCounter } from '@frescokit/ui/rare/animated-counter';
+import { Button } from '@craeftware/ui/button';
+import { cn } from '@craeftware/ui/lib/utils';
+import { AnimatedCounter } from '@craeftware/ui/rare/animated-counter';
 
 type Item = {
   kind: TranslationKind;

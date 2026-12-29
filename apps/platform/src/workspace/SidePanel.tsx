@@ -30,9 +30,9 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { buttonClass } from '@frescokit/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { cn } from '@frescokit/ui/lib/utils';
+import { buttonClass } from '@craeftware/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 

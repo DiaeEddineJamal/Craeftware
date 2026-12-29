@@ -1,7 +1,7 @@
 'use client';
 // beui.dev/components/motion/center-morph-modal
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { X } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -19,13 +19,13 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { useFocusTrap } from '@frescokit/ui/lib/hooks/use-focus-trap';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { PresenceGate } from '@frescokit/ui/lib/presence-gate';
-import { useScrollLock } from '@frescokit/ui/lib/scroll-lock';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { useFocusTrap } from '@craeftware/ui/lib/hooks/use-focus-trap';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { PresenceGate } from '@craeftware/ui/lib/presence-gate';
+import { useScrollLock } from '@craeftware/ui/lib/scroll-lock';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const centerMorphModalMessages = {
@@ -157,9 +157,9 @@ export interface CenterMorphModalContentProps {
   children: ReactNode;
   /** Accessible name announced by screen readers. */
   ariaLabel?: string;
-  /** FrescoKit: the id of the visible title that names the modal, in place of ariaLabel. */
+  /** Craeftware: the id of the visible title that names the modal, in place of ariaLabel. */
   ariaLabelledBy?: string;
-  /** FrescoKit: "alertdialog" for a confirmation. Default "dialog". */
+  /** Craeftware: "alertdialog" for a confirmation. Default "dialog". */
   role?: 'dialog' | 'alertdialog';
   /** Optional id of descriptive content inside the modal. */
   ariaDescribedBy?: string;
@@ -175,7 +175,7 @@ export interface CenterMorphModalContentProps {
   backdropClassName?: string;
 }
 
-// FrescoKit: our 12 px dialog radius.
+// Craeftware: our 12 px dialog radius.
 const CENTER_FOLDED_CLIP = 'inset(48% 48% 48% 48% round 12px)';
 const CENTER_OPEN_CLIP = 'inset(0% 0% 0% 0% round 12px)';
 
@@ -183,7 +183,7 @@ const CENTER_OPEN_CLIP = 'inset(0% 0% 0% 0% round 12px)';
 // Keep the radius constant so the whole duration reads as surface unfolding,
 // rather than finishing early and spending its last frames rounding corners.
 const CENTER_UNFOLD_EASE = [0.2, 0, 0.2, 1] as const;
-// FrescoKit: under 300 ms (BRIEF §4.3); beUI's is 430 ms.
+// Craeftware: under 300 ms (BRIEF §4.3); beUI's is 430 ms.
 const CENTER_UNFOLD_TRANSITION = {
   duration: 0.24,
   ease: CENTER_UNFOLD_EASE,
@@ -234,7 +234,7 @@ export function CenterMorphModalContent({
               <motion.button
                 type="button"
                 aria-label={t('dismiss')}
-                // FrescoKit (D203): behind a dialog, the top of the window still moves it
+                // Craeftware (D203): behind a dialog, the top of the window still moves it
                 data-window-drag
                 tabIndex={-1}
                 disabled={!dismissible}

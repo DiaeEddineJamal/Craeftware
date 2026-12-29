@@ -35,12 +35,12 @@ export default async function setup(project: TestProject) {
     return;
   }
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-pg-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-pg-'));
   const port = await freePort();
   const pg = new EmbeddedPostgres({
     databaseDir: dir,
-    user: 'frescokit',
-    password: 'frescokit',
+    user: 'craeftware',
+    password: 'craeftware',
     port,
     persistent: false,
     // Windows would default to WIN1252, which cannot store Arabic
@@ -50,7 +50,7 @@ export default async function setup(project: TestProject) {
   });
   await pg.initialise();
   await pg.start();
-  project.provide('pgAdminUrl', `postgresql://frescokit:frescokit@127.0.0.1:${port}/postgres`);
+  project.provide('pgAdminUrl', `postgresql://craeftware:craeftware@127.0.0.1:${port}/postgres`);
   return async () => {
     await pg.stop();
     fs.rmSync(dir, { recursive: true, force: true });

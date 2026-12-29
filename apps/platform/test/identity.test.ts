@@ -14,7 +14,7 @@ import { createHome } from '../server/home.js';
 import { projectId } from '../server/projects.js';
 
 const TOKEN = 'test-token-0123456789';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-identity-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-identity-'));
 const uiDir = path.join(dir, 'ui');
 const root = path.join(dir, 'acme');
 const at = (...p: string[]) => path.join(root, ...p);

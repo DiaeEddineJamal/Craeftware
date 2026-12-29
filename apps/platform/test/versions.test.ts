@@ -8,14 +8,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { alive } from '../server/commands.js';
 import { removeFolder, until } from './crash/start.js';
 import { serve } from './serve.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-versions-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-versions-'));
 vi.setConfig({ testTimeout: 180_000 });
 
 /** A project's server: counts its starts in its database, says which one it uses, and sends a mail. */

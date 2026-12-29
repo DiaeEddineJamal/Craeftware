@@ -1,6 +1,6 @@
 # The page builder's blocks, for a site's front end
 
-FrescoKit ships no front-end code: the site draws the blocks. This page gives, for each ready-made block, the data
+Craeftware ships no front-end code: the site draws the blocks. This page gives, for each ready-made block, the data
 it receives and an accessible HTML example. The class names are examples; the look is the site's.
 
 A built page is `GET /api/public/custom-pages/resolve?path=/about`: `{ title, locale, dir, doc }`. `doc` has a `hero`
@@ -32,7 +32,7 @@ see nothing, without an error anywhere. New projects start with it on, so their 
 
 ## Video
 
-A video value is `{ src, poster?, alt?, playback?, loop? }`. `videoSource(src)` from `@frescokit/schema` says what it is:
+A video value is `{ src, poster?, alt?, playback?, loop? }`. `videoSource(src)` from `@craeftware/schema` says what it is:
 
 | Result                                  | Draw                                               |
 | --------------------------------------- | -------------------------------------------------- |

@@ -1,4 +1,4 @@
-// beui.dev/components/agents/agent-progress (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/agent-progress (MIT): Phosphor icons, logical positions (Craeftware D116)
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const loadingStatesMessages = {
   thinking: 'Thinking…',

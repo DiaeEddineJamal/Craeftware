@@ -1,11 +1,11 @@
 /* My account: display name and password. The e-mail and role are managed by a superadmin. */
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { useSession, useSignOut, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
-import { PasswordInput } from '@frescokit/ui/rare/password-input';
+import { PasswordInput } from '@craeftware/ui/rare/password-input';
 import { useCrumbs } from '@/app/crumbs';
 import { SignOut } from '@phosphor-icons/react';
 import {
@@ -17,10 +17,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
+} from '@craeftware/ui/dialog';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
 import { roleName } from '@/app/roles';
 
 export function Account() {

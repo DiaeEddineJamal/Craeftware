@@ -1,7 +1,7 @@
 /*
  * A project's workspace (BRIEF §4.1): the canvas of its real blocks (React Flow, DECISIONS.md D48)
  * and a side panel with a block's fields, links, version and hooks. Blocks can be moved; where they
- * sit is kept per project in ~/.frescokit (D45). The canvas is the one place allowed a little play.
+ * sit is kept per project in ~/.craeftware (D45). The canvas is the one place allowed a little play.
  */
 import {
   Background,
@@ -30,15 +30,15 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
-import { buttonClass } from '@frescokit/ui/button';
-import { Button } from '@frescokit/ui/button';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { Tabs, TabsContent } from '@frescokit/ui/tabs';
-import { useTheme } from '@frescokit/ui/theme/theme';
+import { buttonClass } from '@craeftware/ui/button';
+import { Button } from '@craeftware/ui/button';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { Tabs, TabsContent } from '@craeftware/ui/tabs';
+import { useTheme } from '@craeftware/ui/theme/theme';
 import { api, errorKey, projectHome, type ProjectSummary } from '@/api';
 import { CoreSeal } from '@/CoreSeal';
 import { Monogram } from '@/Monogram';
-import { Crumb, PageHeader } from '@frescokit/ui/page-header';
+import { Crumb, PageHeader } from '@craeftware/ui/page-header';
 import { shortName } from '@/format';
 import { AiButton } from '@/workspace/AiHelper';
 import { BackOfficeButton, BackOfficeTab } from '@/workspace/BackOffice';
@@ -236,7 +236,7 @@ export function Workspace() {
             <Suspense fallback={<TabSkeleton tab="modules" />}>
               <ModulesTab
                 projectId={p.id}
-                frescokit={p.frescokit}
+                craeftware={p.craeftware}
                 backend={p.stacks.backend}
                 locales={p.site?.ok ? p.site.site.locales : UI_DEFAULT_LOCALES}
                 collections={p.site?.ok ? p.site.site.collections.filter((c) => !c.module).map((c) => c.name) : []}
@@ -439,7 +439,7 @@ function SidePanel({
           <dt className="text-xs font-medium text-muted-foreground">{t('panel_version')}</dt>
           <dd dir="ltr">
             {block.provider === 'engine'
-              ? `${shortName('@frescokit/api')} ${project.packages['@frescokit/api'] ?? ''}`
+              ? `${shortName('@craeftware/api')} ${project.packages['@craeftware/api'] ?? ''}`
               : block.provider === 'module'
                 ? `custom/modules/${block.id.split(':')[1]}.module.json · v${block.module?.version}`
                 : 'custom/site/index.ts'}

@@ -11,7 +11,7 @@ export type EnvVar = { name: string; required: boolean; secret: boolean; default
 export type DeployManifest = {
   '//': string;
   name: string;
-  frescokit: string;
+  craeftware: string;
   stack: { backend: Stacks['backend'] };
   image: { dockerfile: string; context: string };
   port: { env: string; default: number };
@@ -84,14 +84,14 @@ const SPRING_ENV: EnvVar[] = [
 
 export function deployManifest(o: {
   name: string;
-  frescokit: string;
+  craeftware: string;
   backend: Stacks['backend'];
   envExample: string;
 }): DeployManifest {
   return {
-    '//': 'FrescoKit core: generated, do not edit (CLAUDE.md). What this app needs to run; see core/DEPLOY.md.',
+    '//': 'Craeftware core: generated, do not edit (CLAUDE.md). What this app needs to run; see core/DEPLOY.md.',
     name: o.name,
-    frescokit: o.frescokit,
+    craeftware: o.craeftware,
     stack: { backend: o.backend },
     image: { dockerfile: 'core/Dockerfile', context: '.' },
     port: { env: 'PORT', default: 4100 },
@@ -122,9 +122,9 @@ The modules run on Spring Boot, inside the same container: the Node server start
       : '';
   return `# Deploying ${m.name}
 
-FrescoKit core: generated, do not edit (CLAUDE.md). The same in machine-readable form: \`core/deploy.json\`.
+Craeftware core: generated, do not edit (CLAUDE.md). The same in machine-readable form: \`core/deploy.json\`.
 
-The app is one container (Docker image built from \`core/Dockerfile\`, from the project's folder) and one PostgreSQL ${m.database.minVersion}+ database in UTF8. FrescoKit ${m.frescokit}, back end: ${STACK[m.stack.backend]}.
+The app is one container (Docker image built from \`core/Dockerfile\`, from the project's folder) and one PostgreSQL ${m.database.minVersion}+ database in UTF8. Craeftware ${m.craeftware}, back end: ${STACK[m.stack.backend]}.
 
 \`\`\`
 docker build -f core/Dockerfile -t ${m.name} .
@@ -143,7 +143,7 @@ The server says so once in its log when it sees a proxy it wasn't told about. Ne
 
 ## Health check
 
-\`GET ${m.health.path}\` answers ${m.health.okStatus} with \`{ ok: true, db: true, version: { app, frescokit } }\` when the app can serve, and ${m.health.downStatus} with \`ok: false\` when the database${m.stack.backend === 'spring' ? ' or the Java side' : ''} doesn't answer. Allow ${m.health.startPeriodSeconds} seconds for the first start (migrations run then). The image's own HEALTHCHECK calls it.
+\`GET ${m.health.path}\` answers ${m.health.okStatus} with \`{ ok: true, db: true, version: { app, craeftware } }\` when the app can serve, and ${m.health.downStatus} with \`ok: false\` when the database${m.stack.backend === 'spring' ? ' or the Java side' : ''} doesn't answer. Allow ${m.health.startPeriodSeconds} seconds for the first start (migrations run then). The image's own HEALTHCHECK calls it.
 
 ## Storage
 

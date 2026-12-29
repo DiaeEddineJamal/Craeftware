@@ -3,7 +3,7 @@
  * so one back office serves every client (DECISIONS.md D27).
  */
 import { useQuery } from '@tanstack/react-query';
-import type { Brand, CollectionDef, Field, FormDef, Label, Locale, PageDef, SettingsDef } from '@frescokit/schema';
+import type { Brand, CollectionDef, Field, FormDef, Label, Locale, PageDef, SettingsDef } from '@craeftware/schema';
 import { api } from './client';
 
 export type Permission = { key: string; label: Label; group: Label; groupKey: string; description?: Label };

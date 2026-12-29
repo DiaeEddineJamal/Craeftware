@@ -1,7 +1,7 @@
 'use client';
 // beui.dev/components/motion/dropdown-menu
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { Check, CaretRight as ChevronRight } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -22,16 +22,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import { enabledItems } from '@frescokit/ui/motion/menu/use-menu-navigation';
-import { SPRING_PANEL } from '@frescokit/ui/lib/ease';
-import { type DismissReason, useDismiss } from '@frescokit/ui/lib/hooks/use-dismiss';
-import { PresenceGate } from '@frescokit/ui/lib/presence-gate';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { closeSound } from '@frescokit/ui/lib/sounds/close';
-import { openSound } from '@frescokit/ui/lib/sounds/open';
-import { selectSound } from '@frescokit/ui/lib/sounds/select';
-import { assignRef } from '@frescokit/ui/lib/merge-refs';
-import { cn } from '@frescokit/ui/lib/utils';
+import { enabledItems } from '@craeftware/ui/motion/menu/use-menu-navigation';
+import { SPRING_PANEL } from '@craeftware/ui/lib/ease';
+import { type DismissReason, useDismiss } from '@craeftware/ui/lib/hooks/use-dismiss';
+import { PresenceGate } from '@craeftware/ui/lib/presence-gate';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { closeSound } from '@craeftware/ui/lib/sounds/close';
+import { openSound } from '@craeftware/ui/lib/sounds/open';
+import { selectSound } from '@craeftware/ui/lib/sounds/select';
+import { assignRef } from '@craeftware/ui/lib/merge-refs';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type FocusTarget, RootContext, type RootContextValue, useLevel, useRoot } from './dropdown-menu/context';
 import { type DropdownMenuItemProps, ItemBase } from './dropdown-menu/item-base';
 import { MenuPanel } from './dropdown-menu/menu-panel';

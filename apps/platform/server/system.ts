@@ -1,5 +1,5 @@
 /*
- * What this computer has for FrescoKit (D111): the tools projects need (Node.js 22+ with npm, git),
+ * What this computer has for Craeftware (D111): the tools projects need (Node.js 22+ with npm, git),
  * the ones some need (Java 25+ for Spring Boot), and the optional AIs. Shown in Settings → This
  * computer, and on the dashboard when something needed is missing, with how to install it.
  */
@@ -66,7 +66,7 @@ export function systemTools(refresh = false): Tool[] {
 }
 
 /**
- * The PATH Windows has now (D114): a tool installed while FrescoKit runs (by the onboarding, or by
+ * The PATH Windows has now (D114): a tool installed while Craeftware runs (by the onboarding, or by
  * hand) is on the new PATH, which this process did not inherit. The machine's and the user's entries,
  * then whatever this process had besides (the app's own).
  */

@@ -17,7 +17,7 @@ import {
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,9 +27,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { cn } from '@frescokit/ui/lib/utils';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { cn } from '@craeftware/ui/lib/utils';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';

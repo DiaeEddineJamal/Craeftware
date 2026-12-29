@@ -7,12 +7,12 @@
 import { ArrowsClockwise, Check, Copy, DownloadSimple, WarningCircle } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Spinner } from '@frescokit/ui/loader';
-import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
-import { Switch } from '@frescokit/ui/switch';
-import { toast } from '@frescokit/ui/toast';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { Spinner } from '@craeftware/ui/loader';
+import { SettingsGroup, SettingsRow } from '@craeftware/ui/settings-dialog';
+import { Switch } from '@craeftware/ui/switch';
+import { toast } from '@craeftware/ui/toast';
+import { cn } from '@craeftware/ui/lib/utils';
 import { api, errorKey, useSession } from '@/api';
 import { mayStop } from '@/Closing';
 import {
@@ -84,7 +84,7 @@ export function VersionBadge() {
   const { t } = useI18n();
   const session = useSession();
   const app = useAppVersion();
-  return <bdi>{app ?? t('core_version', { version: session.data?.frescokit ?? '' })}</bdi>;
+  return <bdi>{app ?? t('core_version', { version: session.data?.craeftware ?? '' })}</bdi>;
 }
 
 /** The app's version, and that of the core its client projects are made with: two numbers, never one for the other. */
@@ -99,7 +99,7 @@ export function Versions() {
           {t('app_name')} {app}
         </bdi>
       ) : null}
-      <span>{t('core_version', { version: session.data?.frescokit ?? '' })}</span>
+      <span>{t('core_version', { version: session.data?.craeftware ?? '' })}</span>
     </span>
   );
 }

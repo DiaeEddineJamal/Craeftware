@@ -1,6 +1,6 @@
 /*
  * Optional AI (BRIEF §6, DECISIONS.md D65–D69): Claude Code or the Codex CLI, when installed and
- * signed in on this machine, run headless on the user's own subscription (FrescoKit never asks for
+ * signed in on this machine, run headless on the user's own subscription (Craeftware never asks for
  * or sees a key). A run works in a throwaway copy of the project; its changes come back with their
  * diff, and only the files the code tab may write are applied, after the user approves.
  */
@@ -155,8 +155,8 @@ const HARD_LIMIT = 4 * 60 * 60_000;
 const HEARTBEAT = 20_000;
 
 /** The rules every run gets first: Codex doesn't read CLAUDE.md, and both get them the same way. */
-export const RULES = `You are changing a FrescoKit client project. Its CLAUDE.md applies, except that it says never to edit core/: here the person allows it when the request needs it (these rules win where the two differ).
-- You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a FrescoKit upgrade replaces core/, and the project's core check (its commit hook and CI) refuses the change until then.
+export const RULES = `You are changing a Craeftware client project. Its CLAUDE.md applies, except that it says never to edit core/: here the person allows it when the request needs it (these rules win where the two differ).
+- You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a Craeftware upgrade replaces core/, and the project's core check (its commit hook and CI) refuses the change until then.
 - The back office ships as a built package in core/vendor (no source in this project): change its look and texts through the site's settings in custom/, and say so when a request needs its source.
 - You may create new parts, such as a public front end, in their own folder.
 - A new back-office module (a collection with its own screen) is a file custom/modules/<key>.module.json in the format the module builder writes (the ModuleSpec type, copied for you into .atelier/modules.d.ts); Cræftware adds it to custom/modules/index.ts when it is applied.
@@ -167,7 +167,7 @@ ${MEMORY_RULE}
 `;
 
 /**
- * The rules for a project from scratch (D126): any folder, with no FrescoKit template, so nothing about
+ * The rules for a project from scratch (D126): any folder, with no Craeftware template, so nothing about
  * core/, custom/ or the three languages; the folder's own CLAUDE.md or AGENTS.md decides.
  */
 export const SCRATCH_RULES = `You are working on the project in this folder. Follow its own instructions (CLAUDE.md, AGENTS.md) when it has them.
@@ -183,7 +183,7 @@ ${MEMORY_RULE}
  */
 const SCRATCH_SKIP = new Set(['.venv', 'venv', '__pycache__', 'target', '.next', 'build', '.turbo', '.cache']);
 
-/** Whether a folder is a FrescoKit template project (its manifest), as isReadOnly decides it. */
+/** Whether a folder is a Craeftware template project (its manifest), as isReadOnly decides it. */
 const isTemplate = (root: string) => fs.existsSync(path.join(root, 'core', 'manifest.json'));
 
 /** With commands allowed (D115), the rule against running them gives way to one that keeps them in the copy. */
@@ -330,7 +330,7 @@ export const checksRule = (command: string, commands: boolean) =>
     ? `The project's checks: \`${command}\`. Run them in this folder before you finish when your change can affect them, and say how they went.\n\n`
     : `The project's checks: \`${command}\`. You cannot run commands here: the person runs them from the review before applying.\n\n`;
 
-/** How long a setup command may take in a new working copy (D135); FRESCOKIT_SETUP_MS changes it (tests). */
+/** How long a setup command may take in a new working copy (D135); CRAEFTWARE_SETUP_MS changes it (tests). */
 export const SETUP_LIMIT = 10 * 60_000;
 
 /** A setup command that failed or ran out of time (D135): its copy is kept for the person to look at. */
@@ -452,7 +452,7 @@ function shareFiles(copy: string, files: SharedFile[]) {
 
 /** The ModuleSpec type file (D129): the project's own install, or else the platform's, found up from here. */
 function moduleTypes(root: string): string | null {
-  const at = (dir: string) => path.join(dir, 'node_modules', '@frescokit', 'schema', 'dist', 'modules.d.ts');
+  const at = (dir: string) => path.join(dir, 'node_modules', '@craeftware', 'schema', 'dist', 'modules.d.ts');
   if (fs.existsSync(at(root))) return at(root);
   for (let dir = path.dirname(fileURLToPath(import.meta.url)); ; dir = path.dirname(dir)) {
     if (fs.existsSync(at(dir))) return at(dir);
@@ -896,7 +896,7 @@ export function createAi(
   const busy = new Set<string>();
   /**
    * Runs at once across the platform (D130): each CLI takes a few hundred megabytes, so beyond this a
-   * run waits its turn rather than slowing every other one down. FRESCOKIT_AI_MAX_RUNS changes it.
+   * run waits its turn rather than slowing every other one down. CRAEFTWARE_AI_MAX_RUNS changes it.
    */
   // read live (D134): a change in Sinopis's settings applies to the next run, and lets runs waiting go
   const maxRuns = () => maxRunsFor(env, settings());
@@ -935,12 +935,12 @@ export function createAi(
     started -= 1;
     pump();
   };
-  /** Keeps Windows awake while runs work (D158); FRESCOKIT_KEEP_AWAKE=off for the tests. */
+  /** Keeps Windows awake while runs work (D158); CRAEFTWARE_KEEP_AWAKE=off for the tests. */
   const awake = createAwake(
-    () => process.platform === 'win32' && env.FRESCOKIT_KEEP_AWAKE !== 'off' && settings().keepAwake !== false,
+    () => process.platform === 'win32' && env.CRAEFTWARE_KEEP_AWAKE !== 'off' && settings().keepAwake !== false,
   );
   /** Working copies in the platform's home (D130, D138): outside the project, never in its folder. */
-  const worktreeRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'worktrees' : 'frescokit-worktrees');
+  const worktreeRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'worktrees' : 'craeftware-worktrees');
   /** What each run needs to be found again (D138), one file per run; none without a home folder (tests). */
   const runsRoot = homeDir ? path.join(homeDir, 'runs') : null;
   const recordFile = (id: string) => path.join(runsRoot!, `${id}.json`);
@@ -1037,7 +1037,7 @@ export function createAi(
   // the silence that stops a run (D129): Sinopis's setting, read at each run's start; tests shorten it
   const idleLimit = () => idleLimitFor(env, settings()) || IDLE_LIMIT;
   /** What each Apply replaced, to undo it (D129): in the platform's home, so it outlives a restart. */
-  const undoRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'apply-undo' : 'frescokit-apply-undo');
+  const undoRoot = path.join(homeDir ?? os.tmpdir(), homeDir ? 'apply-undo' : 'craeftware-apply-undo');
 
   const sha1 = (b: Buffer) => crypto.createHash('sha1').update(b).digest('hex');
   /** A file as it was when the copy was made, with the line endings git gives it in a folder. */
@@ -1055,7 +1055,7 @@ export function createAi(
    */
   const mergeThree = (now: Buffer, base: Buffer, mine: Buffer): Buffer | null => {
     if ([now, base, mine].some((b) => b.includes(0))) return null;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-merge-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-merge-'));
     try {
       const [a, o, b] = ['current', 'base', 'mine'].map((n) => path.join(dir, n));
       fs.writeFileSync(a!, now);
@@ -1156,7 +1156,7 @@ export function createAi(
   async function setUp(run: Run, command: string, log: Log, vars: Record<string, string> = {}) {
     // a state for the turn ("Setting up the working copy…"), never something the AI said
     log(`setup ${JSON.stringify({ command })}`);
-    const limit = Number(env.FRESCOKIT_SETUP_MS) || SETUP_LIMIT;
+    const limit = Number(env.CRAEFTWARE_SETUP_MS) || SETUP_LIMIT;
     // what an AI did in the copy this one was made from (D190) is not the setup's
     const mine = run.bare ? marks(run).map((x) => x.slice(3)) : [];
     const r = await runCommand(command, run.copy, {
@@ -1240,12 +1240,12 @@ export function createAi(
   }
   /** Who the commits a copy starts from are by. */
   const PLATFORM = {
-    GIT_AUTHOR_NAME: 'FrescoKit',
-    GIT_AUTHOR_EMAIL: 'forge@frescokit.local',
-    GIT_COMMITTER_NAME: 'FrescoKit',
-    GIT_COMMITTER_EMAIL: 'forge@frescokit.local',
+    GIT_AUTHOR_NAME: 'Craeftware',
+    GIT_AUTHOR_EMAIL: 'forge@craeftware.local',
+    GIT_COMMITTER_NAME: 'Craeftware',
+    GIT_COMMITTER_EMAIL: 'forge@craeftware.local',
   };
-  const START = 'FrescoKit Sinopis: the project as the run began';
+  const START = 'Craeftware Sinopis: the project as the run began';
   function snapshotOf(
     root: string,
     id: string,
@@ -1258,7 +1258,7 @@ export function createAi(
     const top = git(['rev-parse', '--show-toplevel']);
     if (top.status !== 0 || path.resolve(top.stdout.trim()).toLowerCase() !== path.resolve(root).toLowerCase())
       return null;
-    const index = path.join(os.tmpdir(), `frescokit-index-${id}`);
+    const index = path.join(os.tmpdir(), `craeftware-index-${id}`);
     const who = { GIT_INDEX_FILE: index, ...PLATFORM };
     try {
       const head = start ?? git(['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.trim();
@@ -1341,7 +1341,7 @@ export function createAi(
     listedIn(root, ignore, skip, ['--ignored', '--directory']);
   /** What git lists in a folder with these excludes: the files it would take, or with `--ignored` the others. */
   function listedIn(root: string, ignore: string, skip: string[], how: string[] = []): Set<string> {
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ignored-'));
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-ignored-'));
     try {
       // installs and builds are listed as ignored too, so git never walks into them
       const file = path.join(scratch, 'exclude');
@@ -1644,7 +1644,7 @@ export function createAi(
       })
     ).stdout;
   async function treeOf(run: Run): Promise<string | null> {
-    const index = path.join(os.tmpdir(), `frescokit-turn-${run.id}`);
+    const index = path.join(os.tmpdir(), `craeftware-turn-${run.id}`);
     try {
       // from the copy's own index, so files that did not change are not read again
       const own = (await gitIn(run, ['rev-parse', '--git-path', 'index'])).trim();
@@ -1861,7 +1861,7 @@ export function createAi(
       .concat(sha1(Buffer.from(text)).slice(0, 12))
       .filter(Boolean)
       .join('-');
-    const file = path.join(os.tmpdir(), `frescokit-${name}.json`);
+    const file = path.join(os.tmpdir(), `craeftware-${name}.json`);
     if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);
     return ['--settings', file];
   }
@@ -2111,7 +2111,7 @@ export function createAi(
     async refreshClaudeLimits() {
       const exec = which('claude');
       if (!exec) throw new AiError(400, 'ai_unavailable');
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-limits-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-limits-'));
       try {
         await new Promise<void>((resolve) => {
           const child = start(
@@ -2171,7 +2171,7 @@ export function createAi(
     ): Promise<string> {
       const exec = which(cli);
       if (!exec) throw new AiError(400, 'ai_unavailable');
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-compact-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-compact-'));
       // as little as each CLI can load (D141): no tools, none of the person's setup, a small model, no session
       const args =
         cli === 'claude'
@@ -2328,7 +2328,7 @@ export function createAi(
       const run = runOf(id);
       if (!run) throw new AiError(404, 'ai_run_unknown');
       const { choice } = opts;
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-audit-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-audit-'));
       const schema = path.join(dir, 'schema.json');
       fs.writeFileSync(schema, JSON.stringify(AUDIT_SCHEMA));
       const args =
@@ -3226,7 +3226,7 @@ export function createAi(
       const { root, copy, base: from } = run;
       const now = snapshotOf(root, `${id}-now`, run.ignore, patterns, to);
       if (!now) return { stuck: "git could not read the project's files" };
-      const index = path.join(os.tmpdir(), `frescokit-follow-${id}`);
+      const index = path.join(os.tmpdir(), `craeftware-follow-${id}`);
       const git = (args: string[], input?: string | Buffer, other = false) => {
         const r = spawnSync('git', ['--literal-pathspecs', ...withIgnore(run), ...args], {
           cwd: copy,

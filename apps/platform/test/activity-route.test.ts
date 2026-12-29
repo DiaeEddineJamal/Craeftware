@@ -7,7 +7,7 @@ import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-activity-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-activity-'));
 const root = path.join(dir, 'app');
 let p: Awaited<ReturnType<typeof serve>>;
 let pid: string;

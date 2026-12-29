@@ -7,12 +7,12 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { defineSite } from '@frescokit/schema';
+import { defineSite } from '@craeftware/schema';
 import { brandHead, loadBrand } from '../src/brand.js';
 import { OWNER, startApi } from './helpers.js';
 import { site as testSite } from './site.js';
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-brand-'));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-brand-'));
 const assets = path.join(root, 'custom', 'assets');
 const admin = path.join(root, 'admin');
 fs.mkdirSync(assets, { recursive: true });

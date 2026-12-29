@@ -231,8 +231,8 @@ describe('in a chat', () => {
     expect((await get(`/projects/${CHATS}/atelier/uploads/00000000-no.txt`)).status).toBe(404);
   });
 
-  it('shows a picture kept in a folder whose name begins with a dot, as ~/.frescokit', async () => {
-    const own = await serve(dir, {}, { home: path.join(dir, '.frescokit') });
+  it('shows a picture kept in a folder whose name begins with a dot, as ~/.craeftware', async () => {
+    const own = await serve(dir, {}, { home: path.join(dir, '.craeftware') });
     try {
       const headers = { authorization: `Bearer ${own.token}` };
       const at = `${own.base}/projects/${CHATS}/atelier`;

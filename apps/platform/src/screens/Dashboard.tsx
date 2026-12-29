@@ -8,7 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { DistortionWave } from 'distortion-waves';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Button, buttonClass } from '@frescokit/ui/button';
+import { Button, buttonClass } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,23 +24,23 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { Input } from '@frescokit/ui/input';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { Label } from '@frescokit/ui/label';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { PageHeader } from '@frescokit/ui/page-header';
-import { Segmented } from '@frescokit/ui/segmented';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { Input } from '@craeftware/ui/input';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { Label } from '@craeftware/ui/label';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { PageHeader } from '@craeftware/ui/page-header';
+import { Segmented } from '@craeftware/ui/segmented';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError, projectHome, upload, useProjects, type ProjectSummary } from '@/api';
 import { useJob } from '@/jobs';
 import { browseFolder } from '@/desktop';
-import { Spinner } from '@frescokit/ui/loader';
-import { AttachmentUpload, type AttachmentUploadItem } from '@frescokit/ui/motion/attachment-upload';
+import { Spinner } from '@craeftware/ui/loader';
+import { AttachmentUpload, type AttachmentUploadItem } from '@craeftware/ui/motion/attachment-upload';
 import { CoreSeal, StatusDot } from '@/CoreSeal';
 import { Monogram, pigmentOf } from '@/Monogram';
-import { Folder } from '@frescokit/ui/rare/folder';
+import { Folder } from '@craeftware/ui/rare/folder';
 import { relativeTime, shortName } from '@/format';
 import { useI18n } from '@/i18n/i18n';
 import { Bone, ClientsSkeleton } from '@/Skeletons';
@@ -413,7 +413,7 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
                   : p.health.version?.app
                     ? t('health_up_version', {
                         app: p.health.version.app,
-                        frescokit: p.health.version.frescokit ?? '?',
+                        craeftware: p.health.version.craeftware ?? '?',
                       })
                     : t('health_up')}
             </span>

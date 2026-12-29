@@ -11,13 +11,13 @@ import {
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useId } from 'react';
-import { AgentCode, type AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
-import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
-import { IconSwap } from '@frescokit/ui/agents/icon-swap';
-import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useStatusOpen } from '@frescokit/ui/lib/hooks/use-status-open';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { AgentCode, type AgentCodeLanguage } from '@craeftware/ui/agents/agent-code';
+import { AgentDisclosure } from '@craeftware/ui/agents/agent-disclosure';
+import { IconSwap } from '@craeftware/ui/agents/icon-swap';
+import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useStatusOpen } from '@craeftware/ui/lib/hooks/use-status-open';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ToolApprovalStatus = 'pending' | 'approving' | 'approved' | 'denied' | 'running' | 'complete' | 'error';
 

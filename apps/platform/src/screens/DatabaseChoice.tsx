@@ -6,11 +6,11 @@
  */
 import { ArrowUpRight, CheckCircle, Database, WarningCircle } from '@phosphor-icons/react';
 import { useMutation } from '@tanstack/react-query';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Spinner } from '@frescokit/ui/loader';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Spinner } from '@craeftware/ui/loader';
+import { cn } from '@craeftware/ui/lib/utils';
 import { api } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';

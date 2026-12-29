@@ -1,19 +1,19 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  *
- * Languages, the same rules as the engine's (@frescokit/schema locales.ts, DECISIONS.md D5, D17):
+ * Languages, the same rules as the engine's (@craeftware/schema locales.ts, DECISIONS.md D5, D17):
  * a localized field stores one value per language inline ({ fr: …, en: …, ar: … }); a plain value
  * where a localized one is expected counts as the default language. An editor works in one
  * language at a time: they read that language's values only, and what they save is merged into the
  * other languages. The spec suite checks that Java and the engine agree.
  */
-package frescokit.core;
+package craeftware.core;
 
-import static frescokit.core.Json.MISSING;
-import static frescokit.core.Json.at;
-import static frescokit.core.Json.isNullish;
+import static craeftware.core.Json.MISSING;
+import static craeftware.core.Json.at;
+import static craeftware.core.Json.isNullish;
 
-import frescokit.core.ModuleDef.Field;
+import craeftware.core.ModuleDef.Field;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

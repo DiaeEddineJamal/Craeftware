@@ -115,7 +115,7 @@ function startSignIn(cli: 'claude' | 'codex', name: string, env: NodeJS.ProcessE
         stdio: 'ignore',
       },
     );
-  // TODO(frescokit): a terminal for Claude Code's sign-in outside Windows
+  // TODO(craeftware): a terminal for Claude Code's sign-in outside Windows
   if (cli === 'claude') throw new ConnectorError(400, 'connector_sign_in_terminal');
   return spawn(cli, ['mcp', 'login', name], { env, stdio: 'ignore', detached: true });
 }

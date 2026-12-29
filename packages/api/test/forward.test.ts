@@ -5,8 +5,8 @@
  */
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { withModules } from '@frescokit/schema';
-import { forEditors } from '@frescokit/spec-tests';
+import { withModules } from '@craeftware/schema';
+import { forEditors } from '@craeftware/spec-tests';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UPSTREAM_HEADERS } from '../src/index.js';
 import { startApi } from './helpers.js';
@@ -37,7 +37,7 @@ beforeAll(async () => {
     options: {
       externalCollections: [forEditors.name],
       upstream: { url: `http://127.0.0.1:${port}/`, secret: SECRET },
-      version: { app: '1.2.3', frescokit: '0.4.0' },
+      version: { app: '1.2.3', craeftware: '0.4.0' },
     },
   });
   owner = await t.login();
@@ -53,7 +53,7 @@ describe('forwarding external collections to an upstream', () => {
   it('reports the upstream and the versions in the health check (D84)', async () => {
     const r = await t.req('GET', '/api/health');
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ ok: true, db: true, modules: true, version: { app: '1.2.3', frescokit: '0.4.0' } });
+    expect(r.body).toEqual({ ok: true, db: true, modules: true, version: { app: '1.2.3', craeftware: '0.4.0' } });
     expect(seen.at(-1)!.url).toBe('/internal/ready');
     expect(seen.at(-1)!.headers[UPSTREAM_HEADERS.secret]).toBe(SECRET);
   });

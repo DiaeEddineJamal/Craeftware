@@ -1,11 +1,11 @@
 'use client';
-// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { AnimatePresence, type HTMLMotionProps, motion, useReducedMotion, type Variants } from 'motion/react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_PRESS, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_PRESS, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ActionSwapItem = {
   /** Unique key, used as the button's value. */

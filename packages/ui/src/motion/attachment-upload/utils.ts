@@ -1,4 +1,4 @@
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
 import type { AttachmentUploadItem, AttachmentUploadKind } from './types';
 
 export const ITEM_TRANSITION = { duration: 0.2, ease: EASE_OUT } as const;

@@ -43,7 +43,7 @@ beforeEach(() => {
     artifacts: [],
   };
   ({ calls } = fakeServer(({ method, url, body }) => {
-    if (url === '/api/session') return { setup: true, frescokit: '0.13.0' };
+    if (url === '/api/session') return { setup: true, craeftware: '0.13.0' };
     if (url === at && method === 'POST') {
       chat = { ...chat, ...body };
       return chat;

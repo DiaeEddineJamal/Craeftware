@@ -12,7 +12,7 @@
  * New: the e-mail is in the user's language and carries the client's brand, not Legacy's.
  */
 import crypto from 'node:crypto';
-import type { Site } from '@frescokit/schema';
+import type { Site } from '@craeftware/schema';
 import type { Db } from '../db.js';
 import type { Mailer } from '../mail.js';
 import type { MailLayout } from '../mail-layout.js';

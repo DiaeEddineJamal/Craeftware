@@ -7,7 +7,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, ApiError, SESSION_LOST } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Loader } from '@frescokit/ui/loader';
+import { Loader } from '@craeftware/ui/loader';
 
 export type Admin = {
   id: number;

@@ -233,7 +233,7 @@ export function runCommand(
   });
 }
 
-/** How long the project's checks may take in a run's copy (D135); FRESCOKIT_CHECK_MS changes it (tests). */
+/** How long the project's checks may take in a run's copy (D135); CRAEFTWARE_CHECK_MS changes it (tests). */
 export const CHECK_LIMIT = 10 * 60_000;
 
 /** What a program says when a dependency is not there (Node, Python, a shell). */

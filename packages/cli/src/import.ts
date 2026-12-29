@@ -1,7 +1,7 @@
 /*
  * Importing a site built on Legacy's engine (PLAN-phase-9 §5, DECISIONS.md D89–D92).
  *
- * `importLegacyEngine` makes a FrescoKit project (Express) from a copy of the site's backend: the
+ * `importLegacyEngine` makes a Craeftware project (Express) from a copy of the site's backend: the
  * site's content model (packages/cms/src) is copied as it was into custom/site/model, and a
  * generated custom/site/index.ts assembles it with `defineSite`. What needs a person is marked
  * TODO(import) there and listed in IMPORT.md: the generated files are a draft, the client's.
@@ -25,7 +25,7 @@ import { create, projectName } from './create.js';
 const MODEL = path.join('packages', 'cms', 'src');
 
 /**
- * Relative imports with the `.js` a FrescoKit project's TypeScript (NodeNext) needs: `./types`
+ * Relative imports with the `.js` a Craeftware project's TypeScript (NodeNext) needs: `./types`
  * becomes `./types.js`, a folder `./collections` becomes `./collections/index.js`.
  */
 export function withJsExtensions(source: string, file: string): string {
@@ -59,11 +59,11 @@ function copyModel(from: string, to: string) {
 const SHARED_TEXT = ['href', 'link', 'url', 'slug', 'anchor', 'email', 'phone', 'date', 'time', 'year', 'price'];
 
 const indexSource = (name: string, hasBuilder: boolean) => `/*
- * Imported from a site built on Legacy's engine (\`frescokit import\`, DECISIONS.md D91). The site's
- * own content model is in ./model, as it was. This file assembles it for FrescoKit; it is a draft
+ * Imported from a site built on Legacy's engine (\`craeftware import\`, DECISIONS.md D91). The site's
+ * own content model is in ./model, as it was. This file assembles it for Craeftware; it is a draft
  * and it is yours: finish the TODO(import) points (IMPORT.md lists them).
  */
-import { defineSite, type CollectionDef, type Field, type PageDef, type SettingsDef } from '@frescokit/schema';
+import { defineSite, type CollectionDef, type Field, type PageDef, type SettingsDef } from '@craeftware/schema';
 import * as model from './model/index.js';
 ${hasBuilder ? "import { builder } from './builder.js';\n" : ''}
 // TODO(import): the site's languages. It was built in one language: French is assumed.
@@ -112,7 +112,7 @@ const builderSource = () => `/*
  * layouts, colours, hero styles, text styles and templates. A draft, yours: finish the
  * TODO(import) points (IMPORT.md).
  */
-import type { BuilderConfig } from '@frescokit/schema';
+import type { BuilderConfig } from '@craeftware/schema';
 import * as cp from './model/custom-pages.js';
 
 const m = cp as Record<string, any>;
@@ -122,7 +122,7 @@ const options = (list: any) =>
 export const builder: BuilderConfig = {
   // TODO(import): the form block is left out until the site's privacy settings say how page forms
   // treat answers (law 09-08); then remove this filter.
-  // TODO(import): icons are Phosphor names in FrescoKit's back office; the site's may be others.
+  // TODO(import): icons are Phosphor names in Craeftware's back office; the site's may be others.
   blocks: (m.BLOCKS ?? []).filter((b: any) => b.type !== 'form'),
   categories: options(m.BLOCK_CATEGORIES),
   layouts: m.LAYOUTS,
@@ -147,11 +147,11 @@ export const builder: BuilderConfig = {
 
 const guideSource = (name: string, from: string, hasBuilder: boolean, assets: boolean) => `# Importing ${name}
 
-Made by \`frescokit import --from-legacy-engine\` (DECISIONS.md D91) from \`${from}\`. This file is yours: delete it once the import is finished.
+Made by \`craeftware import --from-legacy-engine\` (DECISIONS.md D91) from \`${from}\`. This file is yours: delete it once the import is finished.
 
 ## 1. Finish the site definition
 
-\`custom/site/model/\` is the site's content model as it was (only its imports got \`.js\`). \`custom/site/index.ts\`${hasBuilder ? ' and `custom/site/builder.ts`' : ''} assemble it for FrescoKit and are marked \`TODO(import)\` where a person must decide:
+\`custom/site/model/\` is the site's content model as it was (only its imports got \`.js\`). \`custom/site/index.ts\`${hasBuilder ? ' and `custom/site/builder.ts`' : ''} assemble it for Craeftware and are marked \`TODO(import)\` where a person must decide:
 
 - the languages (French is assumed);
 - the text fields that keep one value in every language;
@@ -159,7 +159,7 @@ Made by \`frescokit import --from-legacy-engine\` (DECISIONS.md D91) from \`${fr
 - which settings the public site reads;
 - the brand (colours, logo, font) for the back office and the e-mails;
 - the forms and the privacy settings (law 09-08): without them the site's forms receive nothing${hasBuilder ? ', and the page builder has no form block' : ''};${hasBuilder ? '\n- the page builder: block icons, and where the site previews an unsaved page;' : ''}
-- left / right values: FrescoKit's own blocks use start / end (CLAUDE.md); the site's keep theirs, which its front end reads.
+- left / right values: Craeftware's own blocks use start / end (CLAUDE.md); the site's keep theirs, which its front end reads.
 
 ## 2. Build and check it
 
@@ -170,10 +170,10 @@ npm run build
 
 ## 3. Copy the content
 
-Only from a **copy** of the site's database, restored from a dump its owner gave you: never production (D90). Into an empty database, from FrescoKit:
+Only from a **copy** of the site's database, restored from a dump its owner gave you: never production (D90). Into an empty database, from Craeftware:
 
 \`\`\`
-frescokit import-data <this folder> --from <copy's URL> --into <new database URL> --uploads <copy of the uploads folder>
+craeftware import-data <this folder> --from <copy's URL> --into <new database URL> --uploads <copy of the uploads folder>
 \`\`\`
 
 It copies settings, pages, entries, media and their files, new pages and the sections added to pages, the team and its roles, form answers and revisions, then writes \`IMPORT-REPORT.md\`.${assets ? '\n\nThe backend also has `design/assets/`: images the site seeded its default content with. They are in the uploads of a site that ran its setup; copy them too if the report lists missing files.' : ''}
@@ -185,7 +185,7 @@ It copies settings, pages, entries, media and their files, new pages and the sec
 
 export type LegacyImport = { root: string; manifest: Manifest; todo: string[] };
 
-/** `frescokit import --from-legacy-engine <backend> <folder>`: the project, without its data. */
+/** `craeftware import --from-legacy-engine <backend> <folder>`: the project, without its data. */
 export async function importLegacyEngine(o: {
   from: string;
   folder: string;
@@ -200,7 +200,7 @@ export async function importLegacyEngine(o: {
   const name = o.name ?? projectName(o.folder);
   const hasBuilder = fs.existsSync(path.join(modelDir, 'custom-pages.ts'));
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-import-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-import-'));
   try {
     const site = path.join(tmp, 'site');
     fs.mkdirSync(path.join(site, 'model'), { recursive: true });
@@ -248,7 +248,7 @@ type Pg = {
 /** What the import refuses to write over: a database that already has content. */
 const CONTENT_TABLES = ['admins', 'settings', 'pages', 'entries', 'media', 'submissions', 'custom_pages'];
 
-/** Legacy's keys in page-builder form answers, and FrescoKit's (DECISIONS.md D13). */
+/** Legacy's keys in page-builder form answers, and Craeftware's (DECISIONS.md D13). */
 const ANSWER_KEYS: Record<string, string> = { formulaire: 'form', consentement: 'consent' };
 
 const EMAIL_KEY = /^(e-?mail|courriel)$/i;
@@ -273,7 +273,7 @@ export async function runImportData(o: {
     throw new CliError(`${root} is not built: run \`npm install\` and \`npm run build\` first.`);
   const req = createRequire(path.join(root, 'package.json'));
   // the project's vendored engine, as built (not its sources, which a test runner may prefer)
-  const apiPkg = path.join(root, 'node_modules', '@frescokit', 'api');
+  const apiPkg = path.join(root, 'node_modules', '@craeftware', 'api');
   const entry = JSON.parse(fs.readFileSync(path.join(apiPkg, 'package.json'), 'utf8')).exports['.'].default;
   const api = await import(pathToFileURL(path.join(apiPkg, entry)).href);
   const pg = (await import(pathToFileURL(req.resolve('pg')).href)).default;
@@ -352,7 +352,7 @@ export async function runImportData(o: {
     );
     if (roles.some((r) => builtIn.has(r.key)))
       report.notes.push(
-        "Built-in roles keep FrescoKit's permissions for this site; the copy's versions of them were not imported.",
+        "Built-in roles keep Craeftware's permissions for this site; the copy's versions of them were not imported.",
       );
     await insert(
       'admins',
@@ -445,7 +445,7 @@ export async function runImportData(o: {
       })),
     );
 
-    // form answers: FrescoKit's keys, who they are about, and the consent the old site recorded
+    // form answers: Craeftware's keys, who they are about, and the consent the old site recorded
     const answers = await read('submissions');
     await insert(
       'submissions',
@@ -510,16 +510,16 @@ export async function runImportData(o: {
 export type ImportDataOptions = Parameters<typeof runImportData>[0];
 
 /**
- * `frescokit import-data <project> --from <copy's URL> --into <new URL> [--uploads <folder>]`: the
+ * `craeftware import-data <project> --from <copy's URL> --into <new URL> [--uploads <folder>]`: the
  * copy, in a child process. The database addresses go in its environment, not its arguments
  * (they hold passwords).
  */
 export async function importLegacyData(o: ImportDataOptions): Promise<DataReport> {
   const main = path.join(REPO, 'packages', 'cli', 'dist', 'import-data-main.js');
-  if (!fs.existsSync(main)) throw new CliError('FrescoKit is not built: run `npm run build` in FrescoKit first.');
+  if (!fs.existsSync(main)) throw new CliError('Craeftware is not built: run `npm run build` in Craeftware first.');
   const child = spawn(process.execPath, [main], {
     cwd: path.resolve(o.project),
-    env: { ...process.env, FRESCOKIT_IMPORT: JSON.stringify(o) },
+    env: { ...process.env, CRAEFTWARE_IMPORT: JSON.stringify(o) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -533,7 +533,7 @@ export async function importLegacyData(o: ImportDataOptions): Promise<DataReport
 
 const reportSource = (r: DataReport) => `# Import report
 
-Written by \`frescokit import-data\` (DECISIONS.md D92). Yours: delete it once checked.
+Written by \`craeftware import-data\` (DECISIONS.md D92). Yours: delete it once checked.
 
 ## Rows
 

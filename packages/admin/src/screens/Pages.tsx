@@ -24,7 +24,7 @@ import { EditorSkeleton, ListSkeleton, LoadError } from '@/editor/skeletons';
 import { StatusBadge, useWhen, type DocStatus } from '@/editor/status';
 import { LanguageMarks, stateOf, useTranslations, type LanguageCount } from '@/editor/translations';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,19 +34,19 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
+} from '@craeftware/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { Input } from '@frescokit/ui/input';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dropdown-menu';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { Input } from '@craeftware/ui/input';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { toast } from '@craeftware/ui/toast';
 import { NewPageDialog, type BuiltRow } from './CustomPages';
 import { DocEditor } from './DocEditor';
 import { NotFound } from './Soon';

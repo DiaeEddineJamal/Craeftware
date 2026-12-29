@@ -9,7 +9,7 @@ delete (Element.prototype as { animate?: unknown }).animate;
 // the highlighter stays loading, and what only decorates is not drawn: happy-dom can run neither
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span /> }));
-vi.mock('@frescokit/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
+vi.mock('@craeftware/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
 
 let made = 0;
 const shells = (c: Call) => {

@@ -1,5 +1,5 @@
 /* A list's filters as chips with their counts over the table (Beautiful UI's Filter Table, MIT, D99). */
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type Chip<T extends string> = { value: T; label: string; n: number; dot?: string };
 

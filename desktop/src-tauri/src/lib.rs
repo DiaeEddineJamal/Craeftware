@@ -9,6 +9,7 @@
 //! after that the splash says so, with Restart (D205, watch.rs). When the person chose it, closing the window
 //! leaves the app beside the clock, with its server and its AIs at work (D210).
 
+mod old_names;
 mod watch;
 
 use std::io::{Read, Write};
@@ -242,9 +243,9 @@ fn start_server(app: &tauri::AppHandle, keep: Option<(u16, String)>) -> Result<(
         .args([main.to_string_lossy().to_string()])
         .current_dir(&runtime)
         .env("PLATFORM_PORT", port.to_string())
-        .env("FRESCOKIT_DESKTOP", "1")
+        .env("CRAEFTWARE_DESKTOP", "1")
         // empty for a new one
-        .env("FRESCOKIT_TOKEN", token.unwrap_or_default())
+        .env("CRAEFTWARE_TOKEN", token.unwrap_or_default())
         .env("FORCE_COLOR", "0")
         .spawn()
         .map_err(|e| e.to_string())?;
@@ -464,6 +465,7 @@ fn is_platform(url: &Url) -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    old_names::move_window_data(&["LOCALAPPDATA", "APPDATA"].map(|v| std::env::var_os(v).map(PathBuf::from)));
     tauri::Builder::default()
         // a second launch brings the open window forward instead of starting another server
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -479,9 +481,10 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             // beside the platform's own data (apps/platform/server/home.ts)
-            let home = std::env::var_os("FRESCOKIT_HOME")
+            let home = std::env::var_os("CRAEFTWARE_HOME")
+                .or_else(|| std::env::var_os("FRESCOKIT_HOME"))
                 .map(PathBuf::from)
-                .or_else(|| Some(app.path().home_dir().ok()?.join(".frescokit")))
+                .or_else(|| Some(old_names::home_in(&app.path().home_dir().ok()?)))
                 .unwrap_or_default();
             app.manage(Server {
                 log: Log::new(home.join("logs")),
@@ -584,8 +587,8 @@ mod tests {
     fn node_gets_plain_windows_paths() {
         let p = |s: &str| plain_path(PathBuf::from(s)).to_string_lossy().into_owned();
         assert_eq!(
-            p(r"\\?\C:\Users\a\FrescoKit\runtime"),
-            r"C:\Users\a\FrescoKit\runtime"
+            p(r"\\?\C:\Users\a\Craeftware\runtime"),
+            r"C:\Users\a\Craeftware\runtime"
         );
         assert_eq!(
             p(r"\\?\UNC\server\share\runtime"),

@@ -1,9 +1,9 @@
 /*
- * `frescokit create <folder> --from <starter|path>`: a new client project (PLAN-phase-4 §4).
+ * `craeftware create <folder> --from <starter|path>`: a new client project (PLAN-phase-4 §4).
  *
- *   core/      FrescoKit's: the vendored engine, server, Dockerfile, check, hooks guide, manifest
+ *   core/      Craeftware's: the vendored engine, server, Dockerfile, check, hooks guide, manifest
  *   custom/    the client's: the site definition (from the starter or a given site), hooks, routes
- *   CLAUDE.md, .github/workflows/frescokit.yml, .githooks/pre-commit   FrescoKit's, fingerprinted
+ *   CLAUDE.md, .github/workflows/craeftware.yml, .githooks/pre-commit   Craeftware's, fingerprinted
  *   package.json, .env.example, .gitignore   the client's
  */
 import { execSync } from 'node:child_process';

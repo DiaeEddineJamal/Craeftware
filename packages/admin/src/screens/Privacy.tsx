@@ -7,7 +7,7 @@ import { DownloadSimple, MagnifyingGlass, Plus, Trash, WarningCircle } from '@ph
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useCrumbs } from '@/app/crumbs';
@@ -23,10 +23,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { Button } from '@frescokit/ui/button';
-import { Checkbox } from '@frescokit/ui/checkbox';
+} from '@craeftware/ui/dialog';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { Button } from '@craeftware/ui/button';
+import { Checkbox } from '@craeftware/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -34,13 +34,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
-import { Textarea } from '@frescokit/ui/textarea';
-import { Loader } from '@frescokit/ui/loader';
+} from '@craeftware/ui/dialog';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@craeftware/ui/tabs';
+import { Textarea } from '@craeftware/ui/textarea';
+import { Loader } from '@craeftware/ui/loader';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
 const KINDS: [string, MessageKey][] = [

@@ -27,12 +27,12 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { usePopoverPortalPosition } from '@frescokit/ui/motion/popover-position';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { FOCUSABLE_SELECTOR } from '@frescokit/ui/lib/focusable';
-import { useDismiss } from '@frescokit/ui/lib/hooks/use-dismiss';
-import { mergeRefs } from '@frescokit/ui/lib/merge-refs';
-import { cn } from '@frescokit/ui/lib/utils';
+import { usePopoverPortalPosition } from '@craeftware/ui/motion/popover-position';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { FOCUSABLE_SELECTOR } from '@craeftware/ui/lib/focusable';
+import { useDismiss } from '@craeftware/ui/lib/hooks/use-dismiss';
+import { mergeRefs } from '@craeftware/ui/lib/merge-refs';
+import { cn } from '@craeftware/ui/lib/utils';
 
 type Side = 'top' | 'bottom';
 type Align = 'start' | 'end';

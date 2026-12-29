@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startApi } from './helpers.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-frame-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-frame-'));
 fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><div id="app"></div>');
 
 let env: Awaited<ReturnType<typeof startApi>>;

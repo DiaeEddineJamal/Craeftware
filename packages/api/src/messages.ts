@@ -2,7 +2,7 @@
  * Every message the API sends, in French, English and Arabic. Legacy's French strings are the `fr`
  * entries. Admin requests get messages in the back-office language, public ones in the visitor's.
  */
-import { createTranslate, type Catalogue } from '@frescokit/schema';
+import { createTranslate, type Catalogue } from '@craeftware/schema';
 
 const catalogue = {
   // ---- sessions and permissions

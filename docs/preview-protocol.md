@@ -1,9 +1,9 @@
 # Preview protocol: the back office and a client's site
 
-The back office (`@frescokit/admin`) shows a client's own site, in a frame, to preview edits and to edit
+The back office (`@craeftware/admin`) shows a client's own site, in a frame, to preview edits and to edit
 the blocks of an existing page in place (DECISIONS.md D30). The site implements this page; the back
 office implements the other side. Legacy's site and back office used the same messages with a `legacy:`
-prefix; FrescoKit names them `fk:`.
+prefix; Craeftware names them `fk:`.
 
 A site that implements nothing still works: the back office falls back to its outline canvas when
 `fk:ready` doesn't come (three seconds after the page loaded, twelve at most), says that the preview
@@ -63,8 +63,8 @@ isn't there, and "view on the site" links to the published page.
 
 ## Blocks, videos and maps
 
-FrescoKit ships no front-end code: a client's site draws the blocks itself. `BLOCKS.md` in
-`@frescokit/schema` gives, for each block and for the page header, the data it receives and an accessible
+Craeftware ships no front-end code: a client's site draws the blocks itself. `BLOCKS.md` in
+`@craeftware/schema` gives, for each block and for the page header, the data it receives and an accessible
 HTML example.
 
 - **Nothing of another company loads before the visitor asks for it** (law 09-08). A YouTube or Vimeo
@@ -85,5 +85,5 @@ HTML example.
 2. Serve `previewRoute` (Legacy: `/apercu`) for unsaved new pages.
 3. Optionally, mount the live canvas when framed with `fk-edit` (Legacy: `components/custom/EditCanvas.tsx`
    in `clients/legacy/front`, loaded only then).
-4. Draw the blocks and the header's video from `BLOCKS.md` (`@frescokit/schema`). Until the site draws the ready-made
+4. Draw the blocks and the header's video from `BLOCKS.md` (`@craeftware/schema`). Until the site draws the ready-made
    blocks, set `builder: { blocks: BASIC_BLOCKS }` in the site definition.

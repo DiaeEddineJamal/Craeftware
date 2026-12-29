@@ -90,7 +90,7 @@ export async function merged(now: Buffer, base: Buffer, mine: Buffer, ...how: st
   if (now.equals(base) || now.equals(mine)) return mine;
   if (base.equals(mine)) return now;
   if ([now, base, mine].some((b) => b.includes(0))) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-commit-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-commit-'));
   try {
     const files = [now, base, mine].map((b, i) => {
       const f = path.join(dir, String(i));
@@ -275,7 +275,7 @@ export async function commitApplied(
   if (!text || text.length > MAX_MESSAGE) throw new AiError(400, 'commit_message');
   if (busy.has(root)) throw new AiError(409, 'commit_busy');
   busy.add(root);
-  const index = path.join(os.tmpdir(), `frescokit-commit-${crypto.randomBytes(8).toString('hex')}`);
+  const index = path.join(os.tmpdir(), `craeftware-commit-${crypto.randomBytes(8).toString('hex')}`);
   try {
     const { plan, entries, top, head } = await prepare(root, applied);
     if (plan.problem) throw new AiError(409, plan.problem);

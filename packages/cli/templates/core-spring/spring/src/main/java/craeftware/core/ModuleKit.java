@@ -1,7 +1,7 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  */
-package frescokit.core;
+package craeftware.core;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;

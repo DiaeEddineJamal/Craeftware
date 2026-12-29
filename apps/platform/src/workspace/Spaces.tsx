@@ -6,7 +6,7 @@ import { CirclesFour, Paperclip, Plus, Trash, X } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { Button, buttonClass } from '@frescokit/ui/button';
+import { Button, buttonClass } from '@craeftware/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -14,12 +14,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, useProjects } from '@/api';
 import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';

@@ -3,7 +3,7 @@
  * the message in its place. The person still sends it themself.
  */
 import { useState } from 'react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -11,10 +11,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { toast } from '@craeftware/ui/toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';

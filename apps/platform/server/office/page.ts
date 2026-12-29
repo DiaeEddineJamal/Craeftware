@@ -113,7 +113,7 @@ const LIMIT = 60_000;
 export async function print(html: string, picture?: { width: number; height: number }): Promise<Buffer> {
   const program = printer();
   if (!program) throw new NoPrinter();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-print-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-print-'));
   try {
     const page = path.join(dir, 'page.html');
     const out = path.join(dir, picture ? 'out.png' : 'out.pdf');

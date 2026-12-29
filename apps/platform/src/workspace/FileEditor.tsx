@@ -5,8 +5,8 @@
 import Editor from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import { useEffect, useRef, useState } from 'react';
-import { Loader } from '@frescokit/ui/loader';
-import { useTheme } from '@frescokit/ui/theme/theme';
+import { Loader } from '@craeftware/ui/loader';
+import { useTheme } from '@craeftware/ui/theme/theme';
 import { languageOf } from './monaco';
 
 export default function FileEditor({

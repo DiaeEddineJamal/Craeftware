@@ -1,9 +1,9 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md): change a module's behaviour in its service in
+ * Craeftware core. Do not edit (CLAUDE.md): change a module's behaviour in its service in
  * custom/modules/<name>/.
  *
  * The collection contract (`/api/admin/collections/<name>`) for one module, as the engine does it
- * on Express (@frescokit/api collections.ts): items are JSON documents in the engine's `entries`
+ * on Express (@craeftware/api collections.ts): items are JSON documents in the engine's `entries`
  * table, saved whole in one language at a time, with revisions and the activity log in the
  * engine's tables and shape. So the engine's public reads, references from other collections and
  * the page builder see the module's items as they see any other. Rich text arrives sanitised by
@@ -15,9 +15,9 @@
  * The hooks (beforeSave, beforePublish, afterSave, afterDelete) are this stack's counterpart of
  * the engine's entry hooks (core/HOOKS.md): override them in the module's service.
  */
-package frescokit.core;
+package craeftware.core;
 
-import static frescokit.core.Json.at;
+import static craeftware.core.Json.at;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

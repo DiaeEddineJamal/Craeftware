@@ -15,14 +15,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
-import { slugify } from '@frescokit/schema';
+import { slugify } from '@craeftware/schema';
 import { body, fail, need, param, sendError, type Ctx } from '../http.js';
 import { checkUploadedFile, extFor, isAllowedMime } from '../security/uploads.js';
 
 export function mediaRoutes(ctx: Ctx): Router {
   const r = Router();
   const { db, audit, storage } = ctx;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-upload-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-upload-'));
 
   const upload = multer({
     storage: multer.diskStorage({
@@ -102,7 +102,7 @@ export function mediaRoutes(ctx: Ctx): Router {
       const out = await db
         .tx(async (q) => {
           if (ctx.maxStorage) {
-            await q.query("SELECT pg_advisory_xact_lock(hashtext('frescokit media'))");
+            await q.query("SELECT pg_advisory_xact_lock(hashtext('craeftware media'))");
             const left = await roomLeft(q);
             if (files.reduce((n, f) => n + f.size, 0) > left) full(left);
           }

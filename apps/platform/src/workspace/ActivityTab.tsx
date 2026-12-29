@@ -4,8 +4,8 @@
  */
 import { GitCommit } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { GitHubActivity } from '@frescokit/ui/rare/github-activity';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { GitHubActivity } from '@craeftware/ui/rare/github-activity';
 import { api, errorKey } from '@/api';
 import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';

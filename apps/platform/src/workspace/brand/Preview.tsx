@@ -4,10 +4,10 @@
  */
 import { Desktop, DeviceMobile, List, Moon, Sun } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { initialIcon, type UiText } from '@frescokit/schema';
-import { Button } from '@frescokit/ui/button';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Segmented } from '@frescokit/ui/segmented';
+import { initialIcon, type UiText } from '@craeftware/schema';
+import { Button } from '@craeftware/ui/button';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Segmented } from '@craeftware/ui/segmented';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import type { PreviewReady, PreviewState, PreviewUpdate, PreviewView } from '../../../preview/protocol';

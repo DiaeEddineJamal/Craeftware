@@ -2,8 +2,8 @@
 // https://beui.dev/r/text-shimmer.json, checked 2026-12-21): copied as published, imports on our alias.
 // Under prefers-reduced-motion the sweep stops (beUI's rule, in lib/text-shimmer.ts).
 import type { ElementType, ReactNode } from 'react';
-import { TEXT_SHIMMER_CLASS_NAME, TEXT_SHIMMER_KEYFRAMES, textShimmerStyle } from '@frescokit/ui/lib/text-shimmer';
-import { cn } from '@frescokit/ui/lib/utils';
+import { TEXT_SHIMMER_CLASS_NAME, TEXT_SHIMMER_KEYFRAMES, textShimmerStyle } from '@craeftware/ui/lib/text-shimmer';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export interface TextShimmerProps {
   children: ReactNode;

@@ -2,7 +2,7 @@
  * What changed between two versions, in words: the API names keys (`hero.title`, `__seo.title`,
  * `sections`), the back office says "Bandeau › Titre".
  */
-import type { Field, Label } from '@frescokit/schema';
+import type { Field, Label } from '@craeftware/schema';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 

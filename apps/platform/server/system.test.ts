@@ -31,7 +31,7 @@ describe('javaVersion', () => {
   });
 
   it.runIf(process.platform !== 'win32')('takes JAVA_HOME before PATH', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-java-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-java-'));
     const fake = (at: string, version: string) => {
       fs.mkdirSync(path.join(dir, at), { recursive: true });
       const text = `#!/bin/sh\necho 'openjdk version "${version}" 2025-09-16' >&2\n`;

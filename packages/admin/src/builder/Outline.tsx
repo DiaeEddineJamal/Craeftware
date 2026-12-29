@@ -33,20 +33,20 @@ import {
 } from '@phosphor-icons/react';
 import { Fragment } from 'react';
 import { blockDef } from './defs';
-import { sectionZone, type CPBlock, type CPSection, type Field } from '@frescokit/schema';
+import { sectionZone, type CPBlock, type CPSection, type Field } from '@craeftware/schema';
 import { useSchema } from '@/api/schema';
 import { holdsAddress } from '@/fields/LinkPicker';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
-import { cn } from '@frescokit/ui/lib/utils';
+} from '@craeftware/ui/dropdown-menu';
+import { useIsMobile } from '@craeftware/ui/hooks/use-mobile';
+import { cn } from '@craeftware/ui/lib/utils';
 import { BlockIcon } from './BlockIcon';
 import type { Zone } from './Inspector';
 import { useDragMessages } from '@/fields/dragMessages';

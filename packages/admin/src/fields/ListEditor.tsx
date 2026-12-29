@@ -32,12 +32,12 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { useState } from 'react';
-import type { Field } from '@frescokit/schema';
+import type { Field } from '@craeftware/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
+import { Button } from '@craeftware/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
 import { MediaPicker } from '@/media/MediaPicker';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useDragMessages } from './dragMessages';
 import type { EditorProps } from './FieldEditor';
 import { FieldsForm } from './FieldsForm';

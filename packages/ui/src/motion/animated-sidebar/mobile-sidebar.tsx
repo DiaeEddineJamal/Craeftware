@@ -3,9 +3,9 @@
 import { motion } from 'motion/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useFocusTrap } from '@frescokit/ui/lib/hooks/use-focus-trap';
-import { useScrollLock } from '@frescokit/ui/lib/scroll-lock';
-import { cn } from '@frescokit/ui/lib/utils';
+import { useFocusTrap } from '@craeftware/ui/lib/hooks/use-focus-trap';
+import { useScrollLock } from '@craeftware/ui/lib/scroll-lock';
+import { cn } from '@craeftware/ui/lib/utils';
 import { AnimatedSidebarPanelContext, isPhysicalLeft, type SidebarSide, useAnimatedSidebar } from './context';
 import { PANEL_TRANSITION, REDUCED_TRANSITION } from './motion';
 

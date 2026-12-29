@@ -20,8 +20,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { ReplyMarkdown } from '@frescokit/ui/agents/reply-markdown';
-import { Button, buttonClass } from '@frescokit/ui/button';
+import { ReplyMarkdown } from '@craeftware/ui/agents/reply-markdown';
+import { Button, buttonClass } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,12 +35,12 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { Input } from '@frescokit/ui/input';
-import { cn } from '@frescokit/ui/lib/utils';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { Input } from '@craeftware/ui/input';
+import { cn } from '@craeftware/ui/lib/utils';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton } from '@/Skeletons';

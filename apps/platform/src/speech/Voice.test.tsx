@@ -7,7 +7,7 @@ import { readDraft } from '@/workspace/drafts';
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span /> }));
-vi.mock('@frescokit/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
+vi.mock('@craeftware/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
 // drawn on a canvas this page has not
 vi.mock('voice-glow', () => ({ VoiceBeam: () => <span /> }));
 MotionGlobalConfig.skipAnimations = true;

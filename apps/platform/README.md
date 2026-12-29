@@ -9,7 +9,7 @@ npm run platform     # prints the address to open, with this launch's token
 ```
 
 - Only this machine can reach it, and only with the printed address (a new token on every start).
-- Its data (the project list, canvas positions) lives in `~/.frescokit/`; set `FRESCOKIT_HOME` to use another folder.
-- New projects go in `~/FrescoKit/clients` unless you change the projects folder.
+- Its data (the project list, canvas positions) lives in `~/.craeftware/`; set `CRAEFTWARE_HOME` to use another folder.
+- New projects go in `~/Craeftware/clients` unless you change the projects folder.
 - "Open in VS Code" needs VS Code's `code` command.
-- Development: `npm run dev -w @frescokit/platform` serves the UI on port 4401, with the API proxied to a running `npm run platform`.
+- Development: `npm run dev -w @craeftware/platform` serves the UI on port 4401, with the API proxied to a running `npm run platform`.

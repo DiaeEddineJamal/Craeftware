@@ -1,5 +1,5 @@
 /* What the Brand tab and its preview say to each other (postMessage, same address): types and names only. */
-import type { Brand, BrandLook, Label, UiText } from '@frescokit/schema';
+import type { Brand, BrandLook, Label, UiText } from '@craeftware/schema';
 
 export type PreviewView = 'sign-in' | 'office' | 'email';
 export type PreviewLocale = 'fr' | 'en' | 'ar';

@@ -63,7 +63,7 @@ describe('the module builder', () => {
   });
 });
 
-describe('modules and the project’s FrescoKit', () => {
+describe('modules and the project’s Craeftware', () => {
   it('need a 0.2.0 core or newer', () => {
     expect(atLeast('0.1.0', '0.2.0')).toBe(false);
     expect(atLeast('0.2.0', '0.2.0')).toBe(true);

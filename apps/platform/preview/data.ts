@@ -3,7 +3,7 @@
  * settings, and nothing made up. Nothing leaves this page, whose policy allows no connection at all.
  */
 import type { QueryClient } from '@tanstack/react-query';
-import { labelText, menuLabel } from '@frescokit/schema';
+import { labelText, menuLabel } from '@craeftware/schema';
 import type { AdminSchema } from '@/api/schema';
 import type { Admin } from '@/app/session';
 import type { PreviewState } from './protocol';

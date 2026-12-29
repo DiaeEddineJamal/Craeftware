@@ -22,10 +22,10 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
-import { Switch } from '@frescokit/ui/switch';
-import { toast } from '@frescokit/ui/toast';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
+import { Switch } from '@craeftware/ui/switch';
+import { toast } from '@craeftware/ui/toast';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { openSettingsAt } from '@/settings-link';

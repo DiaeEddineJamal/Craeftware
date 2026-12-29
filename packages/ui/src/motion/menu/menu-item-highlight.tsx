@@ -1,8 +1,8 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** The row shape every menu item shares. Menus add their own gap and states. */
 export const MENU_ITEM_CLASS =

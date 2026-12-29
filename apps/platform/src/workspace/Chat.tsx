@@ -21,11 +21,11 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Button, buttonClass } from '@frescokit/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { Input } from '@frescokit/ui/input';
-import { setSoundsMuted, SoundProvider } from '@frescokit/ui/lib/sound';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button, buttonClass } from '@craeftware/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { Input } from '@craeftware/ui/input';
+import { setSoundsMuted, SoundProvider } from '@craeftware/ui/lib/sound';
+import { cn } from '@craeftware/ui/lib/utils';
 import {
   AnimatedSidebarContent,
   AnimatedSidebarHeader,
@@ -33,9 +33,9 @@ import {
   AnimatedSidebarMenuButton,
   AnimatedSidebarMenuItem,
   useAnimatedSidebar,
-} from '@frescokit/ui/motion/animated-sidebar';
-import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/motion/animated-sidebar';
+import { ResizeHandle, useStoredWidth } from '@craeftware/ui/resize-handle';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';

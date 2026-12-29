@@ -6,7 +6,7 @@
 import { ArrowClockwise, Check, Copy, Key, Play, Stop } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,11 +16,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
-import { Spinner } from '@frescokit/ui/loader';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { useCopy } from '@craeftware/ui/lib/hooks/use-copy';
+import { Spinner } from '@craeftware/ui/loader';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { CHATS } from './chats';

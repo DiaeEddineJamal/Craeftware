@@ -1,9 +1,9 @@
 'use client';
-// beui.dev/components/agents/tool-approval (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/tool-approval (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { type CSSProperties, Fragment, useEffect, useState } from 'react';
 import { createHighlighter, type Highlighter } from 'shiki';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type AgentCodeLanguage =
   | 'bash'
@@ -12,7 +12,7 @@ export type AgentCodeLanguage =
   | 'text'
   | 'tsx'
   | 'typescript'
-  // loaded when first shown (FrescoKit D205)
+  // loaded when first shown (Craeftware D205)
   | 'html'
   | 'css'
   | 'scss'

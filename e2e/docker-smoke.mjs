@@ -1,7 +1,7 @@
 /*
  * The Docker images, proven (DECISIONS.md D86): the starter is generated on each back-end stack,
  * its image built from core/Dockerfile as a client would, run against Postgres, and its health
- * check read. Run in CI, which has Docker; FrescoKit must be built first (`npm run build`).
+ * check read. Run in CI, which has Docker; Craeftware must be built first (`npm run build`).
  *
  *   DOCKER_DATABASE_URL=postgresql://user:pass@localhost:5432/postgres node e2e/docker-smoke.mjs [express|nest|spring]
  *
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
-import { create, frescokitVersion } from '../packages/cli/dist/index.js';
+import { create, craeftwareVersion } from '../packages/cli/dist/index.js';
 
 const admin = process.env.DOCKER_DATABASE_URL;
 if (!admin) throw new Error('DOCKER_DATABASE_URL is needed (a Postgres user that can create databases).');
@@ -52,7 +52,7 @@ async function healthy(url, timeoutMs) {
   throw new Error(`not healthy after ${timeoutMs / 1000} s: ${last}`);
 }
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-docker-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-docker-'));
 let failed = false;
 for (const [i, backend] of stacks.entries()) {
   const name = `smoke-${backend}`;
@@ -64,7 +64,7 @@ for (const [i, backend] of stacks.entries()) {
       stacks: { backend, frontend: 'by-hand' },
       git: false,
     });
-    run('docker', ['build', '-f', 'core/Dockerfile', '-t', `frescokit-${name}`, '.'], root);
+    run('docker', ['build', '-f', 'core/Dockerfile', '-t', `craeftware-${name}`, '.'], root);
     const databaseUrl = await database(name.replace('-', '_'));
     run('docker', [
       'run',
@@ -81,14 +81,14 @@ for (const [i, backend] of stacks.entries()) {
       `JWT_SECRET=${crypto.randomBytes(48).toString('base64url')}`,
       '-e',
       'OTP_ENABLED=false',
-      `frescokit-${name}`,
+      `craeftware-${name}`,
     ]);
     const body = await healthy(`http://127.0.0.1:${port}/api/health`, 180_000);
     const expected = {
       ok: true,
       db: true,
       ...(backend === 'spring' ? { modules: true } : {}),
-      version: { app: '0.1.0', frescokit: frescokitVersion() },
+      version: { app: '0.1.0', craeftware: craeftwareVersion() },
     };
     if (JSON.stringify(body) !== JSON.stringify(expected))
       throw new Error(`unexpected health: ${JSON.stringify(body)}, expected ${JSON.stringify(expected)}`);

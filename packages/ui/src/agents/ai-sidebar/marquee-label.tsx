@@ -1,9 +1,9 @@
 'use client';
-// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
 
 const ROW_REVEAL = {
   duration: 0.16,

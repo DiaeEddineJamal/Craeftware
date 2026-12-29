@@ -10,7 +10,7 @@ import { readDraft } from './drafts';
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span /> }));
-vi.mock('@frescokit/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
+vi.mock('@craeftware/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
 MotionGlobalConfig.skipAnimations = true;
 beforeEach(() => localStorage.setItem('fk-platform-locale', 'en'));
 afterEach(() => {

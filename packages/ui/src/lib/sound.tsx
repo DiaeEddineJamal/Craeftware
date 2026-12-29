@@ -1,6 +1,6 @@
 'use client';
 // beUI's lib/sound.tsx, shipped with its sound engine in https://beui.dev/r/prompt-input.json and
-// https://beui.dev/r/chat-app.json (MIT, © 2026 Saurabh Chauhan). FrescoKit (D131): `useSound` stays silent
+// https://beui.dev/r/chat-app.json (MIT, © 2026 Saurabh Chauhan). Craeftware (D131): `useSound` stays silent
 // while `setSoundsMuted(true)` is in force (lib/audio-context.ts, for a setting kept outside React) and while
 // the system asks for reduced motion; `useSoundsMuted` reads that page-wide mute.
 
@@ -22,10 +22,10 @@ import {
   type SoundSettingsEntry,
   soundsMuted,
   subscribeSoundsMuted,
-} from '@frescokit/ui/lib/audio-context';
-import type { PlayOptions, Sound } from '@frescokit/ui/lib/sounds/engine';
+} from '@craeftware/ui/lib/audio-context';
+import type { PlayOptions, Sound } from '@craeftware/ui/lib/sounds/engine';
 
-export { setSoundsMuted, soundsMuted } from '@frescokit/ui/lib/audio-context';
+export { setSoundsMuted, soundsMuted } from '@craeftware/ui/lib/audio-context';
 
 export interface SoundSettings {
   /** False mutes every beUI sound under the provider. */

@@ -5,8 +5,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { adminDir } from '@frescokit/admin';
-import { configFromEnv, createApi } from '@frescokit/api';
+import { adminDir } from '@craeftware/admin';
+import { configFromEnv, createApi } from '@craeftware/api';
 import { site } from './site.js';
 
 const env = process.env;

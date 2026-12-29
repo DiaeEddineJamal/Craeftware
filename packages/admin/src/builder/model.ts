@@ -3,7 +3,7 @@
  * Builder.tsx helpers, generic): the canvases and the live-canvas messages all go through these.
  * New sections and blocks take their defaults from the site's builder config (/api/admin/schema).
  */
-import { sectionZone, uid, zonePlace, type CPBlock, type CPSection } from '@frescokit/schema';
+import { sectionZone, uid, zonePlace, type CPBlock, type CPSection } from '@craeftware/schema';
 import type { AdminSchema } from '@/api/schema';
 
 export type Sections = CPSection[];

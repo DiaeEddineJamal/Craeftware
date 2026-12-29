@@ -1,5 +1,5 @@
 // beUI's lib/audio-context.ts, shipped with its sound engine in https://beui.dev/r/prompt-input.json and
-// https://beui.dev/r/chat-app.json (MIT, © 2026 Saurabh Chauhan). FrescoKit (D131): a page-wide mute
+// https://beui.dev/r/chat-app.json (MIT, © 2026 Saurabh Chauhan). Craeftware (D131): a page-wide mute
 // (`setSoundsMuted`) that wins over every SoundProvider, so a setting kept outside React can silence beUI's
 // sounds, and no sound at all while the system asks for reduced motion (beUI plays them regardless).
 //
@@ -29,7 +29,7 @@ export interface SoundSettingsEntry {
 const providers = new Set<SoundSettingsEntry>();
 let allowed = true;
 let volume = 1;
-// FrescoKit (D131): set from outside React (a Forge setting); wins over every provider.
+// Craeftware (D131): set from outside React (a Forge setting); wins over every provider.
 let muted = false;
 const muteListeners = new Set<() => void>();
 
@@ -54,7 +54,7 @@ export function subscribeSoundsMuted(listener: () => void) {
 }
 
 /**
- * FrescoKit (D131): whether the system asks for reduced motion. beUI's sounds accompany its motion, so
+ * Craeftware (D131): whether the system asks for reduced motion. beUI's sounds accompany its motion, so
  * they stay silent then too (BRIEF §4.3: delight only where motion is welcome).
  */
 export function prefersReducedMotion() {

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startApi } from './helpers.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-admin-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-admin-'));
 fs.mkdirSync(path.join(dir, 'assets'));
 fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><div id="app"></div>');
 fs.writeFileSync(path.join(dir, 'assets', 'app-abc123.js'), 'console.log(1)');

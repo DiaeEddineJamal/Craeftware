@@ -1,5 +1,5 @@
 /* A switch: beUI's (role="switch", reduced motion), named by a visible label or aria-label. */
-import { Switch as BeSwitch } from '@frescokit/ui/motion/switch';
+import { Switch as BeSwitch } from '@craeftware/ui/motion/switch';
 
 export function Switch({
   checked,

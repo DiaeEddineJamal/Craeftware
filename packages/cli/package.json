@@ -1,12 +1,12 @@
 {
-  "name": "@frescokit/cli",
-  "version": "0.9.0",
-  "description": "FrescoKit's command line: create a client project, check its core, upgrade it.",
+  "name": "@craeftware/cli",
+  "version": "0.10.0",
+  "description": "Craeftware's command line: create a client project, check its core, upgrade it.",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "bin": {
-    "frescokit": "./dist/cli.js"
+    "craeftware": "./dist/cli.js"
   },
   "exports": {
     ".": {
@@ -24,9 +24,9 @@
     "build": "tsc -b"
   },
   "devDependencies": {
-    "@frescokit/spec-tests": "0.1.0"
+    "@craeftware/spec-tests": "0.1.0"
   },
   "dependencies": {
-    "@frescokit/schema": "0.3.0"
+    "@craeftware/schema": "0.4.0"
   }
 }

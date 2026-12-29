@@ -3,10 +3,10 @@
 
 import { AnimatePresence, type HTMLMotionProps, motion, useReducedMotion } from 'motion/react';
 import { forwardRef, type MouseEvent, type PointerEvent, type ReactNode, useCallback, useRef, useState } from 'react';
-import { EASE_OUT, SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { pressSound } from '@frescokit/ui/lib/sounds/press';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { pressSound } from '@craeftware/ui/lib/sounds/press';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'outline';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';

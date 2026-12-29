@@ -6,8 +6,8 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { SPRING_PRESS } from '@frescokit/ui/lib/ease';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { SPRING_PRESS } from '@craeftware/ui/lib/ease';
 import type { Translate } from './messages';
 import { ITEM_TRANSITION } from './utils';
 

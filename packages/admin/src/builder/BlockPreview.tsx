@@ -3,7 +3,7 @@
  * from cards before adding it. Drawn, not photographed: it follows the theme, weighs nothing and
  * mirrors in Arabic. A block of the site's own library shows its icon.
  */
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import { BlockIcon } from './BlockIcon';
 
 const FAINT = 'fill-foreground/10';

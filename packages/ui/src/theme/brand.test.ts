@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FRESCOKIT_ACCENT, accentFor, contrast, inkFor, parseColor } from './brand';
+import { CRAEFTWARE_ACCENT, accentFor, contrast, inkFor, parseColor } from './brand';
 
 const c = (hex: string) => parseColor(hex)!;
 
@@ -27,10 +27,10 @@ describe('brand accent', () => {
     expect(accentFor(undefined, '#ffffff').accent).toBe('#2563eb');
   });
 
-  it('keeps the FrescoKit terracotta as it is on both themes, with white text on it', () => {
+  it('keeps the Craeftware terracotta as it is on both themes, with white text on it', () => {
     for (const page of ['#ffffff', '#191919'])
-      expect(accentFor(FRESCOKIT_ACCENT, page)).toEqual({
-        accent: FRESCOKIT_ACCENT,
+      expect(accentFor(CRAEFTWARE_ACCENT, page)).toEqual({
+        accent: CRAEFTWARE_ACCENT,
         foreground: '#ffffff',
         adjusted: false,
       });
@@ -38,10 +38,10 @@ describe('brand accent', () => {
 
   it('gives the accent as text a colour that reads at 4.5:1 on the page', () => {
     for (const page of ['#ffffff', '#191919']) {
-      expect(contrast(c(inkFor(FRESCOKIT_ACCENT, page)), c(page))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c(inkFor(CRAEFTWARE_ACCENT, page)), c(page))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(c(inkFor('#2563eb', page)), c(page))).toBeGreaterThanOrEqual(4.5);
     }
     // already readable on white: kept
-    expect(inkFor(FRESCOKIT_ACCENT, '#ffffff')).toBe(FRESCOKIT_ACCENT);
+    expect(inkFor(CRAEFTWARE_ACCENT, '#ffffff')).toBe(CRAEFTWARE_ACCENT);
   });
 });

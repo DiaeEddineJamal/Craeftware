@@ -5,7 +5,7 @@
     "allowImportingTsExtensions": true,
     "paths": {
       "@/*": ["../../../packages/admin/src/*"],
-      "@frescokit/ui/*": ["../../../packages/ui/src/*"]
+      "@craeftware/ui/*": ["../../../packages/ui/src/*"]
     }
   },
   "include": [".", "../vite.preview.config.ts"]

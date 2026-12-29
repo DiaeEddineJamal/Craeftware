@@ -19,6 +19,6 @@ if (mode === 'hang') {
   console.error('npm error network');
   process.exit(1);
 } else {
-  fs.mkdirSync('node_modules/@frescokit/api', { recursive: true });
+  fs.mkdirSync('node_modules/@craeftware/api', { recursive: true });
   fs.writeFileSync('node_modules/.package-lock.json', '{}');
 }

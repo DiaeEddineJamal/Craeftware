@@ -6,12 +6,12 @@
 import { ArrowsClockwise, Broom, ClockCounterClockwise, Plus, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Spinner } from '@frescokit/ui/loader';
-import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
-import { Switch } from '@frescokit/ui/switch';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Spinner } from '@craeftware/ui/loader';
+import { SettingsGroup, SettingsRow } from '@craeftware/ui/settings-dialog';
+import { Switch } from '@craeftware/ui/switch';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, useProjects } from '@/api';
 import { draftUploads } from './drafts';
 import { useI18n } from '@/i18n/i18n';

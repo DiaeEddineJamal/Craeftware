@@ -19,7 +19,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "@frescokit/ui/*": ["../ui/src/*"]
+      "@craeftware/ui/*": ["../ui/src/*"]
     }
   },
   "include": ["src", "vite.config.ts", "font-licences.ts"]

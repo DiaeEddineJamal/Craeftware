@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /*
- * FrescoKit core: the core check. Do not edit (CLAUDE.md).
+ * Craeftware core: the core check. Do not edit (CLAUDE.md).
  *
  * Compares every file listed in core/manifest.json with its fingerprint (sha256). Fails when a
- * core file was changed, is missing, or when a file that FrescoKit did not put there appears in
+ * core file was changed, is missing, or when a file that Craeftware did not put there appears in
  * core/. Run by the pre-commit hook (.githooks/pre-commit) and in CI. No dependencies.
  *
  * Text files are compared with Unix line endings, so a checkout that converts them still passes.
@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const MESSAGE =
-  'This file belongs to FrescoKit core. Put your change in custom/ using a hook, or upgrade the module in FrescoKit.';
+  'This file belongs to Craeftware core. Put your change in custom/ using a hook, or upgrade the module in Craeftware.';
 
 const BINARY = /\.(tgz|gz|zip|png|jpe?g|gif|webp|ico|woff2?)$/i;
 
@@ -51,16 +51,16 @@ export function checkCore(root) {
   return problems;
 }
 
-const WHAT = { changed: 'changed', missing: 'missing', added: 'not part of FrescoKit core' };
+const WHAT = { changed: 'changed', missing: 'missing', added: 'not part of Craeftware core' };
 
 /** Run as a command: print the problems and exit 1, or say the core is intact. */
 export function main(root = process.cwd()) {
   const problems = checkCore(root);
   if (!problems.length) {
-    console.log('FrescoKit core: intact.');
+    console.log('Craeftware core: intact.');
     return 0;
   }
-  console.error('FrescoKit core check failed:');
+  console.error('Craeftware core check failed:');
   for (const p of problems) console.error(`  ${p.file}: ${WHAT[p.problem]}`);
   console.error(`\n${MESSAGE}`);
   return 1;

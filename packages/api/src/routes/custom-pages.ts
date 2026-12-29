@@ -27,7 +27,7 @@ import {
   type CPSection,
   type CustomPage,
   type Field,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import type { ContentStore } from '../content.js';
 import {
   changedPaths,

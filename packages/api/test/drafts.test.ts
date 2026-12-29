@@ -342,7 +342,7 @@ describe('versions', () => {
     expect((await call('GET', '/revisions/page/about')).body[0].published).toBeTruthy();
   });
 
-  it('keep what an older FrescoKit left, and the state it never recorded', async () => {
+  it('keep what an older Craeftware left, and the state it never recorded', async () => {
     await env.api.db.q(
       `INSERT INTO settings (key, data) VALUES ('footer', '{"columns":[{"title":{"fr":"Avant"},"links":[]}]}')`,
     );

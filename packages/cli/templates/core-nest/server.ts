@@ -1,5 +1,5 @@
 /*
- * FrescoKit core: the server, on Nest. Do not edit (CLAUDE.md): put the client's logic in custom/.
+ * Craeftware core: the server, on Nest. Do not edit (CLAUDE.md): put the client's logic in custom/.
  *
  * The engine serves everything but the modules' admin routes, which it passes on to Nest: each
  * module is a Nest module generated from its spec into core/modules, with its service's code slot
@@ -16,9 +16,9 @@ import 'reflect-metadata';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adminDir } from '@frescokit/admin';
-import { composeHooks, composeRoutes, configFromEnv, createApi } from '@frescokit/api';
-import { withModules } from '@frescokit/schema';
+import { adminDir } from '@craeftware/admin';
+import { composeHooks, composeRoutes, configFromEnv, createApi } from '@craeftware/api';
+import { withModules } from '@craeftware/schema';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import express from 'express';
@@ -34,10 +34,10 @@ const port = Number(env.PORT || 4100);
 // the back office, at /admin on this address
 const backOffice = fs.existsSync(path.join(adminDir, 'index.html')) ? { dir: adminDir } : undefined;
 if (!backOffice) console.warn('The back office files are missing: /admin is off.');
-// what is deployed, for /api/health (D84): this project's version and its core's FrescoKit
+// what is deployed, for /api/health (D84): this project's version and its core's Craeftware
 const version = {
   app: String(JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version),
-  frescokit: '{{frescokit}}',
+  craeftware: '{{craeftware}}',
 };
 const site = withModules(baseSite, modules);
 const config = configFromEnv(env);

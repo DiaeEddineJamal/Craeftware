@@ -5,9 +5,9 @@
 import { Archive, DotsThree, PushPin, PushPinSlash, Trash } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { buttonClass } from '@frescokit/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { toast } from '@frescokit/ui/toast';
+import { buttonClass } from '@craeftware/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';

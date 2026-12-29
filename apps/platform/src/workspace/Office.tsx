@@ -4,9 +4,9 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Loader } from '@frescokit/ui/loader';
-import { cn } from '@frescokit/ui/lib/utils';
-import { useTheme } from '@frescokit/ui/theme/theme';
+import { Loader } from '@craeftware/ui/loader';
+import { cn } from '@craeftware/ui/lib/utils';
+import { useTheme } from '@craeftware/ui/theme/theme';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { Artifact, Look } from './chats';

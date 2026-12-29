@@ -10,7 +10,7 @@ import {
   DropdownMenuItem as BeItem,
   DropdownMenuTrigger as BeTrigger,
   type DropdownMenuItemProps,
-} from '@frescokit/ui/motion/dropdown-menu';
+} from '@craeftware/ui/motion/dropdown-menu';
 
 export {
   DropdownMenu,
@@ -18,7 +18,7 @@ export {
   DropdownMenuRadioGroup,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
-} from '@frescokit/ui/motion/dropdown-menu';
+} from '@craeftware/ui/motion/dropdown-menu';
 
 /** A heading inside a menu; `dir` and `lang` apply to its text. */
 export function DropdownMenuLabel({

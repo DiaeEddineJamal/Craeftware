@@ -20,7 +20,7 @@ const BOM = '\uFEFF';
 
 export type OpenedFile = {
   path: string;
-  /** Why it cannot be changed here: the AI is at work in the copy, FrescoKit's core, or not a plain text. */
+  /** Why it cannot be changed here: the AI is at work in the copy, Craeftware's core, or not a plain text. */
   locked: 'busy' | 'core' | 'text' | null;
   /** What it is of; `picture` holds one as a data address. */
   kind: 'text' | 'picture' | 'other';

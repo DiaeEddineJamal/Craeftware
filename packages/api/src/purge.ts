@@ -6,7 +6,7 @@
  * definition applies to answers already received. An answer under a legal hold loses everything
  * but its held fields at that date, and is deleted when the hold ends.
  */
-import type { FormPrivacy, Site } from '@frescokit/schema';
+import type { FormPrivacy, Site } from '@craeftware/schema';
 import type { Db } from './db.js';
 import { BUILDER_FORM, formPrivacy } from './privacy.js';
 

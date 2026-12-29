@@ -222,12 +222,12 @@ export function withHomes(env: NodeJS.ProcessEnv, g: ForgeGlobal): NodeJS.Proces
   };
 }
 
-/** The silence that stops a run (D129): FRESCOKIT_AI_IDLE_MS wins (tests), then the setting, then 15 minutes. */
+/** The silence that stops a run (D129): CRAEFTWARE_AI_IDLE_MS wins (tests), then the setting, then 15 minutes. */
 export const idleLimitFor = (env: NodeJS.ProcessEnv, g: ForgeGlobal) =>
-  Number(env.FRESCOKIT_AI_IDLE_MS) || (g.idleMinutes ?? FORGE_DEFAULTS.idleMinutes) * 60_000;
-/** Runs at once (D130): FRESCOKIT_AI_MAX_RUNS wins, then the setting, then 3. */
+  Number(env.CRAEFTWARE_AI_IDLE_MS) || (g.idleMinutes ?? FORGE_DEFAULTS.idleMinutes) * 60_000;
+/** Runs at once (D130): CRAEFTWARE_AI_MAX_RUNS wins, then the setting, then 3. */
 export const maxRunsFor = (env: NodeJS.ProcessEnv, g: ForgeGlobal) =>
-  Math.max(1, Number(env.FRESCOKIT_AI_MAX_RUNS) || g.maxRuns || FORGE_DEFAULTS.maxRuns);
+  Math.max(1, Number(env.CRAEFTWARE_AI_MAX_RUNS) || g.maxRuns || FORGE_DEFAULTS.maxRuns);
 
 type Check = {
   env: NodeJS.ProcessEnv;

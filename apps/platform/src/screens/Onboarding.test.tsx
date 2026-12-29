@@ -53,7 +53,7 @@ function mount(routes: Routes, at = '/') {
 const base = (setup: boolean, list = tools()): Routes => ({
   'GET /api/session': () => [
     200,
-    { frescokit: '0.7.0', projectsDir: 'C:/Users/a/FrescoKit/clients', setup, platform: 'win32' },
+    { craeftware: '0.7.0', projectsDir: 'C:/Users/a/Craeftware/clients', setup, platform: 'win32' },
   ],
   'GET /api/system?refresh=1': () => [200, list],
   'GET /api/system/installer': () => [200, { winget: true }],
@@ -151,7 +151,7 @@ describe('the projects folder without a system picker', () => {
 describe('a long projects folder', () => {
   it('is shortened in its middle, keeping where it starts and its last two folders', async () => {
     const { shortPath } = await import('./Onboarding');
-    expect(shortPath('C:\\Users\\a\\FrescoKit\\clients')).toBe('C:\\Users\\a\\FrescoKit\\clients');
+    expect(shortPath('C:\\Users\\a\\Craeftware\\clients')).toBe('C:\\Users\\a\\Craeftware\\clients');
     expect(shortPath('C:\\Users\\Luziv\\AppData\\Local\\Temp\\claude\\scratchpad\\onb\\clients')).toBe(
       'C:\\…\\onb\\clients',
     );

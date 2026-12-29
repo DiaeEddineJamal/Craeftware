@@ -19,10 +19,10 @@ import {
   type OptionFilter,
   type RegisteredItem,
   useFilteredOptions,
-} from '@frescokit/ui/motion/combobox/use-filtered-options';
-import { type DismissReason, useDismiss } from '@frescokit/ui/lib/hooks/use-dismiss';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+} from '@craeftware/ui/motion/combobox/use-filtered-options';
+import { type DismissReason, useDismiss } from '@craeftware/ui/lib/hooks/use-dismiss';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type MultiSelectMessages, type MultiSelectTranslate, multiSelectMessages } from './messages';
 
 export type RegisteredMultiSelectItem = RegisteredItem;

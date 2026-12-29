@@ -1,10 +1,10 @@
 'use client';
-// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { motion, useReducedMotion } from 'motion/react';
 import { forwardRef, useState } from 'react';
-import { EASE_IN_OUT, EASE_OUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_IN_OUT, EASE_OUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 import { Button, type ButtonProps } from './base';
 
 export interface MetallicButtonProps extends Omit<ButtonProps, 'ripple' | 'variant'> {

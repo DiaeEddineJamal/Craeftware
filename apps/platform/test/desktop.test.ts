@@ -1,6 +1,6 @@
 /*
  * The platform's side of the desktop app (DECISIONS.md D111): /api/quit exists only on the server the
- * app started, and /api/system lists the tools FrescoKit uses, found or not.
+ * app started, and /api/system lists the tools Craeftware uses, found or not.
  */
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -11,7 +11,7 @@ import { createPlatform } from '../server/app.js';
 import { createHome } from '../server/home.js';
 
 const TOKEN = 'test-token-0123456789';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-desktop-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-desktop-'));
 const servers: ReturnType<ReturnType<typeof createPlatform>['listen']>[] = [];
 afterAll(async () => {
   for (const s of servers) await new Promise((r) => s.close(r));
@@ -53,7 +53,7 @@ describe('the desktop app’s server', () => {
     expect(quit).toBe(1);
   });
 
-  it('lists the tools FrescoKit uses, with what each is for', async () => {
+  it('lists the tools Craeftware uses, with what each is for', async () => {
     const api = await start();
     const tools = (await (await api('/api/system')).json()) as { name: string; need: string; ok: boolean }[];
     expect(tools.map((t) => t.name)).toEqual(['node', 'npm', 'git', 'java', 'claude', 'codex']);

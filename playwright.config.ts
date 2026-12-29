@@ -3,8 +3,8 @@ import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // shared with the server and the tests: the test administrator and the e-mails it receives
-process.env.E2E_STATE ??= path.join(os.tmpdir(), 'frescokit-e2e');
-process.env.E2E_PLATFORM_STATE ??= path.join(os.tmpdir(), 'frescokit-e2e-platform');
+process.env.E2E_STATE ??= path.join(os.tmpdir(), 'craeftware-e2e');
+process.env.E2E_PLATFORM_STATE ??= path.join(os.tmpdir(), 'craeftware-e2e-platform');
 const port = Number(process.env.E2E_PORT ?? 4300);
 const platformPort = Number(process.env.E2E_PLATFORM_PORT ?? 4302);
 

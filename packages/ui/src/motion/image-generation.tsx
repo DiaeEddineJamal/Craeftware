@@ -1,15 +1,15 @@
 'use client';
-// beui.dev/components/agents/image-generation (MIT): Phosphor icons, logical positions (FrescoKit D114)
+// beui.dev/components/agents/image-generation (MIT): Phosphor icons, logical positions (Craeftware D114)
 
 import { ArrowCounterClockwise, Check, WarningCircle } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
-import { IconSwap } from '@frescokit/ui/motion/icon-swap';
-import { EASE_IN_OUT, EASE_OUT, SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { useHoverCapable } from '@frescokit/ui/lib/hooks/use-hover-capable';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { IconSwap } from '@craeftware/ui/motion/icon-swap';
+import { EASE_IN_OUT, EASE_OUT, SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { useHoverCapable } from '@craeftware/ui/lib/hooks/use-hover-capable';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ImageGenerationStatus = 'queued' | 'generating' | 'refining' | 'complete' | 'error';
 
@@ -270,7 +270,7 @@ export function ImageGeneration({
 
   return (
     <div data-slot="image-generation" data-state={status} aria-busy={active} className={cn('w-full', className)}>
-      {/* FrescoKit: on the start side, under the reply it belongs to (not centred) */}
+      {/* Craeftware: on the start side, under the reply it belongs to (not centred) */}
       <div className={cn('w-full', size === 'compact' && 'max-w-52')}>
         <div
           role="img"
@@ -345,7 +345,7 @@ export function ImageGeneration({
                       duration: reduce ? 0 : 0.15,
                       ease: EASE_OUT,
                     }}
-                    // FrescoKit (D116): the status shimmers while the image is being made
+                    // Craeftware (D116): the status shimmers while the image is being made
                     className={active ? 'fk-shimmer' : undefined}
                   >
                     {resolvedStatusText}

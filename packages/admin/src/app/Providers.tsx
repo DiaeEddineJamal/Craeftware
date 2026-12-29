@@ -5,12 +5,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Direction } from 'radix-ui';
-import { SoundProvider } from '@frescokit/ui/lib/sound';
+import { SoundProvider } from '@craeftware/ui/lib/sound';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
-import { KitLocale } from '@frescokit/ui/kit';
-import { ThemeProvider } from '@frescokit/ui/theme/theme';
-import { Toaster } from '@frescokit/ui/toast';
-import { TooltipProvider } from '@frescokit/ui/tooltip';
+import { KitLocale } from '@craeftware/ui/kit';
+import { ThemeProvider } from '@craeftware/ui/theme/theme';
+import { Toaster } from '@craeftware/ui/toast';
+import { TooltipProvider } from '@craeftware/ui/tooltip';
 import { pageLook, type Look } from './look';
 
 export const newQueryClient = () =>

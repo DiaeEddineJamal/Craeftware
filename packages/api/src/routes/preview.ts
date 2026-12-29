@@ -12,7 +12,7 @@
  */
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { cleanPlacements, type CPDoc, type CPPlacement, type CPSection } from '@frescokit/schema';
+import { cleanPlacements, type CPDoc, type CPPlacement, type CPSection } from '@craeftware/schema';
 import type { ContentStore } from '../content.js';
 import { body, fail, param, type Ctx } from '../http.js';
 import { can } from '../security/rbac.js';

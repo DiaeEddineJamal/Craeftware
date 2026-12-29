@@ -4,7 +4,7 @@
  * values to show as hints in empty translations.
  */
 import { createContext, useContext } from 'react';
-import { isLocalizedField, type Field, type Locale } from '@frescokit/schema';
+import { isLocalizedField, type Field, type Locale } from '@craeftware/schema';
 
 export type EditContext = {
   /** The content language being edited. */

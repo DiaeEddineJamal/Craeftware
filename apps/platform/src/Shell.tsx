@@ -34,7 +34,7 @@ import {
 } from '@phosphor-icons/react';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { Link, Outlet, useHref, useLocation, useNavigate } from 'react-router';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AnimatedSidebar,
   AnimatedSidebarContent,
@@ -50,18 +50,18 @@ import {
   AnimatedSidebarMenuSubItem,
   AnimatedSidebarProvider,
   useAnimatedSidebar,
-} from '@frescokit/ui/motion/animated-sidebar';
-import { CommandPalette, type CommandItem } from '@frescokit/ui/motion/command-palette';
-import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
-import { DARK, LIGHT, ThemeSelector } from '@frescokit/ui/rare/theme-selector';
-import { Segmented } from '@frescokit/ui/segmented';
-import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
-import { Kbd } from '@frescokit/ui/small';
-import { useTheme } from '@frescokit/ui/theme/theme';
+} from '@craeftware/ui/motion/animated-sidebar';
+import { CommandPalette, type CommandItem } from '@craeftware/ui/motion/command-palette';
+import { ResizeHandle, useStoredWidth } from '@craeftware/ui/resize-handle';
+import { DARK, LIGHT, ThemeSelector } from '@craeftware/ui/rare/theme-selector';
+import { Segmented } from '@craeftware/ui/segmented';
+import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@craeftware/ui/settings-dialog';
+import { Kbd } from '@craeftware/ui/small';
+import { useTheme } from '@craeftware/ui/theme/theme';
 import { api, errorKey, projectHome, useProjects, useSession } from '@/api';
-import { SoundProvider } from '@frescokit/ui/lib/sound';
-import { cn } from '@frescokit/ui/lib/utils';
-import { toast } from '@frescokit/ui/toast';
+import { SoundProvider } from '@craeftware/ui/lib/sound';
+import { cn } from '@craeftware/ui/lib/utils';
+import { toast } from '@craeftware/ui/toast';
 import { Logo } from '@/Logo';
 import { Wordmark } from '@/Wordmark';
 import { useI18n } from '@/i18n/i18n';

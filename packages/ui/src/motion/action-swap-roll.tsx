@@ -1,5 +1,5 @@
 'use client';
-// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import {
   ActionSwapButton,

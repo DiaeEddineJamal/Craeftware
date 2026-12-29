@@ -7,8 +7,8 @@
  *   export const modules = [testDrives as ModuleSpec];
  *   export const slots = [{ name: 'test-drives', slot: testDrivesSlot }];
  */
-import type { ModuleSlot } from '@frescokit/api';
-import type { ModuleSpec } from '@frescokit/schema';
+import type { ModuleSlot } from '@craeftware/api';
+import type { ModuleSpec } from '@craeftware/schema';
 
 export const modules: ModuleSpec[] = [];
 export const slots: { name: string; slot: ModuleSlot }[] = [];

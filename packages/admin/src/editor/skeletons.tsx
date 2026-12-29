@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { WarningCircle } from '@phosphor-icons/react';
 import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
+import { Button } from '@craeftware/ui/button';
+import { EmptyState, Skeleton } from '@craeftware/ui/empty-state';
 
 function Wait({ children, className }: { children: ReactNode; className: string }) {
   const { t } = useI18n();

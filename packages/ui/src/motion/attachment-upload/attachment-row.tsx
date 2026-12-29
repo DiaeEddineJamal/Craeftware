@@ -8,9 +8,9 @@ import {
   Play,
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { useLocale } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { useLocale } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import { ImageThumbnail } from './image-thumbnail';
 import type { Translate } from './messages';
 import { RowAction, type RowActionState } from './row-action';

@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { claudeFolderName, importedId } from '../server/ai-import.js';
 import { createPlatform } from '../server/app.js';
 import { createHome } from '../server/home.js';
@@ -16,7 +16,7 @@ import { createHome } from '../server/home.js';
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
 const TOKEN = 'test-token-import-0123456789';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-import-routes-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-import-routes-'));
 const claudeDir = path.join(dir, 'claude');
 const codexDir = path.join(dir, 'codex');
 let base: string;

@@ -5,8 +5,8 @@
  */
 import { CheckCircle, GitMerge, Lightning, PaperPlaneTilt, PauseCircle, Wrench } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { Switch } from '@frescokit/ui/switch';
-import { toast } from '@frescokit/ui/toast';
+import { Switch } from '@craeftware/ui/switch';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { messages, type MessageKey } from '@/i18n/messages';

@@ -1,5 +1,5 @@
 /*
- * Rare UI: Theme selector (https://rareui.com), adapted for FrescoKit (D99): our tokens instead of
+ * Rare UI: Theme selector (https://rareui.com), adapted for Craeftware (D99): our tokens instead of
  * its fixed greys, a split preview for "match the system", and labels from the app's catalogue.
  *
  * Copyright (c) 2026 Swami Malode
@@ -7,12 +7,12 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ThemePalette = {
   sidebar: string;

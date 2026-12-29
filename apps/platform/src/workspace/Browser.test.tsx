@@ -110,7 +110,7 @@ describe('the annotation toolbar', () => {
     const from = (data: Record<string, unknown>, origin = PAGE, source: unknown = win) =>
       act(() => {
         window.dispatchEvent(
-          new MessageEvent('message', { data: { source: 'frescokit-overlay', ...data }, origin, source } as never),
+          new MessageEvent('message', { data: { source: 'craeftware-overlay', ...data }, origin, source } as never),
         );
       });
     return { told, from };
@@ -123,9 +123,9 @@ describe('the annotation toolbar', () => {
     const bar = screen.getByRole('toolbar', { name: 'Annotation tools' });
     expect(told.every((m) => m.origin === PAGE)).toBe(true);
     expect(told.map((m) => m.data)).toEqual([
-      { source: 'frescokit-atelier', type: 'mode', mode: 'annotate', labels: { text: 'Type a note' } },
-      { source: 'frescokit-atelier', type: 'tool', tool: 'pen' },
-      { source: 'frescokit-atelier', type: 'style', color: '#e5383b', width: 4 },
+      { source: 'craeftware-atelier', type: 'mode', mode: 'annotate', labels: { text: 'Type a note' } },
+      { source: 'craeftware-atelier', type: 'tool', tool: 'pen' },
+      { source: 'craeftware-atelier', type: 'style', color: '#e5383b', width: 4 },
     ]);
     expect(screen.getByRole('button', { name: 'Pen' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Rectangle' }));

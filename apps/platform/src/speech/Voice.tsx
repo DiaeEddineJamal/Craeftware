@@ -4,14 +4,14 @@
  */
 import { Microphone, Stop } from '@phosphor-icons/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { Spinner } from '@frescokit/ui/loader';
-import { Segmented } from '@frescokit/ui/segmented';
-import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
-import { cn } from '@frescokit/ui/lib/utils';
-import { toast } from '@frescokit/ui/toast';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
+import { Button } from '@craeftware/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import { Spinner } from '@craeftware/ui/loader';
+import { Segmented } from '@craeftware/ui/segmented';
+import { SettingsGroup, SettingsRow } from '@craeftware/ui/settings-dialog';
+import { cn } from '@craeftware/ui/lib/utils';
+import { toast } from '@craeftware/ui/toast';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';

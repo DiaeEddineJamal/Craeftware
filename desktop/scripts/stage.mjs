@@ -3,11 +3,11 @@
  *   - the platform as built (apps/platform/dist: its server and the very screens the browser shows),
  *   - the engine packages it packs into new projects (schema, api, admin, cli: dist, templates,
  *     UPGRADE.md), the module library, the starter site and docs/hooks.md, in the repository's own
- *     layout (the platform finds them from @frescokit/cli's place, and runs `npm pack --workspace`),
+ *     layout (the platform finds them from @craeftware/cli's place, and runs `npm pack --workspace`),
  *   - their production dependencies only (`npm install --omit=dev`): the screens are already built.
  * And the Node.js the app runs its server on: this machine's node, as the sidecar Tauri expects
  * (desktop/src-tauri/binaries/node-<target triple>.exe).
- * Run after `npm run build` at the root; `npm run build -w @frescokit/desktop` runs it before Tauri.
+ * Run after `npm run build` at the root; `npm run build -w @craeftware/desktop` runs it before Tauri.
  */
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -52,7 +52,7 @@ for (const ws of workspaces) {
   const pkg = JSON.parse(fs.readFileSync(path.join(repo, ws, 'package.json'), 'utf8'));
   for (const f of ['package.json', ...(pkg.files ?? []), 'README.md', 'UPGRADE.md']) copy(path.join(ws, f));
 }
-// FrescoKit's own packages that are not staged (ui, spec-tests…) are not published either: their
+// Craeftware's own packages that are not staged (ui, spec-tests…) are not published either: their
 // build-time entries go (ui is inside the built screens already)
 const staged = new Set(
   workspaces.map((ws) => JSON.parse(fs.readFileSync(path.join(repo, ws, 'package.json'), 'utf8')).name),
@@ -62,7 +62,7 @@ for (const ws of workspaces) {
   const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
   for (const field of ['dependencies', 'devDependencies'])
     for (const name of Object.keys(pkg[field] ?? {}))
-      if (name.startsWith('@frescokit/') && !staged.has(name)) delete pkg[field][name];
+      if (name.startsWith('@craeftware/') && !staged.has(name)) delete pkg[field][name];
   fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
 }
 copy('apps/platform/dist');
@@ -77,7 +77,7 @@ fs.writeFileSync(
   path.join(out, 'package.json'),
   JSON.stringify(
     {
-      name: 'frescokit-runtime',
+      name: 'craeftware-runtime',
       private: true,
       type: root.type,
       version: JSON.parse(fs.readFileSync(path.join(repo, 'packages/cli/package.json'), 'utf8')).version,
@@ -94,10 +94,10 @@ fs.writeFileSync(
 );
 run('npm install --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error', out);
 
-// npm links the workspaces into node_modules/@frescokit, but the installer keeps no links: each
+// npm links the workspaces into node_modules/@craeftware, but the installer keeps no links: each
 // becomes a small real package that re-exports the staged one, so the packages keep running from the
-// repository's layout (the platform finds templates, modules and the starter from @frescokit/cli's place)
-const scope = path.join(out, 'node_modules', '@frescokit');
+// repository's layout (the platform finds templates, modules and the starter from @craeftware/cli's place)
+const scope = path.join(out, 'node_modules', '@craeftware');
 for (const ws of workspaces) {
   const pkg = JSON.parse(fs.readFileSync(path.join(out, ws, 'package.json'), 'utf8'));
   const link = path.join(scope, pkg.name.split('/')[1]);

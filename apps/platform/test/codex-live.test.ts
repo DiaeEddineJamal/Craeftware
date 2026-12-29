@@ -209,7 +209,10 @@ it('keeps what waits for its end, to send now, take back, or do next (D208)', as
   await add('live says', { request: { cli: 'codex', prompt: 'live says', permission: 'read' } });
   await add('live says', { request: { cli: 'codex', prompt: 'live says', plan: true } });
   await add('after the plan', { request: { cli: 'codex', prompt: 'after the plan' } });
-  await open.api(c.at('/steer'), { text: 'go' });
+  // once it listens: sent before, it would wait its turn too
+  const said = () => open.app.jobs.get(reads)!.events;
+  await vi.waitFor(() => expect(said()).toContainEqual({ type: 'line', text: 'waiting' }), 20_000);
+  expect((await open.api(c.at('/steer'), { text: 'go' })).body.mode).toBe('live');
   await open.app.jobs.wait(reads);
   // a plan waits for the person's word: what follows it does not start
   await vi.waitFor(async () => {

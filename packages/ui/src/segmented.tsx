@@ -3,7 +3,7 @@
  * aria-pressed in a labelled group. Not tabs: nothing here owns a panel.
  */
 import type { ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export function Segmented<T extends string>({
   label,

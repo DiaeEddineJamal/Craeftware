@@ -1,5 +1,5 @@
 'use client';
-// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import {
   type AnimationPlaybackControls,
@@ -11,8 +11,8 @@ import {
   useTransform,
 } from 'motion/react';
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from 'react';
-import { EASE_OUT, SPRING_MORPH } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_MORPH } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 // The bottom edge glides to the new size; a little quicker when shrinking,
 // since the content inside has already gone.

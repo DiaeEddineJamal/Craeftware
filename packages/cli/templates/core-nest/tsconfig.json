@@ -1,5 +1,5 @@
 {
-  "//": "FrescoKit core. Do not edit (CLAUDE.md). Builds core/ and custom/ into dist/ (Nest: decorators on).",
+  "//": "Craeftware core. Do not edit (CLAUDE.md). Builds core/ and custom/ into dist/ (Nest: decorators on).",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2023"],

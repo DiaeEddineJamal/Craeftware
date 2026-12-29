@@ -34,7 +34,7 @@ export type SpeechModel = {
 };
 
 export const SPEECH_MODELS: SpeechModel[] = [
-  // TODO(frescokit): Cohere Transcribe 2 Nano, the most accurate of all, once the engine's next release runs it:
+  // TODO(craeftware): Cohere Transcribe 2 Nano, the most accurate of all, once the engine's next release runs it:
   // support came three days after sherpa-onnx 2.0.4 (docs/SPEECH.md has its files and figures)
   {
     ...{ id: 'parakeet-v3', name: 'Parakeet v3', by: 'NVIDIA', license: 'CC-BY-4.0', kind: 'parakeet' },

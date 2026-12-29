@@ -1,5 +1,5 @@
 /*
- * Rare UI: Model picker (https://rareui.com), adapted for FrescoKit (D104): picks the AI that writes
+ * Rare UI: Model picker (https://rareui.com), adapted for Craeftware (D104): picks the AI that writes
  * (Claude Code or the Codex CLI) on the Write with AI page. Changes: Phosphor icons instead of Lucide,
  * our tokens instead of fixed colours, labels from the app's catalogue, logical classes (the panel's
  * measured position stays physical, in inline styles, since it is computed from screen rectangles).
@@ -9,7 +9,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -25,7 +25,7 @@ import {
 } from 'motion/react';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type PickerModel = {
   id: string;

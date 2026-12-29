@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { brandFont, mergeBrand, type Brand } from '@frescokit/schema';
+import { brandFont, mergeBrand, type Brand } from '@craeftware/schema';
 import { identityOf, readAsset } from './identity.js';
 import { kindOf } from './office/index.js';
 import { POLICY, print } from './office/page.js';

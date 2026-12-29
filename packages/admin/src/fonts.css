@@ -1,5 +1,5 @@
 /*
- * The fonts a client's brand may choose (BRAND_FONTS in @frescokit/schema), each covering Latin and
+ * The fonts a client's brand may choose (BRAND_FONTS in @craeftware/schema), each covering Latin and
  * Arabic, all under the SIL Open Font License 1.1 (copied to the built files, licences/). They are built
  * into the back office and served from its own address, never from a third party; a browser downloads
  * only the ones the page uses. `font-display: block`: no moment in another font.

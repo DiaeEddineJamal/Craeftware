@@ -2,11 +2,11 @@
  * A project's modules for the module builder (BRIEF §2.4, DECISIONS.md D51–D56): specs in
  * custom/modules/<name>.module.json, optional code slots in custom/modules/<name>/slot.ts, and
  * custom/modules/index.ts listing both for the core server (regenerated on every change). Shared
- * modules live in FrescoKit's modules/ folder: promoted from a project, added to another.
+ * modules live in Craeftware's modules/ folder: promoted from a project, added to another.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkModuleSpec, type ModuleSpec } from '@frescokit/schema';
+import { checkModuleSpec, type ModuleSpec } from '@craeftware/schema';
 
 export class ModuleProblem extends Error {
   constructor(
@@ -47,8 +47,8 @@ export function writeIndex(root: string) {
     " * Written by the platform's module builder: a change made here by hand is replaced the next",
     ' * time a module is saved there.',
     ' */',
-    "import type { ModuleSlot } from '@frescokit/api';",
-    "import type { ModuleSpec } from '@frescokit/schema';",
+    "import type { ModuleSlot } from '@craeftware/api';",
+    "import type { ModuleSpec } from '@craeftware/schema';",
     ...mods.flatMap((m) => [
       `import ${ident(m.spec.name)}Spec from './${m.spec.name}.module.json' with { type: 'json' };`,
       ...(m.slot ? [`import ${ident(m.spec.name)}Slot from './${m.spec.name}/slot.js';`] : []),
@@ -69,7 +69,7 @@ const SLOT = (spec: ModuleSpec) => `/*
  * The ${spec.name} module's code slot (DECISIONS.md D54): logic no form can capture. Its routes
  * answer under /api/custom/${spec.name}/, its hooks run after custom/hooks.ts's. See core/HOOKS.md.
  */
-import { defineSlot } from '@frescokit/api';
+import { defineSlot } from '@craeftware/api';
 
 export default defineSlot({
   hooks: {
@@ -144,7 +144,7 @@ export function removeModule(root: string, name: string) {
   return { slotKept: slot };
 }
 
-/* ---------- shared modules: FrescoKit's modules/ folder (D55) */
+/* ---------- shared modules: Craeftware's modules/ folder (D55) */
 
 export type SharedModule = { spec: ModuleSpec; slot: boolean };
 
@@ -159,7 +159,7 @@ export function listShared(library: string): SharedModule[] {
     }));
 }
 
-/** Copy a project's module into FrescoKit's modules/ (the working tree; nothing committed). */
+/** Copy a project's module into Craeftware's modules/ (the working tree; nothing committed). */
 export function promote(root: string, name: string, library: string) {
   const mod = listModules(root).find((m) => m.spec.name === name);
   if (!mod) throw new ModuleProblem(404, 'module_unknown');
@@ -172,7 +172,7 @@ export function promote(root: string, name: string, library: string) {
   return { path: to };
 }
 
-/** Copy a shared module into a project, marked as coming from FrescoKit. */
+/** Copy a shared module into a project, marked as coming from Craeftware. */
 export function addShared(root: string, name: string, library: string, siteCollections?: string[]) {
   const shared = listShared(library).find((m) => m.spec.name === name);
   if (!shared) throw new ModuleProblem(404, 'module_unknown');

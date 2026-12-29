@@ -1,6 +1,6 @@
 /* A multi-line text field (beUI has none): our tokens, the same focus ring as beUI's inputs. */
 import { forwardRef, type TextareaHTMLAttributes } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(
   { className, ...rest },

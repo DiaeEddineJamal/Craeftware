@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef } from 'react';
-import { isHoveringPointer } from '@frescokit/ui/lib/touch';
+import { isHoveringPointer } from '@craeftware/ui/lib/touch';
 
 interface BoundaryEvent {
   pointerId: number;

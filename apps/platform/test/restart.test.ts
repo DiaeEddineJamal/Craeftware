@@ -8,13 +8,13 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeFolder, startPlatform, until } from './crash/start.js';
 // @ts-expect-error: a plain .mjs helper, shared with the e2e platform
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-restart-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-restart-'));
 type Platform = Awaited<ReturnType<typeof startPlatform>>;
 const up = new Set<Platform>();
 let aiPath: string;

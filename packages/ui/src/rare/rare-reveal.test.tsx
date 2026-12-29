@@ -1,4 +1,4 @@
-/* Rare UI's Scratch Card and Grid Reveal, as copied (D123, D125): the props FrescoKit relies on. */
+/* Rare UI's Scratch Card and Grid Reveal, as copied (D123, D125): the props Craeftware relies on. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MotionGlobalConfig } from 'motion/react';

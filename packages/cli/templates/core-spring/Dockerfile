@@ -1,4 +1,4 @@
-# FrescoKit core. Do not edit (CLAUDE.md).
+# Craeftware core. Do not edit (CLAUDE.md).
 # Build from the project folder:  docker build -f core/Dockerfile -t my-client .
 # Run:  docker run --env-file .env -p 4100:4100 -v my-client-uploads:/app/uploads my-client
 # The modules run on Spring Boot (dist/spring/app.jar), started by the Node server.

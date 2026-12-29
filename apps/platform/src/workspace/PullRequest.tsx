@@ -6,8 +6,8 @@
 import { ArrowSquareOut, GitPullRequest, WarningCircle } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, buttonClass, type ButtonProps } from '@frescokit/ui/button';
-import { Checkbox } from '@frescokit/ui/checkbox';
+import { Button, buttonClass, type ButtonProps } from '@craeftware/ui/button';
+import { Checkbox } from '@craeftware/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -15,13 +15,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Loader, Spinner } from '@frescokit/ui/loader';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { Textarea } from '@frescokit/ui/textarea';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Loader, Spinner } from '@craeftware/ui/loader';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { Textarea } from '@craeftware/ui/textarea';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';

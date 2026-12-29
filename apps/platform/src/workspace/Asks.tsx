@@ -6,12 +6,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ApprovalCard, type ApprovalCardAnswers } from '@frescokit/ui/agents/approval-card';
-import { ToolApproval, type ToolApprovalStatus } from '@frescokit/ui/agents/tool-approval';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { toast } from '@frescokit/ui/toast';
+import { ApprovalCard, type ApprovalCardAnswers } from '@craeftware/ui/agents/approval-card';
+import { ToolApproval, type ToolApprovalStatus } from '@craeftware/ui/agents/tool-approval';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { toast } from '@craeftware/ui/toast';
 import { LockKey } from '@phosphor-icons/react';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';

@@ -2,7 +2,7 @@
  * Core / custom proven on two generated clients (DECISIONS.md D41): the starter and a site made
  * from the wizard's choices are generated into temporary folders outside this repository, installed from their
  * vendored engine packages, built, and started on a database. Each proves:
- * - it runs without FrescoKit's monorepo (nothing resolves outside the project);
+ * - it runs without Craeftware's monorepo (nothing resolves outside the project);
  * - the client's code in custom/ runs (a route of its own, a hook);
  * - a change to a core file fails the check and the pre-commit hook.
  *
@@ -16,16 +16,16 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { builderSuite, everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
+import { builderSuite, everyField, forEditors, specSuite, type SpecTarget } from '@craeftware/spec-tests';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../api/test/helpers.js';
-import { frescokitVersion, REPO } from '../src/core.js';
+import { craeftwareVersion, REPO } from '../src/core.js';
 import { readBrand, saveBrandAsset, writeBrand } from '../src/brand.js';
 import { create } from '../src/create.js';
 import type { SiteOptions } from '../src/site-template.js';
 import { generate } from '../src/generate.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-projects-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-projects-'));
 const cleanup: (() => unknown)[] = [];
 afterAll(async () => {
   for (const f of cleanup.reverse()) await f();
@@ -62,13 +62,13 @@ const hasJava = (() => {
 })();
 
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z"/></svg>';
-const CUSTOM_ROUTES = `import { defineRoutes } from '@frescokit/api';
+const CUSTOM_ROUTES = `import { defineRoutes } from '@craeftware/api';
 
 export default defineRoutes((r, { site }) => {
   r.get('/hello', (_req, res) => void res.json({ hello: site.name }));
 });
 `;
-const CUSTOM_HOOKS = `import { defineHooks, HookError } from '@frescokit/api';
+const CUSTOM_HOOKS = `import { defineHooks, HookError } from '@craeftware/api';
 
 export default defineHooks({
   'submission.beforeSave': ({ data }) => {
@@ -80,14 +80,14 @@ export default defineHooks({
 // modules made for the starter (D51–D54, D61): every field type, referring to the starter's news,
 // with a slot; and one editors see
 const TEST_DRIVES = everyField('news');
-const SLOT = `import { defineSlot } from '@frescokit/api';
+const SLOT = `import { defineSlot } from '@craeftware/api';
 
 export default defineSlot({
   routes: (r) => r.get('/ping', (_req, res) => void res.json({ pong: 'test-drives' })),
 });
 `;
-const MODULES_INDEX = `import type { ModuleSlot } from '@frescokit/api';
-import type { ModuleSpec } from '@frescokit/schema';
+const MODULES_INDEX = `import type { ModuleSlot } from '@craeftware/api';
+import type { ModuleSpec } from '@craeftware/schema';
 import testDrives from './test-drives.module.json' with { type: 'json' };
 import dealers from './dealers.module.json' with { type: 'json' };
 import testDrivesSlot from './test-drives/slot.js';
@@ -212,11 +212,11 @@ export class DealersService extends DealersServiceBase {
 `;
 
 // the dealers module's service on Spring Boot, overridden in custom/: the code slot works
-const SPRING_SERVICE = `package frescokit.custom.dealers;
+const SPRING_SERVICE = `package craeftware.custom.dealers;
 
-import frescokit.core.ModuleKit;
-import frescokit.core.Refusal;
-import frescokit.modules.dealers.DealersBase;
+import craeftware.core.ModuleKit;
+import craeftware.core.Refusal;
+import craeftware.modules.dealers.DealersBase;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
@@ -240,7 +240,7 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
   let target: SpecTarget | undefined;
   let stopServer = async () => {};
 
-  it('is generated outside FrescoKit, installs from its vendored engine and builds', async () => {
+  it('is generated outside Craeftware, installs from its vendored engine and builds', async () => {
     root = (
       await create(path.join(dir, crypto.randomBytes(4).toString('hex')), {
         from,
@@ -283,13 +283,13 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
     }
     // the engine comes from core/vendor, and only once
     const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
-    const engine = Object.entries<any>(lock.packages).filter(([k]) => k.includes('node_modules/@frescokit/'));
+    const engine = Object.entries<any>(lock.packages).filter(([k]) => k.includes('node_modules/@craeftware/'));
     expect(engine.map(([k]) => k).sort()).toEqual([
-      'node_modules/@frescokit/admin',
-      'node_modules/@frescokit/api',
-      'node_modules/@frescokit/schema',
+      'node_modules/@craeftware/admin',
+      'node_modules/@craeftware/api',
+      'node_modules/@craeftware/schema',
     ]);
-    for (const [, p] of engine) expect(p.resolved).toMatch(/^file:core\/vendor\/frescokit-.*\.tgz$/);
+    for (const [, p] of engine) expect(p.resolved).toMatch(/^file:core\/vendor\/craeftware-.*\.tgz$/);
     sh('npm run build', root);
     expect(fs.existsSync(path.join(root, 'dist', 'core', 'server.js'))).toBe(true);
     if (backend === 'spring') expect(fs.existsSync(path.join(root, 'dist', 'spring', 'app.jar'))).toBe(true);
@@ -304,7 +304,7 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
       ok: true,
       db: true,
       ...(backend === 'spring' ? { modules: true } : {}),
-      version: { app: '0.1.0', frescokit: frescokitVersion() },
+      version: { app: '0.1.0', craeftware: craeftwareVersion() },
     });
     const login = await (
       await fetch(`${base}/api/auth/login`, {
@@ -369,7 +369,7 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
       expect(refused.status).toBe(400);
       expect((await refused.json()).error).toBe('Refused by the client.');
     }
-    // the back office is there when FrescoKit's was built before generating
+    // the back office is there when Craeftware's was built before generating
     if (fs.existsSync(path.join(REPO, 'packages', 'admin', 'dist', 'index.html'))) {
       const page = await fetch(`${base}/admin/`);
       expect(page.status).toBe(200);
@@ -417,7 +417,7 @@ describe.each(CLIENTS)('$label, generated as a client project', ({ from, site, n
       failure = String(e.stderr);
     }
     expect(failure).toContain('core/server.ts: changed');
-    expect(failure).toContain('This file belongs to FrescoKit core.');
+    expect(failure).toContain('This file belongs to Craeftware core.');
     sh('git add -A', root);
     expect(() => sh('git -c user.email=t@example.test -c user.name=Test commit -qm "patch core"', root)).toThrow();
     expect(sh('git rev-list --all --count', root).trim()).toBe('0');

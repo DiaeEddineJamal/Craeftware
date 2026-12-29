@@ -20,7 +20,7 @@ let dir: string;
 let root: string;
 const at = (...p: string[]) => path.join(root, ...p);
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-cli-brand-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-cli-brand-'));
   root = path.join(dir, 'client');
   fs.mkdirSync(at('custom', 'site'), { recursive: true });
   fs.writeFileSync(at('custom', 'site', 'index.ts'), '// the client’s own');

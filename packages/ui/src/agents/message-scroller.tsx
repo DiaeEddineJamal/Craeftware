@@ -2,7 +2,7 @@
 // beui.dev/components/agents/message-scroller (MIT, © 2026 Saurabh Chauhan; registry
 // https://beui.dev/r/message-scroller.json): Phosphor icons, logical positions (the rail sits on the
 // inline end and its cards open towards the start, so it mirrors in Arabic), our tokens, texts from
-// the app's catalogue. FrescoKit (D122): what the keyboard starts (a rail tick, the jump button)
+// the app's catalogue. Craeftware (D122): what the keyboard starts (a rail tick, the jump button)
 // scrolls at once (BRIEF §4.3), and the rail's ticks shrink to fit its height so none is clipped in a
 // long thread. Everything else, the navigation rail included, is beUI's.
 
@@ -18,17 +18,17 @@ import {
   useRef,
   useState,
 } from 'react';
-import { PreviewRail, type PreviewRailItem } from '@frescokit/ui/motion/preview-rail';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { PreviewRail, type PreviewRailItem } from '@craeftware/ui/motion/preview-rail';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 // The jump button rises in from the bottom edge and drops back out, faster.
 const JUMP_IN = { duration: 0.2, ease: EASE_OUT } as const;
 const JUMP_OUT = { duration: 0.14, ease: EASE_OUT } as const;
 
-// FrescoKit: the rail's tick slots, beUI's 14px at most and 4px at least (a tick must stay clickable).
+// Craeftware: the rail's tick slots, beUI's 14px at most and 4px at least (a tick must stay clickable).
 const RAIL_ITEM_MAX = 14;
 const RAIL_ITEM_MIN = 4;
 // the rail sits 12px in from the top and bottom (inset-y-3) and pads 4px more (py-1)
@@ -169,7 +169,7 @@ export function MessageScroller({
   const [railItems, setRailItems] = useState<PreviewRailItem[]>([]);
   const [activeRailId, setActiveRailId] = useState('');
   const [railOverflowing, setRailOverflowing] = useState(false);
-  // FrescoKit: each tick's slot, shrunk so every tick fits the rail's height (beUI's is a fixed 14px)
+  // Craeftware: each tick's slot, shrunk so every tick fits the rail's height (beUI's is a fixed 14px)
   const [railItemSize, setRailItemSize] = useState(RAIL_ITEM_MAX);
   // Mirrors followingRef for rendering: the jump button shows while false.
   const [atLiveEdge, setAtLiveEdge] = useState(true);
@@ -331,7 +331,7 @@ export function MessageScroller({
 
       programmaticScrollRef.current = true;
       if (typeof viewport.scrollTo === 'function') {
-        // FrescoKit: some environments return a Promise here; a rejected one must not surface
+        // Craeftware: some environments return a Promise here; a rejected one must not surface
         const result = viewport.scrollTo({ top: viewport.scrollHeight, behavior }) as unknown;
         if (result instanceof Promise) result.catch(() => {});
       } else {
@@ -420,7 +420,7 @@ export function MessageScroller({
 
   const scrollToRailItem = useCallback(
     (item: PreviewRailItem, via?: { pointer: boolean }) => {
-      // FrescoKit: a tick chosen from the keyboard scrolls at once (BRIEF §4.3)
+      // Craeftware: a tick chosen from the keyboard scrolls at once (BRIEF §4.3)
       const behavior = reduce || !smooth || via?.pointer === false ? 'auto' : 'smooth';
       const viewport = viewportRef.current;
       const target = railTargetsRef.current.get(item.id);
@@ -442,7 +442,7 @@ export function MessageScroller({
         viewport.scrollTop + targetRect.top - viewportRect.top - (viewport.clientHeight - targetRect.height) / 2;
 
       if (typeof viewport.scrollTo === 'function') {
-        // FrescoKit: as above, a returned Promise must not surface
+        // Craeftware: as above, a returned Promise must not surface
         const result = viewport.scrollTo({ top, behavior }) as unknown;
         if (result instanceof Promise) result.catch(() => {});
       } else {
@@ -481,7 +481,7 @@ export function MessageScroller({
         navigation === 'rail'
           ? '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
           : '[scrollbar-gutter:stable]',
-        // FrescoKit: no room taken on one side for the rail (beUI's pe-10): it moved the messages off the axis of
+        // Craeftware: no room taken on one side for the rail (beUI's pe-10): it moved the messages off the axis of
         // what is under them, once there were enough of them. The content keeps that room on both sides
         viewportClassName,
       )}
@@ -502,7 +502,7 @@ export function MessageScroller({
 
   const jumpToLatest = (event: MouseEvent<HTMLButtonElement>) => {
     setFollowing(true);
-    // FrescoKit: Enter or Space (a click with no pointer, detail 0) scrolls at once (BRIEF §4.3)
+    // Craeftware: Enter or Space (a click with no pointer, detail 0) scrolls at once (BRIEF §4.3)
     scrollToEnd(reduce || !smooth || event.detail === 0 ? 'auto' : 'smooth');
   };
   const showJump = jumpButton && followOutput && !atLiveEdge;

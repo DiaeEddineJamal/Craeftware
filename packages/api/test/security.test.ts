@@ -3,8 +3,8 @@
  * security"), each as a test: the attack must fail, and the normal use next to it must work.
  */
 import http from 'node:http';
-import { defineSite, f, withModules } from '@frescokit/schema';
-import { forEditors } from '@frescokit/spec-tests';
+import { defineSite, f, withModules } from '@craeftware/schema';
+import { forEditors } from '@craeftware/spec-tests';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';

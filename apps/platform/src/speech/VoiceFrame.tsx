@@ -3,7 +3,7 @@
  * its pixels in our embers: terracotta, amber, gold. The hues stand still, so it never becomes a rainbow.
  */
 import { VoiceBeam } from 'voice-glow';
-import { useTheme } from '@frescokit/ui/theme/theme';
+import { useTheme } from '@craeftware/ui/theme/theme';
 
 /** The middle first, then pairs outwards. */
 const EMBER = {

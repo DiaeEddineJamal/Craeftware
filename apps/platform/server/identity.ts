@@ -1,6 +1,6 @@
 /*
  * The client's identity as the Brand tab edits it (DECISIONS.md D159, D167): `custom/brand.json` and
- * `custom/assets`, read and written by @frescokit/cli's brand functions, with what the project's own site
+ * `custom/assets`, read and written by @craeftware/cli's brand functions, with what the project's own site
  * definition says beside it. Nothing here checks a value or builds a path: those functions do.
  */
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ import {
   saveBrandAsset,
   writeBrand,
   type BrandState,
-} from '@frescokit/cli';
+} from '@craeftware/cli';
 import {
   BRAND_ASSETS,
   brandFont,
@@ -25,7 +25,7 @@ import {
   type BrandProblem,
   type Label,
   type MenuItem,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import { brandSite, type Reading, type SiteSummary } from './describe.js';
 
 export type Identity = {

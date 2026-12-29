@@ -1,4 +1,4 @@
-// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (Craeftware D116)
 import type { FlatResource, SidebarResource, SidebarResourceDropPosition, SidebarResourceMove } from './types';
 
 export function canContain(item: SidebarResource) {
@@ -26,7 +26,7 @@ export function findResource(items: SidebarResource[], id: string): SidebarResou
   }
 }
 
-/** FrescoKit (D132): the ids of the folders and projects a row sits in, outermost first, or null if absent. */
+/** Craeftware (D132): the ids of the folders and projects a row sits in, outermost first, or null if absent. */
 export function ancestorIds(items: SidebarResource[], id: string, trail: string[] = []): string[] | null {
   for (const item of items) {
     if (item.id === id) return trail;

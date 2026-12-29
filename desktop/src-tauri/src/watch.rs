@@ -255,7 +255,7 @@ fn key(line: &str) -> Span {
 }
 
 /// The line the server prints when it is asked to stop (apps/platform/server/main.ts), by the app or by an update.
-pub const STOPPING: &str = "FrescoKit is stopping";
+pub const STOPPING: &str = "Craeftware is stopping";
 
 /// What the app does when its server has ended.
 #[derive(Debug, PartialEq)]
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn the_rest_is_left_as_it_is() {
         for line in [
-            "    at Object.<anonymous> (C:\\Users\\é\\FrescoKit\\runtime\\apps\\platform\\dist\\server\\main.js:12:5)",
+            "    at Object.<anonymous> (C:\\Users\\é\\Craeftware\\runtime\\apps\\platform\\dist\\server\\main.js:12:5)",
             "    at file:///C:/app/node_modules/@tauri-apps/api/window.js:1:2",
             "Error: listen EADDRINUSE: address already in use 127.0.0.1:4472",
             "re_exports npm_config_cache sk-short task-sk-not xoxb-1 eyJ",

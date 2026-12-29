@@ -13,8 +13,8 @@ import net from 'node:net';
 
 type Preview = { target: number; port: number; server: http.Server };
 
-const OVERLAY_PATH = '/__frescokit/overlay.js';
-const LOG_PATH = '/__frescokit/log.js';
+const OVERLAY_PATH = '/__craeftware/overlay.js';
+const LOG_PATH = '/__craeftware/log.js';
 /** The log's script first in the page: in its head, or, as HTML lets a page leave that out, after what opens it. */
 export function withLog(page: string) {
   const at = [/<head(\s[^>]*)?>/i, /<html(\s[^>]*)?>/i, /<!doctype[^>]*>/i].map((r) => r.exec(page)).find(Boolean);
@@ -27,8 +27,8 @@ export function withLog(page: string) {
  * in the page and go nowhere else unless the AI asks.
  */
 export const PAGE_LOG = String.raw`(() => {
-  if (window.__frescokitLog) return;
-  const log = (window.__frescokitLog = []);
+  if (window.__craeftwareLog) return;
+  const log = (window.__craeftwareLog = []);
   const add = (line) => { log.push(String(line).slice(0, 400)); if (log.length > 50) log.shift(); };
   const word = (x) => { try { return x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x); } catch { return String(x); } };
   const error = console.error;
@@ -51,15 +51,15 @@ export const PAGE_LOG = String.raw`(() => {
 
 /** The overlay, run inside the previewed page: the annotation layer (D124) and the AI's hands (D116). */
 export const OVERLAY = String.raw`(() => {
-  if (window.__frescokit) return;
-  window.__frescokit = true;
+  if (window.__craeftware) return;
+  window.__craeftware = true;
   let mode = 'off';
   // only the Atelier that frames the page is answered, once it has spoken (D124)
   let parentOrigin = '*';
   const NS = 'http://www.w3.org/2000/svg';
   const ACCENT = '#b4532a';
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const ours = (n) => { n.setAttribute('data-frescokit', ''); return n; };
+  const ours = (n) => { n.setAttribute('data-craeftware', ''); return n; };
   const box = ours(document.createElement('div'));
   box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #b4532a;background:rgba(180,83,42,.08);border-radius:3px;display:none' + (still ? '' : ';transition:all 60ms ease-out');
   // the annotation layer (D124): over the whole page while annotating, drawn in an SVG
@@ -69,9 +69,9 @@ export const OVERLAY = String.raw`(() => {
   svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;overflow:visible';
   layer.append(svg);
   const sheet = ours(document.createElement('style'));
-  sheet.textContent = '[data-frescokit-text]:empty::before{content:attr(data-placeholder);opacity:.55}';
+  sheet.textContent = '[data-craeftware-text]:empty::before{content:attr(data-placeholder);opacity:.55}';
   document.documentElement.append(box, layer, sheet);
-  const post = (m, origin) => parent.postMessage({ source: 'frescokit-overlay', ...m }, origin || parentOrigin);
+  const post = (m, origin) => parent.postMessage({ source: 'craeftware-overlay', ...m }, origin || parentOrigin);
   const selector = (el) => {
     if (el.id) return '#' + CSS.escape(el.id);
     const parts = [];
@@ -186,7 +186,7 @@ export const OVERLAY = String.raw`(() => {
   /** The page's own element under a point, past the layer. */
   const under = (x, y) => {
     for (const n of document.elementsFromPoint ? document.elementsFromPoint(x, y) : []) {
-      if (n.closest('[data-frescokit]') || n === document.documentElement || n === document.body) continue;
+      if (n.closest('[data-craeftware]') || n === document.documentElement || n === document.body) continue;
       return n;
     }
     return null;
@@ -195,7 +195,7 @@ export const OVERLAY = String.raw`(() => {
     const input = ours(document.createElement('div'));
     const size = 12 + width * 2, c = color;
     input.contentEditable = 'true';
-    input.setAttribute('data-frescokit-text', '');
+    input.setAttribute('data-craeftware-text', '');
     input.setAttribute('role', 'textbox');
     input.setAttribute('aria-label', labels.text || '');
     input.setAttribute('data-placeholder', labels.text || '');
@@ -317,7 +317,7 @@ export const OVERLAY = String.raw`(() => {
     for (const sh of [...document.styleSheets]) {
       let rules;
       try { rules = sh.cssRules; } catch (err) { continue; }
-      if (sh === sheet.sheet || (sh.ownerNode && sh.ownerNode.closest && sh.ownerNode.closest('[data-frescokit]'))) continue;
+      if (sh === sheet.sheet || (sh.ownerNode && sh.ownerNode.closest && sh.ownerNode.closest('[data-craeftware]'))) continue;
       let text = [...rules].map((r) => r.cssText).join('\n');
       const base = sh.href || location.href;
       const urls = [...new Set([...text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((x) => x[1]).filter((u) => !/^(data|blob):/.test(u)))].slice(0, 40);
@@ -330,7 +330,7 @@ export const OVERLAY = String.raw`(() => {
   const drawPage = async (ctx, w, h) => {
     const css = await cssText();
     const clone = document.documentElement.cloneNode(true);
-    const pairs = (sel) => { const a = [...document.querySelectorAll(sel)].filter((n) => !n.closest('[data-frescokit]')); const b = [...clone.querySelectorAll(sel)].filter((n) => !n.closest('[data-frescokit]')); return a.map((n, i) => [n, b[i]]).filter((p) => p[1]); };
+    const pairs = (sel) => { const a = [...document.querySelectorAll(sel)].filter((n) => !n.closest('[data-craeftware]')); const b = [...clone.querySelectorAll(sel)].filter((n) => !n.closest('[data-craeftware]')); return a.map((n, i) => [n, b[i]]).filter((p) => p[1]); };
     for (const [img, copy] of pairs('img')) {
       const src = img.currentSrc || img.src;
       const d = src ? (src.startsWith('data:') ? src : await fetched(src)) : null;
@@ -361,7 +361,7 @@ export const OVERLAY = String.raw`(() => {
       copy.setAttribute('style', (copy.getAttribute('style') || '') + ';position:relative;inset:auto');
       if (now.left !== unstuck.left || now.top !== unstuck.top) shiftBy(copy, now.left - unstuck.left, now.top - unstuck.top);
     }
-    for (const n of clone.querySelectorAll('script,noscript,link[rel~="stylesheet"],style,[data-frescokit]')) n.remove();
+    for (const n of clone.querySelectorAll('script,noscript,link[rel~="stylesheet"],style,[data-craeftware]')) n.remove();
     for (const n of clone.querySelectorAll('iframe')) n.removeAttribute('src');
     const head = clone.querySelector('head') || clone.insertBefore(document.createElement('head'), clone.firstChild);
     const style = document.createElement('style');
@@ -417,7 +417,7 @@ export const OVERLAY = String.raw`(() => {
   };
   addEventListener('message', (e) => {
     const m = e.data || {};
-    if (m.source !== 'frescokit-atelier' || e.source !== parent) return;
+    if (m.source !== 'craeftware-atelier' || e.source !== parent) return;
     parentOrigin = e.origin;
     if (m.type === 'mode') {
       mode = m.mode === 'select' || m.mode === 'annotate' ? m.mode : 'off';
@@ -454,7 +454,7 @@ export const OVERLAY = String.raw`(() => {
   const cursor = document.createElement('div');
   cursor.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;left:50%;top:40%;transition:left 380ms cubic-bezier(.2,.8,.2,1),top 380ms cubic-bezier(.2,.8,.2,1),opacity 200ms;opacity:0;display:flex;align-items:flex-start;gap:2px';
   cursor.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#b4532a" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg><span style="margin-top:12px;font:500 11px/1 system-ui,sans-serif;color:white;background:#b4532a;border-radius:999px;padding:3px 7px;box-shadow:0 1px 3px rgba(0,0,0,.3)"></span>';
-  cursor.setAttribute('data-frescokit', '');
+  cursor.setAttribute('data-craeftware', '');
   document.documentElement.append(cursor);
   let hide = 0;
   const point = (el, agent) => new Promise((resolve) => {
@@ -506,10 +506,10 @@ export const OVERLAY = String.raw`(() => {
     if (m.action === 'press') { const el = document.activeElement || document.body; await point(el, m.agent); keyEvent(el, String(a.key)); return 'Pressed ' + a.key + '.'; }
     if (m.action === 'scroll') { await point(null, m.agent); scrollBy({ top: (a.direction === 'up' ? -1 : 1) * innerHeight * 0.8, behavior: 'smooth' }); return 'Scrolled ' + a.direction + '.'; }
     if (m.action === 'navigate') { await point(null, m.agent); location.href = String(a.path); return 'Going to ' + a.path + '.'; }
-    if (m.action === 'logs') return (window.__frescokitLog || []).join('\n') || 'No errors.';
+    if (m.action === 'logs') return (window.__craeftwareLog || []).join('\n') || 'No errors.';
     if (m.action === 'wait') {
       if (!a.text && !a.selector) throw new Error('Give a text or a selector.');
-      const there = () => a.selector ? [...document.querySelectorAll(String(a.selector))].some((el) => !el.closest('[data-frescokit]') && visible(el) && (!a.text || el.innerText.includes(a.text))) : (document.body.innerText || '').includes(String(a.text));
+      const there = () => a.selector ? [...document.querySelectorAll(String(a.selector))].some((el) => !el.closest('[data-craeftware]') && visible(el) && (!a.text || el.innerText.includes(a.text))) : (document.body.innerText || '').includes(String(a.text));
       const what = (a.text ? '"' + a.text + '"' : a.selector) + (a.gone ? ' to go' : '');
       for (const end = Date.now() + 20000; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) if (there() !== !!a.gone) return a.gone ? 'Gone.' : 'There.';
       throw new Error('Waited 20 s for ' + what + '.');

@@ -28,10 +28,10 @@ import { useEffect, useState } from 'react';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { Button } from '@frescokit/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@craeftware/ui/tooltip';
+import { cn } from '@craeftware/ui/lib/utils';
 import { LinkPicker, type Picked } from './LinkPicker';
 
 /** Browsers write colours as rgb(); the stored HTML uses hex. */

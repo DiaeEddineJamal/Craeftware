@@ -34,7 +34,7 @@ function mount(at: string, routes: Record<string, (body: any) => [number, unknow
 
 const session = (): [number, unknown] => [
   200,
-  { frescokit: '0.9.0', projectsDir: '/home/me/FrescoKit/clients', platform: 'linux' },
+  { craeftware: '0.9.0', projectsDir: '/home/me/Craeftware/clients', platform: 'linux' },
 ];
 
 afterEach(() => {
@@ -57,10 +57,10 @@ describe('a new project (D126)', () => {
     });
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Side app' } });
     // without a folder, the new one it would make
-    expect(await screen.findByText('/home/me/FrescoKit/clients/side-app')).toBeTruthy();
+    expect(await screen.findByText('/home/me/Craeftware/clients/side-app')).toBeTruthy();
     // a slash in the name is part of the folder's name, as the server makes it
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Q3 / Q4 report' } });
-    expect(await screen.findByText('/home/me/FrescoKit/clients/q3-q4-report')).toBeTruthy();
+    expect(await screen.findByText('/home/me/Craeftware/clients/q3-q4-report')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Side app' } });
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/side' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create and open in Sinopis' }));

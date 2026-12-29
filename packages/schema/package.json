@@ -1,7 +1,7 @@
 {
-  "name": "@frescokit/schema",
-  "version": "0.3.0",
-  "description": "FrescoKit content model: fields, site definition, languages and the page-builder core.",
+  "name": "@craeftware/schema",
+  "version": "0.4.0",
+  "description": "Craeftware content model: fields, site definition, languages and the page-builder core.",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",

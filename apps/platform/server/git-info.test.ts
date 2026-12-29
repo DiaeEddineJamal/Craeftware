@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createGitInfo, readGit, type GitInfo } from './git-info.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-git-info-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-git-info-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 const repo = (name: string) => {
   const root = path.join(dir, name);

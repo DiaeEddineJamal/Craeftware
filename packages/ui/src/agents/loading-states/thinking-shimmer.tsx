@@ -4,9 +4,9 @@
 // alias; its texts come from the app's catalogue through `labels` or `children` (D131).
 
 import type { ReactNode } from 'react';
-import { TextShimmer } from '@frescokit/ui/motion/text-shimmer';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { TextShimmer } from '@craeftware/ui/motion/text-shimmer';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type LoadingStatesMessages, loadingStatesMessages } from './messages';
 
 export interface ThinkingShimmerProps {

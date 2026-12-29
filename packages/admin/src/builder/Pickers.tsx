@@ -6,9 +6,9 @@ import { MagnifyingGlass } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { Input } from '@frescokit/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { Input } from '@craeftware/ui/input';
 import { BlockPreview } from './BlockPreview';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

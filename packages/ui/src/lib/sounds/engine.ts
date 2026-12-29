@@ -1,4 +1,4 @@
-import { audioOutput, getAudioContext } from '@frescokit/ui/lib/audio-context';
+import { audioOutput, getAudioContext } from '@craeftware/ui/lib/audio-context';
 
 // Every beUI sound is a short recipe played with Web Audio the moment it is
 // asked for. Nothing is downloaded. Recipes are built the way a real tap

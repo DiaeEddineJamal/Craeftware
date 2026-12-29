@@ -6,17 +6,17 @@
 import { FloppyDisk, Lock } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { FileTree, FileTreeFile, FileTreeFolder } from '@frescokit/ui/motion/file-tree';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { FileTree, FileTreeFile, FileTreeFolder } from '@craeftware/ui/motion/file-tree';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton, TabSkeleton } from '@/Skeletons';
 import FileEditor from './FileEditor';
 import { languageOf } from './monaco';
-import { CodeBlock } from '@frescokit/ui/rare/code-block';
-import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
+import { CodeBlock } from '@craeftware/ui/rare/code-block';
+import { CRAEFTWARE_ACCENT } from '@craeftware/ui/theme/brand';
 
 /** Prism's name for a file's language (the code block), from Monaco's. */
 const prismLanguage = (file: string) =>
@@ -135,7 +135,7 @@ export default function CodeTab({ projectId }: { projectId: string }) {
               code={file.data.content}
               language={prismLanguage(selected!)}
               filename={selected!}
-              accent={FRESCOKIT_ACCENT}
+              accent={CRAEFTWARE_ACCENT}
               showHeader={false}
               labels={{ copy: t('copy_code'), copied: t('copied'), code: t('code_word') }}
             />

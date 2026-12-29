@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startApi } from './helpers.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-assets-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-assets-'));
 fs.writeFileSync(path.join(dir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 fs.writeFileSync(path.join(dir, '.gitkeep'), '');
 

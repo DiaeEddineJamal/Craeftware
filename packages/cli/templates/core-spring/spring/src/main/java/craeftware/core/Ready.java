@@ -1,7 +1,7 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  */
-package frescokit.core;
+package craeftware.core;
 
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;

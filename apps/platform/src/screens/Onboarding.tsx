@@ -21,16 +21,16 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Spinner } from '@frescokit/ui/loader';
-import { cn } from '@frescokit/ui/lib/utils';
-import { RailToc } from '@frescokit/ui/rare/rail-toc';
-import { DARK, LIGHT, ThemeSelector } from '@frescokit/ui/rare/theme-selector';
-import { Segmented } from '@frescokit/ui/segmented';
-import { useTheme } from '@frescokit/ui/theme/theme';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Spinner } from '@craeftware/ui/loader';
+import { cn } from '@craeftware/ui/lib/utils';
+import { RailToc } from '@craeftware/ui/rare/rail-toc';
+import { DARK, LIGHT, ThemeSelector } from '@craeftware/ui/rare/theme-selector';
+import { Segmented } from '@craeftware/ui/segmented';
+import { useTheme } from '@craeftware/ui/theme/theme';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError, useSession } from '@/api';
 import { browseFolder } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
@@ -276,7 +276,7 @@ export function Onboarding() {
         />
         <div className="mt-auto hidden gap-1 text-xs text-foreground-subtle md:grid">
           <span className="font-mono">{t('step_of', { n: step, total: STEPS.length })}</span>
-          <span className="tabular-nums">{t('core_version', { version: session.data?.frescokit ?? '' })}</span>
+          <span className="tabular-nums">{t('core_version', { version: session.data?.craeftware ?? '' })}</span>
         </div>
       </aside>
 

@@ -4,13 +4,13 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { draftUploads } from './drafts';
 import { A, B, box, FakeSource, fakeServer, openSinopis, P, type Call } from '@/test/sinopis';
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span data-testid="orb" /> }));
-vi.mock('@frescokit/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
+vi.mock('@craeftware/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
 MotionGlobalConfig.skipAnimations = true;
 
 beforeEach(() => localStorage.setItem('fk-platform-locale', 'en'));

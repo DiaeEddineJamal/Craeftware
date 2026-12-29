@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MotionGlobalConfig } from 'motion/react';
 import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setSoundsMuted, SoundProvider } from '@frescokit/ui/lib/sound';
-import { pressSound } from '@frescokit/ui/lib/sounds/press';
+import { setSoundsMuted, SoundProvider } from '@craeftware/ui/lib/sound';
+import { pressSound } from '@craeftware/ui/lib/sounds/press';
 import { PromptInput } from './prompt-input';
 
 // happy-dom cancels motion's animations: skip them, as the platform's tests do

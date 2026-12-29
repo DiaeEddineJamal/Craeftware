@@ -3,14 +3,14 @@
 
 import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import { type ChangeEvent, type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT, SPRING_MOUSE, SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { useHoverCapable } from '@frescokit/ui/lib/hooks/use-hover-capable';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { revealSound } from '@frescokit/ui/lib/sounds/reveal';
-import { tapSound } from '@frescokit/ui/lib/sounds/tap';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT, SPRING_MOUSE, SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { useHoverCapable } from '@craeftware/ui/lib/hooks/use-hover-capable';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { revealSound } from '@craeftware/ui/lib/sounds/reveal';
+import { tapSound } from '@craeftware/ui/lib/sounds/tap';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export const passwordRevealMessages = {
   password: 'Password',

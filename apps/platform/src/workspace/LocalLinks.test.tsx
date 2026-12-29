@@ -109,7 +109,7 @@ it('tells the AI what it opened, or at once that nothing answers there', async (
   const say = (data: object) =>
     window.dispatchEvent(
       new MessageEvent('message', {
-        data: { source: 'frescokit-overlay', ...data },
+        data: { source: 'craeftware-overlay', ...data },
         origin: 'http://localhost:4999',
         source: page,
       } as never),

@@ -43,7 +43,7 @@ export function placeVertical(
   align: Align,
   offset: number,
 ): Placement {
-  // FrescoKit: start and end are logical, so a right-to-left page mirrors them.
+  // Craeftware: start and end are logical, so a right-to-left page mirrors them.
   if (document.documentElement.dir === 'rtl' && align !== 'center') align = align === 'start' ? 'end' : 'start';
   const viewWidth = document.documentElement.clientWidth;
   const viewHeight = window.innerHeight;

@@ -1,7 +1,7 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  */
-package frescokit.core;
+package craeftware.core;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

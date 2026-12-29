@@ -8,8 +8,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
-import { useTheme } from '@frescokit/ui/theme/theme';
-import { CommandPalette as BeCommandPalette, type CommandItem } from '@frescokit/ui/motion/command-palette';
+import { useTheme } from '@craeftware/ui/theme/theme';
+import { CommandPalette as BeCommandPalette, type CommandItem } from '@craeftware/ui/motion/command-palette';
 import { navLabel, type NavGroup } from './nav';
 import { useSignOut } from './session';
 

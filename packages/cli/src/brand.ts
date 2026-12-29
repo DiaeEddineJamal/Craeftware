@@ -26,7 +26,7 @@ import {
   type BrandProblem,
   type Label,
   type MenuItem,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import { CliError } from './core.js';
 
 /** What the project's site definition says, as `site` from custom/site (or a description of it). */
@@ -42,7 +42,7 @@ export type BrandState = {
   brand: Brand;
   /** What custom/brand.json says on its own, its wrong parts left out; null without a readable file. */
   file: BrandFile | null;
-  /** For each field (`colors.primary`, `signIn.title`…): the file, the site definition, or FrescoKit's default. */
+  /** For each field (`colors.primary`, `signIn.title`…): the file, the site definition, or Craeftware's default. */
   origins: Record<string, BrandOrigin>;
   /** What is wrong in the file as it is, pictures and fonts included. */
   problems: BrandProblem[];

@@ -21,8 +21,8 @@ import {
   type BrandFile,
   type BrandProblem,
   type UiText,
-} from '@frescokit/schema';
-import { Button } from '@frescokit/ui/button';
+} from '@craeftware/schema';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,11 +32,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Spinner } from '@frescokit/ui/loader';
-import { Segmented } from '@frescokit/ui/segmented';
-import { useTheme } from '@frescokit/ui/theme/theme';
+} from '@craeftware/ui/dialog';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Spinner } from '@craeftware/ui/loader';
+import { Segmented } from '@craeftware/ui/segmented';
+import { useTheme } from '@craeftware/ui/theme/theme';
 import { api, errorKey, PlatformError, uploadBytes } from '@/api';
 import { textIn, useI18n } from '@/i18n/i18n';
 import { TabSkeleton } from '@/Skeletons';

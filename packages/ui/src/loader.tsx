@@ -5,8 +5,8 @@
  * only after a short wait, so quick loads never flash it.
  */
 import { useEffect, useState } from 'react';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const messages = { loading: 'Loading…' };
 const BARS = 12;

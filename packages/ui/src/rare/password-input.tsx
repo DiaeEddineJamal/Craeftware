@@ -1,5 +1,5 @@
 /*
- * Rare UI: Password input (https://rareui.com), adapted for FrescoKit (D100): our tokens, labels from
+ * Rare UI: Password input (https://rareui.com), adapted for Craeftware (D100): our tokens, labels from
  * the app's catalogue (eye button, strength), always left to right like the password it holds (its
  * caret is placed in ch from the left), and the strength meter in the page's flow so it never covers
  * what follows.
@@ -9,13 +9,13 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type Transition } from 'motion/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const LEVELS = [
   { label: 'Weak', color: 'var(--destructive)' },

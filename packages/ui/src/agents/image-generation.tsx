@@ -10,4 +10,4 @@ export {
   type ImageGenerationProps,
   type ImageGenerationStatus,
   imageGenerationMessages,
-} from '@frescokit/ui/motion/image-generation';
+} from '@craeftware/ui/motion/image-generation';

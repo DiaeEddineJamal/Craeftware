@@ -1,7 +1,7 @@
 /*
  * A project's instructions for everyone (DECISIONS.md D197): AGENTS.md, a file of the project that is committed with
  * it. Codex reads it by itself; Claude Code reads CLAUDE.md, which a line sends there. In a template project CLAUDE.md
- * is FrescoKit's and fingerprinted, so it is never written: until it has that line, Sinopis tells Claude Code itself.
+ * is Craeftware's and fingerprinted, so it is never written: until it has that line, Sinopis tells Claude Code itself.
  * With it, the notes Claude Code keeps in its own folder: shown, never changed.
  */
 import fs from 'node:fs';
@@ -51,7 +51,7 @@ export function readEveryone(root: string): Everyone {
   return { text: agents.text, version: hash(agents.text), claude };
 }
 
-/** Saves them; `template`: CLAUDE.md is FrescoKit's there. Refused when the file changed since it was read. */
+/** Saves them; `template`: CLAUDE.md is Craeftware's there. Refused when the file changed since it was read. */
 export function saveEveryone(root: string, text: unknown, version: unknown, template: boolean): Everyone {
   const t = String(text ?? '');
   if (t.length > MAX) throw new MemoryError(400, 'everyone_too_long');

@@ -13,13 +13,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type DismissReason, useDismiss } from '@frescokit/ui/lib/hooks/use-dismiss';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { closeSound } from '@frescokit/ui/lib/sounds/close';
-import { openSound } from '@frescokit/ui/lib/sounds/open';
-import { selectSound } from '@frescokit/ui/lib/sounds/select';
-import { cn } from '@frescokit/ui/lib/utils';
+import { type DismissReason, useDismiss } from '@craeftware/ui/lib/hooks/use-dismiss';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { closeSound } from '@craeftware/ui/lib/sounds/close';
+import { openSound } from '@craeftware/ui/lib/sounds/open';
+import { selectSound } from '@craeftware/ui/lib/sounds/select';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type ComboboxMessages, type ComboboxTranslate, comboboxMessages } from './messages';
 import {
   defaultOptionFilter,

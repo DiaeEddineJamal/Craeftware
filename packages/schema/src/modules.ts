@@ -23,7 +23,7 @@ export type ModuleSpec = {
   route?: string;
   /** Who sees it in the back office: editors or not; admins always do (D53). */
   access: { editors: boolean };
-  /** Set when the module came from FrescoKit's shared modules (D55). */
+  /** Set when the module came from Craeftware's shared modules (D55). */
   shared?: { name: string; version: string };
 };
 

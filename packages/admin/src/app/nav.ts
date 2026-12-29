@@ -25,12 +25,12 @@ import {
   Tray,
   UsersThree,
 } from '@phosphor-icons/react';
-import type { BrandMenuEntry, Label } from '@frescokit/schema';
+import type { BrandMenuEntry, Label } from '@craeftware/schema';
 import type { AdminSchema } from '@/api/schema';
 import type { MessageKey } from '@/i18n/messages';
 import { can, SUPERADMIN, type Admin } from './session';
 
-/** `key` names it in the client's brand (`backOfficeMenu` in @frescokit/schema). */
+/** `key` names it in the client's brand (`backOfficeMenu` in @craeftware/schema). */
 export type NavItem = {
   key: string;
   /** Left out of the sidebar by the brand: still in the search, and at its address. Never a permission. */

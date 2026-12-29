@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { newQueryClient, Providers } from '@/App';
 import { Shell } from '@/Shell';
 import { CHATS } from './chats';

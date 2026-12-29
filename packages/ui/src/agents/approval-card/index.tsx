@@ -12,17 +12,17 @@ import {
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ClipResizeFrame } from '@frescokit/ui/agents/clip-resize-frame';
-import { IconSwap } from '@frescokit/ui/agents/icon-swap';
-import { ActionSwapRollText } from '@frescokit/ui/motion/action-swap-roll';
-import { Button } from '@frescokit/ui/motion/button';
-import { Checkbox } from '@frescokit/ui/motion/checkbox';
-import { Input } from '@frescokit/ui/motion/input';
-import { RadioGroup, RadioGroupItem } from '@frescokit/ui/motion/radio';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { ClipResizeFrame } from '@craeftware/ui/agents/clip-resize-frame';
+import { IconSwap } from '@craeftware/ui/agents/icon-swap';
+import { ActionSwapRollText } from '@craeftware/ui/motion/action-swap-roll';
+import { Button } from '@craeftware/ui/motion/button';
+import { Checkbox } from '@craeftware/ui/motion/checkbox';
+import { Input } from '@craeftware/ui/motion/input';
+import { RadioGroup, RadioGroupItem } from '@craeftware/ui/motion/radio';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type ApprovalCardMessages, approvalCardMessages } from './messages';
 import type {
   ApprovalCardAnswer,
@@ -366,7 +366,7 @@ export function ApprovalCard({
 
         <div className="relative min-w-0 flex-1">
           <div className="flex min-w-0 items-start gap-3">
-            {/* FrescoKit: an AI's question can be long: it wraps, where the rolling text stays on one line and
+            {/* Craeftware: an AI's question can be long: it wraps, where the rolling text stays on one line and
                 pushed the answers off the screen */}
             <h3
               key={titleKey}

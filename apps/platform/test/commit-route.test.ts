@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-commit-route-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-commit-route-'));
 const root = path.join(dir, 'app');
 const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 let p: Awaited<ReturnType<typeof serve>>;

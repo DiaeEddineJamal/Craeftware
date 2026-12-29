@@ -25,8 +25,8 @@ import { api } from '@/api/client';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
-import { useTheme } from '@frescokit/ui/theme/theme';
-import { Button, buttonClass } from '@frescokit/ui/button';
+import { useTheme } from '@craeftware/ui/theme/theme';
+import { Button, buttonClass } from '@craeftware/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,8 +35,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { Loader } from '@frescokit/ui/loader';
+} from '@craeftware/ui/dropdown-menu';
+import { Loader } from '@craeftware/ui/loader';
 import {
   AnimatedSidebar,
   AnimatedSidebarContent,
@@ -52,12 +52,12 @@ import {
   AnimatedSidebarRail,
   AnimatedSidebarTrigger,
   useAnimatedSidebar,
-} from '@frescokit/ui/motion/animated-sidebar';
-import { DARK, LIGHT, ThemeSelector } from '@frescokit/ui/rare/theme-selector';
-import { Segmented } from '@frescokit/ui/segmented';
-import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@frescokit/ui/settings-dialog';
-import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
-import { Kbd } from '@frescokit/ui/small';
+} from '@craeftware/ui/motion/animated-sidebar';
+import { DARK, LIGHT, ThemeSelector } from '@craeftware/ui/rare/theme-selector';
+import { Segmented } from '@craeftware/ui/segmented';
+import { SettingsDialog, SettingsGroup, SettingsRow, useSettingsShortcut } from '@craeftware/ui/settings-dialog';
+import { useIsMobile } from '@craeftware/ui/hooks/use-mobile';
+import { Kbd } from '@craeftware/ui/small';
 import { BrandMark, useBranding } from './branding';
 import { CommandPalette, useCommandPalette } from './CommandPalette';
 import { CrumbsProvider, useActionSlot, useCrumbList } from './crumbs';

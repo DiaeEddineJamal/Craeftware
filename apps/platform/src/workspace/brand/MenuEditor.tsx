@@ -7,10 +7,10 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { DotsSixVertical, Eye, EyeSlash, PencilSimple } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { BRAND_TEXT_MAX, labelText, type BrandMenuEntry, type MenuGroup } from '@frescokit/schema';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { cn } from '@frescokit/ui/lib/utils';
+import { BRAND_TEXT_MAX, labelText, type BrandMenuEntry, type MenuGroup } from '@craeftware/schema';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES, type MessageKey } from '@/i18n/messages';
 import { fieldId, useBrand, useField } from './context';

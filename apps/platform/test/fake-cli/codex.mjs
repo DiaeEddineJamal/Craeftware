@@ -138,7 +138,7 @@ if (args[0] === '--version') {
       say({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
       return;
     }
-    if (!history.includes('You are changing a FrescoKit client project')) process.exit(3);
+    if (!history.includes('You are changing a Craeftware client project')) process.exit(3);
     // the real one, with the person's own config, warns about approvals and fails to start their MCP servers (D114)
     if (!args.includes('--ignore-user-config') || !args.includes('approval_policy=never')) {
       process.stderr.write('WARNING: This thread is configured to ask a human for approval.\n');

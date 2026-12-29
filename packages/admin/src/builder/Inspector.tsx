@@ -2,15 +2,15 @@
  * The builder's side panel: what is selected (a block, a section, the page header, its SEO) with
  * its settings, edited with the generic field editors.
  */
-import type { CPBlock, CPSection } from '@frescokit/schema';
+import type { CPBlock, CPSection } from '@craeftware/schema';
 import { blockDef } from './defs';
 import { useSchema } from '@/api/schema';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { useI18n } from '@/i18n/i18n';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { Switch } from '@frescokit/ui/switch';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { Switch } from '@craeftware/ui/switch';
 import { BlockIcon } from './BlockIcon';
 import { withLayout } from './model';
 

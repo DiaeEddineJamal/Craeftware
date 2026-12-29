@@ -11,7 +11,7 @@ import { removeFolder, until } from './crash/start.js';
 import { serve } from './serve.js';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-helpers-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-helpers-'));
 let p: Awaited<ReturnType<typeof serve>>;
 let pid: string;
 beforeAll(async () => {

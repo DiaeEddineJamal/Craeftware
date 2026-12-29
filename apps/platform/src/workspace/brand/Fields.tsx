@@ -9,14 +9,14 @@ import {
   DEFAULT_RADIUS,
   type BrandTheme,
   type UiText,
-} from '@frescokit/schema';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { cn } from '@frescokit/ui/lib/utils';
-import { RadioGroup, RadioGroupItem } from '@frescokit/ui/motion/radio';
-import { Segmented } from '@frescokit/ui/segmented';
-import { Textarea } from '@frescokit/ui/textarea';
+} from '@craeftware/schema';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { cn } from '@craeftware/ui/lib/utils';
+import { RadioGroup, RadioGroupItem } from '@craeftware/ui/motion/radio';
+import { Segmented } from '@craeftware/ui/segmented';
+import { Textarea } from '@craeftware/ui/textarea';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { AssetField } from './AssetField';

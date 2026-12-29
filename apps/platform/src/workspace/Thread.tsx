@@ -25,10 +25,14 @@ import {
   Wrench,
 } from '@phosphor-icons/react';
 import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AgentActivity, type AgentActivityItem, type AgentActivityMessages } from '@frescokit/ui/agents/agent-activity';
-import type { CitationItem } from '@frescokit/ui/agents/citations';
-import { ThinkingShimmer } from '@frescokit/ui/agents/loading-states/thinking-shimmer';
-import { AgentProgress } from '@frescokit/ui/agents/loading-states/agent-progress';
+import {
+  AgentActivity,
+  type AgentActivityItem,
+  type AgentActivityMessages,
+} from '@craeftware/ui/agents/agent-activity';
+import type { CitationItem } from '@craeftware/ui/agents/citations';
+import { ThinkingShimmer } from '@craeftware/ui/agents/loading-states/thinking-shimmer';
+import { AgentProgress } from '@craeftware/ui/agents/loading-states/agent-progress';
 import {
   Message,
   MessageAvatar,
@@ -38,23 +42,23 @@ import {
   MessageFooter,
   MessageGroup,
   MessageHeader,
-} from '@frescokit/ui/agents/message';
-import { ReplyMarkdown, ReplySources, type ReplyMarkdownLabels } from '@frescokit/ui/agents/reply-markdown';
-import { StreamingResponse, type StreamingResponseStatus } from '@frescokit/ui/agents/streaming-response';
-import { TodoList, type TodoItemStatus } from '@frescokit/ui/agents/todo-list';
+} from '@craeftware/ui/agents/message';
+import { ReplyMarkdown, ReplySources, type ReplyMarkdownLabels } from '@craeftware/ui/agents/reply-markdown';
+import { StreamingResponse, type StreamingResponseStatus } from '@craeftware/ui/agents/streaming-response';
+import { TodoList, type TodoItemStatus } from '@craeftware/ui/agents/todo-list';
 import { bareCommand, Commands } from './Commands';
 import { FileName } from './FileName';
 import { HelperCards } from './Helpers';
 import { helpersIn, OF_HELPER, settled as allOver, useElapsed, useNow, type Helper } from './tasks';
-import { Button, buttonClass } from '@frescokit/ui/button';
-import { GridReveal } from '@frescokit/ui/rare/grid-reveal';
-import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
-import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
-import { useTheme } from '@frescokit/ui/theme/theme';
-import { toast } from '@frescokit/ui/toast';
+import { Button, buttonClass } from '@craeftware/ui/button';
+import { GridReveal } from '@craeftware/ui/rare/grid-reveal';
+import { CRAEFTWARE_ACCENT } from '@craeftware/ui/theme/brand';
+import { useCopy } from '@craeftware/ui/lib/hooks/use-copy';
+import { useTheme } from '@craeftware/ui/theme/theme';
+import { toast } from '@craeftware/ui/toast';
 import { ThinkingOrb, type OrbState } from 'thinking-orbs';
 import { api, errorKey } from '@/api';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { AgainButton, QUIET } from './Again';
 import { SentFiles, type SentFile } from './Attachments';
@@ -517,7 +521,7 @@ export function useReplyLabels(): ReplyMarkdownLabels {
 /** A thinking orb at inline size, in the terracotta accent, on this theme (D114). */
 function Orb({ state }: { state: OrbState }) {
   const { dark } = useTheme();
-  return <ThinkingOrb state={state} size={20} color={FRESCOKIT_ACCENT} theme={dark ? 'dark' : 'light'} aria-hidden />;
+  return <ThinkingOrb state={state} size={20} color={CRAEFTWARE_ACCENT} theme={dark ? 'dark' : 'light'} aria-hidden />;
 }
 
 /** Tokens (and cost when the CLI says it), short: "1.2k tokens · $0.03". */

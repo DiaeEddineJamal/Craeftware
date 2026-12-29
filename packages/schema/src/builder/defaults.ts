@@ -176,7 +176,7 @@ const FORM_BLOCK_FIELDS: Field[] = [
   ),
 ];
 
-/** The simple blocks, those every site made with FrescoKit was asked to draw from the start. */
+/** The simple blocks, those every site made with Craeftware was asked to draw from the start. */
 export const BASIC_BLOCKS: BlockDef[] = [
   {
     type: 'heading',

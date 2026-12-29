@@ -9,13 +9,13 @@
 import { ArrowSquareOut, Desktop, Globe, Key, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@frescokit/ui/dialog';
-import { Spinner } from '@frescokit/ui/loader';
-import ScratchCard, { type ScratchValue } from '@frescokit/ui/rare/scratch-card';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
-import { cn } from '@frescokit/ui/lib/utils';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@craeftware/ui/dialog';
+import { Spinner } from '@craeftware/ui/loader';
+import ScratchCard, { type ScratchValue } from '@craeftware/ui/rare/scratch-card';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
+import { cn } from '@craeftware/ui/lib/utils';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, type ProjectSummary } from '@/api';
 import { relativeTime } from '@/format';
 import { useI18n } from '@/i18n/i18n';
@@ -329,7 +329,7 @@ export function BackOfficeButton({ project }: { project: ProjectSummary }) {
 /**
  * The Back office tab (D110): the running back office shown in the project's page, for a quick look,
  * with its address, Reload and Open in a new tab for longer work. A project whose core is older
- * than @frescokit/api 0.8.0 refuses to be framed: the tab says so and points to the upgrade.
+ * than @craeftware/api 0.8.0 refuses to be framed: the tab says so and points to the upgrade.
  */
 export function BackOfficeTab({ project }: { project: ProjectSummary }) {
   const { t } = useI18n();

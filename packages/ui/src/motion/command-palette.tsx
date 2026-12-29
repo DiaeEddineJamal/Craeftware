@@ -3,19 +3,19 @@
 
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { MagnifyingGlass as Search, type Icon as LucideIcon } from '@phosphor-icons/react';
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useFocusTrap } from '@frescokit/ui/lib/hooks/use-focus-trap';
-import { useOnOpen } from '@frescokit/ui/lib/hooks/use-on-open';
-import { useRowCursor } from '@frescokit/ui/lib/hooks/use-row-cursor';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { useTouchCapable } from '@frescokit/ui/lib/hooks/use-touch-capable';
-import { PresenceGate } from '@frescokit/ui/lib/presence-gate';
-import { useScrollLock } from '@frescokit/ui/lib/scroll-lock';
-import { cn } from '@frescokit/ui/lib/utils';
-import { searchCommands } from '@frescokit/ui/lib/command-search';
+import { useFocusTrap } from '@craeftware/ui/lib/hooks/use-focus-trap';
+import { useOnOpen } from '@craeftware/ui/lib/hooks/use-on-open';
+import { useRowCursor } from '@craeftware/ui/lib/hooks/use-row-cursor';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { useTouchCapable } from '@craeftware/ui/lib/hooks/use-touch-capable';
+import { PresenceGate } from '@craeftware/ui/lib/presence-gate';
+import { useScrollLock } from '@craeftware/ui/lib/scroll-lock';
+import { cn } from '@craeftware/ui/lib/utils';
+import { searchCommands } from '@craeftware/ui/lib/command-search';
 
 export type CommandItem = {
   /** Unique key for the command, also stored in the recent list. */
@@ -105,7 +105,7 @@ function writeRecent(key: string, ids: string[]) {
 
 // Opened by a shortcut many times a day, so it must read as instant: a short
 // fade and drop, no scale, and an exit that mirrors it a little faster.
-// FrescoKit (BRIEF §4.3): nothing the keyboard opens is animated, so the palette and its
+// Craeftware (BRIEF §4.3): nothing the keyboard opens is animated, so the palette and its
 // highlight move instantly.
 const PANEL_IN = { duration: 0 } as const;
 const PANEL_OUT = { duration: 0 } as const;
@@ -379,7 +379,7 @@ export function CommandPalette({
               transition={PANEL_IN}
               {...gate}
               onClick={() => setOpen(false)}
-              // FrescoKit (D203): behind the palette, the top of the window still moves it
+              // Craeftware (D203): behind the palette, the top of the window still moves it
               data-window-drag
               // A plain dim, no full-viewport blur: it keeps the page legible
               // behind the panel and costs nothing to paint on mobile.

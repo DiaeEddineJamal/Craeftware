@@ -1,7 +1,7 @@
 'use client';
 // beui.dev/components/motion/select/default
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { Check, CaretDown as ChevronDown } from '@phosphor-icons/react';
 import {
   AnimatePresence,
@@ -26,16 +26,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import { MENU_ITEM_CLASS, MenuItemHighlight } from '@frescokit/ui/motion/menu/menu-item-highlight';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { type DismissReason, useDismiss } from '@frescokit/ui/lib/hooks/use-dismiss';
-import { type ListboxRow, useListbox } from '@frescokit/ui/lib/hooks/use-listbox';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { closeSound } from '@frescokit/ui/lib/sounds/close';
-import { openSound } from '@frescokit/ui/lib/sounds/open';
-import { selectSound } from '@frescokit/ui/lib/sounds/select';
-import { cn } from '@frescokit/ui/lib/utils';
-import { radiusMd } from '@frescokit/ui/lib/radius';
+import { MENU_ITEM_CLASS, MenuItemHighlight } from '@craeftware/ui/motion/menu/menu-item-highlight';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { type DismissReason, useDismiss } from '@craeftware/ui/lib/hooks/use-dismiss';
+import { type ListboxRow, useListbox } from '@craeftware/ui/lib/hooks/use-listbox';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { closeSound } from '@craeftware/ui/lib/sounds/close';
+import { openSound } from '@craeftware/ui/lib/sounds/open';
+import { selectSound } from '@craeftware/ui/lib/sounds/select';
+import { cn } from '@craeftware/ui/lib/utils';
+import { radiusMd } from '@craeftware/ui/lib/radius';
 
 // One progress value drives the surface, gap, corners and chevron. This short
 // spring suits the full reveal distance; each reader clamps its small internal
@@ -56,7 +56,7 @@ const LABEL_IN = { duration: 0.18, ease: EASE_OUT } as const;
 const LABEL_OUT = { duration: 0.12, ease: EASE_OUT } as const;
 // The trigger is a pill (half its h-10 height). The panel is rounded-2xl, the
 // radius every floating list in the library uses.
-// FrescoKit: the trigger has the corner of our other fields (radiusMd) instead of beUI's pill
+// Craeftware: the trigger has the corner of our other fields (radiusMd) instead of beUI's pill
 const PANEL_RADIUS = 16;
 // How far the open panel sits from the trigger once it has pulled away.
 const GAP = 8;
@@ -154,7 +154,7 @@ export interface SelectProps {
   sound?: boolean;
   /** Classes merged onto the root element. */
   className?: string;
-  /** FrescoKit: the trigger's id, so a <label for> names it. */
+  /** Craeftware: the trigger's id, so a <label for> names it. */
   id?: string;
   children: ReactNode;
 }
@@ -337,7 +337,7 @@ export function Select({
 export interface SelectTriggerProps {
   /** Classes merged onto the trigger button. */
   className?: string;
-  /** FrescoKit: a name when no <label> points at the trigger. */
+  /** Craeftware: a name when no <label> points at the trigger. */
   'aria-label'?: string;
   'aria-labelledby'?: string;
   children: ReactNode;

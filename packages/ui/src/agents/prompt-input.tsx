@@ -1,12 +1,12 @@
 'use client';
 // beui.dev/components/agents/prompt-input (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/prompt-input.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons,
+// https://beui.dev/r/prompt-input.json, checked 2026-12-21, no Pro key). Craeftware (D131): Phosphor icons,
 // logical sides (the command list grows from the inline start, the send button sits at the inline end), our
 // tokens; texts from the app's catalogue through `labels`. Sounds: beUI's menus and button can play its UI
 // sounds but Prompt Input never turns them on; here a `sound` prop (on by default, Luzi's answer to the plan's
 // question 2) passes to the add and model menus and to the send button. A SoundProvider, `setSoundsMuted` or
 // reduced motion silences them (lib/sound.tsx).
-// FrescoKit (D133), for Forge's composer: `header` (attachments inside the box, above the text), `decorate` (a
+// Craeftware (D133), for Forge's composer: `header` (attachments inside the box, above the text), `decorate` (a
 // layer behind the text that colours parts of it, such as a /skill or an @mention), `steer` (while the agent
 // works, typed text can still be sent; the button stops only when the box is empty), `textareaRef`; the caret
 // follows a value set from outside (a menu writing "/"), so the slash list opens; slash commands may hold `:`
@@ -28,8 +28,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ClipResizeFrame } from '@frescokit/ui/agents/clip-resize-frame';
-import { Button } from '@frescokit/ui/motion/button';
+import { ClipResizeFrame } from '@craeftware/ui/agents/clip-resize-frame';
+import { Button } from '@craeftware/ui/motion/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,14 +37,14 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from '@frescokit/ui/motion/dropdown-menu';
-import { MENU_ITEM_CLASS, MenuItemHighlight } from '@frescokit/ui/motion/menu/menu-item-highlight';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useRowCursor } from '@frescokit/ui/lib/hooks/use-row-cursor';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { mergeRefs } from '@frescokit/ui/lib/merge-refs';
-import { cn } from '@frescokit/ui/lib/utils';
+} from '@craeftware/ui/motion/dropdown-menu';
+import { MENU_ITEM_CLASS, MenuItemHighlight } from '@craeftware/ui/motion/menu/menu-item-highlight';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useRowCursor } from '@craeftware/ui/lib/hooks/use-row-cursor';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { mergeRefs } from '@craeftware/ui/lib/merge-refs';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** One identity for the default, so the filtered list stays stable. */
 const NO_COMMANDS: PromptCommand[] = [];
@@ -142,10 +142,10 @@ export interface PromptInputProps extends Omit<
   maxRows?: number;
   /** Extra controls placed between the add menu and the model menu. */
   leadingAction?: ReactNode;
-  /** FrescoKit (D193): beside Send, before it (the microphone). */
+  /** Craeftware (D193): beside Send, before it (the microphone). */
   trailingAction?: ReactNode;
   /**
-   * Plays beUI's UI sounds from the add and model menus and the send button. Default: true (FrescoKit, D131).
+   * Plays beUI's UI sounds from the add and model menus and the send button. Default: true (Craeftware, D131).
    * A `SoundProvider`, `setSoundsMuted(true)` or reduced motion still silences them.
    */
   sound?: boolean;
@@ -153,19 +153,19 @@ export interface PromptInputProps extends Omit<
   labels?: Partial<PromptInputMessages>;
   /** Classes merged onto the form element. */
   className?: string;
-  /** FrescoKit (D133): shown inside the box, above the text (what is attached). */
+  /** Craeftware (D133): shown inside the box, above the text (what is attached). */
   header?: ReactNode;
   /**
-   * FrescoKit (D133): parts of the text drawn coloured, by a layer behind the field (the text itself turns
+   * Craeftware (D133): parts of the text drawn coloured, by a layer behind the field (the text itself turns
    * transparent, the caret stays). `null` draws nothing.
    */
   decorate?: (value: string) => ReactNode | null;
   /**
-   * FrescoKit (D133): while `loading`, typed text can still be sent (steering a working agent); the button
+   * Craeftware (D133): while `loading`, typed text can still be sent (steering a working agent); the button
    * is Stop only while the box is empty. Default: false
    */
   steer?: boolean;
-  /** FrescoKit (D133): the text field, to focus it from outside. */
+  /** Craeftware (D133): the text field, to focus it from outside. */
   textareaRef?: Ref<HTMLTextAreaElement>;
 }
 
@@ -213,7 +213,7 @@ export function PromptInput({
   const currentValue = value ?? internalValue;
   const currentModelValue = model ?? internalModel;
   const currentModel = models.find((option) => option.value === currentModelValue);
-  // FrescoKit (D133): steering sends while the agent works; Stop shows only while there is nothing to send.
+  // Craeftware (D133): steering sends while the agent works; Stop shows only while there is nothing to send.
   const steering = loading && steer && Boolean(currentValue.trim());
   const stopping = loading && !steering;
   const canSubmit = Boolean(currentValue.trim()) && !disabled && (!loading || steer);
@@ -221,7 +221,7 @@ export function PromptInput({
 
   // Slash commands: the word before the caret, when it starts with `/`.
   const [caret, setCaret] = useState(currentValue.length);
-  // FrescoKit (D133): a value set from outside (a menu writes "/", a mention is completed) puts the caret at its end.
+  // Craeftware (D133): a value set from outside (a menu writes "/", a mention is completed) puts the caret at its end.
   const typed = useRef(currentValue);
   useEffect(() => {
     if (currentValue !== typed.current) {

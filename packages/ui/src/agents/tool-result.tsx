@@ -16,16 +16,16 @@ import {
 } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
-import { AgentCode, type AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
-import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
-import { IconSwap } from '@frescokit/ui/agents/icon-swap';
-import { ActionSwapRollText } from '@frescokit/ui/motion/action-swap-roll';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { SPRING_PRESS, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
-import { useStatusOpen } from '@frescokit/ui/lib/hooks/use-status-open';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { AgentCode, type AgentCodeLanguage } from '@craeftware/ui/agents/agent-code';
+import { AgentDisclosure } from '@craeftware/ui/agents/agent-disclosure';
+import { IconSwap } from '@craeftware/ui/agents/icon-swap';
+import { ActionSwapRollText } from '@craeftware/ui/motion/action-swap-roll';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { SPRING_PRESS, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useCopy } from '@craeftware/ui/lib/hooks/use-copy';
+import { useStatusOpen } from '@craeftware/ui/lib/hooks/use-status-open';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ToolResultStatus = 'running' | 'success' | 'error' | 'cancelled';
 export type ToolResultKind = 'terminal' | 'request' | 'custom';

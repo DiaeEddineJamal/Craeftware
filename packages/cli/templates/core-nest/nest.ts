@@ -1,5 +1,5 @@
 /*
- * FrescoKit core: what a Nest project's modules stand on. Do not edit (CLAUDE.md).
+ * Craeftware core: what a Nest project's modules stand on. Do not edit (CLAUDE.md).
  *
  * The engine is shared with Express (DECISIONS.md D59): its session and permission checks, its
  * collection actions and its error answers. Each module's generated controller is guarded by
@@ -23,11 +23,11 @@ import {
 // a value import: Nest injects it by the class its decorator metadata names
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { Reflector } from '@nestjs/core';
-import type { DocStatus, Engine } from '@frescokit/api';
+import type { DocStatus, Engine } from '@craeftware/api';
 import type { Request, Response } from 'express';
 
 /** The engine, injected with `@Inject(ENGINE)`. */
-export const ENGINE = Symbol('frescokit.engine');
+export const ENGINE = Symbol('craeftware.engine');
 
 /** A value per language (`{ fr, en, ar }`), or one language's value (`?locale=`). */
 export type Localized<T> = T | Record<string, T>;
@@ -48,7 +48,7 @@ export type Entry = {
   _base: string;
 };
 
-const PERMISSION = 'frescokit:permission';
+const PERMISSION = 'craeftware:permission';
 /** The permission a route needs (`collection:<name>`), checked by EngineGuard. */
 export const Permission = (key: string) => SetMetadata(PERMISSION, key);
 

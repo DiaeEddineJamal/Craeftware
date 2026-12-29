@@ -7,8 +7,9 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readBrand, type BrandSite } from '@frescokit/cli';
-import type { Brand } from '@frescokit/schema';
+import { readBrand, type BrandSite } from '@craeftware/cli';
+import type { Brand } from '@craeftware/schema';
+import { engineInstalled } from './projects.js';
 
 type Label = string | Record<string, string>;
 export type FieldSummary = {
@@ -59,7 +60,7 @@ let { site } = await import(pathToFileURL(path.resolve('dist/custom/site/index.j
 // the project's modules (custom/modules), as the core server merges them
 if (fs.existsSync('dist/custom/modules/index.js')) {
   const { modules } = await import(pathToFileURL(path.resolve('dist/custom/modules/index.js')).href);
-  const { withModules } = await import('@frescokit/schema');
+  const { withModules } = await import('@craeftware/schema');
   if (withModules && modules?.length) site = withModules(site, modules);
 }
 const fields = (list = []) => list.map((f) => ({
@@ -154,8 +155,7 @@ export function describeSite(root: string): Promise<Description> {
 }
 
 async function read(root: string): Promise<Description> {
-  if (!fs.existsSync(path.join(root, 'node_modules', '@frescokit', 'schema')))
-    return { ok: false, reason: 'not-installed', output: '' };
+  if (!engineInstalled(root, 'schema')) return { ok: false, reason: 'not-installed', output: '' };
   const built = path.join(root, 'dist', 'custom', 'site', 'index.js');
   const stamp = stampOf(root);
   const hit = cache.get(root);

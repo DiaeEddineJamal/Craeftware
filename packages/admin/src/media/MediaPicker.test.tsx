@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { f } from '@frescokit/schema';
+import { f } from '@craeftware/schema';
 import { newQueryClient, Providers } from '@/app/Providers';
 import { EditProvider } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';

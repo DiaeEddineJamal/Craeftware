@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { createPlatform } from '../server/app.js';
 import { createHome } from '../server/home.js';
 import { leftIn } from '../server/ai.js';
@@ -20,7 +20,7 @@ import { fakeAiEnv } from './fake-cli/bin.mjs';
 type Cli = 'claude' | 'codex';
 type Saved = { id: string; cli: Cli; cwd: string; messages: string[]; args: string[][] };
 const TOKEN = 'sessions-token';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-sessions-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-sessions-'));
 let server: Server;
 let base: string;
 let pid: string;
@@ -59,7 +59,7 @@ const sessions = (cid: string, cli: Cli): Saved[] => {
     .filter((s) => s.cli === cli && path.basename(s.cwd) === cid);
 };
 const last = (cid: string, cli: Cli) => sessions(cid, cli).at(-1)!.messages.at(-1)!;
-const RULES = 'You are changing a FrescoKit client project';
+const RULES = 'You are changing a Craeftware client project';
 
 beforeAll(async () => {
   root = (await create(path.join(dir, 'client'), { from: 'starter', git: false })).root;

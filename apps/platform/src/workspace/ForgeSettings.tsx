@@ -8,13 +8,13 @@
 import { ArrowCounterClockwise, ArrowsClockwise, Plus, X } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { setSoundsMuted } from '@frescokit/ui/lib/sound';
-import { Segmented } from '@frescokit/ui/segmented';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
-import { Switch } from '@frescokit/ui/switch';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { setSoundsMuted } from '@craeftware/ui/lib/sound';
+import { Segmented } from '@craeftware/ui/segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { SettingsGroup, SettingsRow } from '@craeftware/ui/settings-dialog';
+import { Switch } from '@craeftware/ui/switch';
 import { api, useProjects } from '@/api';
 import { inDesktop } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
@@ -157,7 +157,7 @@ export function ForgeSettings({ initialScope }: { initialScope?: string }) {
               label={t('forge_max_runs')}
               description={
                 settings.data?.fixed.maxRuns
-                  ? t('forge_fixed_env', { name: 'FRESCOKIT_AI_MAX_RUNS' })
+                  ? t('forge_fixed_env', { name: 'CRAEFTWARE_AI_MAX_RUNS' })
                   : t('forge_max_runs_lead')
               }
             >
@@ -629,7 +629,7 @@ function MinutesRow({
   return (
     <SettingsRow
       label={t('forge_idle')}
-      description={fixed ? t('forge_fixed_env', { name: 'FRESCOKIT_AI_IDLE_MS' }) : t('forge_idle_lead')}
+      description={fixed ? t('forge_fixed_env', { name: 'CRAEFTWARE_AI_IDLE_MS' }) : t('forge_idle_lead')}
     >
       <span className="flex items-center gap-2">
         <Input

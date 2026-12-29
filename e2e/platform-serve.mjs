@@ -15,7 +15,7 @@ import { closeAllRuns } from '../apps/platform/dist/server/runner.js';
 import { SPEECH_MODELS } from '../apps/platform/dist/server/speech-models.js';
 import { fakeAiEnv } from '../apps/platform/test/fake-cli/bin.mjs';
 
-const state = process.env.E2E_PLATFORM_STATE ?? path.join(os.tmpdir(), 'frescokit-e2e-platform');
+const state = process.env.E2E_PLATFORM_STATE ?? path.join(os.tmpdir(), 'craeftware-e2e-platform');
 fs.rmSync(state, { recursive: true, force: true });
 fs.mkdirSync(state, { recursive: true });
 const port = Number(process.env.E2E_PLATFORM_PORT ?? 4302);

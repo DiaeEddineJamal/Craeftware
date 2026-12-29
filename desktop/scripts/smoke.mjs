@@ -2,7 +2,7 @@
  * The installed app, tested as people get it (DECISIONS.md D111, D113): the real installer, installed
  * silently into a temporary folder, then
  *   1. the files an install must hold (the shell, Node.js, the platform, the engine packages);
- *   2. the app itself: frescokit.exe starts its server, which answers, starts it again when it dies, keeps a
+ *   2. the app itself: craeftware.exe starts its server, which answers, starts it again when it dies, keeps a
  *      log, and closing it stops the server;
  *   3. the installed Node.js running the installed platform, through real work: the session, the
  *      tools check, the screens, a new project (packed engine, npm install, build), running it on the
@@ -34,11 +34,11 @@ const installer =
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 if (!installer || !fs.existsSync(installer)) throw new Error('No installer: run npm run desktop:build first.');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-smoke-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-smoke-'));
 const dir = path.join(tmp, 'app');
 const home = path.join(tmp, 'home');
 fs.mkdirSync(home);
-const env = { ...process.env, USERPROFILE: home, HOME: home, FRESCOKIT_HOME: path.join(home, '.frescokit') };
+const env = { ...process.env, USERPROFILE: home, HOME: home, CRAEFTWARE_HOME: path.join(home, '.craeftware') };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let step = 0;
 const ok = (text) => console.log(`  ok ${++step}  ${text}`);
@@ -87,16 +87,16 @@ try {
   execFileSync(installer, ['/S', `/D=${dir}`], { stdio: 'inherit' });
   await until('the installer to finish', () => fs.existsSync(path.join(dir, 'uninstall.exe')), 120_000);
   for (const f of [
-    'frescokit.exe',
+    'craeftware.exe',
     'node.exe',
     'runtime/apps/platform/dist/server/main.js',
     'runtime/apps/platform/dist/ui/index.html',
     'runtime/packages/cli/dist/index.js',
     'runtime/packages/admin/dist/index.html',
-    'runtime/node_modules/@frescokit/cli/index.js',
-    'runtime/node_modules/@frescokit/api/index.js',
-    'runtime/node_modules/@frescokit/schema/index.js',
-    'runtime/node_modules/@frescokit/admin/index.js',
+    'runtime/node_modules/@craeftware/cli/index.js',
+    'runtime/node_modules/@craeftware/api/index.js',
+    'runtime/node_modules/@craeftware/schema/index.js',
+    'runtime/node_modules/@craeftware/admin/index.js',
     'runtime/examples/starter/src/site.ts',
   ])
     expect(fs.existsSync(path.join(dir, f)), `missing after install: ${f}`);
@@ -105,7 +105,7 @@ try {
   // 2. the app as people open it
   if (await listening(4472))
     console.log('  (port 4472 is busy: the app takes another; step 2 checks its process only)');
-  const app = spawn(path.join(dir, 'frescokit.exe'), [], { env, detached: false, stdio: 'ignore' });
+  const app = spawn(path.join(dir, 'craeftware.exe'), [], { env, detached: false, stdio: 'ignore' });
   // the process and the port of the server this app started, once it listens
   const appServer = () => {
     const out = execFileSync('powershell', [
@@ -132,7 +132,7 @@ try {
   });
   expect((await fetch(`http://localhost:${appPort}/`)).ok, 'the server started again does not serve the screens');
   const log = await until('the log to tell of both starts', () => {
-    const text = fs.readFileSync(path.join(env.FRESCOKIT_HOME, 'logs', 'server.log'), 'utf8');
+    const text = fs.readFileSync(path.join(env.CRAEFTWARE_HOME, 'logs', 'server.log'), 'utf8');
     return text.split(`ready on port ${appPort}`).length === 3 && text;
   });
   expect(!/token=(?!\*\*\*)/.test(log), 'the log holds a token');
@@ -145,7 +145,7 @@ try {
   const port = await freePort();
   const server = spawn(path.join(dir, 'node.exe'), [path.join(dir, 'runtime/apps/platform/dist/server/main.js')], {
     cwd: path.join(dir, 'runtime'),
-    env: { ...env, PLATFORM_PORT: String(port), FRESCOKIT_DESKTOP: '1', FORCE_COLOR: '0' },
+    env: { ...env, PLATFORM_PORT: String(port), CRAEFTWARE_DESKTOP: '1', FORCE_COLOR: '0' },
   });
   let output = '';
   server.stdout.on('data', (d) => (output += d));
@@ -242,7 +242,7 @@ try {
 
   // 4. uninstall
   execFileSync(path.join(dir, 'uninstall.exe'), ['/S'], { stdio: 'inherit' });
-  await until('the uninstaller to finish', () => !fs.existsSync(path.join(dir, 'frescokit.exe')), 120_000);
+  await until('the uninstaller to finish', () => !fs.existsSync(path.join(dir, 'craeftware.exe')), 120_000);
   ok('the uninstaller removes the app');
   console.log(`\nThe installed app works: ${step} checks passed.`);
 } finally {

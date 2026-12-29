@@ -1,5 +1,5 @@
 /*
- * Rare UI: Matrix orb (https://rareui.com), adapted for FrescoKit (D101): the mark of the AI helper in
+ * Rare UI: Matrix orb (https://rareui.com), adapted for Craeftware (D101): the mark of the AI helper in
  * a project's header, a dot-matrix orb that wakes (thinks) when pointed at. Changes: its spoken state
  * can be left out (showLabel) when the button around it already says what it is; it can draw closer
  * (zoom, D104) so a small orb still shows its dots and their motion; its colour is the theme's accent
@@ -10,13 +10,13 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type MatrixOrbState = 'idle' | 'listening' | 'thinking';
 
@@ -105,7 +105,7 @@ const MatrixOrb = ({
   state = 'idle',
   level,
   size = 240,
-  // the theme's accent by default (D105): FrescoKit's terracotta, or a client's colour
+  // the theme's accent by default (D105): Craeftware's terracotta, or a client's colour
   color = 'var(--primary)',
   dots = 11,
   labels,

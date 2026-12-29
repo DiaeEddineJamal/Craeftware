@@ -4,7 +4,7 @@
  */
 import { ContextMenu as M } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export const ContextMenu = M.Root;
 export const ContextMenuTrigger = M.Trigger;

@@ -19,7 +19,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { createContext, useContext, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { readDraft, updateDraft, useDraft } from './drafts';
 import { drawable, FileViewer, type ViewedFile } from './FileViewer';

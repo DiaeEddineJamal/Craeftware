@@ -1,5 +1,5 @@
 /*
- * A new project starts with a choice (D126, D178): from the FrescoKit template (the wizard, NewClient), from
+ * A new project starts with a choice (D126, D178): from the Craeftware template (the wizard, NewClient), from
  * scratch, a folder that only Sinopis works on, or one that exists already, imported (Dashboard's dialog). From scratch asks a name and, optionally, a
  * folder (Browse… like the onboarding); without one, a new folder is made in the projects folder.
  */
@@ -7,12 +7,12 @@ import { ArrowRight, FolderOpen, FolderSimplePlus, SquaresFour, type Icon } from
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Spinner } from '@frescokit/ui/loader';
-import { Crumb, PageHeader } from '@frescokit/ui/page-header';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Spinner } from '@craeftware/ui/loader';
+import { Crumb, PageHeader } from '@craeftware/ui/page-header';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError, projectHome, useSession, type ProjectSummary } from '@/api';
 import { browseFolder } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';

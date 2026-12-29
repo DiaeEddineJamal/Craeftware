@@ -13,11 +13,11 @@
   },
   "iconLibrary": "phosphor",
   "aliases": {
-    "components": "@frescokit/ui",
-    "ui": "@frescokit/ui/reui",
-    "utils": "@frescokit/ui/lib/utils",
-    "lib": "@frescokit/ui/lib",
-    "hooks": "@frescokit/ui/hooks"
+    "components": "@craeftware/ui",
+    "ui": "@craeftware/ui/reui",
+    "utils": "@craeftware/ui/lib/utils",
+    "lib": "@craeftware/ui/lib",
+    "hooks": "@craeftware/ui/hooks"
   },
   "registries": {
     "@reui": "https://reui.io/r/radix-nova/{name}.json",

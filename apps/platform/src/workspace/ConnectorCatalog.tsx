@@ -33,7 +33,7 @@ import {
   siVercel,
   type SimpleIcon,
 } from 'simple-icons';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import type { MessageKey } from '@/i18n/messages';
 import { pigmentOf } from '@/Monogram';
 import type { Connector } from './Connectors';

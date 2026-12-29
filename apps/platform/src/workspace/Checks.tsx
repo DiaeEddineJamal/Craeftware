@@ -6,9 +6,9 @@
  */
 import { CheckCircle, ListChecks, Play, Stop, WarningCircle } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Spinner } from '@frescokit/ui/loader';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Spinner } from '@craeftware/ui/loader';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { useJob } from '@/jobs';

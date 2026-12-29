@@ -15,7 +15,7 @@ import {
   ComboboxItem,
   ComboboxList,
   ComboboxTrigger,
-} from '@frescokit/ui/motion/combobox';
+} from '@craeftware/ui/motion/combobox';
 import {
   MultiSelect,
   MultiSelectContent,
@@ -25,7 +25,7 @@ import {
   MultiSelectList,
   MultiSelectTrigger,
   MultiSelectValue,
-} from '@frescokit/ui/motion/multi-select';
+} from '@craeftware/ui/motion/multi-select';
 import type { EditorProps } from './FieldEditor';
 
 type Entry = { id: number; slug?: string; [k: string]: any };

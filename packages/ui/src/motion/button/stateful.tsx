@@ -1,11 +1,11 @@
 'use client';
-// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { Check, CircleNotch as Loader2, X } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react';
 import { forwardRef, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { EASE_OUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
+import { EASE_OUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
 import { Button, type ButtonProps } from './base';
 
 export type ButtonState = 'idle' | 'loading' | 'success' | 'error';

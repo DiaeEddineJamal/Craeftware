@@ -1,7 +1,7 @@
 'use client';
 
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
-import { inLayerAbove, inOtherLayer, type Layer, openLayer, ownsEscape } from '@frescokit/ui/lib/layers';
+import { inLayerAbove, inOtherLayer, type Layer, openLayer, ownsEscape } from '@craeftware/ui/lib/layers';
 
 /**
  * What the dismissing gesture does to the control it landed on.

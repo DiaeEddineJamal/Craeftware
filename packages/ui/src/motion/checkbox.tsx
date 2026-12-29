@@ -3,9 +3,9 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useId, type ReactNode } from 'react';
-import { EASE_OUT, SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const checkboxMessages = {

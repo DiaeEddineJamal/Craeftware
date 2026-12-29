@@ -3,9 +3,9 @@
  * logo, the language, the form, and the panel in the client's colour or picture.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { contrast, parseColor } from '@frescokit/schema';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Segmented } from '@frescokit/ui/segmented';
+import { contrast, parseColor } from '@craeftware/schema';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Segmented } from '@craeftware/ui/segmented';
 import { BrandMark, useBranding } from '@/app/branding';
 import type { Look } from '@/app/look';
 import { useI18n } from '@/i18n/i18n';

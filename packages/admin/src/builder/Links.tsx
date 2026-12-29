@@ -6,12 +6,12 @@
  */
 import { Plus, Trash } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { uid, type CPPlacement } from '@frescokit/schema';
+import { uid, type CPPlacement } from '@craeftware/schema';
 import { api } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
 
 type Targets = {
   /** The menu's groups; none when this site's menu has one level. */

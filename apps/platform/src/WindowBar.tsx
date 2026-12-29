@@ -23,16 +23,16 @@ import {
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
-import { buttonClass } from '@frescokit/ui/button';
+import { buttonClass } from '@craeftware/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { cn } from '@frescokit/ui/lib/utils';
-import { AnimatedSidebarTrigger, useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
+} from '@craeftware/ui/dropdown-menu';
+import { cn } from '@craeftware/ui/lib/utils';
+import { AnimatedSidebarTrigger, useAnimatedSidebar } from '@craeftware/ui/motion/animated-sidebar';
 import { inDesktop, windowDo, windowIs } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import { Logo } from '@/Logo';

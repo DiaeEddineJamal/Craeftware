@@ -1,5 +1,5 @@
 /*
- * FrescoKit core: the server, with the modules on Spring Boot. Do not edit (CLAUDE.md): put the
+ * Craeftware core: the server, with the modules on Spring Boot. Do not edit (CLAUDE.md): put the
  * client's logic in custom/.
  *
  * The engine serves everything but the modules' admin routes, which it forwards to the Spring Boot
@@ -17,9 +17,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adminDir } from '@frescokit/admin';
-import { composeHooks, composeRoutes, configFromEnv, createApi, translate } from '@frescokit/api';
-import { withModules } from '@frescokit/schema';
+import { adminDir } from '@craeftware/admin';
+import { composeHooks, composeRoutes, configFromEnv, createApi, translate } from '@craeftware/api';
+import { withModules } from '@craeftware/schema';
 import hooks from '../custom/hooks.js';
 import { modules, slots } from '../custom/modules/index.js';
 import routes from '../custom/routes.js';
@@ -31,10 +31,10 @@ const port = Number(env.PORT || 4100);
 // the back office, at /admin on this address
 const backOffice = fs.existsSync(path.join(adminDir, 'index.html')) ? { dir: adminDir } : undefined;
 if (!backOffice) console.warn('The back office files are missing: /admin is off.');
-// what is deployed, for /api/health (D84): this project's version and its core's FrescoKit
+// what is deployed, for /api/health (D84): this project's version and its core's Craeftware
 const version = {
   app: String(JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version),
-  frescokit: '{{frescokit}}',
+  craeftware: '{{craeftware}}',
 };
 const site = withModules(baseSite, modules);
 const config = configFromEnv(env);

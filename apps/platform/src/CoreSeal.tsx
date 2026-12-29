@@ -1,5 +1,5 @@
 /*
- * The core seal (DECISIONS.md D95): FrescoKit's signature detail. Next to a project's name, it says
+ * The core seal (DECISIONS.md D95): Craeftware's signature detail. Next to a project's name, it says
  * whether the core the platform owns is as generated (BRIEF §2.2). Quiet when intact, a warning with
  * its count when someone edited core/. Used on the dashboard card and the workspace header only.
  */

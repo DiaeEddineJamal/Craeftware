@@ -85,7 +85,7 @@ const start = (files: Record<string, string>) => {
 };
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-merge-test-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-merge-test-'));
   [root, other] = [path.join(dir, 'site'), path.join(dir, 'other')];
   hub = path.join(dir, 'hub', 'Acme', 'site.git');
   state = path.join(dir, 'gh.json');

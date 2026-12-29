@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
-import { ENGINE_LOCALES, labelText, negotiateLocale, type Label, type Site } from '@frescokit/schema';
+import { ENGINE_LOCALES, labelText, negotiateLocale, type Label, type Site } from '@craeftware/schema';
 import type { Db } from './db.js';
 import type { Logger, ResolvedOptions } from './config.js';
 import type { Mailer } from './mail.js';

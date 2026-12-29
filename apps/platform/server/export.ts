@@ -2,7 +2,7 @@
  * Exporting a project (D101, D108) and bringing one back. The export is one .zip with a folder named
  * after the project and three folders inside, each holding only its own part (Luzi, D108):
  *   backend/     the server: core/, custom/, package.json…, which serves the back office at /admin
- *   backoffice/  the back office: its built package (@frescokit/admin), the backend installs it from here
+ *   backoffice/  the back office: its built package (@craeftware/admin), the backend installs it from here
  *   frontend/    the site's front end: its files when the project has them (front/), else a README
  * The backend links to the back office by a relative path (`file:../backoffice/…`) in package.json,
  * its lock file and core/manifest.json, so `npm ci` and `npm run check` work in backend/ as it is.
@@ -34,17 +34,17 @@ export function exportedFiles(root: string): string[] {
   return out;
 }
 
-const ADMIN_TGZ = /^core\/vendor\/(frescokit-admin-[\w.-]+\.tgz)$/;
+const ADMIN_TGZ = /^core\/vendor\/((?:craeftware|frescokit)-admin-[\w.-]+\.tgz)$/;
 const FRONT = /^front\//;
 const LINKED = ['package.json', 'package-lock.json', 'core/manifest.json'];
 
 const BACKOFFICE_README = (name: string, file: string) => `# ${name}: the back office
 
-\`${file}\` is the back office, built: FrescoKit's @frescokit/admin package, with this client's
+\`${file}\` is the back office, built: Craeftware's @craeftware/admin package, with this client's
 colours and texts applied at run time. The backend installs it from here (\`file:../backoffice/${file}\`
 in backend/package.json) and serves it at \`/admin\`; it reads and writes through the backend's API.
 
-Keep this folder next to backend/. An upgrade of FrescoKit replaces this file.
+Keep this folder next to backend/. An upgrade of Craeftware replaces this file.
 `;
 
 const FRONTEND_README = (name: string, kind: string) => `# ${name}: the front end
@@ -62,7 +62,7 @@ This backend installs the back office from \`../backoffice\` (package.json, pack
 core/manifest.json point there), so keep the two folders side by side: \`npm ci\`, \`npm run check\`
 and \`npm start\` work here as they are. To build the Docker image (core/Dockerfile reads
 core/vendor/), copy the back office package back first: \`cp ../backoffice/*.tgz core/vendor/\`, and
-point \`@frescokit/admin\` in package.json at \`file:core/vendor/…\` again.
+point \`@craeftware/admin\` in package.json at \`file:core/vendor/…\` again.
 `;
 
 /** The project as the three folders of an export, under `<name>/` (D108). */
@@ -77,7 +77,7 @@ export function splitProject(root: string, name: string): Entry[] {
   try {
     kind = JSON.parse(read('core/manifest.json').toString('utf8')).stacks?.frontend ?? '';
   } catch {
-    /* no manifest: not a FrescoKit core, exported as it is */
+    /* no manifest: not a Craeftware core, exported as it is */
   }
   const out: Entry[] = [];
   let front = false;
@@ -121,7 +121,9 @@ export function joinProject(entries: Entry[]): { name: string | null; files: Ent
   const { name, files: inner } = unwrapped(entries);
   if (!inner.some((e) => e.name.startsWith('backend/'))) return { name, files: inner };
 
-  const admin = inner.map((e) => /^backoffice\/(frescokit-admin-[\w.-]+\.tgz)$/.exec(e.name)?.[1]).find(Boolean);
+  const admin = inner
+    .map((e) => /^backoffice\/((?:craeftware|frescokit)-admin-[\w.-]+\.tgz)$/.exec(e.name)?.[1])
+    .find(Boolean);
   const unlink = (text: string) => (admin ? text.split(`../backoffice/${admin}`).join(`core/vendor/${admin}`) : text);
   const files: Entry[] = [];
   for (const e of inner) {

@@ -12,7 +12,7 @@ import { createHome } from '../server/home.js';
 import { closeAllInstalls } from '../server/installs.js';
 
 const TOKEN = 'test-token-0123456789';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-install-route-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-install-route-'));
 const clients = path.join(dir, 'clients');
 let base: string;
 let server: ReturnType<ReturnType<typeof createPlatform>['listen']>;

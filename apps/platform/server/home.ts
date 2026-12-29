@@ -1,5 +1,5 @@
 /*
- * The platform's own data, in ~/.frescokit/ (DECISIONS.md D45), never in a client's repository:
+ * The platform's own data, in ~/.craeftware/ (DECISIONS.md D45), never in a client's repository:
  * where new projects go, the projects shown, and per project its production address and canvas.
  */
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ export type ProjectEntry = {
   path: string;
   /**
    * 'scratch' for a project from scratch (D126): any folder, with no template, that only Forge works on.
-   * Missing means a FrescoKit template project, so older platform.json files keep working.
+   * Missing means a Craeftware template project, so older platform.json files keep working.
    */
   kind?: 'scratch';
   /** A project from scratch's name, as typed when it was made (D126). */
@@ -45,12 +45,32 @@ export type HomeData = {
   speech?: SpeechSettings;
 };
 
-export const defaultHome = () => process.env.FRESCOKIT_HOME ?? path.join(os.homedir(), '.frescokit');
+/**
+ * The folder of the platform's data under the user's folder. Until 0.12.0 it was ~/.frescokit (D218): it takes the
+ * new name once, and a link stays under the old one, as working copies and conversations keep whole addresses. While
+ * something holds it open it is used where it is. The desktop app does the same first (desktop/src-tauri/src/old_names.rs).
+ */
+export function homeIn(user: string): string {
+  const [home, old] = [path.join(user, '.craeftware'), path.join(user, '.frescokit')];
+  if (fs.existsSync(home) || !fs.lstatSync(old, { throwIfNoEntry: false })?.isDirectory()) return home;
+  try {
+    fs.renameSync(old, home);
+  } catch {
+    return old;
+  }
+  try {
+    fs.symlinkSync(home, old, 'junction');
+  } catch {
+    // only what was kept with its whole address misses it
+  }
+  return home;
+}
+export const defaultHome = () => process.env.CRAEFTWARE_HOME ?? process.env.FRESCOKIT_HOME ?? homeIn(os.homedir());
 
 export function createHome(dir: string) {
   const file = path.join(dir, 'platform.json');
   const read = (): HomeData =>
-    readSaved(file, { projectsDir: path.join(os.homedir(), 'FrescoKit', 'clients'), projects: [] });
+    readSaved(file, { projectsDir: path.join(os.homedir(), 'Craeftware', 'clients'), projects: [] });
   return {
     /** The folder itself: other platform data (the AI conversations, D105) lives beside platform.json. */
     dir,

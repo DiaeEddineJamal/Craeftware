@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
-import { ImageGeneration as MotionImageGeneration } from '@frescokit/ui/motion/image-generation';
-import { TEXT_SHIMMER_KEYFRAMES } from '@frescokit/ui/lib/text-shimmer';
+import { useAnimatedSidebar } from '@craeftware/ui/motion/animated-sidebar';
+import { ImageGeneration as MotionImageGeneration } from '@craeftware/ui/motion/image-generation';
+import { TEXT_SHIMMER_KEYFRAMES } from '@craeftware/ui/lib/text-shimmer';
 import { ChatApp } from './chat-app';
 import { ImageGeneration } from './image-generation';
 import { ThinkingShimmer } from './loading-states/thinking-shimmer';
@@ -93,7 +93,7 @@ describe('the Chat App shell', () => {
     expect(screen.getByText('folded')).toBeTruthy();
   });
 
-  it('leaves "[" and Ctrl+B to the sidebar around it when nested (FrescoKit D132)', () => {
+  it('leaves "[" and Ctrl+B to the sidebar around it when nested (Craeftware D132)', () => {
     render(
       <ChatApp keyboardShortcuts={false}>
         <SidebarState />

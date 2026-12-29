@@ -9,7 +9,7 @@ import { licencesOf } from '../../packages/admin/font-licences';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // The platform's UI, served by its local server (server/, DECISIONS.md D44). In development,
-// `npm run dev -w @frescokit/platform` proxies /api and the built preview of the
+// `npm run dev -w @craeftware/platform` proxies /api and the built preview of the
 // back office (vite.preview.config.ts) to a server started with `npm run platform`.
 export default defineConfig({
   plugins: [
@@ -22,8 +22,8 @@ export default defineConfig({
     ]),
   ],
   resolve: {
-    // @frescokit/ui is read from its sources and bundled in (DECISIONS.md D49)
-    alias: { '@': path.join(here, 'src'), '@frescokit/ui': path.join(here, '../../packages/ui/src') },
+    // @craeftware/ui is read from its sources and bundled in (DECISIONS.md D49)
+    alias: { '@': path.join(here, 'src'), '@craeftware/ui': path.join(here, '../../packages/ui/src') },
     conditions: ['source', ...defaultClientConditions],
   },
   server: {

@@ -1,11 +1,11 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  *
  * What the Java side knows of the site: its languages, and the few texts it writes itself. The
- * Node host passes them at start (FRESCOKIT_SITE), from the site definition and the engine's
+ * Node host passes them at start (CRAEFTWARE_SITE), from the site definition and the engine's
  * message catalogue, so they never drift.
  */
-package frescokit.core;
+package craeftware.core;
 
 import java.util.List;
 import java.util.Map;
@@ -21,9 +21,9 @@ public class SiteContext {
 
   @SuppressWarnings("unchecked")
   public SiteContext(JsonMapper json) {
-    String raw = System.getenv("FRESCOKIT_SITE");
+    String raw = System.getenv("CRAEFTWARE_SITE");
     if (raw == null || raw.isBlank())
-      throw new IllegalStateException("FRESCOKIT_SITE is missing: start this app through the Node host (npm start).");
+      throw new IllegalStateException("CRAEFTWARE_SITE is missing: start this app through the Node host (npm start).");
     Map<String, Object> site = json.readValue(raw, Map.class);
     this.locales = List.copyOf((List<String>) site.get("locales"));
     this.defaultLocale = (String) site.get("defaultLocale");

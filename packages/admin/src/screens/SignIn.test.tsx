@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, renderAt, Route } from '@/test/render';
-import { brandLook } from '@frescokit/schema';
+import { brandLook } from '@craeftware/schema';
 import { safeNext, SignIn } from './SignIn';
 
 const ADMIN = { id: 1, email: 'a@b.ma', name: 'Salma', role: 'superadmin', roleLabel: 'Super', permissions: [] };

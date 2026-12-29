@@ -17,7 +17,7 @@ import { useI18n } from '@/i18n/i18n';
 import { messages } from '@/i18n/messages';
 import { PagesList } from '@/screens/Pages';
 import { SignIn } from '@/screens/SignIn';
-import { useTheme } from '@frescokit/ui/theme/theme';
+import { useTheme } from '@craeftware/ui/theme/theme';
 import { answer, answers } from './data';
 import { Mail } from './Mail';
 import type { PreviewReady, PreviewState, PreviewUpdate } from './protocol';

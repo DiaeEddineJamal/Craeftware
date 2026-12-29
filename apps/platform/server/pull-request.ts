@@ -332,7 +332,7 @@ type Grafted = { entries: Entry[]; files: PrFile[]; left: PrLeft[]; own: Record<
 /** Writes objects with one git: their names, in order. */
 export async function writeAll(git: Git, list: Buffer[]): Promise<string[]> {
   if (!list.length) return [];
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-pr-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-pr-'));
   try {
     const files = list.map((b, i) => {
       const f = path.join(dir, String(i));
@@ -523,7 +523,7 @@ export async function asCommit(
   parents: string[],
   message: string,
 ): Promise<string> {
-  const index = path.join(os.tmpdir(), `frescokit-pr-${crypto.randomBytes(8).toString('hex')}`);
+  const index = path.join(os.tmpdir(), `craeftware-pr-${crypto.randomBytes(8).toString('hex')}`);
   const own = { GIT_INDEX_FILE: index };
   try {
     const lines = entries.map((e) => `${e.mode} ${e.blob}\t${e.full}\0`).join('');

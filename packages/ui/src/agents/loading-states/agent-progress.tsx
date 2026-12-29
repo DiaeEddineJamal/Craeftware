@@ -3,9 +3,9 @@
 
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { EASE_IN_OUT } from '@frescokit/ui/lib/ease';
-import { useLocale, useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_IN_OUT } from '@craeftware/ui/lib/ease';
+import { useLocale, useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type LoadingStatesMessages, loadingStatesMessages } from './messages';
 
 const GRID_CELLS = [

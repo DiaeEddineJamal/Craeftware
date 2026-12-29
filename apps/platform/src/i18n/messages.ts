@@ -2,7 +2,7 @@
  * The platform's own texts in French, English and Arabic (CLAUDE.md: every user-facing string goes
  * through a catalogue). Arabic texts need a native speaker's review.
  */
-import type { Catalogue } from '@frescokit/schema';
+import type { Catalogue } from '@craeftware/schema';
 
 export const UI_LOCALES = [
   { code: 'fr', label: 'Français', dir: 'ltr' },
@@ -621,9 +621,9 @@ export const messages = {
   last_deploy: { fr: 'Dernier déploiement : non relié', en: 'Last deploy: not connected', ar: 'آخر نشر: غير مرتبط' },
   health_up: { fr: 'En ligne', en: 'Up', ar: 'يعمل' },
   health_up_version: {
-    fr: 'En ligne : v{app} (cœur {frescokit})',
-    en: 'Up: v{app} (core {frescokit})',
-    ar: 'يعمل: v{app} (النواة {frescokit})',
+    fr: 'En ligne : v{app} (cœur {craeftware})',
+    en: 'Up: v{app} (core {craeftware})',
+    ar: 'يعمل: v{app} (النواة {craeftware})',
   },
   health_down: { fr: 'Injoignable', en: 'Down', ar: 'متوقف' },
   health_none: { fr: 'Pas d’adresse de production', en: 'No production address', ar: 'لا يوجد عنوان إنتاج' },

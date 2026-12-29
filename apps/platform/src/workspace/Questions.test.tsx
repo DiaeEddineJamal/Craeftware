@@ -8,7 +8,7 @@ import { A, B, FakeSource, fakeServer, openSinopis, P } from '@/test/sinopis';
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span data-testid="orb" /> }));
-vi.mock('@frescokit/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
+vi.mock('@craeftware/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
 MotionGlobalConfig.skipAnimations = true;
 
 beforeEach(() => localStorage.setItem('fk-platform-locale', 'en'));

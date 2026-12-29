@@ -7,9 +7,9 @@
 import { ArrowCounterClockwise, ArrowUp, Eraser, PencilSimple, Selection, X } from '@phosphor-icons/react';
 import { Dialog } from 'radix-ui';
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { cn } from '@frescokit/ui/lib/utils';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { cn } from '@craeftware/ui/lib/utils';
+import { toast } from '@craeftware/ui/toast';
 import { errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { markedCopies, markedNote, type Mark, type Point } from './image-marks';

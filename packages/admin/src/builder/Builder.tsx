@@ -7,10 +7,10 @@
  */
 import { ArrowArcLeft, ArrowArcRight, CaretLeft, SlidersHorizontal } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@frescokit/ui/sheet';
-import { toast } from '@frescokit/ui/toast';
-import type { CPSection } from '@frescokit/schema';
+import { Button } from '@craeftware/ui/button';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@craeftware/ui/sheet';
+import { toast } from '@craeftware/ui/toast';
+import type { CPSection } from '@craeftware/schema';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
 import { BlockInspector, SectionInspector, type Zone } from './Inspector';

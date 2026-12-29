@@ -2,7 +2,7 @@
 import { Copy, File as FileIcon, FilmStrip, Trash } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { useCrumbs } from '@/app/crumbs';
 import { formatDate } from '@/app/format';
@@ -20,12 +20,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@frescokit/ui/sheet';
+} from '@craeftware/ui/dialog';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@craeftware/ui/sheet';
 
 export function MediaLibrary() {
   const { t } = useI18n();

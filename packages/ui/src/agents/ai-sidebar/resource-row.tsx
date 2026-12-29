@@ -1,5 +1,5 @@
 'use client';
-// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import {
   ArrowDown,
@@ -23,12 +23,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { MorphPopover, MorphPopoverContent, MorphPopoverTrigger } from '@frescokit/ui/motion/popover-morph';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT, SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { useHoverCapable } from '@frescokit/ui/lib/hooks/use-hover-capable';
-import { useTouchCapable } from '@frescokit/ui/lib/hooks/use-touch-capable';
-import { cn } from '@frescokit/ui/lib/utils';
+import { MorphPopover, MorphPopoverContent, MorphPopoverTrigger } from '@craeftware/ui/motion/popover-morph';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT, SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { useHoverCapable } from '@craeftware/ui/lib/hooks/use-hover-capable';
+import { useTouchCapable } from '@craeftware/ui/lib/hooks/use-touch-capable';
+import { cn } from '@craeftware/ui/lib/utils';
 import { MarqueeLabel } from './marquee-label';
 import type { Translate } from './messages';
 import { ResourceMenuAction } from './resource-menu-action';
@@ -106,7 +106,7 @@ export function ResourceRow({
 }: ResourceRowProps) {
   const reduce = useReducedMotion() ?? false;
   const ownIcon = renderIcon?.(row.item);
-  // FrescoKit: the row's buttons stay on screen only where nothing hovers (a phone, a tablet). A laptop
+  // Craeftware: the row's buttons stay on screen only where nothing hovers (a phone, a tablet). A laptop
   // with a touch screen also has a mouse: there they come on hover, focus or an open menu, and take no
   // room before, so the name has the whole row (beUI kept them for any touch-capable device).
   const canTouch = useTouchCapable();
@@ -225,7 +225,7 @@ export function ResourceRow({
       className={cn(
         'group/resource relative isolate flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-xl pe-3 text-sm outline-none',
         'text-muted-foreground transition-colors hover:text-foreground',
-        // the hover highlight glides from row to row (FrescoKit D116); a plain tint under reduced motion
+        // the hover highlight glides from row to row (Craeftware D116); a plain tint under reduced motion
         reduce && 'hover:bg-foreground/[0.06]',
         'focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         'data-[menu-open=true]:bg-muted data-[menu-open=true]:text-foreground',
@@ -281,7 +281,7 @@ export function ResourceRow({
       )}
 
       {!renaming && !row.item.disabled && renderActions ? (
-        // FrescoKit (D116): the row's own buttons, beside its menu; a click stays theirs
+        // Craeftware (D116): the row's own buttons, beside its menu; a click stays theirs
         <span
           className={cn('flex shrink-0 items-center', reveal)}
           onClick={(event) => event.stopPropagation()}
@@ -303,7 +303,7 @@ export function ResourceRow({
             />
           </Tooltip>
           <MorphPopoverContent side="bottom" align="end" sideOffset={8} className="w-40 p-2">
-            {/* FrescoKit (D132): the menu is portalled, but React still bubbles its clicks to the row, which
+            {/* Craeftware (D132): the menu is portalled, but React still bubbles its clicks to the row, which
                 would select (open) the row as well; a menu action stays the menu's */}
             <div
               data-sidebar-resource-menu={row.item.id}

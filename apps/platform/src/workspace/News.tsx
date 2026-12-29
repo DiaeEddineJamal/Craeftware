@@ -7,7 +7,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { api, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { ConvSummary } from './Atelier';

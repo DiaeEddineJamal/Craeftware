@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkSecret, configFromEnv, createApi } from '../src/index.js';
 import { OWNER, PASSWORD, startApi } from './helpers.js';
-import { defineSite } from '@frescokit/schema';
+import { defineSite } from '@craeftware/schema';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,7 +31,7 @@ describe('engine options', () => {
       TRUST_PROXY: '1',
       SITE_URL: 'https://www.example.test',
       OTP_ENABLED: 'false',
-      UPLOAD_DIR: 'node_modules/.frescokit-test-uploads',
+      UPLOAD_DIR: 'node_modules/.craeftware-test-uploads',
     });
     expect(o).toMatchObject({
       databaseUrl: 'postgres://db',
@@ -44,7 +44,7 @@ describe('engine options', () => {
   });
 
   it('reads sign-in code limits and the e-mail logo file', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-logo-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-logo-'));
     const file = path.join(dir, 'logo.png');
     fs.writeFileSync(file, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     const o = configFromEnv({ OTP_MAX_ATTEMPTS: '3', OTP_MAX_PER_WINDOW: '4', MAIL_LOGO: file });

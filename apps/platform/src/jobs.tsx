@@ -1,7 +1,7 @@
 /* Following a server job (generating, upgrading): its output lines, then its end. */
 import { useEffect, useRef, useState } from 'react';
-import { CodeBlock } from '@frescokit/ui/rare/code-block';
-import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
+import { CodeBlock } from '@craeftware/ui/rare/code-block';
+import { CRAEFTWARE_ACCENT } from '@craeftware/ui/theme/brand';
 import { useI18n } from '@/i18n/i18n';
 
 export type JobEnd = { type: 'done'; result: any } | { type: 'failed'; error: string };
@@ -74,7 +74,7 @@ export function JobLog({ lines }: { lines: string[] }) {
         code={lines.join('\n')}
         language="bash"
         filename={t('job_output')}
-        accent={FRESCOKIT_ACCENT}
+        accent={CRAEFTWARE_ACCENT}
         showLineNumbers={false}
         labels={{ copy: t('copy_code'), copied: t('copied'), code: t('code_word') }}
       />

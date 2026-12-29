@@ -1,6 +1,6 @@
 /* Small parts beUI has none of: a separator and a keyboard key. */
 import type { HTMLAttributes } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export function Separator({
   orientation = 'horizontal',

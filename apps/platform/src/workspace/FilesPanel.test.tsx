@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ReplyMarkdown } from '@frescokit/ui/agents/reply-markdown';
+import { ReplyMarkdown } from '@craeftware/ui/agents/reply-markdown';
 import { newQueryClient, Providers } from '@/App';
 import { FilesProvider } from './FileName';
 import { FilesPanel, type AskedFile } from './FilesPanel';

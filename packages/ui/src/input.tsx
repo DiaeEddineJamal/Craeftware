@@ -1,10 +1,10 @@
 /*
- * Text inputs: beUI's input (focus ring, error state, logical paddings) at FrescoKit's density.
+ * Text inputs: beUI's input (focus ring, error state, logical paddings) at Craeftware's density.
  * Keeps the native shape the screens use: `onChange` receives an event-like `{ target: { value } }`.
  */
 import { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Input as BeInput } from '@frescokit/ui/motion/input';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Input as BeInput } from '@craeftware/ui/motion/input';
 
 export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'defaultValue'> & {
   value?: string | number;

@@ -4,7 +4,7 @@
  * Someone who may not edit a section is offered what is online in it.
  */
 import { Router } from 'express';
-import { labelText } from '@frescokit/schema';
+import { labelText } from '@craeftware/schema';
 import type { ContentStore } from '../content.js';
 import { fail, messageLocale, type Ctx } from '../http.js';
 import { plain } from '../security/audit.js';

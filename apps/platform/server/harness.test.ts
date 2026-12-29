@@ -14,7 +14,7 @@ import {
   noteClaudeVersion,
 } from './harness.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-harness-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-harness-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 const env = { ...process.env, CLAUDE_CONFIG_DIR: path.join(dir, 'claude'), CODEX_HOME: path.join(dir, 'codex') };
 

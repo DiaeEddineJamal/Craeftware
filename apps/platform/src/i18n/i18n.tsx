@@ -3,9 +3,9 @@
  * Sets <html lang dir>, so the whole interface mirrors in Arabic (logical CSS does the rest).
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createTranslate, labelText, negotiateLocale, type Label } from '@frescokit/schema';
+import { createTranslate, labelText, negotiateLocale, type Label } from '@craeftware/schema';
 import { messages, UI_LOCALES, type MessageKey, type UiLocale } from './messages';
-import { plural } from '@frescokit/ui/lib/plural';
+import { plural } from '@craeftware/ui/lib/plural';
 
 const translate = createTranslate(messages, 'fr');
 /** A text in a given language, for what is shown in another one than the interface's. */

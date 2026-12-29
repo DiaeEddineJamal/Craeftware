@@ -1,12 +1,12 @@
 'use client';
 // beui.dev/components/motion/multi-select
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { Check } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
 import { type ReactNode, useContext, useId, useLayoutEffect, useMemo, useRef } from 'react';
-import { EASE_OUT, SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 import { MultiSelectGroupContext, useMultiSelectContext } from './context';
 
 export interface MultiSelectListProps {

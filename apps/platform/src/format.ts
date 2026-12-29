@@ -15,5 +15,5 @@ export function relativeTime(date: string, locale: string, now = Date.now()): st
   return rtf.format(Math.round(seconds), 'second');
 }
 
-/** `@frescokit/api` → `api`. */
-export const shortName = (pkg: string) => pkg.replace(/^@frescokit\//, '');
+/** `@craeftware/api` → `api`. */
+export const shortName = (pkg: string) => pkg.replace(/^@craeftware\//, '');

@@ -5,7 +5,7 @@
  *   is for waits without a known shape (AI, generation). Its pulse stops under reduced motion.
  */
 import type { ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export function EmptyState({
   icon,

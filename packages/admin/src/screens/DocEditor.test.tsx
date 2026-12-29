@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { f } from '@frescokit/schema';
+import { f } from '@craeftware/schema';
 import { mockApi, renderAt, Route } from '@/test/render';
 import { PageEditor } from './Pages';
 

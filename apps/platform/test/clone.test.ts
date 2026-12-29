@@ -13,7 +13,7 @@ import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-clone-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-clone-'));
 const projects = path.join(dir, 'projects');
 const hub = path.join(dir, 'hub', 'site.git');
 const state = path.join(dir, 'gh.json');

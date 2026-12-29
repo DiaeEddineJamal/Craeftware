@@ -2,7 +2,7 @@
  * Where uploaded media live. Legacy wrote to the server's own disk; here storage is an adapter
  * (BRIEF §3, Media library). Local disk ships now; S3 / R2 comes when a client deploys with it.
  *
- * TODO(frescokit): S3 / R2 adapter (S3-compatible API covers both).
+ * TODO(craeftware): S3 / R2 adapter (S3-compatible API covers both).
  */
 import fs from 'node:fs';
 import path from 'node:path';

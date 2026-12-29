@@ -4,7 +4,7 @@
  * the message, or be removed.
  */
 import { useQuery } from '@tanstack/react-query';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -12,8 +12,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Loader } from '@frescokit/ui/loader';
+} from '@craeftware/ui/dialog';
+import { Loader } from '@craeftware/ui/loader';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 

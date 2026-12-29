@@ -13,11 +13,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/api/client';
 import { useSchema } from '@/api/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
-import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Sheet, SheetContent, SheetTitle } from '@frescokit/ui/sheet';
+import { Button } from '@craeftware/ui/button';
+import { EmptyState, Skeleton } from '@craeftware/ui/empty-state';
+import { useIsMobile } from '@craeftware/ui/hooks/use-mobile';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Sheet, SheetContent, SheetTitle } from '@craeftware/ui/sheet';
 
 const WIDE = '(min-width: 1280px)';
 const subscribe = (fn: () => void) => {

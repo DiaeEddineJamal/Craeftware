@@ -1,7 +1,7 @@
 'use client';
 // beui.dev/components/motion/breadcrumb
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { CaretRight as ChevronRight, DotsThree as Ellipsis } from '@phosphor-icons/react';
 import {
   AnimatePresence,
@@ -25,11 +25,11 @@ import {
   type ComponentPropsWithRef,
   type ReactElement,
 } from 'react';
-import { MorphPopover, MorphPopoverContent, MorphPopoverTrigger } from '@frescokit/ui/motion/popover-morph';
-import { useHoverCapable } from '@frescokit/ui/lib/hooks/use-hover-capable';
-import { EASE_OUT, SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { MorphPopover, MorphPopoverContent, MorphPopoverTrigger } from '@craeftware/ui/motion/popover-morph';
+import { useHoverCapable } from '@craeftware/ui/lib/hooks/use-hover-capable';
+import { EASE_OUT, SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const breadcrumbMessages = {

@@ -99,7 +99,7 @@ describe('conversations brought in from a CLI (D127)', () => {
   });
 
   it('keeps one file per session, and lists which CLI it came from', () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-conv-import-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-conv-import-'));
     try {
       const convs = createConversations(home);
       const c = asConversation({ cli: 'codex', id: 's1', title: 'From Codex', at: '2026-12-01T00:00:00.000Z' }, [
@@ -117,7 +117,7 @@ describe('conversations brought in from a CLI (D127)', () => {
 
 describe('folders and pins (D132)', () => {
   const TOKEN = crypto.randomBytes(16).toString('hex');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-folders-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-folders-'));
   let server: Server;
   let base = '';
   let a = '';
@@ -268,7 +268,7 @@ describe('folders and pins (D132)', () => {
   });
 
   it('does not take the folders file for a conversation', () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-conv-folders-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-conv-folders-'));
     try {
       const convs = createConversations(home);
       convs.createFolder('p1', 'One');

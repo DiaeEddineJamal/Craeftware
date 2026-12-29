@@ -1,23 +1,23 @@
 'use client';
 // beui.dev/components/agents/streaming-response (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/streaming-response.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons (a chosen
+// https://beui.dev/r/streaming-response.json, checked 2026-12-21, no Pro key). Craeftware (D131): Phosphor icons (a chosen
 // rating fills in with Phosphor's fill weight), logical sides, our tokens; texts from the app's catalogue through
 // `labels`. Since D133 Forge's replies use it in place of Rare UI's streaming reply of D104
-// (rare/streaming-response.tsx, deleted on 2026-12-21 once nothing used it). FrescoKit (D133): `contentStyles` (off
+// (rare/streaming-response.tsx, deleted on 2026-12-21 once nothing used it). Craeftware (D133): `contentStyles` (off
 // when the children bring their own Markdown renderer, whose tables, code blocks and highlighted paths beUI's
 // descendant styles would override) and `rating` (the thumbs only where the rating goes somewhere).
 
 import { ArrowCounterClockwise, CaretDown, Check, Copy, ThumbsDown, ThumbsUp } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useCallback, useId, useState } from 'react';
-import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
-import { type CitationItem, CitationList, CitationStack } from '@frescokit/ui/agents/citations';
-import { IconSwap as ActionIcon } from '@frescokit/ui/agents/icon-swap';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { AgentDisclosure } from '@craeftware/ui/agents/agent-disclosure';
+import { type CitationItem, CitationList, CitationStack } from '@craeftware/ui/agents/citations';
+import { IconSwap as ActionIcon } from '@craeftware/ui/agents/icon-swap';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useCopy } from '@craeftware/ui/lib/hooks/use-copy';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type StreamingResponseStatus = 'streaming' | 'complete' | 'error';
 export type StreamingResponseFeedback = 'up' | 'down' | null;
@@ -66,9 +66,9 @@ export interface StreamingResponseProps {
   announce?: boolean;
   /** Hides the built-in completion actions without changing response status. */
   showActions?: boolean;
-  /** FrescoKit (D133): beUI's styles for the Markdown elements inside (lists, code, quotes). Default: true */
+  /** Craeftware (D133): beUI's styles for the Markdown elements inside (lists, code, quotes). Default: true */
   contentStyles?: boolean;
-  /** FrescoKit (D133): the thumbs up and down once complete. Default: true */
+  /** Craeftware (D133): the thumbs up and down once complete. Default: true */
   rating?: boolean;
   /** Override any built-in string. `{count}` fills `source` (one) and `sources` (many). */
   labels?: Partial<StreamingResponseMessages>;

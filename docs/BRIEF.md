@@ -11,14 +11,14 @@ Paste this whole file into Claude Code at the start of the project, or save it i
 - Work in small, reviewable commits. Each commit must pass the typecheck and the tests.
 - **Never push, publish a package or delete anything without asking me first.**
 - When something here is unclear or contradicts itself, ask. Don't guess on architecture.
-- Don't over-engineer. **Rule: nothing goes into Cræftware until two real client projects have needed it.** Build the simplest thing that works, and write a `// TODO(frescokit):` note for anything you deliberately leave for later.
+- Don't over-engineer. **Rule: nothing goes into Cræftware until two real client projects have needed it.** Build the simplest thing that works, and write a `// TODO(craeftware):` note for anything you deliberately leave for later.
 - Keep `docs/` up to date as you go: `ARCHITECTURE.md`, `DECISIONS.md` (one entry per decision, with the reason) and `ROADMAP.md`.
 
 ---
 
 ## 1. What Cræftware is
 
-**Name:** Cræftware, since D215 (2026-12-29). Written Craeftware where "æ" is not safe: file names, the installer, the Start menu, web addresses. "Cræft" is the Old English spelling of "craft": skill. **FrescoKit**, the first name, stays the name of the code: the repo, the npm scope (`@frescokit/*`), the CLI, and the core inside client projects.
+**Name:** Cræftware, since D215 (2026-12-29). Written Craeftware where "æ" is not safe: file names, the installer, the Start menu, web addresses. "Cræft" is the Old English spelling of "craft": skill. The first name was **FrescoKit**, until 0.12.0; the code has the new one too since D218.
 
 **Repo:** `github.com/DiaeEddineJamal/Craeftware`, private, on my personal account (not the work account `djamal-g9`).
 
@@ -71,8 +71,8 @@ The biggest risk is generated code drifting. If I hand-edit a generated module f
 
 Enforce it in three layers:
 1. **Location.** The core lives in its own folder or package.
-2. **Fingerprint.** The platform writes a hash of every core file into a manifest. A pre-commit hook and a CI check fail if a core file's hash changed, with the message: "This file belongs to FrescoKit core. Put your change in `custom/` using a hook, or upgrade the module in FrescoKit."
-3. **Instructions.** Every generated project gets a `CLAUDE.md` that says: "Never edit `core/`. Use the hooks in `custom/`. If the core truly needs a change, it's a module upgrade done in FrescoKit, for every client."
+2. **Fingerprint.** The platform writes a hash of every core file into a manifest. A pre-commit hook and a CI check fail if a core file's hash changed, with the message: "This file belongs to Craeftware core. Put your change in `custom/` using a hook, or upgrade the module in Craeftware."
+3. **Instructions.** Every generated project gets a `CLAUDE.md` that says: "Never edit `core/`. Use the hooks in `custom/`. If the core truly needs a change, it's a module upgrade done in Craeftware, for every client."
 
 If a change really needs the core, it's a **module upgrade** done in Cræftware, never a local edit.
 
@@ -215,7 +215,7 @@ Importing an existing project into the template: later, not now. Folders Cræftw
   - Rare UI: https://rareui.com
   - transitions.dev (reference only): https://transitions.dev
 
-**Agent guidance to install:** ui-skills (ui-skills.com) for UI-quality rules. Add its rules, Emil's motion rules (§4.3) and this section to FrescoKit's `CLAUDE.md`, so every UI you build follows them.
+**Agent guidance to install:** ui-skills (ui-skills.com) for UI-quality rules. Add its rules, Emil's motion rules (§4.3) and this section to Craeftware's `CLAUDE.md`, so every UI you build follows them.
 
 ---
 
@@ -245,7 +245,7 @@ Clients run **French, English and Arabic**. This is built in from day one, never
 
 ## 7. Reference projects
 
-Clone these into a `reference/` folder **outside** the FrescoKit repo and treat them as **read-only**. Never edit, commit or push in `reference/`. You read them and write FrescoKit code fresh in the new repo.
+Clone these into a `reference/` folder **outside** the Craeftware repo and treat them as **read-only**. Never edit, commit or push in `reference/`. You read them and write Craeftware code fresh in the new repo.
 
 ### Legacy: the starting point for the engine (I have permission to reuse this code)
 - `Legacy-BackEnd`: Express + PostgreSQL (`pg`) API, port 4100.
@@ -269,8 +269,8 @@ Clone these into a `reference/` folder **outside** the FrescoKit repo and treat 
 - **Leave behind:** Legacy's own pages and collections (`pages/*.ts`, `collections/*.ts`), `assets.ts`, Legacy colours, texts and logo, the Legacy OTP email branding, and the hard-coded search labels and submission types in `server.ts`. Those become site config.
 
 **Weak spots to fix while lifting:**
-1. `@legacy/cms` is **copied by hand into all three repos** (the README says a schema change must be made in all three). That's the drift problem. In FrescoKit it's **one versioned package** every part installs.
-2. The generic engine and Legacy's content live in the same package. Split them into **engine** (FrescoKit) and **site definition** (the client project). Replace global `PAGES / COLLECTIONS / SETTINGS` with a `defineSite({ pages, collections, settings, locales, builder, forms, brand })` that the engine receives.
+1. `@legacy/cms` is **copied by hand into all three repos** (the README says a schema change must be made in all three). That's the drift problem. In Craeftware it's **one versioned package** every part installs.
+2. The generic engine and Legacy's content live in the same package. Split them into **engine** (Craeftware) and **site definition** (the client project). Replace global `PAGES / COLLECTIONS / SETTINGS` with a `defineSite({ pages, collections, settings, locales, builder, forms, brand })` that the engine receives.
 3. Fields don't know about languages. Add localized fields and RTL (§5).
 4. `server.ts` is one ~770-line file. Split it into route modules with hooks.
 5. Uploads go to the server's own disk. Add a storage adapter.
@@ -278,11 +278,11 @@ Clone these into a `reference/` folder **outside** the FrescoKit repo and treat 
 7. The API's error and UI messages are French-only and hard-coded. Make them translatable.
 8. `lucide-react` becomes Phosphor.
 
-**The test that FrescoKit works:** rebuild Legacy on top of FrescoKit as client number one. If Legacy behaves exactly the same with no Legacy code in the core, the engine is generic. Then build a second, different kind of project (a festival or car-brand site) without touching the core.
+**The test that Craeftware works:** rebuild Legacy on top of Craeftware as client number one. If Legacy behaves exactly the same with no Legacy code in the core, the engine is generic. Then build a second, different kind of project (a festival or car-brand site) without touching the core.
 
 ### GMP: ideas only, **do not copy any code**
 - `GMP` is a Jira-style platform I customised, built on **Plane (AGPL-3.0)** with Django/Python and React.
-- AGPL code copied into FrescoKit could make FrescoKit, and possibly the client code it generates, AGPL too. It's also a different stack.
+- AGPL code copied into Craeftware could make Craeftware, and possibly the client code it generates, AGPL too. It's also a different stack.
 - Use it **only as a feature reference** for how enterprise modules should behave: permission schemes, notification schemes, workflows, activity history. Write everything fresh.
 
 ### Production sites for context (front ends only)
@@ -298,10 +298,10 @@ These clients care about security, performance and audits, not just features.
 
 Work engine first, then the platform UI. If the dashboard and canvas are built before real modules exist, every block on them is fake and gets redesigned later.
 
-0. **Setup:** monorepo with npm workspaces (`packages/*`, `apps/*`, `examples/*`), TypeScript, lint, tests, CI typecheck, `docs/`, and FrescoKit's own `CLAUDE.md` (§4.5, §4.3, §2.2 rules).
-1. **Engine extraction:** `@frescokit/schema` (fields, `defineSite`, i18n, page-builder core with site-provided blocks) and `@frescokit/api` (the Express engine as `createApi(site, options)`), with localized fields and RTL. Plus a small `examples/starter` site in French, English and Arabic, and a smoke test against a real Postgres.
-2. **Validation:** rebuild Legacy on FrescoKit as client number one. Same behaviour, no Legacy code in the core.
-3. **Back office package:** `@frescokit/admin`, the generic back office rebuilt on our UI stack, themed from the client's brand tokens, with language tabs and RTL.
+0. **Setup:** monorepo with npm workspaces (`packages/*`, `apps/*`, `examples/*`), TypeScript, lint, tests, CI typecheck, `docs/`, and Craeftware's own `CLAUDE.md` (§4.5, §4.3, §2.2 rules).
+1. **Engine extraction:** `@craeftware/schema` (fields, `defineSite`, i18n, page-builder core with site-provided blocks) and `@craeftware/api` (the Express engine as `createApi(site, options)`), with localized fields and RTL. Plus a small `examples/starter` site in French, English and Arabic, and a smoke test against a real Postgres.
+2. **Validation:** rebuild Legacy on Craeftware as client number one. Same behaviour, no Legacy code in the core.
+3. **Back office package:** `@craeftware/admin`, the generic back office rebuilt on our UI stack, themed from the client's brand tokens, with language tabs and RTL.
 4. **Core/custom enforcement:** hooks, the fingerprint manifest, the pre-commit and CI check, and the generated `CLAUDE.md`.
 5. **Platform UI:** the home dashboard, the new-client wizard, the project workspace (canvas, side panel, code tab with Monaco), the Ctrl+K palette and the upgrades diff.
 6. **Module builder and custom code slots.**

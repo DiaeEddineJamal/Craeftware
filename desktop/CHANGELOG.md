@@ -38,6 +38,7 @@ What changes in the Cræftware desktop app (FrescoKit until 0.12.0), version by 
 ### Changed
 
 - **FrescoKit is now Cræftware,** with a new logo: the æ of its name, as a printer's letter. Windows lists it as Craeftware. An installation you already have is updated in place, with its projects, settings and sign-ins; its shortcuts take the new name. One pinned to the taskbar keeps its old label until you pin it again.
+- **The new name is everywhere:** your data moves by itself from `.frescokit` to `.craeftware` at the first start, and a project you already have takes the new names at its next upgrade, which lists your files it changes. A shortcut pinned to the taskbar has to be pinned again.
 - **A new font for the text,** Texturina, drawn in the spirit of the new name and easy to read. Code and Arabic keep theirs.
 - **One switch for three places: Studio, Chat and Code.** Studio is the new name of the Projects section, and Code is Sinopis as you know it. Its words stay whole however narrow you make the sidebar.
 - **The app has its own bar,** in place of the Windows title bar: the menu, the sidebar, back and forward, the conversation's name, your tabs and the window's buttons, all on one line.

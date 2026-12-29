@@ -18,11 +18,11 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
-import type { Locale } from '@frescokit/schema';
+import type { Locale } from '@craeftware/schema';
 import { PageActions } from '@/app/crumbs';
 import { timeAgo } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,15 +32,15 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
+} from '@craeftware/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { useIsMobile } from '@frescokit/ui/hooks/use-mobile';
+} from '@craeftware/ui/dropdown-menu';
+import { useIsMobile } from '@craeftware/ui/hooks/use-mobile';
 import { useChanges, type Named } from './changes';
 import { LanguageTabs, UnsavedGuard, useSaveShortcut } from './editing';
 import { StatusMark, useStateLabel, useWhen } from './status';

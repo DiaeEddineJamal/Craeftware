@@ -187,7 +187,7 @@ export function createVersions(homeDir: string, runner: Runner, copies: Copies) 
     });
   }
   async function until(v: Version, ready: () => Promise<boolean>) {
-    const end = Date.now() + (Number(v.env.FRESCOKIT_VERSION_MS) || LIMIT);
+    const end = Date.now() + (Number(v.env.CRAEFTWARE_VERSION_MS) || LIMIT);
     while (Date.now() < end) {
       check(v);
       if (!v.child) throw new Failed('version_exited');

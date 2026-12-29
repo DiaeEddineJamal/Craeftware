@@ -1,10 +1,10 @@
 'use client';
-// beui.dev/components/agents/tool-approval (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/tool-approval (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { motion, type HTMLMotionProps, useReducedMotion } from 'motion/react';
 import { type CSSProperties, useState } from 'react';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export interface AgentDisclosureProps extends Omit<HTMLMotionProps<'div'>, 'animate' | 'initial'> {
   open: boolean;

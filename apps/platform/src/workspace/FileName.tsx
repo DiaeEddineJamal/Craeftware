@@ -5,9 +5,9 @@
 import { At, Copy, FileCode, FolderOpen, PencilLine } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
-import { ReplyFiles } from '@frescokit/ui/agents/reply-markdown';
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@frescokit/ui/context-menu';
-import { toast } from '@frescokit/ui/toast';
+import { ReplyFiles } from '@craeftware/ui/agents/reply-markdown';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@craeftware/ui/context-menu';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { draftKey, updateDraft } from './drafts';

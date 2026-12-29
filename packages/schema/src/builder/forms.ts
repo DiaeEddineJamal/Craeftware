@@ -74,7 +74,7 @@ export function formFields(data: any): FormField[] {
       String(x?.label ?? '')
         .trim()
         .slice(0, 200) || `#${i + 1}`;
-    // TODO(frescokit): a form block on an existing (localized) page gets its keys from the label in
+    // TODO(craeftware): a form block on an existing (localized) page gets its keys from the label in
     // the language being shown; set an explicit `key` on each field until keys come from the default language.
     const base =
       asciiKey(String(x?.key ?? '')) ||

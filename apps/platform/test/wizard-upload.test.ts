@@ -1,6 +1,6 @@
 /*
  * The platform's D108 additions: a logo dropped in the wizard lands in the project's custom/assets and
- * the site points at /assets; a project's .zip (FrescoKit's three-folder export) comes back as one
+ * the site points at /assets; a project's .zip (Craeftware's three-folder export) comes back as one
  * project in the projects folder; a project's activity comes from its git history.
  */
 import fs from 'node:fs';
@@ -8,14 +8,14 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { daysOf } from '../server/activity.js';
 import { createPlatform } from '../server/app.js';
 import { zipProject } from '../server/export.js';
 import { createHome } from '../server/home.js';
 
 const TOKEN = 'test-token-0123456789';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-d108-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-d108-'));
 let base: string;
 let server: ReturnType<ReturnType<typeof createPlatform>['listen']>;
 const projects = path.join(dir, 'new-clients');
@@ -118,7 +118,7 @@ describe('adding a project from a .zip', () => {
     const end = await follow((await r.json()).job);
     expect(end.type).toBe('done');
     const root = path.join(projects, 'shop');
-    expect(fs.readdirSync(path.join(root, 'core', 'vendor')).some((f) => f.startsWith('frescokit-admin-'))).toBe(true);
+    expect(fs.readdirSync(path.join(root, 'core', 'vendor')).some((f) => f.startsWith('craeftware-admin-'))).toBe(true);
     expect(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).not.toContain('../backoffice');
     expect(fs.existsSync(path.join(root, 'backend'))).toBe(false);
     const list = (await (await api('/api/projects')).json()) as { path: string }[];

@@ -1,6 +1,6 @@
 # Hooks and custom routes
 
-A client's own logic lives in its project's `custom/` folder, never in `core/` (BRIEF §2.2, DECISIONS.md D39, D40). FrescoKit calls it at fixed points:
+A client's own logic lives in its project's `custom/` folder, never in `core/` (BRIEF §2.2, DECISIONS.md D39, D40). Craeftware calls it at fixed points:
 
 - **hooks** around saves (`custom/hooks.ts`);
 - **custom routes**, the client's own endpoints under `/api/custom/` (`custom/routes.ts`).
@@ -11,7 +11,7 @@ The generated `core/server.ts` loads both and passes them to `createApi(site, { 
 
 ```ts
 // custom/hooks.ts
-import { defineHooks, HookError } from '@frescokit/api';
+import { defineHooks, HookError } from '@craeftware/api';
 
 export default defineHooks({
   'submission.afterSave': async ({ type, data, ref }) => {
@@ -69,7 +69,7 @@ Not hooked (on purpose, for now): duplicating an entry or a page (it makes a dra
 
 ```ts
 // custom/routes.ts
-import { defineRoutes, HookError } from '@frescokit/api';
+import { defineRoutes, HookError } from '@craeftware/api';
 
 export default defineRoutes((r, { signedIn, need, db }) => {
   r.get('/stock/:model', async (req, res) => {

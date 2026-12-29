@@ -1,5 +1,5 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  * Builds the Spring Boot side (core/spring) into dist/spring/app.jar with the Maven wrapper, so a
  * JDK is all a developer needs (DECISIONS.md D74). Run by `npm run build`.
  */

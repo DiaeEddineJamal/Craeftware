@@ -12,7 +12,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
+} from '@craeftware/ui/dialog';
 import { useI18n } from '@/i18n/i18n';
 
 type Question = { title: string; lead: string; yes: string; no?: string };

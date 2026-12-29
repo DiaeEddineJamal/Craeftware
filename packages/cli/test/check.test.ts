@@ -12,7 +12,7 @@ import { checkModule, readManifest } from '../src/core.js';
 let dir: string;
 let root: string;
 beforeAll(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-cli-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-cli-'));
   root = (await create(path.join(dir, 'Acmé Motors'), { from: 'starter', git: false })).root;
 }, 120_000);
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -22,7 +22,7 @@ const problems = async () => (await checkModule()).checkCore(root);
 describe('a created project', () => {
   it('has the engine vendored, the client’s files in custom/ and a clean name', () => {
     const m = readManifest(root);
-    expect(Object.keys(m.packages)).toEqual(['@frescokit/schema', '@frescokit/api', '@frescokit/admin']);
+    expect(Object.keys(m.packages)).toEqual(['@craeftware/schema', '@craeftware/api', '@craeftware/admin']);
     for (const p of Object.values(m.packages)) expect(fs.existsSync(path.join(root, 'core/vendor', p.file))).toBe(true);
     expect(Object.keys(m.files)).toEqual(
       expect.arrayContaining([
@@ -30,13 +30,13 @@ describe('a created project', () => {
         'core/check.mjs',
         'CLAUDE.md',
         '.githooks/pre-commit',
-        '.github/workflows/frescokit.yml',
+        '.github/workflows/craeftware.yml',
       ]),
     );
     expect(Object.keys(m.files).some((f) => f.startsWith('custom/'))).toBe(false);
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     expect(pkg.name).toBe('acme-motors');
-    expect(pkg.dependencies['@frescokit/api']).toMatch(/^file:core\/vendor\/frescokit-api-.*\.tgz$/);
+    expect(pkg.dependencies['@craeftware/api']).toMatch(/^file:core\/vendor\/craeftware-api-.*\.tgz$/);
     expect(fs.readFileSync(path.join(root, '.env.example'), 'utf8')).toContain('/acme_motors');
     expect(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8')).toContain('# acme-motors:');
     expect(fs.readFileSync(path.join(root, 'custom/site/index.ts'), 'utf8')).toContain('export const site');
@@ -54,7 +54,7 @@ describe('a created project', () => {
 
   it('fails when a core file is changed, missing or added, never for custom/', async () => {
     const server = path.join(root, 'core', 'server.ts');
-    const workflow = path.join(root, '.github', 'workflows', 'frescokit.yml');
+    const workflow = path.join(root, '.github', 'workflows', 'craeftware.yml');
     const keep = fs.readFileSync(server, 'utf8');
     const keepWorkflow = fs.readFileSync(workflow, 'utf8');
     fs.appendFileSync(server, '\n// quick fix\n');
@@ -64,7 +64,7 @@ describe('a created project', () => {
     expect(await problems()).toEqual(
       expect.arrayContaining([
         { file: 'core/server.ts', problem: 'changed' },
-        { file: '.github/workflows/frescokit.yml', problem: 'missing' },
+        { file: '.github/workflows/craeftware.yml', problem: 'missing' },
         { file: 'core/patch.ts', problem: 'added' },
       ]),
     );

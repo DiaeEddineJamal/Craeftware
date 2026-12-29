@@ -3,16 +3,16 @@
 
 import { AnimatePresence, motion, type PanInfo, useDragControls, useReducedMotion } from 'motion/react';
 import { type PointerEvent, type ReactNode, useRef } from 'react';
-import { EASE_DRAWER, EASE_OUT } from '@frescokit/ui/lib/ease';
-import { useFocusTrap } from '@frescokit/ui/lib/hooks/use-focus-trap';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { PresenceGate } from '@frescokit/ui/lib/presence-gate';
-import { useScrollLock } from '@frescokit/ui/lib/scroll-lock';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_DRAWER, EASE_OUT } from '@craeftware/ui/lib/ease';
+import { useFocusTrap } from '@craeftware/ui/lib/hooks/use-focus-trap';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { PresenceGate } from '@craeftware/ui/lib/presence-gate';
+import { useScrollLock } from '@craeftware/ui/lib/scroll-lock';
+import { cn } from '@craeftware/ui/lib/utils';
 
 // The iOS sheet curve: one clean deceleration in, and a shorter one out, so
 // the panel leaves faster than it arrives.
-// FrescoKit: under 300 ms (BRIEF §4.3); beUI's slide in is 450 ms.
+// Craeftware: under 300 ms (BRIEF §4.3); beUI's slide in is 450 ms.
 const SLIDE_IN = { duration: 0.28, ease: EASE_DRAWER } as const;
 const SLIDE_OUT = { duration: 0.2, ease: EASE_DRAWER } as const;
 // A flick this fast (px/s) toward the edge closes it, however short.
@@ -34,7 +34,7 @@ export interface DrawerProps {
   open: boolean;
   /** Called with false when the backdrop, Escape or a swipe closes the drawer. */
   onOpenChange: (open: boolean) => void;
-  /** FrescoKit: the edge the panel slides in from, logical so it mirrors in RTL. Default: "end" */
+  /** Craeftware: the edge the panel slides in from, logical so it mirrors in RTL. Default: "end" */
   side?: 'start' | 'end';
   children: ReactNode;
   /** Class for the panel surface. */
@@ -43,9 +43,9 @@ export interface DrawerProps {
   backdropClassName?: string;
   /** Accessible name for the dialog panel. */
   ariaLabel?: string;
-  /** FrescoKit: the id of the visible title that names the panel. */
+  /** Craeftware: the id of the visible title that names the panel. */
   ariaLabelledBy?: string;
-  /** FrescoKit: the id of the text that describes the panel. */
+  /** Craeftware: the id of the text that describes the panel. */
   ariaDescribedBy?: string;
   /**
    * Close when the backdrop is clicked, Escape is pressed, or the panel is

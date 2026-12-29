@@ -6,9 +6,9 @@
 import { ArrowClockwise, StopCircle } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Spinner } from '@frescokit/ui/loader';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Spinner } from '@craeftware/ui/loader';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, type InstallState } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { JobLog } from '@/jobs';

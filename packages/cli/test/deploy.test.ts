@@ -1,6 +1,6 @@
 /*
  * The hand-off (DECISIONS.md D83): core/deploy.json and core/DEPLOY.md describe what a project
- * needs to run, from FrescoKit's .env.example and the project's stack, and never hold a secret.
+ * needs to run, from Craeftware's .env.example and the project's stack, and never hold a secret.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,8 +28,8 @@ describe('the hand-off file', () => {
   });
 
   it('describes the stack: Spring Boot gets its own variables and a longer start', () => {
-    const express = deployManifest({ name: 'acme', frescokit: '0.4.0', backend: 'express', envExample });
-    const spring = deployManifest({ name: 'acme', frescokit: '0.4.0', backend: 'spring', envExample });
+    const express = deployManifest({ name: 'acme', craeftware: '0.4.0', backend: 'express', envExample });
+    const spring = deployManifest({ name: 'acme', craeftware: '0.4.0', backend: 'spring', envExample });
     expect(express.health).toEqual({ path: '/api/health', okStatus: 200, downStatus: 503, startPeriodSeconds: 20 });
     expect(spring.health.startPeriodSeconds).toBe(60);
     expect(express.env.map((v) => v.name)).not.toContain('SPRING_PORT');
@@ -40,7 +40,7 @@ describe('the hand-off file', () => {
   });
 
   it('writes the same for a person, with every variable', () => {
-    const m = deployManifest({ name: 'acme', frescokit: '0.4.0', backend: 'spring', envExample });
+    const m = deployManifest({ name: 'acme', craeftware: '0.4.0', backend: 'spring', envExample });
     const guide = deployGuide(m);
     expect(guide).toContain('docker build -f core/Dockerfile -t acme .');
     expect(guide).toContain('java -jar dist/spring/app.jar');

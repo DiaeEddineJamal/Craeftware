@@ -11,7 +11,7 @@ import {
   withDefaults,
   type CollectionDef,
   type Site,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import { Router, type Request, type Response } from 'express';
 import { publicBrand } from '../brand.js';
 import type { ContentStore } from '../content.js';

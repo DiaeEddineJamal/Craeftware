@@ -3,7 +3,7 @@
 // Chauhan; checked 2026-12-21): copied as published, imports on our alias.
 
 import { useCallback, useState } from 'react';
-import { getFaviconUrl } from '@frescokit/ui/lib/favicon';
+import { getFaviconUrl } from '@craeftware/ui/lib/favicon';
 
 /**
  * Resolves a site favicon and drops it once it is known to be unusable, so

@@ -1,5 +1,5 @@
 /*
- * Rare UI: Delete button (https://rareui.com), adapted for FrescoKit (D100): deleting asks in place, no
+ * Rare UI: Delete button (https://rareui.com), adapted for Craeftware (D100): deleting asks in place, no
  * dialog. Changes: 32 px like our other header buttons, our tokens with the destructive red on the
  * confirm check, labels from the app's catalogue, timings under 300 ms (BRIEF §4.3), the confirm
  * panel opening toward the end side in both reading directions, and onOpenChange (D105).
@@ -9,7 +9,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -25,7 +25,7 @@ import {
   useTransform,
   type Transition,
 } from 'motion/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const HINGE = '3px 6px';
 const LID_OPEN = -35;

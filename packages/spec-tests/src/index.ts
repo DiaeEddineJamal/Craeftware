@@ -5,7 +5,7 @@
  * (`/api/admin/collections/<name>`). Express, Nest and later Spring Boot pass the same tests, so
  * they behave the same.
  */
-import { TEXT_FIELD_TYPES, type Field, type ModuleSpec } from '@frescokit/schema';
+import { TEXT_FIELD_TYPES, type Field, type ModuleSpec } from '@craeftware/schema';
 import { beforeAll, expect, it } from 'vitest';
 
 /** A running API: its address, and the session tokens of an administrator and an editor. */

@@ -1,10 +1,10 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  *
- * Small text helpers, the same as the engine's (@frescokit/schema util.ts and fields.ts,
- * @frescokit/api audit.ts), so both sides write the same slugs and log labels.
+ * Small text helpers, the same as the engine's (@craeftware/schema util.ts and fields.ts,
+ * @craeftware/api audit.ts), so both sides write the same slugs and log labels.
  */
-package frescokit.core;
+package craeftware.core;
 
 import java.text.Normalizer;
 import java.util.Locale;

@@ -3,15 +3,15 @@
  * button or by dropping files anywhere on it.
  */
 import { Check, File as FileIcon, ImagesSquare, MagnifyingGlass, Play, UploadSimple } from '@phosphor-icons/react';
-import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
+import { EmptyState, Skeleton } from '@craeftware/ui/empty-state';
 import { useRef, useState, type ReactNode } from 'react';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Segmented } from '@frescokit/ui/segmented';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Segmented } from '@craeftware/ui/segmented';
+import { cn } from '@craeftware/ui/lib/utils';
 import { VideoThumb } from './VideoThumb';
 import { isImage, isVideo, useMedia, useUpload, type Media, type MediaKind } from './media';
 

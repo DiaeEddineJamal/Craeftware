@@ -5,9 +5,9 @@
 import { CodeSimple } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { buttonClass } from '@frescokit/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { toast } from '@frescokit/ui/toast';
+import { buttonClass } from '@craeftware/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { Monogram } from '@/Monogram';

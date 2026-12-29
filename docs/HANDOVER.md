@@ -1,8 +1,8 @@
 # Cræftware handover (2026-12-29)
 
-**The platform is now Cræftware (D215); FrescoKit stays the name of the code.** The rename is on its own branch, `rename-craeftware`, made from `next-0.13.0`: pushed, with a pull request into `main` that carries everything since 0.9.0; not released.
+**Everything is now Cræftware (D215, D218), written Craeftware in the code;** it was FrescoKit until 0.12.0. The history was rewritten without the names of clients (D217): a copy cloned before 2026-12-29 must be cloned again.
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D216) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D218) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
@@ -36,7 +36,7 @@ The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
 - **Office files** (D199): real Word, PDF, PowerPoint and Excel, shown and exported. Opened without a complaint in Word, Excel and PowerPoint here, made by both AIs.
 - **Fixed on the way, older than this version:** once the Browser had been opened in Sinopis, the sidebar was folded again at every redraw, without end; the next page could stay hidden. `next-0.12.0` and before have it.
 - **Tried for real**, with Claude Code 2.1.353 and Codex 0.179.0: documents, a page, slides, a drawing and a sheet; the memory; past chats; a private chat. Reading and writing outside a chat's folder was refused to both.
-- **Fixed, older too:** the platform refused to give a picture of a conversation when its home is in a folder whose name begins with a dot, as `~/.frescokit` is: broken after a reload. In every version since D116 (2026-12-20).
+- **Fixed, older too:** the platform refused to give a picture of a conversation when its home is in a folder whose name begins with a dot, as `~/.craeftware` is: broken after a reload. In every version since D116 (2026-12-20).
 - **Then tried for real (D200)**, all working: a claude.ai connector (Claude) and one of Sinopis's own (both AIs); a skill (Claude; Codex has none in a chat); Codex in a private chat; Word, Excel and PowerPoint files saved by Microsoft Office, read by both; Continue in Code on the demo's project with both, which now gives the real files; every kind of artifact, and Export saving files, in the desktop window (a debug build, not an installer).
 - **Export** has HTML and Markdown for almost everything (D200).
 - **An attached file opens before it is sent** (D201): `FileViewer.tsx`, `read-files.ts`. Tried with files saved by Word, Excel and PowerPoint. Word, Excel and PowerPoint files of before 2007 are not shown.
@@ -66,7 +66,7 @@ The plan `docs/PLAN-sinopis-activity.md` is built whole. Each batch was shown in
 Nothing else is planned for 0.12.0. What waits is Luzi's: their test of it, then the releases, in order.
 
 - **Not tried for real:** stopping a helper, one left in the background, a workflow (ultracode), the `AGENTS.md` line in a client project after an upgrade.
-- **The CLI is 0.9.0**, with its note in `packages/cli/UPGRADE.md`: client projects made before are offered the `@AGENTS.md` line of `CLAUDE.md`. The upgrades view and `frescokit upgrade` show the CLI's own notes too, before the engine packages'.
+- **The CLI is 0.9.0**, with its note in `packages/cli/UPGRADE.md`: client projects made before are offered the `@AGENTS.md` line of `CLAUDE.md`. The upgrades view and `craeftware upgrade` show the CLI's own notes too, before the engine packages'.
 - **Known and left** (from §7, still true): signing in again after a session ends while editing loses what was not saved in the back office; two filters on Submissions have a name that does not match their text; the Privacy tabs run past a phone's width in French; platform pages nest one `main` in another; an upgrade's `npm install` has no Stop. The code for each was read on 2026-12-26 and nothing was changed.
 - **A native reader** for the new French and Arabic texts.
 
@@ -80,7 +80,7 @@ Nothing else is planned for 0.12.0. What waits is Luzi's: their test of it, then
 ### Agreed with Luzi, not to reopen
 
 - **Dictation:** no rainbow colours; words are never sent by themselves; ratings come from published benchmarks, never from measuring on one computer; ask before downloading a model, and clean it up after a test.
-- **Skeletons** in FrescoKit and Sinopis only, and for whole pages; the round loader stays in small places. Client back offices are as they were.
+- **Skeletons** in Craeftware and Sinopis only, and for whole pages; the round loader stays in small places. Client back offices are as they were.
 - **One column** for the conversation and the message box: their edges line up at every width.
 - Helpers show whenever an AI uses them, not only in its "ultra" mode.
 - An AI never writes in the memory of every project by itself: it proposes, the person decides.
@@ -94,18 +94,18 @@ Nothing else is planned for 0.12.0. What waits is Luzi's: their test of it, then
 
 ### What does not travel with git
 
-- **The demo** Luzi tests on (`~/.frescokit-demo`): its conversations, sign-in, Parakeet and connected projects stay on the old machine. To make a new one, save this as `~/.frescokit-demo/demo.mjs`, correct the repository's path, and run it with node after a build. It listens on port 4302; open `http://localhost:4302/?token=…` with the content of its `token` file. Never keep it in a temporary folder: one was emptied on 2026-12-25.
+- **The demo** Luzi tests on (`~/.craeftware-demo`): its conversations, sign-in, Parakeet and connected projects stay on the old machine. To make a new one, save this as `~/.craeftware-demo/demo.mjs`, correct the repository's path, and run it with node after a build. It listens on port 4302; open `http://localhost:4302/?token=…` with the content of its `token` file. Never keep it in a temporary folder: one was emptied on 2026-12-25.
 
 ```js
 // The demo Luzi tests on: the built platform with the real Claude Code and Codex, its state kept in this folder.
-// Kept outside Temp: a clean-up emptied it there on 2026-12-25. Run: node C:/Users/Luziv/.frescokit-demo/demo.mjs
+// Kept outside Temp: a clean-up emptied it there on 2026-12-25. Run: node C:/Users/Luziv/.craeftware-demo/demo.mjs
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const state = import.meta.dirname;
-const repo = 'C:/Users/Luziv/frescokit/apps/platform/dist';
+const repo = 'C:/Users/Luziv/craeftware/apps/platform/dist';
 const from = (f) => import(pathToFileURL(path.join(repo, f)).href);
 const { createPlatform } = await from('server/app.js');
 const { createHome } = await from('server/home.js');
@@ -201,7 +201,7 @@ These come from `CLAUDE.md`, `docs/BRIEF.md` and Luzi's standing instructions. F
 - `docs/BRIEF.md` is the source of truth. Anything marked **Decided** there is not reopened without asking Luzi.
 - For a new phase or a large feature: show a short plan (files, packages, order) and wait for an OK. Large plans go in `docs/PLAN-*.md` with questions and a recommended answer for each (see `docs/PLAN-harness.md`).
 - When the brief is unclear or contradicts itself, ask; never guess on architecture.
-- Build the simplest thing that works; nothing goes into FrescoKit until two real client projects need it. Mark deliberate deferrals with `// TODO(frescokit): …`.
+- Build the simplest thing that works; nothing goes into Craeftware until two real client projects need it. Mark deliberate deferrals with `// TODO(craeftware): …`.
 - Every decision goes in `docs/DECISIONS.md` (what, why, alternatives, who decided). Decisions you take yourself say "Decided by: Claude … open to review". Keep `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` current (both are behind: see §7).
 
 ### Permissions
@@ -219,13 +219,13 @@ These come from `CLAUDE.md`, `docs/BRIEF.md` and Luzi's standing instructions. F
 ### Releases (desktop app)
 
 - Every release carries an organised changelog section in `desktop/CHANGELOG.md` (`## <version>` with `### Added`, `### Changed`, `### Fixed`), written in plain language for colleagues who install the app, **no emojis**. The release workflow fails without that section.
-- Bump the version in `desktop/package.json` and `desktop/src-tauri/Cargo.toml` (and the `frescokit` entry of `Cargo.lock`); `tauri.conf.json` reads it from `package.json`.
+- Bump the version in `desktop/package.json` and `desktop/src-tauri/Cargo.toml` (and the `craeftware` entry of `Cargo.lock`); `tauri.conf.json` reads it from `package.json`.
 - Tag `v<version>` and push the tag: `.github/workflows/desktop.yml` builds the Windows installer, creates a draft release, runs `desktop/scripts/smoke.mjs` on the real installer, and publishes only if the smoke test passes (D113).
 - Watch CI after pushing (`gh run watch <id> --repo DiaeEddineJamal/Craeftware --exit-status` with the personal account's token).
 
 ### Product rules
 
-- **Core vs custom (BRIEF §2.2):** a generated client project has `core/` (FrescoKit's) and `custom/` (the client's). Never edit `core/` in a generated project; quirks go in hooks in `custom/`. Exception decided in D116: inside Sinopis, the AI may edit `core/`, with a warning in review, and core files are not ticked by default.
+- **Core vs custom (BRIEF §2.2):** a generated client project has `core/` (Craeftware's) and `custom/` (the client's). Never edit `core/` in a generated project; quirks go in hooks in `custom/`. Exception decided in D116: inside Sinopis, the AI may edit `core/`, with a warning in review, and core files are not ticked by default.
 - **Languages (BRIEF §5):** French, English and Arabic from day one, Arabic right to left. Every user-facing string goes through a message catalogue (`apps/platform/src/i18n/messages.ts` for the platform: each key has `fr`, `en`, `ar`). Never hard-code a user-facing string.
 - **CSS:** logical properties only (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `text-start`), never left/right. ESLint bans physical-direction classes. Mirror directional icons with `rtl:-scale-x-100`.
 - **Look (BRIEF §4, D95):** a Linear/Vercel dashboard feel. One neutral grey scale (no warm cast: Luzi rejected the brownish greys), **one** accent (terracotta `#b4532a` on the platform, the client's colour in the back office), **one** font (Geist; Geist Mono only for versions, paths, shortcuts, code). Tailwind. Dark mode from day one (page `#191919`). Restyle every library component with our tokens; nothing may look like default shadcn.
@@ -233,7 +233,7 @@ These come from `CLAUDE.md`, `docs/BRIEF.md` and Luzi's standing instructions. F
 - **Motion (BRIEF §4.3, Emil Kowalski):** rare and fast, under 300 ms; nothing triggered from the keyboard is animated; tooltips wait before opening, then the next ones open instantly; delight only for rare moments (AI working, a project generating, entering a project); respect `prefers-reduced-motion` everywhere.
 - **Libraries (BRIEF §4.5, D34, D99):** ReUI as the base, beUI for motion and AI/agent components, libraries.dev only for AI moments, the 8 listed free Bencho blocks, Beautiful UI patterns for canvas and diffs, Rare UI (allowed since D99, keep its notice in each copied file and its credit in Settings → About). Fallbacks: cmdk, react-resizable-panels, react-arborist, Monaco, Radix. **Free tiers only**: check each component installs without a Pro key, record its licence in DECISIONS. coss ui is not used; transitions.dev is a timing reference only. **GMP is AGPL-3.0: feature ideas only, never its code.**
 - **Desktop app:** Tauri 2 and Rust, **never Electron** (do not suggest it). It shows exactly the web platform's screens; fast and light.
-- **"Clean"**: when Luzi says "clean", remove build output and caches (`dist/`, `*.tsbuildinfo`, Vite/Vitest caches, Playwright results, `desktop/src-tauri/target`, `desktop/build/runtime`, scratch server state), keep `node_modules` and anything not regenerable (`~/.frescokit` projects and conversations), list anything ambiguous first, and report the space freed.
+- **"Clean"**: when Luzi says "clean", remove build output and caches (`dist/`, `*.tsbuildinfo`, Vite/Vitest caches, Playwright results, `desktop/src-tauri/target`, `desktop/build/runtime`, scratch server state), keep `node_modules` and anything not regenerable (`~/.craeftware` projects and conversations), list anything ambiguous first, and report the space freed.
 
 ---
 
@@ -267,13 +267,13 @@ Known test quirk: `apps/platform/src/workspace/DiffView.test.tsx` ("can go away 
 ### Repository
 
 - npm workspaces: `packages/*`, `apps/*`, `examples/*`, `desktop`.
-- `packages/schema` (content model, module specs), `packages/api` (Express engine, `createApi`), `packages/admin` (the back office, React 19 + Vite + Tailwind 4), `packages/cli` (`frescokit create/check/upgrade/generate/import…`, templates in `templates/`), `packages/ui` (shared UI for admin and platform: `src/motion` beUI, `src/agents` beUI agent components, `src/reui` ReUI, `src/rare` Rare UI, `src/theme`, `src/lib`), `packages/spec-tests`.
+- `packages/schema` (content model, module specs), `packages/api` (Express engine, `createApi`), `packages/admin` (the back office, React 19 + Vite + Tailwind 4), `packages/cli` (`craeftware create/check/upgrade/generate/import…`, templates in `templates/`), `packages/ui` (shared UI for admin and platform: `src/motion` beUI, `src/agents` beUI agent components, `src/reui` ReUI, `src/rare` Rare UI, `src/theme`, `src/lib`), `packages/spec-tests`.
 - `apps/platform`: the local platform. `server/` is Express on 127.0.0.1 (port 4400 in the browser version, 4472 in the desktop app); `src/` is the React UI.
 - `examples/starter`, `desktop/` (Tauri 2; `scripts/stage.mjs`, `scripts/smoke.mjs`, `CHANGELOG.md`).
 - Scripts: `build`, `typecheck`, `lint`, `format`, `format:check`, `test`, `check` (= typecheck + lint + test), `e2e`, `platform`, `desktop`, `desktop:build`.
 - Tests: Vitest projects for admin, platform UI, ui, schema, platform server, cli and api; api tests use an embedded PostgreSQL 17 (UTF8 forced) unless `TEST_DATABASE_URL` is set. Playwright e2e in `e2e/` (`admin.spec.ts`, `platform.spec.ts`), two servers (`e2e/serve.mjs` on 4300, `e2e/platform-serve.mjs` on 4302).
 - CI: `.github/workflows/ci.yml` (typecheck, lint, format:check, test, build, e2e, npm audit; a Docker smoke job), `.github/workflows/desktop.yml` (release on `v*` tags).
-- The platform's own data lives in `~/.frescokit` (or `FRESCOKIT_HOME`): `platform.json` (projects, settings), `conversations/`, `atelier/<project>/` (instructions, memory, uploads), `connectors.json`, `limits.json`, `usage-cache.json`.
+- The platform's own data lives in `~/.craeftware` (or `CRAEFTWARE_HOME`): `platform.json` (projects, settings), `conversations/`, `atelier/<project>/` (instructions, memory, uploads), `connectors.json`, `limits.json`, `usage-cache.json`.
 
 ### Sinopis (the AI harness; formerly "the Atelier", then "Forge", routes still `/atelier`)
 
@@ -284,7 +284,7 @@ Server (`apps/platform/server/`):
 - `ai.ts`: runs Claude Code or Codex headless in a throwaway git copy of the project; detection, the command lines (`argsFor`), the activity parser (`activity()`: lines `context`, `todos`, `tool`, `usage`, `MCP`, tool lines, text), review (`changes`), apply/discard, steering, limits (`refreshClaudeLimits`), compact (`summarize`).
 - `app.ts`: the JSON API (token in an httpOnly cookie or `Authorization: Bearer`). The conversation route `POST /api/projects/:id/conversations/:cid/turns` validates choices (`checkedChoice`), skills and connectors, handles @mentions and HANDOFF steps (at most 5 per message), runs `ai.run`, and stores the turn. Other routes: `/steer`, `/compact`, `/apply`, `/discard`, `/ai/models`, `/ai/limits`, `POST /ai/limits/claude`, `/usage`, `/connectors`, `/connectors/found`, `/atelier/*` (context, instructions, memory, uploads, images), terminals, previews, browser bridge, `/projects/:id/database`, `/system/*` installers.
 - `harness.ts`: model lists (Claude aliases `fable`, `opus`, `sonnet`, `haiku`; Codex models from `~/.codex/models_cache.json`), `PERMISSIONS` (`read`, `edit`, `auto`, `full`), `checkedChoice`, skills, `HANDOFF_RULE`.
-- `conversations.ts`, `memory.ts` (instructions, memory notes, uploads), `connectors.ts` (FrescoKit-saved MCP servers; `claudeMcp`, `codexMcp`), `connectors-found.ts` (`claude mcp list` and Codex's `config.toml`), `usage.ts` (cost and tokens from the CLIs' session logs), `bridge.ts` + `browser-mcp.ts` (the `atelier-browser` MCP server: `browser_open`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_navigate`, `browser_back`, `ask_person`, `approve`), `previews.ts` (proxy and overlay for the integrated browser), `terminals.ts`, `runner.ts`, `home.ts`, `system.ts`, `projects.ts`.
+- `conversations.ts`, `memory.ts` (instructions, memory notes, uploads), `connectors.ts` (Craeftware-saved MCP servers; `claudeMcp`, `codexMcp`), `connectors-found.ts` (`claude mcp list` and Codex's `config.toml`), `usage.ts` (cost and tokens from the CLIs' session logs), `bridge.ts` + `browser-mcp.ts` (the `atelier-browser` MCP server: `browser_open`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_navigate`, `browser_back`, `ask_person`, `approve`), `previews.ts` (proxy and overlay for the integrated browser), `terminals.ts`, `runner.ts`, `home.ts`, `system.ts`, `projects.ts`.
 
 Claude Code command line, as built today: `-p --input-format stream-json --output-format stream-json --verbose --permission-mode <plan|acceptEdits|auto|bypassPermissions> [--settings <fast-mode file>] --tools Read,Edit,Write,Glob,Grep,TodoWrite,Task[,WebSearch,WebFetch][,Bash][,Skill][,ToolSearch] --setting-sources <project,local | user,project,local> --allowedTools … --disallowedTools … [--model m] [--effort e] --mcp-config <file> [--strict-mcp-config] --permission-prompt-tool mcp__atelier-browser__approve`. Codex: `[--search] exec --json [-m] [-c model_reasoning_effort=] [-c service_tier=priority] [-c sandbox_workspace_write.network_access=true] <-c mcp_servers.*> [-i image] --ignore-user-config --ephemeral -c approval_policy=never [-c windows.sandbox=unelevated] --sandbox <read-only|workspace-write|danger-full-access> --skip-git-repo-check -C <copy> -`.
 

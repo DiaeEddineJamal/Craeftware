@@ -3,7 +3,7 @@
  * To change it, the person writes in the message box as ever: the AI answers with the plan again.
  */
 import { ListChecks, Play } from '@phosphor-icons/react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import { useI18n } from '@/i18n/i18n';
 import type { CliName } from './Choices';
 import { ProviderIcon } from './ProviderIcons';

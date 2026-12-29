@@ -1,11 +1,11 @@
 /*
- * Buttons: beUI's button (press feedback, reduced motion) at FrescoKit's density and radius
+ * Buttons: beUI's button (press feedback, reduced motion) at Craeftware's density and radius
  * (DECISIONS.md D36, D37). `asChild` styles a link (React Router's <Link>, <a>) as a button.
  */
 import { Slot } from 'radix-ui';
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Button as BeButton, SIZE_CLASS, VARIANT_CLASS } from '@frescokit/ui/motion/button/base';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Button as BeButton, SIZE_CLASS, VARIANT_CLASS } from '@craeftware/ui/motion/button/base';
 
 export type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
 export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon' | 'icon-lg' | 'icon-sm' | 'icon-xs' | 'xs';
@@ -34,7 +34,7 @@ const VARIANT = {
   link: 'h-auto px-0 text-primary-ink underline-offset-4 hover:bg-transparent hover:text-primary-ink hover:underline',
 } as const;
 
-/** FrescoKit's density: a back office used all day, not a landing page. */
+/** Craeftware's density: a back office used all day, not a landing page. */
 const SIZE = {
   default: 'h-8 px-3 text-sm gap-1.5 rounded-md',
   xs: 'h-6 px-2 text-xs gap-1 rounded-md',

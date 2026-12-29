@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { inject } from 'vitest';
-import type { Site } from '@frescokit/schema';
+import type { Site } from '@craeftware/schema';
 import { createApi, localDiskStorage, type ApiOptions, type MailMessage } from '../src/index.js';
 import { site as testSite } from './site.js';
 
@@ -66,7 +66,7 @@ export const requester =
 export async function startApi(o: { site?: Site; options?: Partial<ApiOptions> } = {}) {
   const db = await createTestDatabase();
   const mails: MailMessage[] = [];
-  const uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-media-'));
+  const uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-media-'));
   const logs: unknown[][] = [];
   const jwtSecret = crypto.randomBytes(48).toString('base64url');
   const api = createApi(o.site ?? testSite, {

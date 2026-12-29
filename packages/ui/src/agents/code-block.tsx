@@ -1,21 +1,21 @@
 'use client';
 // beui.dev/components/agents/code-block (MIT, © 2026 Saurabh Chauhan; registry
 // https://beui.dev/r/code-block.json): Phosphor icons, logical positions, our tokens (accent and
-// success instead of blue and emerald), texts from the app's catalogue. FrescoKit (D122): the
+// success instead of blue and emerald), texts from the app's catalogue. Craeftware (D122): the
 // header shows `languageLabel` when given (the fence's own word), the language word is not shouted
 // in capitals, and the code scrolls with a thin bar the keyboard can reach.
 
 import { Check, Copy, FileCode, CircleNotch } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from 'react';
-import { type AgentCodeLanguage, AgentCodeLine, useAgentCodeTokens } from '@frescokit/ui/agents/agent-code';
-import { IconSwap } from '@frescokit/ui/agents/icon-swap';
-import { ActionSwapRollText } from '@frescokit/ui/motion/action-swap-roll';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { type AgentCodeLanguage, AgentCodeLine, useAgentCodeTokens } from '@craeftware/ui/agents/agent-code';
+import { IconSwap } from '@craeftware/ui/agents/icon-swap';
+import { ActionSwapRollText } from '@craeftware/ui/motion/action-swap-roll';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { useCopy } from '@craeftware/ui/lib/hooks/use-copy';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const codeBlockMessages = {
@@ -37,7 +37,7 @@ export interface CodeBlockProps {
   code: string;
   /** Language for syntax highlighting, also shown in the header. Default: "typescript" */
   language?: AgentCodeLanguage;
-  /** FrescoKit: the word shown in the header instead of `language` (a fence's own `py`, `css`…). */
+  /** Craeftware: the word shown in the header instead of `language` (a fence's own `py`, `css`…). */
   languageLabel?: ReactNode;
   /** File name shown in the header. */
   filename?: ReactNode;
@@ -159,7 +159,7 @@ export function CodeBlock({
         ref={viewportRef}
         role={streaming ? 'log' : undefined}
         aria-live={streaming ? 'polite' : undefined}
-        // FrescoKit: a scrolling region the keyboard can reach (axe: scrollable-region-focusable)
+        // Craeftware: a scrolling region the keyboard can reach (axe: scrollable-region-focusable)
         tabIndex={0}
         dir="ltr"
         className="overflow-auto border-t border-foreground/[0.06] py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"

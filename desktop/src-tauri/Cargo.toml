@@ -1,5 +1,5 @@
 [package]
-name = "frescokit"
+name = "craeftware"
 version = "0.13.0"
 description = "Cræftware: the platform as a desktop app (D111, D215)"
 authors = ["Craeftware"]
@@ -7,7 +7,7 @@ edition = "2021"
 rust-version = "1.80"
 
 [lib]
-name = "frescokit_lib"
+name = "craeftware_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -3,7 +3,7 @@
  * one for all clients together, so a flood from many addresses cannot fill the database. Sign-in
  * uses the first only: a limit for everyone together would let one attacker lock everyone out.
  *
- * TODO(frescokit): in-memory, so per process (DECISIONS.md D11). Several instances behind a load
+ * TODO(craeftware): in-memory, so per process (DECISIONS.md D11). Several instances behind a load
  * balancer need a shared store (Redis or Postgres).
  */
 import { isIPv6 } from 'node:net';

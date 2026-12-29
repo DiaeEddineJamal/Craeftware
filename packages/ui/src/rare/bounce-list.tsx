@@ -1,5 +1,5 @@
 /*
- * Rare UI: Bounce sidebar (https://rareui.com), adapted for FrescoKit (D100) as a section list: a dot
+ * Rare UI: Bounce sidebar (https://rareui.com), adapted for Craeftware (D100) as a section list: a dot
  * that arcs to the chosen row. Changes: no router, rows can hold icons, the dot in the accent
  * (--primary), logical positions for right-to-left, and no arc under reduced motion.
  *
@@ -8,14 +8,14 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 import { arc } from 'motion';
 import { useAnimate, useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type BounceListItem = { key: string; label: ReactNode };
 

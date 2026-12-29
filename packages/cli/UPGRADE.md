@@ -1,6 +1,14 @@
-# Upgrading @frescokit/cli
+# Upgrading @craeftware/cli
 
 Newest first. The CLI's version is the FrescoKit version a project's `core/manifest.json` records.
+
+## 0.10.0
+
+- **FrescoKit is now Craeftware** (D218): the command is `craeftware`, the packages are `@craeftware/*`, the workflow is `.github/workflows/craeftware.yml`, and a Spring Boot project's code is in `craeftware.core`, `craeftware.modules` and `craeftware.custom`.
+- **Your own files change this once,** for those names only: the imports in `custom/` and wherever else the project names the core's packages. Read `git diff` before you commit.
+- `/api/health` gives the core's version as `version.craeftware`, in place of `version.frescokit`. Change what reads it, if something does.
+- The database is not touched: its `frescokit_migrations` table keeps its name, so the version before can still start on it.
+- To do: `craeftware upgrade --yes`, then `npm install` and `npm run build`.
 
 ## 0.9.0
 

@@ -3,8 +3,8 @@
 
 import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
 import { forwardRef, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type InputClassNames = {
   /** Classes for the outer wrapper. */
@@ -96,7 +96,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     animate(
       fieldRef.current,
       { x: [0, -6, 6, -4, 4, -2, 0] },
-      { duration: 0.25 }, // FrescoKit: under 300 ms (BRIEF §4.3)
+      { duration: 0.25 }, // Craeftware: under 300 ms (BRIEF §4.3)
     );
   }, [hasError, reduce]);
 

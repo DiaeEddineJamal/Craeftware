@@ -9,11 +9,11 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError } from '@/api/client';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Loader } from '@frescokit/ui/loader';
-import { PasswordInput } from '@frescokit/ui/rare/password-input';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Loader } from '@craeftware/ui/loader';
+import { PasswordInput } from '@craeftware/ui/rare/password-input';
 import { AuthPage, TALL } from './AuthPage';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);

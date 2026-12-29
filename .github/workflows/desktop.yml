@@ -41,7 +41,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           notes=$(awk -v v="## $version" '$0==v{f=1;next} /^## /{f=0} f' desktop/CHANGELOG.md)
           if [ -z "$(echo "$notes" | tr -d '[:space:]')" ]; then echo "desktop/CHANGELOG.md has no section for $version"; exit 1; fi
-          { echo 'body<<FRESCOKIT_NOTES'; echo "$notes"; echo 'FRESCOKIT_NOTES'; } >> "$GITHUB_OUTPUT"
+          { echo 'body<<CRAEFTWARE_NOTES'; echo "$notes"; echo 'CRAEFTWARE_NOTES'; } >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm run build
       - run: node desktop/scripts/stage.mjs

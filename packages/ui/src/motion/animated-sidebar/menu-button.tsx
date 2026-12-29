@@ -1,11 +1,11 @@
 'use client';
 
-// beUI imported this from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported this from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { CaretRight as ChevronRight } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { SPRING_LAYOUT, SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_LAYOUT, SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useAnimatedSidebar, useAnimatedSidebarPanel } from './context';
 import { LABEL_ENTER_TRANSITION, LABEL_EXIT_TRANSITION, REDUCED_TRANSITION } from './motion';
 
@@ -32,7 +32,7 @@ export interface AnimatedSidebarMenuButtonProps {
   /** Called when the item is clicked. */
   onSelect?: () => void;
   /**
-   * FrescoKit: in-app navigation for `href` (the router's navigate). A plain click calls it
+   * Craeftware: in-app navigation for `href` (the router's navigate). A plain click calls it
    * instead of loading the page; Ctrl, Cmd or middle click still open a new tab.
    */
   navigate?: (href: string) => void;

@@ -5,7 +5,7 @@
 import { Brain, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,13 +15,13 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { Input } from '@frescokit/ui/input';
-import { SettingsGroup, SettingsRow } from '@frescokit/ui/settings-dialog';
-import { Switch } from '@frescokit/ui/switch';
-import { Textarea } from '@frescokit/ui/textarea';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { Input } from '@craeftware/ui/input';
+import { SettingsGroup, SettingsRow } from '@craeftware/ui/settings-dialog';
+import { Switch } from '@craeftware/ui/switch';
+import { Textarea } from '@craeftware/ui/textarea';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton } from '@/Skeletons';

@@ -1,14 +1,14 @@
 /* The reply as it is written (D149): in the reply's place, as Markdown, and the finished text takes over
  * without a second copy. */
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import type * as ReplyModule from '@frescokit/ui/agents/reply-markdown';
+import type * as ReplyModule from '@craeftware/ui/agents/reply-markdown';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { A, B, box, FakeSource, fakeServer, openSinopis } from '@/test/sinopis';
 import { asksPicture, shownLive } from './Thread';
 
 const drawn = new Map<string, number>();
-vi.mock('@frescokit/ui/agents/reply-markdown', async (real) => {
+vi.mock('@craeftware/ui/agents/reply-markdown', async (real) => {
   const m = await real<typeof ReplyModule>();
   return {
     ...m,
@@ -21,7 +21,7 @@ vi.mock('@frescokit/ui/agents/reply-markdown', async (real) => {
 
 vi.mock('shiki', () => ({ createHighlighter: () => new Promise(() => {}) }));
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span data-testid="orb" /> }));
-vi.mock('@frescokit/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
+vi.mock('@craeftware/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
 MotionGlobalConfig.skipAnimations = true;
 beforeEach(() => localStorage.setItem('fk-platform-locale', 'en'));
 afterEach(() => {

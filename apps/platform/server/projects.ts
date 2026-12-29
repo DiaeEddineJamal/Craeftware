@@ -1,13 +1,13 @@
 /*
- * What the dashboard shows about a project (PLAN-phase-5 §3): its FrescoKit and package versions,
- * its stacks, git state, whether its core is intact, whether this FrescoKit has newer packages,
+ * What the dashboard shows about a project (PLAN-phase-5 §3): its Craeftware and package versions,
+ * its stacks, git state, whether its core is intact, whether this Craeftware has newer packages,
  * and its production health. Only what is real (DECISIONS.md D47): "last deploy" waits for the
  * DevOps hand-off.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkModule, compareVersions, frescokitVersion, readManifest, REPO, type Manifest } from '@frescokit/cli';
+import { checkModule, compareVersions, craeftwareVersion, readManifest, REPO, type Manifest } from '@craeftware/cli';
 import { gitInfo, queue, type GitInfo } from './git-info.js';
 import type { ProjectEntry } from './home.js';
 
@@ -19,11 +19,11 @@ export type Stacks = { backend: string; frontend: string };
 export type ProjectSummary = {
   id: string;
   path: string;
-  /** A FrescoKit template project, or a project from scratch that only Forge works on (D126). */
+  /** A Craeftware template project, or a project from scratch that only Forge works on (D126). */
   kind: 'template' | 'scratch';
   found: boolean;
   name: string;
-  frescokit: string | null;
+  craeftware: string | null;
   packages: Record<string, string>;
   stacks: Stacks;
   installed: boolean;
@@ -31,18 +31,18 @@ export type ProjectSummary = {
   /** Git had not answered yet: `git` is what was last known, or null. */
   gitSlow?: true;
   core: { intact: boolean; problems: { file: string; problem: string }[] };
-  /** Packages this FrescoKit has in a newer version. */
+  /** Packages this Craeftware has in a newer version. */
   upgrade: { available: boolean; packages: Record<string, { from: string; to: string }> };
   health: {
     url: string;
     ok: boolean;
     status: number | null;
     /** What is deployed, from the project's health check (D84); null when it doesn't say. */
-    version: { app?: string; frescokit?: string } | null;
+    version: { app?: string; craeftware?: string } | null;
   } | null;
 };
 
-/** This FrescoKit's package versions, read from the checkout. */
+/** This Craeftware's package versions, read from the checkout. */
 export function currentVersions(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of ['schema', 'api', 'admin']) {
@@ -61,7 +61,10 @@ async function health(url: string): Promise<ProjectSummary['health']> {
       v && typeof v === 'object'
         ? {
             ...(typeof v.app === 'string' ? { app: v.app.slice(0, 40) } : {}),
-            ...(typeof v.frescokit === 'string' ? { frescokit: v.frescokit.slice(0, 40) } : {}),
+            // `frescokit`: a site deployed before the name Craeftware (D218)
+            ...(typeof (v.craeftware ?? v.frescokit) === 'string'
+              ? { craeftware: (v.craeftware ?? v.frescokit).slice(0, 40) }
+              : {}),
           }
         : null;
     return { url, ok: r.ok, status: r.status, version };
@@ -86,7 +89,7 @@ const unreadable = (entry: ProjectEntry): ProjectSummary => {
     kind: entry.kind === 'scratch' ? 'scratch' : 'template',
     found: false,
     name: entry.name ?? path.basename(root),
-    frescokit: null,
+    craeftware: null,
     packages: {},
     stacks: { backend: 'express', frontend: 'by-hand' },
     installed: false,
@@ -96,6 +99,10 @@ const unreadable = (entry: ProjectEntry): ProjectSummary => {
     health: null,
   };
 };
+
+/** Whether a package of the engine is installed in a project, under its name or the one it had (D218). */
+export const engineInstalled = (root: string, name: string) =>
+  ['@craeftware', '@frescokit'].some((s) => fs.existsSync(path.join(root, 'node_modules', s, name)));
 
 export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
   const root = path.resolve(entry.path);
@@ -108,7 +115,7 @@ export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
       kind: 'scratch',
       found,
       name: entry.name ?? path.basename(root),
-      frescokit: null,
+      craeftware: null,
       packages: {},
       stacks: { backend: 'express', frontend: 'by-hand' },
       installed: false,
@@ -134,14 +141,14 @@ export async function summarize(entry: ProjectEntry): Promise<ProjectSummary> {
     ...base,
     found: true,
     name: pkg.name,
-    frescokit: manifest.frescokit,
+    craeftware: manifest.craeftware,
     packages: Object.fromEntries(Object.entries(manifest.packages).map(([n, p]) => [n, p.version])),
     stacks: manifest.stacks ?? { backend: 'express', frontend: 'by-hand' },
-    installed: fs.existsSync(path.join(root, 'node_modules', '@frescokit', 'api')),
+    installed: engineInstalled(root, 'api'),
     ...(await gitOf(root)),
     core: { intact: !problems.length, problems },
     upgrade: {
-      available: Object.keys(upgrades).length > 0 || compareVersions(frescokitVersion(), manifest.frescokit) > 0,
+      available: Object.keys(upgrades).length > 0 || compareVersions(craeftwareVersion(), manifest.craeftware) > 0,
       packages: upgrades,
     },
     health: entry.url ? await health(entry.url) : null,

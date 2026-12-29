@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backOfficeMenu, brandProblem, type Brand, type BrandFile } from '@frescokit/schema';
+import { backOfficeMenu, brandProblem, type Brand, type BrandFile } from '@craeftware/schema';
 import {
   changedFields,
   effective,

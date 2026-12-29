@@ -1,7 +1,7 @@
 'use client';
 // beui.dev/components/agents/file-diff (MIT, © 2026 Saurabh Chauhan; registry
 // https://beui.dev/r/file-diff.json): Phosphor icons, logical positions, our tokens (success and
-// destructive instead of emerald and rose), texts from the app's catalogue. FrescoKit (D122): a
+// destructive instead of emerald and rose), texts from the app's catalogue. Craeftware (D122): a
 // "hunk" line type for the @@ headers of a unified diff, `showStatus` to hide the applying/applied
 // mark where the change is only proposed, the line viewport reachable with the keyboard, and the
 // lines of a finished diff drawn as plain rows (a review can hold thousands), which `lineProps` and
@@ -10,15 +10,15 @@
 import { Check, CaretDown, Copy, FileCode, CircleNotch } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Fragment, type HTMLAttributes, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
-import { type AgentCodeLanguage, AgentCodeLine, useAgentCodeTokens } from '@frescokit/ui/agents/agent-code';
-import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
-import { IconSwap } from '@frescokit/ui/agents/icon-swap';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useCopy } from '@frescokit/ui/lib/hooks/use-copy';
-import { useStatusOpen } from '@frescokit/ui/lib/hooks/use-status-open';
-import { formatNumber, useLocale, useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { type AgentCodeLanguage, AgentCodeLine, useAgentCodeTokens } from '@craeftware/ui/agents/agent-code';
+import { AgentDisclosure } from '@craeftware/ui/agents/agent-disclosure';
+import { IconSwap } from '@craeftware/ui/agents/icon-swap';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useCopy } from '@craeftware/ui/lib/hooks/use-copy';
+import { useStatusOpen } from '@craeftware/ui/lib/hooks/use-status-open';
+import { formatNumber, useLocale, useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const DIFFSTAT_BLOCKS = 5;
 
@@ -35,7 +35,7 @@ export type FileDiffLineType = 'added' | 'removed' | 'context' | 'hunk';
 export interface FileDiffLine {
   /** Stable key, so streamed lines keep their place. */
   id: string;
-  /** Marks the line added (+), removed (−), unchanged, or a hunk header (FrescoKit). Default: "context" */
+  /** Marks the line added (+), removed (−), unchanged, or a hunk header (Craeftware). Default: "context" */
   type?: FileDiffLineType;
   /** Line number in the old file, shown in the first gutter. Blank when not set. */
   oldLine?: number;
@@ -63,7 +63,7 @@ export interface FileDiffProps {
   lines: FileDiffLine[];
   /** "streaming" while lines arrive, "complete" once the edit lands. Default: "streaming" */
   status?: FileDiffStatus;
-  /** FrescoKit: shows the applying / applied mark in the header. Default: true */
+  /** Craeftware: shows the applying / applied mark in the header. Default: true */
   showStatus?: boolean;
   /** Whether the diff is expanded, for controlled use. */
   open?: boolean;
@@ -81,9 +81,9 @@ export interface FileDiffProps {
   copyText?: string;
   /** Runs instead of the clipboard write when the copy button is pressed. */
   onCopy?: () => void | Promise<void>;
-  /** FrescoKit: attributes for a finished diff's line (a handler, focus, a selected look); not for hunk headers. */
+  /** Craeftware: attributes for a finished diff's line (a handler, focus, a selected look); not for hunk headers. */
   lineProps?: (line: FileDiffLine, index: number) => HTMLAttributes<HTMLDivElement>;
-  /** FrescoKit: what stands under a finished diff's line, a note for instance. */
+  /** Craeftware: what stands under a finished diff's line, a note for instance. */
   afterLine?: (line: FileDiffLine, index: number) => ReactNode;
   /** Override any built-in string. */
   labels?: Partial<FileDiffMessages>;
@@ -305,7 +305,7 @@ export function FileDiff({
               ref={viewportRef}
               data-slot="file-diff-viewport"
               aria-live={streaming ? 'polite' : undefined}
-              // FrescoKit: a scrolling region the keyboard can reach (axe: scrollable-region-focusable)
+              // Craeftware: a scrolling region the keyboard can reach (axe: scrollable-region-focusable)
               tabIndex={0}
               dir="ltr"
               className="overflow-auto py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"

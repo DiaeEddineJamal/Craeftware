@@ -1,24 +1,24 @@
 'use client';
 // beui.dev/components/agents/message (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/message.json, checked 2026-12-21, no Pro key). FrescoKit (D131): the pop-up grows from the
+// https://beui.dev/r/message.json, checked 2026-12-21, no Pro key). Craeftware (D131): the pop-up grows from the
 // speaker's corner on the logical side (it mirrors in Arabic); texts from the app's catalogue through `labels`.
 // Everything else is beUI's, Message Scroller and the bubbles re-exported as published.
 
 import { motion, useReducedMotion } from 'motion/react';
 import { type ComponentPropsWithRef, createContext, type ReactNode, useContext } from 'react';
-import { MessageSideContext } from '@frescokit/ui/agents/message-context';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { MessageSideContext } from '@craeftware/ui/agents/message-context';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export {
   MessageBubble,
   MessageBubbleCollapsible,
   MessageBubbleContent,
   MessageBubbleGroup,
-} from '@frescokit/ui/agents/message-bubble';
-export type { MessageScrollerProps } from '@frescokit/ui/agents/message-scroller';
-export { MessageScroller } from '@frescokit/ui/agents/message-scroller';
+} from '@craeftware/ui/agents/message-bubble';
+export type { MessageScrollerProps } from '@craeftware/ui/agents/message-scroller';
+export { MessageScroller } from '@craeftware/ui/agents/message-scroller';
 
 export type MessageFrom = 'user' | 'assistant';
 
@@ -131,7 +131,7 @@ export function Message({
           style={style}
           className={cn(
             'group/message flex w-full items-start gap-2',
-            // FrescoKit: beUI's transform origin (100% 100% / 0% 100%) is physical; this one follows the
+            // Craeftware: beUI's transform origin (100% 100% / 0% 100%) is physical; this one follows the
             // speaker's side in right-to-left too.
             from === 'user'
               ? 'origin-bottom-right rtl:origin-bottom-left'

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { f, type Field } from '@frescokit/schema';
+import { f, type Field } from '@craeftware/schema';
 import { newQueryClient, Providers } from '@/app/Providers';
 import { EditProvider, type EditContext } from './context';
 import { mockApi } from '@/test/render';

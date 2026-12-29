@@ -6,11 +6,11 @@ import { Archive, ArrowUUpLeft, MagnifyingGlass, Trash } from '@phosphor-icons/r
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Button } from '@frescokit/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { Input } from '@frescokit/ui/input';
-import { Loader } from '@frescokit/ui/loader';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import { Input } from '@craeftware/ui/input';
+import { Loader } from '@craeftware/ui/loader';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, useProjects } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { CHATS, convPath } from './chats';

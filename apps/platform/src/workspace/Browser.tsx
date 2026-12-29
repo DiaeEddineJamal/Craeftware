@@ -34,19 +34,19 @@ import {
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { Input } from '@frescokit/ui/input';
-import { Spinner } from '@frescokit/ui/loader';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dropdown-menu';
+import { Input } from '@craeftware/ui/input';
+import { Spinner } from '@craeftware/ui/loader';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@craeftware/ui/tooltip';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { openWindow } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
@@ -309,7 +309,7 @@ export function BrowserPanel({
   useEffect(() => {
     const on = (e: MessageEvent) => {
       const m = e.data;
-      if (!m || m.source !== 'frescokit-overlay' || e.source !== frame.current?.contentWindow) return;
+      if (!m || m.source !== 'craeftware-overlay' || e.source !== frame.current?.contentWindow) return;
       if (e.origin !== frameOrigin) return;
       if (m.type === 'location') {
         if (shownPort) {
@@ -327,7 +327,7 @@ export function BrowserPanel({
       if (m.type === 'close') {
         setAnnotating(false);
         setMarks(BLANK);
-        (e.source as Window).postMessage({ source: 'frescokit-atelier', type: 'mode', mode: 'off' }, e.origin);
+        (e.source as Window).postMessage({ source: 'craeftware-atelier', type: 'mode', mode: 'off' }, e.origin);
       }
     };
     addEventListener('message', on);
@@ -335,7 +335,7 @@ export function BrowserPanel({
   }, [shownPort, frameOrigin]);
 
   const tell = (msg: object) =>
-    frameOrigin && frame.current?.contentWindow?.postMessage({ source: 'frescokit-atelier', ...msg }, frameOrigin);
+    frameOrigin && frame.current?.contentWindow?.postMessage({ source: 'craeftware-atelier', ...msg }, frameOrigin);
   /** The layer on the page, on or off; on, with the tool, colour and width chosen (and its labels). */
   const annotate = (on: boolean, withTool: AnnotationTool = tool) => {
     setAnnotating(on);
@@ -420,7 +420,7 @@ export function BrowserPanel({
       );
       // to the frame as it is now: a page just opened may be at another address than when this began
       frame.current?.contentWindow?.postMessage(
-        { source: 'frescokit-atelier', type: 'command', id, action, args, agent: by },
+        { source: 'craeftware-atelier', type: 'command', id, action, args, agent: by },
         new URL(frame.current.src).origin,
       );
     });

@@ -1,5 +1,5 @@
 /*
- * Rare UI: Toast (https://rareui.com), adapted for FrescoKit (D101): every notification in both apps.
+ * Rare UI: Toast (https://rareui.com), adapted for Craeftware (D101): every notification in both apps.
  * Changes: our tokens (status tiles in success, destructive, warning and info), the close button's
  * name from the app's texts, the close corner on the start side, and the stack's region named for
  * screen readers in the interface language.
@@ -9,7 +9,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -26,7 +26,7 @@ import { createPortal } from 'react-dom';
 import { getSvgPath } from 'figma-squircle';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Toaster as Sonner, toast as sonner, type ExternalToast, type ToasterProps } from 'sonner';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** The close button's name, set by the Toaster from the app's texts. */
 let dismissLabel = 'Dismiss';

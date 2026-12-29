@@ -1,8 +1,8 @@
 'use client';
-// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/todo-list (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useControllable } from '@frescokit/ui/lib/hooks/use-controllable';
+import { useControllable } from '@craeftware/ui/lib/hooks/use-controllable';
 
 /**
  * Open state for a disclosure that opens or closes itself when a status

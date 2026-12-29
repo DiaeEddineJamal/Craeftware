@@ -1,8 +1,8 @@
 'use client';
 
 import { type MutableRefObject, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId } from 'react';
-import { MENU_ITEM_CLASS, MenuItemHighlight } from '@frescokit/ui/motion/menu/menu-item-highlight';
-import { cn } from '@frescokit/ui/lib/utils';
+import { MENU_ITEM_CLASS, MenuItemHighlight } from '@craeftware/ui/motion/menu/menu-item-highlight';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useLevel, useRoot } from './context';
 import { insidePolygon } from './placement';
 

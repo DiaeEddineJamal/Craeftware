@@ -26,7 +26,7 @@ import { body, fail, label, messageLocale, need, param, runBefore, type Ctx } fr
 import { refuse, sectionProblems } from '../security/addresses.js';
 import { changedKeys } from '../security/audit.js';
 import { can } from '../security/rbac.js';
-import { addressProblems, fieldLabels, labelText, menuLabel, type Field, type Label } from '@frescokit/schema';
+import { addressProblems, fieldLabels, labelText, menuLabel, type Field, type Label } from '@craeftware/schema';
 import type { BlockStore } from './custom-pages.js';
 
 export function contentRoutes(
@@ -540,7 +540,7 @@ export function contentRoutes(
         id: v.id,
         created_at: v.created_at,
         created_by: v.created_by,
-        // null: kept by a FrescoKit that didn't note it
+        // null: kept by a Craeftware that didn't note it
         changes: v.meta.changes ?? null,
         locale: v.meta.locale ?? null,
         original: !!v.meta.original,

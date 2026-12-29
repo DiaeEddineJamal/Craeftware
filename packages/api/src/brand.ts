@@ -1,6 +1,6 @@
 /*
  * The client's identity as the engine applies it (custom/brand.json over the site definition's `brand`,
- * @frescokit/schema's brand.ts): read once at start, never written here. There is no route to change it:
+ * @craeftware/schema's brand.ts): read once at start, never written here. There is no route to change it:
  * our team does, in the project's files, and it arrives with a deployment.
  *
  * A mistake in it never stops the server: the wrong part is left out and named in the log.
@@ -25,7 +25,7 @@ import {
   type BrandFile,
   type BrandLook,
   type Site,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import type { Logger } from './config.js';
 import type { MailLogo } from './mail-layout.js';
 

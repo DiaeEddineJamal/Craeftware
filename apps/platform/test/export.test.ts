@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportedFiles, joinProject, splitProject, unzip, zip, ZipError, zipProject } from '../server/export.js';
 
-const ADMIN = 'frescokit-admin-0.7.1.tgz';
+const ADMIN = 'craeftware-admin-0.7.1.tgz';
 let root: string;
 beforeAll(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-export-'));
@@ -17,8 +17,8 @@ beforeAll(() => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.writeFileSync(path.join(root, rel), text);
   };
-  put('package.json', `{"name":"acme","dependencies":{"@frescokit/admin":"file:core/vendor/${ADMIN}"}}`);
-  put('package-lock.json', `{"packages":{"node_modules/@frescokit/admin":{"resolved":"file:core/vendor/${ADMIN}"}}}`);
+  put('package.json', `{"name":"acme","dependencies":{"@craeftware/admin":"file:core/vendor/${ADMIN}"}}`);
+  put('package-lock.json', `{"packages":{"node_modules/@craeftware/admin":{"resolved":"file:core/vendor/${ADMIN}"}}}`);
   put('custom/hooks.ts', 'export default {};\n');
   put(
     'core/manifest.json',
@@ -26,7 +26,7 @@ beforeAll(() => {
   );
   put('core/server.ts', '// core\n');
   put(`core/vendor/${ADMIN}`, 'the back office');
-  put('core/vendor/frescokit-api-0.6.1.tgz', 'the api');
+  put('core/vendor/craeftware-api-0.6.1.tgz', 'the api');
   put('.env', 'SECRET=1');
   put('.env.local', 'SECRET=2');
   put('.env.example', 'SECRET=');
@@ -46,7 +46,7 @@ describe('exporting a project', () => {
         '.env.example',
         'core/manifest.json',
         'core/server.ts',
-        'core/vendor/frescokit-api-0.6.1.tgz',
+        'core/vendor/craeftware-api-0.6.1.tgz',
         `core/vendor/${ADMIN}`,
         'custom/hooks.ts',
         'package-lock.json',
@@ -63,7 +63,7 @@ describe('exporting a project', () => {
         'acme/backend/README.md',
         'acme/backend/core/manifest.json',
         'acme/backend/core/server.ts',
-        'acme/backend/core/vendor/frescokit-api-0.6.1.tgz',
+        'acme/backend/core/vendor/craeftware-api-0.6.1.tgz',
         'acme/backend/custom/hooks.ts',
         'acme/backend/package-lock.json',
         'acme/backend/package.json',

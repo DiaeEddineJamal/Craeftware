@@ -2,7 +2,7 @@
  * Links to built pages go where this project's menu and footer really hold links: a project made by
  * the wizard has a one-level menu and a flat list of footer links, not columns.
  */
-import { defineSite, f } from '@frescokit/schema';
+import { defineSite, f } from '@craeftware/schema';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { startApi } from './helpers.js';
 import { siteInput } from './site.js';

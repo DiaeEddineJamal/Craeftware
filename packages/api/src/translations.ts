@@ -11,7 +11,7 @@
  *
  * It is read from what is being worked on, drafts included: it is for editors, not for visitors.
  */
-import { translatedTexts, type CPSection, type Field, type Site } from '@frescokit/schema';
+import { translatedTexts, type CPSection, type Field, type Site } from '@craeftware/schema';
 import type { ContentStore } from './content.js';
 import type { Db } from './db.js';
 import { canonical, same } from './drafts.js';

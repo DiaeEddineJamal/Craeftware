@@ -44,7 +44,7 @@ const wizard = (at: string) => (
 );
 const session = (): [number, unknown] => [
   200,
-  { frescokit: '0.9.0', projectsDir: '/home/me/clients', platform: 'linux' },
+  { craeftware: '0.9.0', projectsDir: '/home/me/clients', platform: 'linux' },
 ];
 
 afterEach(() => {

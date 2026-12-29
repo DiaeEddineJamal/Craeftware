@@ -5,7 +5,7 @@
  * `--bar-start` and `--bar-end`: the room an app keeps at its ends for buttons of its own (D203).
  */
 import type { ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export function PageHeader({
   crumbs,

@@ -4,7 +4,7 @@
  */
 import bcrypt from 'bcryptjs';
 import { Router, type Request } from 'express';
-import { labelText } from '@frescokit/schema';
+import { labelText } from '@craeftware/schema';
 import { body, csv, fail, label, messageLocale, param, superOnly, type Ctx } from '../http.js';
 import { t } from '../messages.js';
 import { INVITATION_COOLDOWN_S, mayGive } from '../security/account-links.js';

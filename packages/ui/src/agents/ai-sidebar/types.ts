@@ -1,4 +1,4 @@
-// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (Craeftware D116)
 import type { ReactNode } from 'react';
 import type { AISidebarMessages } from './messages';
 
@@ -76,13 +76,13 @@ export interface AISidebarProps {
   /** Ids of folders and projects that start expanded. */
   defaultExpandedIds?: string[];
   /**
-   * FrescoKit (D132): a row to start renaming in place as soon as it shows, such as a folder just made.
+   * Craeftware (D132): a row to start renaming in place as soon as it shows, such as a folder just made.
    * Its folders open so it is in view. Each id is taken once; pass another (or null) for the next.
    */
   renameId?: string | null;
   /** Renders a row's icon in place of the built-in kind icon. */
   renderIcon?: (item: SidebarResource) => ReactNode;
-  /** FrescoKit (D116): small buttons on a row, shown on hover and focus, such as a project's +. */
+  /** Craeftware (D116): small buttons on a row, shown on hover and focus, such as a project's +. */
   renderActions?: (item: SidebarResource) => ReactNode;
   /** Renders a row's actions menu, with controls to close, rename and move. */
   renderMenu?: (item: SidebarResource, controls: SidebarResourceMenuControls) => ReactNode;

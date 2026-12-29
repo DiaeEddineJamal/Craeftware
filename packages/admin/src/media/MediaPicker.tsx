@@ -9,8 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@frescokit/ui/dialog';
-import { Button } from '@frescokit/ui/button';
+} from '@craeftware/ui/dialog';
+import { Button } from '@craeftware/ui/button';
 import { MediaGrid } from './MediaGrid';
 import type { Media, MediaKind } from './media';
 

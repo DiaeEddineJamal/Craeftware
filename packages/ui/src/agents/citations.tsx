@@ -1,16 +1,16 @@
 'use client';
 // beui.dev/components/agents/citations (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/citations.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons (the
+// https://beui.dev/r/citations.json, checked 2026-12-21, no Pro key). Craeftware (D131): Phosphor icons (the
 // external-link arrow mirrors in Arabic), logical sides, our tokens; texts from the app's catalogue through `labels`.
 
 import { ArrowSquareOut, BookOpenText, CaretDown, Globe } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { AgentDisclosure } from '@frescokit/ui/agents/agent-disclosure';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useFavicon } from '@frescokit/ui/lib/hooks/use-favicon';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { AgentDisclosure } from '@craeftware/ui/agents/agent-disclosure';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useFavicon } from '@craeftware/ui/lib/hooks/use-favicon';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export const citationsMessages = {
   title: 'Sources',

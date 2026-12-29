@@ -1,4 +1,4 @@
-import type { useMessages } from '@frescokit/ui/lib/i18n';
+import type { useMessages } from '@craeftware/ui/lib/i18n';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const comboboxMessages = {

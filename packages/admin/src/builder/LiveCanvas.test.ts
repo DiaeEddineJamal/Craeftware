@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { CPSection } from '@frescokit/schema';
+import type { CPSection } from '@craeftware/schema';
 import { useUndo } from './Builder';
 import { applyEdit } from './LiveCanvas';
 

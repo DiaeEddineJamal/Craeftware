@@ -7,16 +7,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeFolder, until } from './crash/start.js';
 import { serve } from './serve.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-apply-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-apply-'));
 vi.setConfig({ testTimeout: 90_000 });
 let p: Awaited<ReturnType<typeof serve>>;
 beforeAll(async () => {
-  p = await serve(dir, { FRESCOKIT_AI_MAX_RUNS: '1' });
+  p = await serve(dir, { CRAEFTWARE_AI_MAX_RUNS: '1' });
 });
 afterEach(() => vi.unstubAllEnvs());
 afterAll(async () => {

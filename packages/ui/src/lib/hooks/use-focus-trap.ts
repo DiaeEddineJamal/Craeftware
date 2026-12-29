@@ -1,8 +1,8 @@
 'use client';
 
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
-import { cycleTab, focusFirstIn } from '@frescokit/ui/lib/focusable';
-import { inLayerAbove, type Layer, openLayer, ownsEscape, trapAbove } from '@frescokit/ui/lib/layers';
+import { cycleTab, focusFirstIn } from '@craeftware/ui/lib/focusable';
+import { inLayerAbove, type Layer, openLayer, ownsEscape, trapAbove } from '@craeftware/ui/lib/layers';
 
 export interface FocusTrapOptions {
   /** Called on Escape while this is the innermost open layer. */

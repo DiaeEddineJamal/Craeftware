@@ -5,11 +5,11 @@
  * invented: a limit the CLI never reported says so.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button } from '@frescokit/ui/button';
-import { Spinner } from '@frescokit/ui/loader';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Spinner } from '@craeftware/ui/loader';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { CliName, ModelChoice } from './Choices';

@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
-import type { Locale } from '@frescokit/schema';
+import type { Locale } from '@craeftware/schema';
 import { useI18n } from '@/i18n/i18n';
 import {
   AlertDialog,
@@ -15,9 +15,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
+} from '@craeftware/ui/dialog';
 import { LanguageMark, type LanguageCount } from './translations';
-import { Segmented } from '@frescokit/ui/segmented';
+import { Segmented } from '@craeftware/ui/segmented';
 
 /** Ctrl+S / Cmd+S calls the latest `save`. */
 export function useSaveShortcut(save: () => unknown) {

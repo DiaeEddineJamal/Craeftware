@@ -3,8 +3,8 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export interface IconSwapProps {
   /** Changes whenever the icon should change (copy → copied, running → done). */

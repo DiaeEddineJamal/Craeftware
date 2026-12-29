@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newQueryClient, Providers } from '@/App';
-import { Dialog, DialogContent } from '@frescokit/ui/dialog';
+import { Dialog, DialogContent } from '@craeftware/ui/dialog';
 import { ImportStep, type ImportScan } from './ImportHistory';
 
 // motion's Web Animations path meets happy-dom's cancelled animations when a box toggles: its JS path instead

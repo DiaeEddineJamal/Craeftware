@@ -1,5 +1,5 @@
 /*
- * Serves the back office (`@frescokit/admin`, static files) at /admin, on the API's own address
+ * Serves the back office (`@craeftware/admin`, static files) at /admin, on the API's own address
  * (DECISIONS.md D27). Same address means the session cookie works (D28) and the back office reaches
  * the API at /api without CORS.
  */
@@ -9,7 +9,7 @@ import express, { Router, type Response } from 'express';
 import { brandHead, type Identity } from './brand.js';
 
 export type AdminOptions = {
-  /** The back office's built files (`dist/` of `@frescokit/admin`). */
+  /** The back office's built files (`dist/` of `@craeftware/admin`). */
   dir: string;
 };
 
@@ -24,7 +24,7 @@ function csp(siteUrl: string | undefined, frameAncestors: string[] = []): string
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    // TODO(frescokit): add the storage's address when media are served from S3 / R2.
+    // TODO(craeftware): add the storage's address when media are served from S3 / R2.
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
     "font-src 'self'",

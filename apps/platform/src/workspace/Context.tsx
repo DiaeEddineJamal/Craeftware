@@ -9,11 +9,11 @@
 import { ArrowLeft, ClockCounterClockwise, Plus, Robot, User } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@frescokit/ui/dialog';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Textarea } from '@frescokit/ui/textarea';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@craeftware/ui/dialog';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Textarea } from '@craeftware/ui/textarea';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { ImportHistoryDialog } from './ImportHistory';

@@ -1,4 +1,4 @@
-// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (Craeftware D116)
 export type { ButtonLinkProps, ButtonProps, ButtonSize, ButtonVariant } from './base';
 export { Button, ButtonLink } from './base';
 export type { MagneticButtonProps } from './magnetic';

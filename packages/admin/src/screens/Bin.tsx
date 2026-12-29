@@ -11,9 +11,9 @@ import { useCrumbs } from '@/app/crumbs';
 import { timeAgo } from '@/app/format';
 import { ListSkeleton, LoadError } from '@/editor/skeletons';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { toast } from '@craeftware/ui/toast';
 
 type Deleted = {
   id: number;

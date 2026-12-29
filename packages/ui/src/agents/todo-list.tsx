@@ -4,12 +4,12 @@
 import { CaretDown as ChevronDown, ListChecks as ListTodo } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
-import { ClipResizeFrame } from '@frescokit/ui/agents/clip-resize-frame';
-import { ActionSwapRollText } from '@frescokit/ui/motion/action-swap-roll';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useStatusOpen } from '@frescokit/ui/lib/hooks/use-status-open';
-import { formatNumber, useLocale, useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { ClipResizeFrame } from '@craeftware/ui/agents/clip-resize-frame';
+import { ActionSwapRollText } from '@craeftware/ui/motion/action-swap-roll';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useStatusOpen } from '@craeftware/ui/lib/hooks/use-status-open';
+import { formatNumber, useLocale, useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type TodoItemStatus = 'pending' | 'in-progress' | 'completed' | 'cancelled';
 

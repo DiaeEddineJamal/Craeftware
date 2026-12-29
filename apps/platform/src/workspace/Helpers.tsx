@@ -3,7 +3,7 @@
  * workflow, with a square for each helper. It opens the Tasks panel. Above the message box, how many are at work.
  */
 import { CaretRight, UsersThree } from '@phosphor-icons/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { atWork, spanOf, useElapsed, useNow, useTasks, type Helper, type HelperState } from './tasks';
 

@@ -1,15 +1,15 @@
 'use client';
 // beui.dev/components/agents/chat-app (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/chat-app.json, checked 2026-12-21, no Pro key). FrescoKit (D131): copied as published, imports on
-// our alias. The shell only: beUI's Animated Sidebar provider (FrescoKit's D96 copy) and the fold below 600 px.
+// https://beui.dev/r/chat-app.json, checked 2026-12-21, no Pro key). Craeftware (D131): copied as published, imports on
+// our alias. The shell only: beUI's Animated Sidebar provider (Craeftware's D96 copy) and the fold below 600 px.
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import {
   AnimatedSidebarProvider,
   type AnimatedSidebarProviderProps,
   useAnimatedSidebar,
-} from '@frescokit/ui/motion/animated-sidebar';
-import { cn } from '@frescokit/ui/lib/utils';
+} from '@craeftware/ui/motion/animated-sidebar';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /**
  * Shell width below which a docked sidebar leaves too little room for the

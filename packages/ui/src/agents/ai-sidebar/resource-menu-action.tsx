@@ -1,5 +1,5 @@
 'use client';
-// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/ai-sidebar (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import type { Icon as LucideIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';

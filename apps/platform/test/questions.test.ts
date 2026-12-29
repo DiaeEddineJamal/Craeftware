@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { createPlatform } from '../server/app.js';
 import { createBridge } from '../server/bridge.js';
 import { codexMcp } from '../server/connectors.js';
@@ -19,7 +19,7 @@ import { removeFolder, until } from './crash/start.js';
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
 const TOKEN = 'questions-token';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ask-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-ask-'));
 let server: Server;
 let base: string;
 let pid: string;
@@ -72,7 +72,7 @@ const said = async (cid: string) => {
 
 beforeAll(async () => {
   const { root } = await create(path.join(dir, 'client'), { from: 'starter', git: false });
-  const env = { ...fakeAiEnv().env, FRESCOKIT_AI_IDLE_MS: '8000' };
+  const env = { ...fakeAiEnv().env, CRAEFTWARE_AI_IDLE_MS: '8000' };
   server = createPlatform({ home: createHome(path.join(dir, 'home')), token: TOKEN, aiEnv: env }).listen(
     0,
     '127.0.0.1',

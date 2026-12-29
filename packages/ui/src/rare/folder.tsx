@@ -1,5 +1,5 @@
 /*
- * Rare UI: Folder (https://rareui.com), adapted for FrescoKit (D100): a project's folder on its card,
+ * Rare UI: Folder (https://rareui.com), adapted for Craeftware (D100): a project's folder on its card,
  * drawn in the project's own colour (any hex; the flap and edge are mixed from it), opened by the
  * card around it (hovered, open) instead of its own pointer handlers, and still under reduced motion.
  * Its springs, glass and papers are the original's.
@@ -12,13 +12,13 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 import React, { useMemo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const hex = (c: string) => {
   const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());

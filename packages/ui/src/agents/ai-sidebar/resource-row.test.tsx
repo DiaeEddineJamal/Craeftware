@@ -1,4 +1,4 @@
-/* beUI's AI Sidebar row in FrescoKit: its buttons take no room until hover, focus or an open menu where a
+/* beUI's AI Sidebar row in Craeftware: its buttons take no room until hover, focus or an open menu where a
  * mouse can hover (a touch-screen laptop included), so the name has the whole row; where nothing hovers
  * (a phone, a tablet) they stay on screen. */
 import { cleanup, render, screen } from '@testing-library/react';

@@ -2,8 +2,8 @@
 
 import { motion, useReducedMotion, type Variants } from 'motion/react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const ENTER = { duration: 0.18, ease: EASE_OUT };
 const EXIT = { duration: 0.12, ease: EASE_OUT };

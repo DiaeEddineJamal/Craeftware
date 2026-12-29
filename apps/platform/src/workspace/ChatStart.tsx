@@ -1,6 +1,6 @@
 /* A chat before its first message (DECISIONS.md D198). */
 import { Ghost } from '@phosphor-icons/react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import { useI18n } from '@/i18n/i18n';
 
 const STARTERS = ['write', 'explain', 'make', 'plan'] as const;

@@ -5,7 +5,7 @@
  */
 import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { f, withModules, type ModuleSpec } from '@frescokit/schema';
+import { f, withModules, type ModuleSpec } from '@craeftware/schema';
 import { createApi } from '../src/index.js';
 import { startApi } from './helpers.js';
 import { site } from './site.js';

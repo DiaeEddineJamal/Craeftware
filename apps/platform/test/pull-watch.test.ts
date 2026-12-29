@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-watch-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-watch-'));
 const at = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const fake = fileURLToPath(new URL('./fake-cli/gh.mjs', import.meta.url));
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 60_000 });

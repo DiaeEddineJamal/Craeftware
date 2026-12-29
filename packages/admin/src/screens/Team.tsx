@@ -3,7 +3,7 @@ import { EnvelopeSimple, LockSimpleOpen, Plus, Trash, X } from '@phosphor-icons/
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { useCrumbs } from '@/app/crumbs';
 import { formatDate } from '@/app/format';
@@ -18,10 +18,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { Button } from '@frescokit/ui/button';
-import { Checkbox } from '@frescokit/ui/checkbox';
+} from '@craeftware/ui/dialog';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { Button } from '@craeftware/ui/button';
+import { Checkbox } from '@craeftware/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -29,12 +29,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
-import { Loader } from '@frescokit/ui/loader';
+} from '@craeftware/ui/dialog';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@craeftware/ui/tabs';
+import { Loader } from '@craeftware/ui/loader';
 import { roleName } from '@/app/roles';
 
 type User = { id: number; email: string; name: string; role: string; created_at: string; locked_until: string | null };

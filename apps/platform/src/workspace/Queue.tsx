@@ -3,8 +3,8 @@
  * work, be changed, or be taken away. They are the server's, kept with the conversation.
  */
 import { ArrowUp, ClockCountdown, Paperclip, PencilSimple, X } from '@phosphor-icons/react';
-import { Button } from '@frescokit/ui/button';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { toast } from '@craeftware/ui/toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';

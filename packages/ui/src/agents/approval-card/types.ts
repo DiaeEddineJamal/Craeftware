@@ -1,4 +1,4 @@
-// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (Craeftware D116)
 // beui.dev/components/agents/approval-card
 import type { ReactNode } from 'react';
 import type { ApprovalCardMessages } from './messages';

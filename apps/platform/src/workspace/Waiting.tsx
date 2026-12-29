@@ -6,8 +6,8 @@
 import { ChatCircleDots, GitPullRequest, Tray, WarningCircle } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
+import { useAnimatedSidebar } from '@craeftware/ui/motion/animated-sidebar';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
 import { useI18n } from '@/i18n/i18n';
 import { convPath } from './chats';
 import type { Waits } from './News';

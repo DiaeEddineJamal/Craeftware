@@ -1,7 +1,7 @@
 import type { Variants } from 'motion/react';
-import { EASE_DRAWER, EASE_OUT } from '@frescokit/ui/lib/ease';
+import { EASE_DRAWER, EASE_OUT } from '@craeftware/ui/lib/ease';
 
-// FrescoKit: under 300 ms (BRIEF §4.3); beUI's is 360 ms.
+// Craeftware: under 300 ms (BRIEF §4.3); beUI's is 360 ms.
 export const PANEL_TRANSITION = {
   duration: 0.26,
   ease: EASE_DRAWER,

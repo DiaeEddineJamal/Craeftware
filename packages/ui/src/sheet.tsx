@@ -11,8 +11,8 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Drawer } from '@frescokit/ui/motion/drawer';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Drawer } from '@craeftware/ui/motion/drawer';
 
 type Ctx = { open: boolean; onOpenChange(open: boolean): void };
 const SheetCtx = createContext<Ctx | null>(null);

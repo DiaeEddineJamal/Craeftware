@@ -18,7 +18,7 @@ export default defineConfig({
     // "@" is the back office here: its files import each other that way
     alias: {
       '@': path.join(here, '../../packages/admin/src'),
-      '@frescokit/ui': path.join(here, '../../packages/ui/src'),
+      '@craeftware/ui': path.join(here, '../../packages/ui/src'),
     },
     conditions: ['source', ...defaultClientConditions],
   },

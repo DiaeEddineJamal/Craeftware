@@ -15,7 +15,7 @@ import { removeFolder, until } from './crash/start.js';
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
 const TOKEN = 'side-token';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-side-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-side-'));
 vi.setConfig({ testTimeout: 60_000 });
 let server: Server;
 let base: string;

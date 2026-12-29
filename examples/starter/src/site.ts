@@ -2,7 +2,7 @@
  * The starter's site definition: what a client project declares. Everything here is the client's
  * (pages, collections, settings, forms, brand); the engine knows none of it.
  */
-import { defineSite, f } from '@frescokit/schema';
+import { defineSite, f } from '@craeftware/schema';
 
 export const site = defineSite({
   name: 'Starter',
@@ -54,9 +54,9 @@ export const site = defineSite({
         hero: {
           title: { fr: 'Bienvenue', en: 'Welcome', ar: 'أهلا وسهلا' },
           lead: {
-            fr: 'Un site FrescoKit en trois langues.',
-            en: 'A FrescoKit site in three languages.',
-            ar: 'موقع FrescoKit بثلاث لغات.',
+            fr: 'Un site Craeftware en trois langues.',
+            en: 'A Craeftware site in three languages.',
+            ar: 'موقع Craeftware بثلاث لغات.',
           },
           image: { src: '', alt: '' },
           video: { src: '', poster: '', alt: '', playback: 'auto', loop: true },
@@ -249,7 +249,7 @@ export const site = defineSite({
     },
   ],
 
-  // the site draws every block of @frescokit/schema's BLOCKS.md; 'basic' if it only draws the simple ones
+  // the site draws every block of @craeftware/schema's BLOCKS.md; 'basic' if it only draws the simple ones
   builder: { library: 'full' },
 
   privacy: {

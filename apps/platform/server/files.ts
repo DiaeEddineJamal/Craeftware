@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { readManifest } from '@frescokit/cli';
+import { readManifest } from '@craeftware/cli';
 
 const SKIP = new Set(['node_modules', 'dist', '.git', 'uploads']);
 const MAX_READ = 1024 * 1024;
@@ -30,7 +30,7 @@ export function inside(root: string, rel: string): string {
 }
 
 export function isReadOnly(root: string, rel: string): boolean {
-  // a folder without FrescoKit's manifest (a project from scratch, D126) has no core: nothing is read-only
+  // a folder without Craeftware's manifest (a project from scratch, D126) has no core: nothing is read-only
   if (!fs.existsSync(path.join(root, 'core', 'manifest.json'))) return false;
   if (rel === 'core' || rel.startsWith('core/')) return true;
   return rel in readManifest(root).files;

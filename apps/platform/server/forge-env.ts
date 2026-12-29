@@ -107,7 +107,17 @@ export function aiEnvironment(env: NodeJS.ProcessEnv, whole = false): NodeJS.Pro
 /** A variable's name: capitals, digits and _, not starting with a digit. */
 const NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 /** Names Forge sets itself, or that would change how git, node or the CLIs behave under it. */
-const RESERVED_PREFIXES = ['FK_', 'FRESCOKIT_', 'GIT_', 'LC_', 'CLAUDE_', 'CODEX_', 'XDG_', 'NPM_CONFIG_'];
+const RESERVED_PREFIXES = [
+  'FK_',
+  'CRAEFTWARE_',
+  'FRESCOKIT_',
+  'GIT_',
+  'LC_',
+  'CLAUDE_',
+  'CODEX_',
+  'XDG_',
+  'NPM_CONFIG_',
+];
 const RESERVED = new Set([
   ...PASSED.map((n) => n.toUpperCase()),
   'PWD',

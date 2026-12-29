@@ -9,13 +9,13 @@ import { fontLicences } from './font-licences.ts';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // The back office is served by the client's API at /admin (DECISIONS.md D27). In development,
-// `npm run dev -w @frescokit/admin` proxies /api and /uploads to an API on port 4100.
+// `npm run dev -w @craeftware/admin` proxies /api and /uploads to an API on port 4100.
 export default defineConfig({
   base: '/admin/',
   plugins: [react(), tailwindcss(), fontLicences],
   resolve: {
-    // @frescokit/ui is read from its sources and bundled in (DECISIONS.md D49)
-    alias: { '@': path.join(here, 'src'), '@frescokit/ui': path.join(here, '../ui/src') },
+    // @craeftware/ui is read from its sources and bundled in (DECISIONS.md D49)
+    alias: { '@': path.join(here, 'src'), '@craeftware/ui': path.join(here, '../ui/src') },
     // workspace packages are read from their TypeScript sources
     conditions: ['source', ...defaultClientConditions],
   },

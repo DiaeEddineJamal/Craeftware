@@ -1,5 +1,5 @@
 {
-  "name": "frescokit",
+  "name": "craeftware",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -12,7 +12,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -b && npm run build -w @frescokit/admin && npm run build -w @frescokit/platform",
+    "build": "tsc -b && npm run build -w @craeftware/admin && npm run build -w @craeftware/platform",
     "typecheck": "tsc -b && tsc -p tsconfig.test.json && tsc -p packages/ui && tsc -p packages/admin && tsc -p apps/platform && tsc -p apps/platform/preview",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -22,8 +22,8 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "e2e": "playwright test",
     "platform": "node apps/platform/dist/server/main.js",
-    "desktop": "npm run dev -w @frescokit/desktop",
-    "desktop:build": "npm run build -w @frescokit/desktop"
+    "desktop": "npm run dev -w @craeftware/desktop",
+    "desktop:build": "npm run build -w @craeftware/desktop"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

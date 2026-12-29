@@ -2,8 +2,8 @@
 
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useAnimatedSidebar } from './context';
 
 export interface AnimatedSidebarMenuSubButtonProps {

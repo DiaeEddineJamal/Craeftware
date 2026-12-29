@@ -1,6 +1,6 @@
 'use client';
 /*
- * Rare UI: Grid Reveal (https://www.rareui.com/components/gridreveal), copied for FrescoKit (D123):
+ * Rare UI: Grid Reveal (https://www.rareui.com/components/gridreveal), copied for Craeftware (D123):
  * Forge's image-generation animation. The source was read from the component's page on 2026-12-20 and
  * is kept as Rare UI wrote it: a grid of cells that splits one cell at a time while the image is made,
  * takes the image's own colours as it lands, then resolves into the picture. Changes: the caption's
@@ -11,14 +11,14 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type GridRevealProps = Omit<ComponentProps<'div'>, 'children'> & {
   src?: string | null;

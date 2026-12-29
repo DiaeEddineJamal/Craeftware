@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { alive } from './commands.js';
 import { createInstalls } from './installs.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-installs-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-installs-'));
 const FAKE = path.resolve('apps/platform/test/fake-install/install.mjs');
 const COMMAND = `node "${FAKE}"`;
 const LONG = 120_000;

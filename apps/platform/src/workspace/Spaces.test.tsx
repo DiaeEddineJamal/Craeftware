@@ -22,7 +22,7 @@ beforeEach(() => {
   };
   const chat = { id: C, title: 'Offer', updatedAt: new Date().toISOString(), turns: [], artifacts: [], run: null };
   ({ calls } = fakeServer(({ method, url, body }) => {
-    if (url === '/api/session') return { setup: true, frescokit: '0.13.0' };
+    if (url === '/api/session') return { setup: true, craeftware: '0.13.0' };
     if (url === '/api/projects')
       return [{ id: 'p1', kind: 'template', found: true, name: 'Zellige', stacks: {}, packages: {} }];
     if (url === '/api/chats/spaces') return method === 'POST' ? { ...space, name: body.name } : [space];

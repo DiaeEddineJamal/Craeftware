@@ -19,7 +19,7 @@ import { createTestDatabase } from '../../api/test/helpers.js';
 import { importLegacyData, importLegacyEngine, withJsExtensions } from '../src/import.js';
 
 const FIXTURE = path.join(import.meta.dirname, 'fixtures', 'legacy-engine');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-import-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-import-'));
 const cleanup: (() => unknown)[] = [];
 afterAll(async () => {
   for (const f of cleanup.reverse()) await f();
@@ -197,7 +197,7 @@ describe('a Legacy-engine site, imported', () => {
     expect(await (await fetch(`${base}/uploads/a1.png`)).text()).toBe('png!');
     const users = await get('/api/admin/users', token);
     expect(users.map((u: any) => u.email).sort()).toEqual(['com@example.test', ADMIN.email]);
-    // answers: FrescoKit's keys, who they are about (for access and erasure requests), the consent
+    // answers: Craeftware's keys, who they are about (for access and erasure requests), the consent
     const [contact] = await get('/api/admin/submissions?type=contact', token);
     expect(contact).toMatchObject({ subject: 'visitor@example.test', locale: 'fr', status: 'done' });
     expect(contact.data).toMatchObject({ email: 'Visitor@Example.test', consent: true });

@@ -2,7 +2,7 @@
 // beui.dev/components/motion/file-tree
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { CaretRight as ChevronRight, File, Folder, FolderOpen } from '@phosphor-icons/react';
 import {
   Children,
@@ -15,9 +15,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 type FileTreeItem = {
   value: string;
@@ -223,7 +223,7 @@ export function FileTree({
   classNames,
 }: FileTreeProps) {
   const reduce = useReducedMotion() ?? false;
-  // FrescoKit: the page's direction, for the arrow keys and the caret
+  // Craeftware: the page's direction, for the arrow keys and the caret
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
   const t = useMessages('fileTree', fileTreeMessages, labels);
   const [internalValue, setInternalValue] = useState(defaultValue);
@@ -315,7 +315,7 @@ export function FileTree({
   );
 
   return (
-    // FrescoKit (D96): no shared pill gliding between rows (it slid under the selected file); each
+    // Craeftware (D96): no shared pill gliding between rows (it slid under the selected file); each
     // row tints on hover at once, and the selected row is its own fixed surface
     <div
       role="tree"
@@ -376,7 +376,7 @@ export function FileTree({
                 classNames?.item,
                 row.item.className,
               )}
-              style={{ paddingInlineStart: 12 + row.depth * indent }} // FrescoKit: logical, mirrors in RTL
+              style={{ paddingInlineStart: 12 + row.depth * indent }} // Craeftware: logical, mirrors in RTL
             >
               {row.depth > 0 ? (
                 <motion.span

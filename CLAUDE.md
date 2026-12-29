@@ -1,6 +1,6 @@
 # Cræftware: instructions for Claude Code
 
-The platform is **Cræftware** on screen (**Craeftware** where "æ" is not safe). **FrescoKit** stays the name of the code: the repository, the `@frescokit/*` packages, the CLI, the `FRESCOKIT_*` variables, `~/.frescokit`, and the core of client projects (D215).
+The platform is **Cræftware** on screen and **Craeftware** where "æ" is not safe: the repository, the `@craeftware/*` packages, the CLI, the `CRAEFTWARE_*` variables, `~/.craeftware` and the core of client projects (D215, D218). It was FrescoKit until 0.12.0: older decisions, plans and changelog entries say so, and a few places still read the old names on purpose (D218).
 
 Read `docs/BRIEF.md` first. It is the source of truth. Anything marked **Decided** there is not reopened without asking Luzi.
 Then read `docs/ROADMAP.md` to see which phase is in progress, and `docs/DECISIONS.md` before changing anything structural.
@@ -11,19 +11,19 @@ Then read `docs/ROADMAP.md` to see which phase is in progress, and `docs/DECISIO
 - Small, reviewable commits. Before each commit, test what it changed (the related test files, and a typecheck if types changed). Run the full `npm run check` once per batch, before Luzi tests it or anything is pushed (D168).
 - **Never push, publish a package or delete anything without asking first.**
 - When the brief is unclear or contradicts itself, ask. Don't guess on architecture.
-- Nothing goes into FrescoKit until two real client projects need it. Build the simplest thing that works, and mark anything deliberately left for later with `// TODO(frescokit): …`.
+- Nothing goes into Craeftware until two real client projects need it. Build the simplest thing that works, and mark anything deliberately left for later with `// TODO(craeftware): …`.
 - Record every decision in `docs/DECISIONS.md` (what, why, alternatives) and keep `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` current.
 
 ## Reference code
 
-- The Legacy repos are cloned read-only at `C:\Users\Luziv\reference\`. Read them, never edit, commit or push there. Write FrescoKit code fresh here.
+- The Legacy repos are cloned read-only at `C:\Users\Luziv\reference\`. Read them, never edit, commit or push there. Write Craeftware code fresh here.
 - **GMP is AGPL-3.0: feature ideas only, never copy its code.**
-- Nothing Legacy-specific goes into a `@frescokit/*` package: no Legacy pages, collections, colours, texts, logo, submission types or reserved routes. Those belong to a site definition.
+- Nothing Legacy-specific goes into a `@craeftware/*` package: no Legacy pages, collections, colours, texts, logo, submission types or reserved routes. Those belong to a site definition.
 
 ## Core vs custom (BRIEF §2.2)
 
 - Generated client projects have a `core/` the platform owns and a `custom/` the client owns.
-- **Never edit `core/` in a generated project.** Client quirks go in hooks in `custom/`. A real core change is a module upgrade made here, in FrescoKit, for every client.
+- **Never edit `core/` in a generated project.** Client quirks go in hooks in `custom/`. A real core change is a module upgrade made here, in Craeftware, for every client.
 
 ## Languages (BRIEF §5)
 

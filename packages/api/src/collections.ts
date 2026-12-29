@@ -6,7 +6,7 @@
  * `collection:<name>`).
  */
 import type { Request } from 'express';
-import { addressProblems, fieldLabels, type CollectionDef } from '@frescokit/schema';
+import { addressProblems, fieldLabels, type CollectionDef } from '@craeftware/schema';
 import type { ContentStore } from './content.js';
 import {
   changedPaths,

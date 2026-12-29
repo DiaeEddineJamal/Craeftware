@@ -43,7 +43,7 @@ export type RunStatus = {
   embeddable: boolean;
   /** When its server was started: what changed in custom/brand.json since then needs a restart (D167). */
   startedAt: string | null;
-  /** A project from scratch's dev server (D135), not a FrescoKit run: no back office, no administrator. */
+  /** A project from scratch's dev server (D135), not a Craeftware run: no back office, no administrator. */
   dev?: boolean;
 };
 
@@ -127,7 +127,7 @@ export async function answers(url: string) {
   }
 }
 
-/** Whether a FrescoKit server answers on a port. */
+/** Whether a Craeftware server answers on a port. */
 export async function healthy(port: number) {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
@@ -156,7 +156,7 @@ export const serverEnv = (o: {
   UPLOAD_DIR: o.uploads,
   ADMIN_EMAIL: o.admin.email,
   ADMIN_PASSWORD: o.admin.password,
-  ADMIN_NAME: 'FrescoKit',
+  ADMIN_NAME: 'Craeftware',
   SMTP_HOST: '127.0.0.1',
   SMTP_PORT: String(o.mailPort),
   SMTP_AUTH: 'false',
@@ -266,8 +266,8 @@ export function createRunner(homeDir: string, installs = createInstalls(homeDir)
       let stop: () => Promise<void> = () => instance.stop();
       try {
         if (!fs.existsSync(path.join(dataDir, 'PG_VERSION'))) await instance.initialise();
-        // FRESCOKIT_PG_CTL=1 takes this way without the rights, to test it
-        if (elevatedOnWindows() || (process.platform === 'win32' && process.env.FRESCOKIT_PG_CTL === '1')) {
+        // CRAEFTWARE_PG_CTL=1 takes this way without the rights, to test it
+        if (elevatedOnWindows() || (process.platform === 'win32' && process.env.CRAEFTWARE_PG_CTL === '1')) {
           const binaries = '@embedded-postgres/windows-x64';
           const { pg_ctl } = (await import(binaries)) as { pg_ctl: string };
           const pgCtl = (args: string[]) => {
@@ -434,7 +434,7 @@ export function createRunner(homeDir: string, installs = createInstalls(homeDir)
         return;
       }
       const began = Date.now();
-      const deadline = began + (Number(env.FRESCOKIT_DEV_MS) || DEV_LIMIT);
+      const deadline = began + (Number(env.CRAEFTWARE_DEV_MS) || DEV_LIMIT);
       /** One that answers and may be the project's API: taken when nothing better comes. */
       let maybe: { url: string; since: number } | null = null;
       while (Date.now() < deadline) {

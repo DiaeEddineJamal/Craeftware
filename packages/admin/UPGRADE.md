@@ -1,6 +1,10 @@
-# Upgrading @frescokit/admin
+# Upgrading @craeftware/admin
 
 Newest first. Each version says what changed and what a client project must do.
+
+## 0.9.0
+
+- The package is `@craeftware/admin`, before `@frescokit/admin` (D218). Nothing else changes.
 
 ## 0.8.0
 

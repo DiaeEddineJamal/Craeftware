@@ -1,6 +1,10 @@
-# Upgrading @frescokit/schema
+# Upgrading @craeftware/schema
 
 Newest first. Each version says what changed and what a client project must do.
+
+## 0.4.0
+
+- The package is `@craeftware/schema`, before `@frescokit/schema` (D218). Nothing else changes.
 
 ## 0.3.0
 

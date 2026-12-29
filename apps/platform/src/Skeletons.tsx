@@ -3,7 +3,7 @@
  * crossing all of it. The round loader stays for small places, dialogs, and waits whose shape is not known.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 
 /** One piece of the outline; the light is the page's, so every piece is lit in its turn (styles.css). */

@@ -1,11 +1,11 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  *
  * Every request must come from the engine: it carries the secret the Node host gave this app at
  * start, compared in constant time. The engine has checked the session; the user it sends is
  * trusted, nothing else is (this app listens on localhost only).
  */
-package frescokit.core;
+package craeftware.core;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -26,18 +26,18 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class EngineFilter extends OncePerRequestFilter {
-  public static final String SECRET = "x-frescokit-secret";
-  public static final String USER = "x-frescokit-user";
-  public static final String LANG = "x-frescokit-lang";
-  public static final String IP = "x-frescokit-ip";
+  public static final String SECRET = "x-craeftware-secret";
+  public static final String USER = "x-craeftware-user";
+  public static final String LANG = "x-craeftware-lang";
+  public static final String IP = "x-craeftware-ip";
 
   private final byte[] secret;
   private final JsonMapper json;
 
   public EngineFilter(JsonMapper json) {
-    String s = System.getenv("FRESCOKIT_SECRET");
+    String s = System.getenv("CRAEFTWARE_SECRET");
     if (s == null || s.length() < 32)
-      throw new IllegalStateException("FRESCOKIT_SECRET is missing: start this app through the Node host (npm start).");
+      throw new IllegalStateException("CRAEFTWARE_SECRET is missing: start this app through the Node host (npm start).");
     this.secret = s.getBytes(StandardCharsets.UTF_8);
     this.json = json;
   }

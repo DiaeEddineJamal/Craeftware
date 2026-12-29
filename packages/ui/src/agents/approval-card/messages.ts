@@ -1,4 +1,4 @@
-// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (Craeftware D116)
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const approvalCardMessages = {
   title: 'Approval required',

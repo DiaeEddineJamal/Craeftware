@@ -16,8 +16,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export interface SharedLayoutBgProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
   children: ReactNode;

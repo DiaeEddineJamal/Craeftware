@@ -1,11 +1,11 @@
 'use client';
-// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (FrescoKit D116)
+// beui.dev/components/agents/approval-card (MIT): Phosphor icons, logical positions (Craeftware D116)
 
 import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import { useRef, type ReactNode } from 'react';
-import { SPRING_MOUSE } from '@frescokit/ui/lib/ease';
-import { useHoverCapable } from '@frescokit/ui/lib/hooks/use-hover-capable';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_MOUSE } from '@craeftware/ui/lib/ease';
+import { useHoverCapable } from '@craeftware/ui/lib/hooks/use-hover-capable';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export interface MagneticProps {
   children: ReactNode;

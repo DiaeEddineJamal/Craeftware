@@ -1,5 +1,5 @@
 /*
- * `frescokit upgrade [folder] [--yes]`: move a project's core to this FrescoKit (PLAN-phase-4 §4,
+ * `craeftware upgrade [folder] [--yes]`: move a project's core to this Craeftware (PLAN-phase-4 §4,
  * BRIEF §2.3). Without --yes it only shows what would change: the core files added, removed or
  * changed (with a diff of the text ones) and the packages' upgrade notes between the two versions.
  * With --yes it replaces core/ and the generated files, points package.json at the new vendored
@@ -15,10 +15,12 @@ import {
   TEMPLATES,
   CliError,
   GENERATED,
+  hasOldNames,
   pointAtVendor,
   readManifest,
   REPO,
   writeCore,
+  withNewNames,
   writeManifest,
   type Manifest,
 } from './core.js';
@@ -63,7 +65,7 @@ export function notesBetween(markdown: string, from: string | null, to: string):
 const isText = (f: string) => !/\.(tgz|gz|zip|png|jpe?g|gif|webp|ico|woff2?)$/i.test(f);
 
 function gitDiff(a: string | null, b: string, label: string): string {
-  const empty = path.join(os.tmpdir(), 'frescokit-empty');
+  const empty = path.join(os.tmpdir(), 'craeftware-empty');
   if (!a) fs.writeFileSync(empty, '');
   const r = spawnSync('git', ['diff', '--no-index', '--no-color', '--', a ?? empty, b], { encoding: 'utf8' });
   // git names the files by their temporary paths: name them by the project's path instead
@@ -84,7 +86,7 @@ function gitDiff(a: string | null, b: string, label: string): string {
 /** Build the new core in a temporary folder and compare it with the project's. */
 async function prepare(root: string) {
   if (!fs.existsSync(path.join(root, 'core', 'manifest.json')))
-    throw new CliError(`${root} is not a FrescoKit project (no core/manifest.json).`);
+    throw new CliError(`${root} is not a Craeftware project (no core/manifest.json).`);
   const { checkCore } = await checkModule();
   const problems = checkCore(root);
   if (problems.length)
@@ -95,10 +97,10 @@ async function prepare(root: string) {
     );
   const old = readManifest(root);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-upgrade-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-upgrade-'));
   const backend = old.stacks?.backend ?? 'express';
   const packages = writeCore(tmp, { name: pkg.name }, backend);
-  // a Nest or Spring Boot project's modules, generated again from its specs by this FrescoKit
+  // a Nest or Spring Boot project's modules, generated again from its specs by this Craeftware
   const services = generatorFor(backend)?.(root, tmp).missing ?? {};
   const next = await writeManifest(tmp, packages, old.stacks);
   return { old, next, tmp, pkg, services };
@@ -122,11 +124,14 @@ function plan(root: string, old: Manifest, next: Manifest, tmp: string, services
     const text = fs.existsSync(file) ? notesBetween(fs.readFileSync(file, 'utf8'), from, to) : '';
     notes.push({ package: name, from, to, text });
   };
-  // FrescoKit's own first: its version is the CLI's, and it says what changes around the engine
-  note('@frescokit/cli', old.frescokit, next.frescokit);
+  // Craeftware's own first: its version is the CLI's, and it says what changes around the engine
+  note('@craeftware/cli', old.craeftware, next.craeftware);
   for (const [name, p] of Object.entries(next.packages)) note(name, old.packages[name]?.version ?? null, p.version);
+  const renamed = hasOldNames(root) ? Object.keys(withNewNames(root)) : [];
+  if (renamed.length && notes[0])
+    notes[0].text += `\n\nFiles of yours in which only the core's names change:\n${renamed.map((f) => `- \`${f}\``).join('\n')}`;
   const scaffold = [...CUSTOM_SCAFFOLD.filter((f) => !fs.existsSync(path.join(root, f))), ...Object.keys(services)];
-  return { from: old.frescokit, to: next.frescokit, changes, notes, diff: diffs.join('\n').trim(), scaffold };
+  return { from: old.craeftware, to: next.craeftware, changes, notes, diff: diffs.join('\n').trim(), scaffold };
 }
 
 /** What `upgrade` would change, without changing anything. */
@@ -147,6 +152,14 @@ export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
   try {
     const result = plan(root, old, next, tmp, services);
     writeFiles(root, services);
+    if (hasOldNames(root)) {
+      writeFiles(root, withNewNames(root));
+      for (const deps of [pkg.dependencies, pkg.overrides])
+        for (const name of Object.keys(deps ?? {})) if (name.startsWith('@frescokit/')) delete deps[name];
+    }
+    // a generated file outside core/ that has another name now
+    for (const f of Object.keys(old.files))
+      if (!f.startsWith('core/') && !(f in next.files)) fs.rmSync(path.join(root, f), { force: true });
     fs.rmSync(path.join(root, 'core'), { recursive: true, force: true });
     fs.cpSync(path.join(tmp, 'core'), path.join(root, 'core'), { recursive: true });
     for (const f of GENERATED) {
@@ -158,8 +171,8 @@ export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
       fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
       fs.copyFileSync(path.join(TEMPLATES, f), path.join(root, f));
     }
-    // TODO(frescokit): move a Nest project's Nest dependencies (templates/core-nest/dependencies.json)
-    // when FrescoKit's change; today an upgrade only moves the vendored engine.
+    // TODO(craeftware): move a Nest project's Nest dependencies (templates/core-nest/dependencies.json)
+    // when Craeftware's change; today an upgrade only moves the vendored engine.
     // engine packages no longer shipped stop being dependencies
     for (const name of Object.keys(old.packages))
       if (!(name in next.packages)) {
@@ -178,7 +191,7 @@ export async function applyUpgrade(folder: string): Promise<UpgradePlan> {
 
 /** The plan as text, for the terminal. */
 export function formatPlan(p: UpgradePlan): string {
-  const lines = [`FrescoKit ${p.from} -> ${p.to}`, ''];
+  const lines = [`Craeftware ${p.from} -> ${p.to}`, ''];
   if (!p.changes.length && !p.scaffold.length) lines.push('The core is already up to date.');
   for (const f of p.scaffold) lines.push(`  create   ${f} (the client's, missing)`);
   for (const c of p.changes) lines.push(`  ${c.kind.padEnd(8)} ${c.file}`);

@@ -1,7 +1,7 @@
 {
-  "name": "@frescokit/starter",
+  "name": "@craeftware/starter",
   "version": "0.1.0",
-  "description": "A minimal FrescoKit site in French, English and Arabic: the API only.",
+  "description": "A minimal Craeftware site in French, English and Arabic: the API only.",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@frescokit/admin": "0.8.0",
-    "@frescokit/api": "0.9.0",
-    "@frescokit/schema": "0.3.0"
+    "@craeftware/admin": "0.9.0",
+    "@craeftware/api": "0.10.0",
+    "@craeftware/schema": "0.4.0"
   }
 }

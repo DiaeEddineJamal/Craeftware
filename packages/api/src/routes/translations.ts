@@ -6,7 +6,7 @@ import { Router, type Request } from 'express';
 import type { ContentStore } from '../content.js';
 import { body, fail, label, messageLocale, type Ctx } from '../http.js';
 import { can } from '../security/rbac.js';
-import { labelText } from '@frescokit/schema';
+import { labelText } from '@craeftware/schema';
 import { translationStore, type TranslationItem, type TranslationKind } from '../translations.js';
 
 const KINDS: TranslationKind[] = ['page', 'custom-page', 'entry', 'settings'];

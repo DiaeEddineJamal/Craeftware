@@ -5,7 +5,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setSoundsMuted, soundsMuted } from '@frescokit/ui/lib/sound';
+import { setSoundsMuted, soundsMuted } from '@craeftware/ui/lib/sound';
 import { newQueryClient, Providers } from '@/App';
 import { FORGE_DEFAULTS, useForgeMigration } from './forge-settings';
 import { ForgeSettings } from './ForgeSettings';

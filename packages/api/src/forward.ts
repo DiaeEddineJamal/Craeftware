@@ -9,7 +9,7 @@
  * errors with a catalogue key (`{ key, params?, ...extra }`), which the engine translates, or with
  * a ready message (`{ error }`, a client's refusal), which it passes on.
  */
-import { addressProblems } from '@frescokit/schema';
+import { addressProblems } from '@craeftware/schema';
 import type { Request, Response } from 'express';
 import { body, messageLocale, param, sendError, type Ctx } from './http.js';
 import type { MessageKey } from './messages.js';
@@ -21,10 +21,10 @@ export type Upstream = { url: string; secret: string };
 
 /** The headers the upstream reads (the Java side has the same names). */
 export const UPSTREAM_HEADERS = {
-  secret: 'x-frescokit-secret',
-  user: 'x-frescokit-user',
-  lang: 'x-frescokit-lang',
-  ip: 'x-frescokit-ip',
+  secret: 'x-craeftware-secret',
+  user: 'x-craeftware-user',
+  lang: 'x-craeftware-lang',
+  ip: 'x-craeftware-ip',
 } as const;
 
 const BODYLESS = new Set(['GET', 'HEAD', 'DELETE']);

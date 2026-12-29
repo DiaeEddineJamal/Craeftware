@@ -2,7 +2,7 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, Link, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { backOfficeMenu, brandProblem, type BrandFile } from '@frescokit/schema';
+import { backOfficeMenu, brandProblem, type BrandFile } from '@craeftware/schema';
 import { newQueryClient, Providers } from '@/App';
 import type { PreviewUpdate } from '../../../preview/protocol';
 import BrandTab from './BrandTab';
@@ -384,7 +384,7 @@ describe('a project that can’t be read', () => {
     await waitFor(() => expect(puts()).toEqual([{ version: 'v1', file: {} }]));
   });
 
-  it('says when the project’s FrescoKit is too old to show it', async () => {
+  it('says when the project’s Craeftware is too old to show it', async () => {
     server = identity({ applies: false });
     await show();
     expect(screen.getByText(/does not read the identity yet/)).toBeTruthy();

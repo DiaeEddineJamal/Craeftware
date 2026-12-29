@@ -10,7 +10,7 @@ import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPlatform } from '../server/app.js';
 import { BROWSER_RULE, BROWSER_RULE_SCRATCH, RULES, rulesFor, SCRATCH_RULES } from '../server/ai.js';
@@ -19,7 +19,7 @@ import { createHome } from '../server/home.js';
 import { fakeAiEnv } from './fake-cli/bin.mjs';
 
 const TOKEN = crypto.randomBytes(16).toString('hex');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ai-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-ai-'));
 const servers: Server[] = [];
 let root: string;
 afterAll(async () => {
@@ -93,10 +93,10 @@ describe('a run', () => {
   beforeAll(async () => {
     // the person's own Claude and Codex folders, made up: a skill installed, no models cached (D115)
     const claudeDir = path.join(dir, 'claude-home');
-    fs.mkdirSync(path.join(claudeDir, 'skills', 'frescokit-test-skill'), { recursive: true });
+    fs.mkdirSync(path.join(claudeDir, 'skills', 'craeftware-test-skill'), { recursive: true });
     fs.writeFileSync(
-      path.join(claudeDir, 'skills', 'frescokit-test-skill', 'SKILL.md'),
-      '---\nname: frescokit-test-skill\ndescription: A skill for the tests.\n---\nDo the thing.\n',
+      path.join(claudeDir, 'skills', 'craeftware-test-skill', 'SKILL.md'),
+      '---\nname: craeftware-test-skill\ndescription: A skill for the tests.\n---\nDo the thing.\n',
     );
     const codexDir = path.join(dir, 'codex-home');
     fs.mkdirSync(codexDir, { recursive: true });
@@ -216,7 +216,7 @@ describe('a run', () => {
     expect(models.claude.map((m: any) => m.id)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
     expect(models.codex.map((m: any) => m.id)).toEqual(['default']);
     const skills = (await p.api(`/api/projects/${p.id}/ai/skills`)).body;
-    expect(skills.claude).toEqual([{ name: 'frescokit-test-skill', description: 'A skill for the tests.' }]);
+    expect(skills.claude).toEqual([{ name: 'craeftware-test-skill', description: 'A skill for the tests.' }]);
   });
 
   it('passes Fast and the permission picked to the command line (D116)', async () => {
@@ -227,7 +227,7 @@ describe('a run', () => {
     const lines = (await p.follow(r.body.job)).filter((e: any) => e.type === 'line').map((e: any) => e.text);
     expect(
       lines.some((l: string) =>
-        /^--model opus \| --permission-mode plan \| --settings .*frescokit-fast-mode-\w+\.json \| no skill$/.test(l),
+        /^--model opus \| --permission-mode plan \| --settings .*craeftware-fast-mode-\w+\.json \| no skill$/.test(l),
       ),
     ).toBe(true);
   });
@@ -250,7 +250,7 @@ describe('a run', () => {
     };
     expect(settings(alone)).toEqual({ ultracode: true });
     expect(
-      alone.some((l: string) => /^--model opus \| --effort medium \| .*frescokit-ultracode-\w+\.json/.test(l)),
+      alone.some((l: string) => /^--model opus \| --effort medium \| .*craeftware-ultracode-\w+\.json/.test(l)),
     ).toBe(true);
     // one --settings carries both
     expect(settings(await claude({ ultracode: true, speed: 'fast' }))).toEqual({ fastMode: true, ultracode: true });
@@ -326,10 +326,10 @@ describe('a run', () => {
   it('passes the model, effort and skill picked, and only those the CLI offers (D115)', async () => {
     const r = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',
-      body: { cli: 'claude', prompt: 'show choices', model: 'opus', effort: 'high', skill: 'frescokit-test-skill' },
+      body: { cli: 'claude', prompt: 'show choices', model: 'opus', effort: 'high', skill: 'craeftware-test-skill' },
     });
     const lines = linesOf(await p.follow(r.body.job));
-    expect(lines).toContain('--model opus | --effort high | --permission-mode acceptEdits | /frescokit-test-skill');
+    expect(lines).toContain('--model opus | --effort high | --permission-mode acceptEdits | /craeftware-test-skill');
     const bad = await p.api(`/api/projects/${p.id}/ai`, {
       method: 'POST',
       body: { cli: 'claude', prompt: 'show choices', model: 'opus; rm -rf', effort: 'huge', skill: 'not-installed' },
@@ -764,7 +764,7 @@ describe('projects from scratch (D126)', () => {
   };
 
   it('has neutral rules that keep the commands swap', () => {
-    expect(SCRATCH_RULES).not.toContain('FrescoKit client project');
+    expect(SCRATCH_RULES).not.toContain('Craeftware client project');
     expect(SCRATCH_RULES).not.toContain('French, English and Arabic');
     expect(SCRATCH_RULES).toContain("- Only edit files; don't run commands.\n");
     expect(rulesFor(true, false)).toContain('You may run commands');
@@ -809,7 +809,7 @@ describe('protecting the work (D129)', () => {
   let p: Awaited<ReturnType<typeof platform>>;
   beforeAll(async () => {
     // a short silence limit, so a stalled run can be seen in a test
-    p = await platform({ ...fakeAiEnv().env, FRESCOKIT_AI_IDLE_MS: '2500' });
+    p = await platform({ ...fakeAiEnv().env, CRAEFTWARE_AI_IDLE_MS: '2500' });
   });
   const conversation = async () =>
     (await p.api(`/api/projects/${p.id}/conversations`, { method: 'POST', body: {} })).body.id as string;
@@ -948,7 +948,7 @@ describe('worktrees and several runs at once (D130)', () => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim();
   beforeAll(async () => {
     // one run at a time across the platform, so the queue can be seen
-    p = await platform({ ...fakeAiEnv().env, FRESCOKIT_AI_MAX_RUNS: '1' });
+    p = await platform({ ...fakeAiEnv().env, CRAEFTWARE_AI_MAX_RUNS: '1' });
     folder = path.join(dir, 'git-app');
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, 'README.md'), '# app\n');

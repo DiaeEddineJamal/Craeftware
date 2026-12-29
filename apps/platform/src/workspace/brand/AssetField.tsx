@@ -4,9 +4,9 @@
  */
 import { FileArrowUp, TextAa } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
-import { BRAND_ASSETS, type BrandAssetKind } from '@frescokit/schema';
-import { Button } from '@frescokit/ui/button';
-import { cn } from '@frescokit/ui/lib/utils';
+import { BRAND_ASSETS, type BrandAssetKind } from '@craeftware/schema';
+import { Button } from '@craeftware/ui/button';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useI18n } from '@/i18n/i18n';
 import { useBrand, useField } from './context';
 import { BrandField, type ControlProps } from './Fields';

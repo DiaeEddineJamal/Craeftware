@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { readPackOutput } from '../src/core.js';
 
-const SCHEMA = { name: '@frescokit/schema', version: '0.9.0', filename: 'frescokit-schema-0.9.0.tgz', files: [] };
-const API = { name: '@frescokit/api', version: '0.9.0', filename: 'frescokit-api-0.9.0.tgz', files: [] };
+const SCHEMA = { name: '@craeftware/schema', version: '0.9.0', filename: 'craeftware-schema-0.9.0.tgz', files: [] };
+const API = { name: '@craeftware/api', version: '0.9.0', filename: 'craeftware-api-0.9.0.tgz', files: [] };
 const PACKAGES = {
-  '@frescokit/schema': { version: '0.9.0', file: 'frescokit-schema-0.9.0.tgz' },
-  '@frescokit/api': { version: '0.9.0', file: 'frescokit-api-0.9.0.tgz' },
+  '@craeftware/schema': { version: '0.9.0', file: 'craeftware-schema-0.9.0.tgz' },
+  '@craeftware/api': { version: '0.9.0', file: 'craeftware-api-0.9.0.tgz' },
 };
 
 describe("npm pack's output", () => {
@@ -15,6 +15,6 @@ describe("npm pack's output", () => {
   });
 
   it('reads npm 12’s object keyed by package name', () => {
-    expect(readPackOutput(JSON.stringify({ '@frescokit/schema': SCHEMA, '@frescokit/api': API }))).toEqual(PACKAGES);
+    expect(readPackOutput(JSON.stringify({ '@craeftware/schema': SCHEMA, '@craeftware/api': API }))).toEqual(PACKAGES);
   });
 });

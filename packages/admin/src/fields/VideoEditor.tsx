@@ -4,14 +4,14 @@
  */
 import { FilmStrip, Play, YoutubeLogo } from '@phosphor-icons/react';
 import { useId } from 'react';
-import { videoSource, type VideoValue } from '@frescokit/schema';
+import { videoSource, type VideoValue } from '@craeftware/schema';
 import { useI18n } from '@/i18n/i18n';
 import { MediaPicker } from '@/media/MediaPicker';
 import { VideoThumb } from '@/media/VideoThumb';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Segmented } from '@frescokit/ui/segmented';
-import { Switch } from '@frescokit/ui/switch';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Segmented } from '@craeftware/ui/segmented';
+import { Switch } from '@craeftware/ui/switch';
 import { embedAddress } from './LinkPicker';
 
 export function VideoEditor({

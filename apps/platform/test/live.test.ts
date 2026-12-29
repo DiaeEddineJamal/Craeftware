@@ -5,13 +5,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { JobEvent } from '../server/jobs.js';
 import { removeFolder, until } from './crash/start.js';
 import { serve } from './serve.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-live-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-live-'));
 let p: Awaited<ReturnType<typeof serve>>;
 let pid = '';
 beforeAll(async () => {

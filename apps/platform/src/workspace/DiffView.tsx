@@ -4,8 +4,8 @@
  * headers, syntax colours, a copy button, and a fold per file.
  */
 import { useI18n } from '@/i18n/i18n';
-import type { AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
-import { FileDiff, type FileDiffLine, type FileDiffProps } from '@frescokit/ui/agents/file-diff';
+import type { AgentCodeLanguage } from '@craeftware/ui/agents/agent-code';
+import { FileDiff, type FileDiffLine, type FileDiffProps } from '@craeftware/ui/agents/file-diff';
 
 export type Row = {
   kind: 'ctx' | 'add' | 'del' | 'hunk';

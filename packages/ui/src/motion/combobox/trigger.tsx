@@ -1,6 +1,6 @@
 'use client';
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { CaretUpDown as ChevronsUpDown, MagnifyingGlass as Search } from '@phosphor-icons/react';
 import {
   type InputHTMLAttributes,
@@ -9,9 +9,9 @@ import {
   type Ref,
   useMemo,
 } from 'react';
-import { useTouchCapable } from '@frescokit/ui/lib/hooks/use-touch-capable';
-import { mergeRefs } from '@frescokit/ui/lib/merge-refs';
-import { cn } from '@frescokit/ui/lib/utils';
+import { useTouchCapable } from '@craeftware/ui/lib/hooks/use-touch-capable';
+import { mergeRefs } from '@craeftware/ui/lib/merge-refs';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useComboboxContext } from './context';
 
 export interface ComboboxTriggerProps {

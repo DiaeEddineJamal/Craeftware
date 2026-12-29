@@ -3,7 +3,7 @@
  * client's logo, colour and last line, in the reader's language and direction. Plain tables and inline
  * styles, so it renders the same in every mail app.
  */
-import { brandLook, type Site } from '@frescokit/schema';
+import { brandLook, type Site } from '@craeftware/schema';
 import type { MailMessage } from './mail.js';
 import { t } from './messages.js';
 

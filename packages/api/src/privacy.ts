@@ -12,7 +12,7 @@ import {
   type CPSection,
   type FormPrivacy,
   type Site,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import { t, type MessageKey } from './messages.js';
 
 /** The privacy settings of a form type: a declared form, or `form` for the page builder's forms. */

@@ -1,5 +1,5 @@
 /*
- * FrescoKit's API engine: `createApi(site, options)` returns an Express app serving one site
+ * Craeftware's API engine: `createApi(site, options)` returns an Express app serving one site
  * definition. Nothing global: two engines can run side by side (tests do), and the engine reads
  * no environment variables (`configFromEnv` does that for a client's server).
  *
@@ -14,7 +14,7 @@ import bcrypt from 'bcryptjs';
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type Express, type Request } from 'express';
 import helmet from 'helmet';
-import { withBrand, withDefaults, type Site } from '@frescokit/schema';
+import { withBrand, withDefaults, type Site } from '@craeftware/schema';
 import { resolveOptions, type ApiOptions } from './config.js';
 import { upstreamReady } from './forward.js';
 import { collectionActions, type CollectionActions } from './collections.js';

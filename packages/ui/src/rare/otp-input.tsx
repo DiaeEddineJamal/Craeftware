@@ -1,5 +1,5 @@
 /*
- * Rare UI: OTP input (https://rareui.com), adapted for FrescoKit (D99): our tokens, translated labels
+ * Rare UI: OTP input (https://rareui.com), adapted for Craeftware (D99): our tokens, translated labels
  * (the first slot carries the field's name, the others say which digit they are), and always left to
  * right, like the code it holds.
  *
@@ -8,13 +8,13 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 import { useRef, useState, type ComponentProps } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const PATTERNS = {
   numbers: /^[0-9]$/,

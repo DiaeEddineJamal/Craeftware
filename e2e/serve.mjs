@@ -12,11 +12,11 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
-import { adminDir } from '@frescokit/admin';
-import { createApi, localDiskStorage } from '@frescokit/api';
+import { adminDir } from '@craeftware/admin';
+import { createApi, localDiskStorage } from '@craeftware/api';
 import { site } from '../examples/starter/dist/site.js';
 
-const state = process.env.E2E_STATE ?? path.join(os.tmpdir(), 'frescokit-e2e');
+const state = process.env.E2E_STATE ?? path.join(os.tmpdir(), 'craeftware-e2e');
 fs.rmSync(state, { recursive: true, force: true });
 fs.mkdirSync(state, { recursive: true });
 const port = Number(process.env.E2E_PORT ?? 4300);

@@ -3,8 +3,8 @@
 
 import { AnimatePresence } from 'motion/react';
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type AISidebarMessages, aiSidebarMessages } from './ai-sidebar/messages';
 import { ResourceRow } from './ai-sidebar/resource-row';
 import {
@@ -107,7 +107,7 @@ export function AISidebar({
     return () => cancelAnimationFrame(frame);
   }, [menuOpenId]);
 
-  // FrescoKit (D132): a row the parent wants renamed (a folder just made) starts renaming once it shows,
+  // Craeftware (D132): a row the parent wants renamed (a folder just made) starts renaming once it shows,
   // its folders opened; each id once
   const renameTaken = useRef<string | null>(null);
   useEffect(() => {

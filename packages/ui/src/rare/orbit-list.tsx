@@ -1,5 +1,5 @@
 /*
- * Rare UI: Orbit list (https://rareui.com), adapted for FrescoKit (D100): a dial that turns through a
+ * Rare UI: Orbit list (https://rareui.com), adapted for Craeftware (D100): a dial that turns through a
  * history one step at a time (the platform's upgrade history). Changes: our tokens and accent, a size
  * the page sets, and drawn left to right in both reading directions (it is a dial, not a sentence).
  *
@@ -8,7 +8,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -35,7 +35,7 @@ import {
   type AnimationPlaybackControls,
   type MotionValue,
 } from 'motion/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type OrbitListItem = {
   id?: string;

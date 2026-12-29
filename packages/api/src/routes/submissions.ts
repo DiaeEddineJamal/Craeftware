@@ -14,7 +14,7 @@
  */
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
-import { checkForm, findVisibleBlock, formFields, type CPSection } from '@frescokit/schema';
+import { checkForm, findVisibleBlock, formFields, type CPSection } from '@craeftware/schema';
 import type { BlockStore } from './custom-pages.js';
 import { body, contentLocale, csv, fail, messageLocale, need, param, sendError, type Ctx } from '../http.js';
 import {

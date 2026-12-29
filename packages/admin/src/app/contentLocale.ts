@@ -3,7 +3,7 @@
  * an editor opens the same translation. Defaults to the site's default language.
  */
 import { useSearchParams } from 'react-router';
-import type { Locale } from '@frescokit/schema';
+import type { Locale } from '@craeftware/schema';
 import type { AdminSchema } from '@/api/schema';
 
 export function useContentLocale(schema: AdminSchema): [Locale, (code: string) => void] {

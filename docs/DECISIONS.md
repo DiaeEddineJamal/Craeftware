@@ -2317,3 +2317,12 @@ Asked for by Luzi on 2026-12-29.
 - **The history was rewritten:** the names of clients and links to their repositories are gone from every version, commit message and tag. The site the engine was lifted from is called "Legacy". Every commit has a new number, so a copy cloned before must be cloned again.
 - **The import command** is now `frescokit import --from-legacy-engine`, with `LEGACY_BACKEND_DIR` for its test.
 - **The core stays as it was.**
+
+## D218. The code is Craeftware too
+
+Asked for by Luzi on 2026-12-29 ("we should no longer use FrescoKit"). Ends what D215 kept under the old name.
+
+- **Renamed:** the packages (`@craeftware/*`), the command, the `CRAEFTWARE_*` settings, `~/.craeftware`, `craeftware.exe`, the identifier `dev.craeftware.platform`, the Java packages, the projects' workflow, comments and living documents.
+- **What people have is carried over:** `~/.frescokit` moves once, and a link stays under the old name, since working copies and conversations keep whole addresses (`homeIn`, and `old_names.rs` before it in the desktop app); the window's own data moves too; `FRESCOKIT_*` settings still count; the installer stops, replaces and removes `frescokit.exe`, with its shortcuts.
+- **Client projects:** the next upgrade gives them the new names, in `custom/` as well: the one exception to "never touch custom/", for the imports only, listed before anything changes. Until then they show and run as before; their modules cannot be generated again.
+- **Kept:** the `frescokit_migrations` table and the local database's user, which nobody sees: renamed, the version before could no longer start on the same database, nor open the local one. The signing key's file. Browser keys starting with `fk-`. Past decisions, plans and changelog entries, which tell what was true then.

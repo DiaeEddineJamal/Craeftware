@@ -47,7 +47,7 @@ export type ApiOptions = {
   /** Public form flood limits. Default: 8 per IP and 300 overall per 10 minutes. */
   submissions?: { perIp?: number; global?: number; windowMs?: number };
   logger?: Logger;
-  /** Serve the back office (`@frescokit/admin`'s built files) at /admin (DECISIONS.md D27). */
+  /** Serve the back office (`@craeftware/admin`'s built files) at /admin (DECISIONS.md D27). */
   admin?: AdminOptions;
   /** Local origins allowed to frame the back office (the platform running this project, D110). */
   adminFrameAncestors?: string[];
@@ -86,9 +86,9 @@ export type ApiOptions = {
   upstream?: Upstream;
   /**
    * What is deployed, shown by /api/health (D84): the project's version (its package.json) and
-   * the FrescoKit its core comes from. A generated project's core server passes both.
+   * the Craeftware its core comes from. A generated project's core server passes both.
    */
-  version?: { app?: string; frescokit?: string };
+  version?: { app?: string; craeftware?: string };
 };
 
 export type ResolvedOptions = Required<

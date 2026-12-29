@@ -3,9 +3,9 @@
 import { UploadSimple as Upload } from '@phosphor-icons/react';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { SPRING_PRESS } from '@frescokit/ui/lib/ease';
-import { useLocale, useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_PRESS } from '@craeftware/ui/lib/ease';
+import { useLocale, useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import { AttachmentRow } from './attachment-upload/attachment-row';
 import { ImagePreviewDialog } from './attachment-upload/image-preview-dialog';
 import { type AttachmentUploadMessages, attachmentUploadMessages } from './attachment-upload/messages';

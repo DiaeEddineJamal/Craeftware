@@ -3,8 +3,8 @@
  * other stacks are held to. The same suite runs against generated projects in
  * packages/cli/test/projects.test.ts.
  */
-import { builderSuite, everyField, forEditors, specSuite, type SpecTarget } from '@frescokit/spec-tests';
-import { withModules } from '@frescokit/schema';
+import { builderSuite, everyField, forEditors, specSuite, type SpecTarget } from '@craeftware/spec-tests';
+import { withModules } from '@craeftware/schema';
 import { afterAll, beforeAll, describe } from 'vitest';
 import { startApi } from './helpers.js';
 import { site } from './site.js';

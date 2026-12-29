@@ -1,6 +1,6 @@
 'use client';
 /*
- * Rare UI: Scratch card (https://www.rareui.com/components/scratchcard), copied for FrescoKit (D125):
+ * Rare UI: Scratch card (https://www.rareui.com/components/scratchcard), copied for Craeftware (D125):
  * the back office's credentials on one card, in the project's own colour. The source was read
  * from the component's page on 2026-12-20 and is kept as Rare UI wrote it: the grained metal with its
  * flower pattern and moving light, the latex strip painted and rubbed off with a coin edge, the fade
@@ -21,7 +21,7 @@
  * modify, merge, publish and distribute the Software as part of an application, website or product.
  * The copyright notice and this permission notice shall be included in all copies or substantial
  * portions of the Software. Any project that ships any part of the Software must credit Rare UI with
- * a visible link to https://rareui.com (FrescoKit: Settings → About). You may not sell, sublicense or
+ * a visible link to https://rareui.com (Craeftware: Settings → About). You may not sell, sublicense or
  * redistribute the components themselves, alone, in a bundle, or as a ported version. THE SOFTWARE
  * IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
@@ -35,7 +35,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Check, Copy } from '@phosphor-icons/react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 const CARD_WIDTH = 320;
 const CARD_HEIGHT = 202;
@@ -169,19 +169,19 @@ export type ScratchCardProps = ComponentProps<'div'> & {
   defaultRevealed?: boolean;
   onReveal?: () => void;
   disabled?: boolean;
-  /** FrescoKit: the buttons' names, from the app's catalogue. */
+  /** Craeftware: the buttons' names, from the app's catalogue. */
   copyLabel?: string;
   copiedLabel?: string;
   revealLabel?: string;
-  /** FrescoKit: the colour of the card's own text (brand, label); Rare UI's white when not given. */
+  /** Craeftware: the colour of the card's own text (brand, label); Rare UI's white when not given. */
   ink?: string;
-  /** FrescoKit: several values on the one strip, scrolled through once revealed (in place of `children`). */
+  /** Craeftware: several values on the one strip, scrolled through once revealed (in place of `children`). */
   values?: ScratchValue[];
-  /** FrescoKit: the name of the scrolling strip, for assistive technology. */
+  /** Craeftware: the name of the scrolling strip, for assistive technology. */
   valuesLabel?: string;
 };
 
-/** One value on a card's strip (FrescoKit). */
+/** One value on a card's strip (Craeftware). */
 export type ScratchValue = {
   /** Shown over the strip while this value is in view. */
   label: string;
@@ -451,7 +451,7 @@ function CopyButton({ value, copyLabel, copiedLabel }: { value: string; copyLabe
 }
 
 /**
- * FrescoKit: several values on the strip, one under the other, each the strip's height and each with
+ * Craeftware: several values on the strip, one under the other, each the strip's height and each with
  * Rare UI's copy button; scrolled with the wheel or a finger (snapping to each) or the arrow keys
  * (which move at once: nothing triggered from the keyboard is animated).
  */
@@ -589,7 +589,7 @@ export default function ScratchCard({
   const open = revealed ?? inner;
   const [cleared, setCleared] = useState(open);
   if (!open && cleared) setCleared(false);
-  // FrescoKit: whether a scratch made the reveal; any other reveal (the keyboard, the `revealed` prop)
+  // Craeftware: whether a scratch made the reveal; any other reveal (the keyboard, the `revealed` prop)
   // shows the value at once, with none of the motion below (BRIEF §4.3)
   const [scratched, setScratched] = useState(false);
   if (!open && scratched) setScratched(false);
@@ -605,7 +605,7 @@ export default function ScratchCard({
   const pressedRef = useRef(false);
   const pointerRef = useRef(false);
   const focusRef = useRef(false);
-  // FrescoKit: which of `values` the strip shows
+  // Craeftware: which of `values` the strip shows
   const [shown, setShown] = useState(0);
   const current = values?.[Math.min(shown, values.length - 1)];
 
@@ -630,7 +630,7 @@ export default function ScratchCard({
     optionsRef.current = { brushSize, threshold, onThreshold: scratchedOpen };
   });
 
-  // FrescoKit: a value shown at once from the keyboard takes the focus the fade would have given it
+  // Craeftware: a value shown at once from the keyboard takes the focus the fade would have given it
   useEffect(() => {
     if (!swift || !focusRef.current) return;
     focusRef.current = false;

@@ -1,18 +1,18 @@
 /*
- * One editor per field type (the 15 of @frescokit/schema). A localized field is written in the
+ * One editor per field type (the 15 of @craeftware/schema). A localized field is written in the
  * edited language's direction; shared values (addresses, numbers, dates) stay left to right.
  */
 import { Crosshair, Image as ImageIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import type { Field, ImageValue, LinkValue } from '@frescokit/schema';
+import type { Field, ImageValue, LinkValue } from '@craeftware/schema';
 import { useI18n } from '@/i18n/i18n';
 import { FocusPoint, MediaPicker } from '@/media/MediaPicker';
-import { Button } from '@frescokit/ui/button';
-import { DatePicker } from '@frescokit/ui/date-picker';
-import { Input } from '@frescokit/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { Switch } from '@frescokit/ui/switch';
-import { Textarea } from '@frescokit/ui/textarea';
+import { Button } from '@craeftware/ui/button';
+import { DatePicker } from '@craeftware/ui/date-picker';
+import { Input } from '@craeftware/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { Switch } from '@craeftware/ui/switch';
+import { Textarea } from '@craeftware/ui/textarea';
 import { useEdit, useLocalized } from './context';
 import { FieldsForm } from './FieldsForm';
 import { holdsAddress, LinkInput } from './LinkPicker';

@@ -1,10 +1,10 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { useMessages } from '@frescokit/ui/lib/i18n';
+import type { useMessages } from '@craeftware/ui/lib/i18n';
 
 export type SidebarState = 'expanded' | 'collapsed';
-// FrescoKit: logical sides, so the sidebar mirrors in a right-to-left page.
+// Craeftware: logical sides, so the sidebar mirrors in a right-to-left page.
 export type SidebarSide = 'start' | 'end';
 
 /** Whether a side is the physical left of the page now (motion's x axis is physical). */

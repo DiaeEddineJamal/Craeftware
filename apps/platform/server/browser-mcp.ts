@@ -1,5 +1,5 @@
 /*
- * atelier-browser (DECISIONS.md D116): the MCP server FrescoKit gives Claude Code and Codex in every
+ * atelier-browser (DECISIONS.md D116): the MCP server Craeftware gives Claude Code and Codex in every
  * Atelier run, so they can use the Atelier's browser as Claude's desktop app lets Claude use its own.
  * Stdio JSON-RPC; each tool call goes to the platform (FK_URL, with FK_TOKEN), which hands it to the
  * browser panel open in the person's window and returns what happened. No dependency: run by node.

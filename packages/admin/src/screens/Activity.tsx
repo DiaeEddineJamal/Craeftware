@@ -2,7 +2,7 @@
 import { ClockCounterClockwise, DownloadSimple, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from '@frescokit/ui/toast';
+import { toast } from '@craeftware/ui/toast';
 import { api, ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { useSchema } from '@/api/schema';
@@ -10,11 +10,11 @@ import { detailsOf, KINDS, REFUSED, Sentence, type Log } from '@/app/activity';
 import { PageActions, useCrumbs } from '@/app/crumbs';
 import { ListSkeleton, LoadError } from '@/editor/skeletons';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { Input } from '@frescokit/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { DatePicker } from '@frescokit/ui/date-picker';
-import { EmptyState } from '@frescokit/ui/empty-state';
+import { Button } from '@craeftware/ui/button';
+import { Input } from '@craeftware/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { DatePicker } from '@craeftware/ui/date-picker';
+import { EmptyState } from '@craeftware/ui/empty-state';
 
 type Facets = {
   users: { email: string; name: string | null; n: number }[];

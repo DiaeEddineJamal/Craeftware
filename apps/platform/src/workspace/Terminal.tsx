@@ -5,9 +5,9 @@
  * the prompt, errors in red, a line to type into with its history (up and down), new tab, stop.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { cn } from '@frescokit/ui/lib/utils';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { cn } from '@craeftware/ui/lib/utils';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { useEnd } from './use-end';

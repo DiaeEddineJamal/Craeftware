@@ -1,5 +1,5 @@
 /*
- * The client's identity (custom/brand.json, @frescokit/schema's brand.ts). The API writes it into the
+ * The client's identity (custom/brand.json, @craeftware/schema's brand.ts). The API writes it into the
  * page it serves, colours and font as CSS and the rest as data, so nothing shows in another look first.
  * In development Vite serves the page without it: it is asked for instead.
  */
@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '@/api/client';
 import { pageLook, type Look } from './look';
-import { useTheme } from '@frescokit/ui/theme/theme';
+import { useTheme } from '@craeftware/ui/theme/theme';
 
 export function useBranding(): Look | undefined {
   const { setBrand } = useTheme();

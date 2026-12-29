@@ -4,8 +4,8 @@
 ; the new name alone it would install a second copy and leave the old shortcuts opening the old one. So the old
 ; folder is used, the old shortcuts take the new name, and the old line leaves the list.
 ;
-; The projects, settings and sign-ins are elsewhere (~\.frescokit, and the identifier's folder): nothing here
-; touches them.
+; The program was frescokit.exe (D218): it is stopped first, its shortcuts are made again for craeftware.exe, and it
+; goes. The projects, settings and sign-ins are elsewhere: the app itself moves them (src/old_names.rs).
 ;
 ; This file is read before the installer's own names (PRODUCTNAME, UNINSTKEY) are set, so they are written out.
 
@@ -36,6 +36,7 @@ Function OldFolderShown
 FunctionEnd
 
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro CheckIfAppIsRunning "frescokit.exe" "${OLD_NAME}"
   ; A silent install shows no page
   ${If} ${Silent}
     StrCpy $R1 $INSTDIR
@@ -48,16 +49,14 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-; The old shortcut takes the new name, unless the new one was just made. One that opens something else stays.
+; An old shortcut goes, and one with the new name opens the new program. One that opens something else stays.
 !macro RenameShortcut folder
-  !insertmacro IsShortcutTarget "${folder}\${OLD_NAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  !insertmacro IsShortcutTarget "${folder}\${OLD_NAME}.lnk" "$INSTDIR\frescokit.exe"
   Pop $R0
   ${If} $R0 = 1
-    ${If} ${FileExists} "${folder}\${NEW_NAME}.lnk"
-      Delete "${folder}\${OLD_NAME}.lnk"
-    ${Else}
-      Rename "${folder}\${OLD_NAME}.lnk" "${folder}\${NEW_NAME}.lnk"
-    ${EndIf}
+    Delete "${folder}\${OLD_NAME}.lnk"
+    CreateShortcut "${folder}\${NEW_NAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro SetLnkAppUserModelId "${folder}\${NEW_NAME}.lnk"
   ${EndIf}
 !macroend
 
@@ -66,6 +65,7 @@ FunctionEnd
   ${If} $R0 == '"$INSTDIR\uninstall.exe"'
     !insertmacro RenameShortcut "$SMPROGRAMS"
     !insertmacro RenameShortcut "$DESKTOP"
+    Delete "$INSTDIR\frescokit.exe"
     DeleteRegKey HKCU "${APPS_KEY}\${OLD_NAME}"
     ; where the old installer kept its folder and language
     DeleteRegKey HKCU "Software\frescokit\${OLD_NAME}"

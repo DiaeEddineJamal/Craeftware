@@ -1,12 +1,12 @@
 'use client';
 
-// beUI imported these from Lucide; FrescoKit uses Phosphor only (BRIEF §4.4)
+// beUI imported these from Lucide; Craeftware uses Phosphor only (BRIEF §4.4)
 import { X } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { isValidElement, type MouseEvent, type ReactNode } from 'react';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 import { StatusIcon } from './status-icon';
 import type { AnimatedToast, AnimatedToastAction, ToastClassNames, ToastContent, ToastStatus } from './types';
 

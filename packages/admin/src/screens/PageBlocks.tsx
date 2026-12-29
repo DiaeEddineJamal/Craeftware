@@ -8,7 +8,7 @@ import { Info } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import type { CPSection } from '@frescokit/schema';
+import type { CPSection } from '@craeftware/schema';
 import { api } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useContentLocale, withLocale } from '@/app/contentLocale';
@@ -26,7 +26,7 @@ import type { DocStatus } from '@/editor/status';
 import { useDraft, type Saved } from '@/editor/useDraft';
 import { EditProvider } from '@/fields/context';
 import { useI18n } from '@/i18n/i18n';
-import { Segmented } from '@frescokit/ui/segmented';
+import { Segmented } from '@craeftware/ui/segmented';
 import { NotFound } from './Soon';
 
 type Blocks = { sections: CPSection[]; base: string; status: DocStatus; warnings?: string[] };

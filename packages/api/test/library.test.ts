@@ -3,7 +3,7 @@
  * site may not draw, and a page that holds such a block anyway says so, saved or published.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { defineSite } from '@frescokit/schema';
+import { defineSite } from '@craeftware/schema';
 import { startApi } from './helpers.js';
 import { site } from './site.js';
 

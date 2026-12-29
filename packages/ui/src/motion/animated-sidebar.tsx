@@ -14,9 +14,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 import {
   AnimatedSidebarContext,
   AnimatedSidebarPanelContext,
@@ -72,7 +72,7 @@ export interface AnimatedSidebarProviderProps extends HTMLAttributes<HTMLDivElem
   /** Override any built-in string. */
   labels?: Partial<AnimatedSidebarMessages>;
   /**
-   * FrescoKit (D132): whether Ctrl/Cmd+B and "[" toggle this sidebar. Default: true. A sidebar nested
+   * Craeftware (D132): whether Ctrl/Cmd+B and "[" toggle this sidebar. Default: true. A sidebar nested
    * in another (Forge's, inside the platform's) turns them off, so one key folds one sidebar.
    */
   keyboardShortcuts?: boolean;
@@ -123,7 +123,7 @@ export function AnimatedSidebarProvider({
     else setOpen(!desktopOpen);
   }, [desktopOpen, isMobile, mobileOpen, setOpen, setOpenMobile]);
 
-  // FrescoKit (BRIEF §4.3): nothing the keyboard triggers is animated, so the shortcut
+  // Craeftware (BRIEF §4.3): nothing the keyboard triggers is animated, so the shortcut
   // toggles on the reduced path; a pointer toggle keeps the short morph.
   const [keyboard, setKeyboard] = useState(false);
   const toggleSidebar = useCallback(() => {
@@ -134,7 +134,7 @@ export function AnimatedSidebarProvider({
   useEffect(() => {
     if (!keyboardShortcuts) return;
     const handleShortcut = (event: KeyboardEvent) => {
-      // FrescoKit (D96): "[" toggles it too, as in Linear, unless the user is typing
+      // Craeftware (D96): "[" toggles it too, as in Linear, unless the user is typing
       const target = event.target as HTMLElement | null;
       const typing = !!target?.closest('input, textarea, select, [contenteditable="true"], .monaco-editor');
       const bracket = event.key === '[' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing;
@@ -192,7 +192,7 @@ export interface AnimatedSidebarProps extends Omit<HTMLMotionProps<'aside'>, 'ch
   variant?: SidebarVariant;
   /** How it collapses: to an icon rail, fully off canvas, or never. Default: "icon" */
   collapsible?: SidebarCollapsible;
-  /** FrescoKit (D203): closed off canvas, it slides over the page without taking room from it. */
+  /** Craeftware (D203): closed off canvas, it slides over the page without taking room from it. */
   peek?: boolean;
   /** Accessible name for the sidebar landmark. Default: "Sidebar" */
   ariaLabel?: string;
@@ -487,7 +487,7 @@ export const AnimatedSidebarGroupContent = forwardRef<HTMLDivElement, HTMLAttrib
 export const AnimatedSidebarMenu = forwardRef<HTMLUListElement, HTMLAttributes<HTMLUListElement>>(
   function AnimatedSidebarMenu({ children, className, ...props }, forwardedRef) {
     return (
-      // FrescoKit (D96): no hover pill gliding between rows (it slid under the active one); each row
+      // Craeftware (D96): no hover pill gliding between rows (it slid under the active one); each row
       // tints on hover at once, and only the active highlight moves, when the page changes
       <ul
         {...props}

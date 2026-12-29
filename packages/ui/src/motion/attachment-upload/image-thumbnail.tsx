@@ -1,7 +1,7 @@
 import { FileImage } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import { Tooltip } from '@frescokit/ui/motion/tooltip';
-import { SPRING_LAYOUT, SPRING_PRESS } from '@frescokit/ui/lib/ease';
+import { Tooltip } from '@craeftware/ui/motion/tooltip';
+import { SPRING_LAYOUT, SPRING_PRESS } from '@craeftware/ui/lib/ease';
 import type { Translate } from './messages';
 import type { AttachmentUploadItem } from './types';
 import { imageSource } from './utils';

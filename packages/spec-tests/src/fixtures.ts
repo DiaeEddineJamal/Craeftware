@@ -2,7 +2,7 @@
  * Modules the spec suite is run with on every stack: one with every field type the builder offers
  * (admins only), and a small one editors see.
  */
-import type { ModuleSpec } from '@frescokit/schema';
+import type { ModuleSpec } from '@craeftware/schema';
 
 const L = (fr: string, en: string, ar: string) => ({ fr, en, ar });
 

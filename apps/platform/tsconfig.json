@@ -16,7 +16,7 @@
     "noEmit": true,
     "types": ["vite/client", "node"],
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"], "@frescokit/ui/*": ["../../packages/ui/src/*"] }
+    "paths": { "@/*": ["src/*"], "@craeftware/ui/*": ["../../packages/ui/src/*"] }
   },
   "include": ["src", "vite.config.ts"]
 }

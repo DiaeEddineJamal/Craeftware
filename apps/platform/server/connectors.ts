@@ -146,7 +146,7 @@ export function claudeMcp(connectors: Connector[]): {
           },
     ]),
   );
-  const file = path.join(os.tmpdir(), `frescokit-mcp-${crypto.randomBytes(6).toString('hex')}.json`);
+  const file = path.join(os.tmpdir(), `craeftware-mcp-${crypto.randomBytes(6).toString('hex')}.json`);
   fs.writeFileSync(file, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
   return {
     args: ['--mcp-config', file, '--strict-mcp-config'],

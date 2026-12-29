@@ -6,13 +6,13 @@
  */
 import { DeviceMobile, Monitor } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { toast } from '@frescokit/ui/toast';
-import type { CPSection } from '@frescokit/schema';
+import { toast } from '@craeftware/ui/toast';
+import type { CPSection } from '@craeftware/schema';
 import { siteHref } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { Skeleton } from '@frescokit/ui/empty-state';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { Skeleton } from '@craeftware/ui/empty-state';
+import { cn } from '@craeftware/ui/lib/utils';
 import type { BuilderApi } from './Builder';
 import type { Zone } from './Inspector';
 import { locate, updateBlock, type BlockTarget, type Sel } from './model';

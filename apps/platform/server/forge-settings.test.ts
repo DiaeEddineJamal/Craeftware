@@ -15,10 +15,10 @@ describe("Forge's settings", () => {
   it('take the limits from the settings, unless the environment fixes them (tests)', () => {
     expect(idleLimitFor({}, {})).toBe(15 * 60_000);
     expect(idleLimitFor({}, { idleMinutes: 30 })).toBe(30 * 60_000);
-    expect(idleLimitFor({ FRESCOKIT_AI_IDLE_MS: '2500' }, { idleMinutes: 30 })).toBe(2500);
+    expect(idleLimitFor({ CRAEFTWARE_AI_IDLE_MS: '2500' }, { idleMinutes: 30 })).toBe(2500);
     expect(maxRunsFor({}, {})).toBe(3);
     expect(maxRunsFor({}, { maxRuns: 6 })).toBe(6);
-    expect(maxRunsFor({ FRESCOKIT_AI_MAX_RUNS: '1' }, { maxRuns: 6 })).toBe(1);
+    expect(maxRunsFor({ CRAEFTWARE_AI_MAX_RUNS: '1' }, { maxRuns: 6 })).toBe(1);
   });
 
   it('give the CLIs their data folders when set, and the environment’s otherwise', () => {

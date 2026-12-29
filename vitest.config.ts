@@ -20,7 +20,7 @@ export default defineConfig({
       {
         extends: true,
         // the package's own imports, as the apps map them (D49)
-        resolve: { alias: { '@frescokit/ui': fileURLToPath(new URL('packages/ui/src', import.meta.url)) } },
+        resolve: { alias: { '@craeftware/ui': fileURLToPath(new URL('packages/ui/src', import.meta.url)) } },
         test: { name: 'ui', include: ['packages/ui/src/**/*.test.{ts,tsx}'], environment: 'happy-dom' },
       },
       {

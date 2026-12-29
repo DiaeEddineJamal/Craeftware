@@ -1,6 +1,6 @@
 /*
  * The Brand tab's data (DECISIONS.md D167): what is being edited is a custom/brand.json, and everything
- * shown is worked out from it with @frescokit/schema's own functions, the ones the engine uses. No second
+ * shown is worked out from it with @craeftware/schema's own functions, the ones the engine uses. No second
  * check and no second merge here: only how one field changes, what changed, and the look for the preview.
  */
 import {
@@ -19,7 +19,7 @@ import {
   type MenuGroup,
   type MenuItem,
   type UiText,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import type { PreviewState } from '../../../preview/protocol';
 
 export type Field = (typeof BRAND_FIELDS)[number];

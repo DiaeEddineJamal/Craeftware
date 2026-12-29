@@ -34,7 +34,7 @@ describe.skipIf(!built)('starter server', () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-starter-'));
+    uploads = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-starter-'));
     const port = await freePort();
     child = spawn(process.execPath, [server], {
       cwd: path.resolve(dir, '..'),

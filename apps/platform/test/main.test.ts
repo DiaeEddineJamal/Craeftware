@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, expect, it } from 'vitest';
 import { removeFolder } from './crash/start.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-main-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-main-'));
 const started: ReturnType<typeof spawn>[] = [];
 afterEach(() => started.splice(0).forEach((c) => c.kill('SIGKILL')));
 afterAll(() => removeFolder(dir));
@@ -39,14 +39,14 @@ function start(port: number, env: NodeJS.ProcessEnv) {
       '--import',
       pathToFileURL(path.join(import.meta.dirname, 'crash/ts-hooks.mjs')).href,
       '--import',
-      `data:text/javascript,process.on('exit',()=>console.log('left:',process.env.FRESCOKIT_TOKEN))`,
+      `data:text/javascript,process.on('exit',()=>console.log('left:',process.env.CRAEFTWARE_TOKEN))`,
       path.join(import.meta.dirname, '../server/main.ts'),
     ],
     {
       env: {
         ...process.env,
-        FRESCOKIT_HOME: path.join(dir, String(port)),
-        FRESCOKIT_KEEP_AWAKE: 'off',
+        CRAEFTWARE_HOME: path.join(dir, String(port)),
+        CRAEFTWARE_KEEP_AWAKE: 'off',
         PLATFORM_PORT: String(port),
         ...env,
       },
@@ -72,7 +72,7 @@ function start(port: number, env: NodeJS.ProcessEnv) {
 
 it('goes on with the token the app gives, hides it from what it runs, and says when it is asked to stop', async () => {
   const port = await freePort();
-  const p = start(port, { FRESCOKIT_DESKTOP: '1', FRESCOKIT_TOKEN: 'the-token-before' });
+  const p = start(port, { CRAEFTWARE_DESKTOP: '1', CRAEFTWARE_TOKEN: 'the-token-before' });
   expect(await p.token, p.out()).toBe('the-token-before');
   const quit = await fetch(`http://localhost:${port}/api/quit`, {
     method: 'POST',
@@ -81,20 +81,20 @@ it('goes on with the token the app gives, hides it from what it runs, and says w
   expect(quit.status).toBe(200);
   expect(await p.ended).toBe(0);
   const lines = p.out().split(/\r?\n/);
-  expect(lines).toContain('FrescoKit is stopping');
+  expect(lines).toContain('Craeftware is stopping');
   expect(lines).toContain('left: undefined');
 });
 
 it('makes its own token otherwise: none given by the app, or not started by the app', async () => {
-  const app = start(await freePort(), { FRESCOKIT_DESKTOP: '1', FRESCOKIT_TOKEN: '' });
-  const alone = start(await freePort(), { FRESCOKIT_DESKTOP: '', FRESCOKIT_TOKEN: 'someone-elses' });
+  const app = start(await freePort(), { CRAEFTWARE_DESKTOP: '1', CRAEFTWARE_TOKEN: '' });
+  const alone = start(await freePort(), { CRAEFTWARE_DESKTOP: '', CRAEFTWARE_TOKEN: 'someone-elses' });
   expect(await app.token, app.out()).toMatch(/^[\w-]{32}$/);
   expect(await alone.token, alone.out()).toMatch(/^[\w-]{32}$/);
 });
 
 it('fails on a port that is taken, and gives no address', async () => {
   const other = await listen();
-  const p = start(portOf(other), { FRESCOKIT_DESKTOP: '1' });
+  const p = start(portOf(other), { CRAEFTWARE_DESKTOP: '1' });
   expect(await p.ended).not.toBe(0);
   expect(p.out()).toContain('EADDRINUSE');
   expect(await p.token).toBeUndefined();

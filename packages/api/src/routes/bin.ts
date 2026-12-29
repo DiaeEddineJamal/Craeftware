@@ -6,7 +6,7 @@
  * One bin for every stack: a Nest or Spring Boot project's modules put their items in the same table.
  */
 import { Router, type Request } from 'express';
-import { labelText } from '@frescokit/schema';
+import { labelText } from '@craeftware/schema';
 import type { ContentStore } from '../content.js';
 import { inTx } from '../drafts.js';
 import { fail, label, messageLocale, param, type Ctx } from '../http.js';

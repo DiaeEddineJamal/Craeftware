@@ -3,7 +3,7 @@
  * Claude Code and Codex sessions started in the project's folder on this computer, its instruction
  * files and its own skills. Everything is read from disk, here; nothing is written into the project's
  * folder or the CLIs' homes, and session file paths never go to the page. Cursor and Windsurf keep
- * their chats in formats FrescoKit cannot read, and claude.ai and ChatGPT chats are online: the page
+ * their chats in formats Craeftware cannot read, and claude.ai and ChatGPT chats are online: the page
  * says so instead.
  */
 import crypto from 'node:crypto';
@@ -618,7 +618,7 @@ export function projectSkills(root: string): { claude: Skill[]; codex: Skill[] }
   };
 }
 
-/** Whether apps FrescoKit cannot read are on this computer (only that they are there). */
+/** Whether apps Craeftware cannot read are on this computer (only that they are there). */
 export function otherApps(env: NodeJS.ProcessEnv = process.env) {
   const home = env.HOME || env.USERPROFILE || os.homedir();
   const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming');

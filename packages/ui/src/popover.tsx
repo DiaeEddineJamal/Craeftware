@@ -5,7 +5,7 @@
  */
 import { Popover as P } from 'radix-ui';
 import type { ComponentProps } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export const Popover = P.Root;
 export const PopoverTrigger = P.Trigger;

@@ -1,5 +1,5 @@
 /*
- * Unsafe addresses (`javascript:`…, @frescokit/schema address.ts): refused when content is saved,
+ * Unsafe addresses (`javascript:`…, @craeftware/schema address.ts): refused when content is saved,
  * emptied when it is published, and listed once in the log when a project gets this check.
  */
 import type { Request } from 'express';
@@ -13,7 +13,7 @@ import {
   type CPDoc,
   type CPSection,
   type Site,
-} from '@frescokit/schema';
+} from '@craeftware/schema';
 import { fail, messageLocale } from '../http.js';
 import type { Logger } from '../config.js';
 import type { Db } from '../db.js';

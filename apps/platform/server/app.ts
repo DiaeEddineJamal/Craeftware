@@ -18,7 +18,7 @@ import {
   checkSiteOptions,
   CliError,
   create,
-  frescokitVersion,
+  craeftwareVersion,
   FRONTENDS,
   generate,
   REPO,
@@ -26,8 +26,8 @@ import {
   projectName,
   siteBrandProblems,
   type SiteOptions,
-} from '@frescokit/cli';
-import { BRAND_ASSET_PATHS, BRAND_ASSETS, brandProblem, checkBrandAsset, type BrandProblem } from '@frescokit/schema';
+} from '@craeftware/cli';
+import { BRAND_ASSET_PATHS, BRAND_ASSETS, brandProblem, checkBrandAsset, type BrandProblem } from '@craeftware/schema';
 import { AiError, createAi, MAX_NOTE, MAX_PROMPT, type Change, type CliName, type LimitHit } from './ai.js';
 import {
   contextFor,
@@ -196,7 +196,7 @@ export type PlatformOptions = {
   home: Home;
   token: string;
   uiDir?: string;
-  /** FrescoKit's shared modules (D55). Default: this checkout's modules/ folder. */
+  /** Craeftware's shared modules (D55). Default: this checkout's modules/ folder. */
   libraryDir?: string;
   /** The environment the AI CLIs are looked up and run with (tests put fake ones first on PATH, D69). */
   aiEnv?: NodeJS.ProcessEnv;
@@ -518,12 +518,12 @@ export function createPlatform({
     if (!e) throw new PlatformError(404, 'project_unknown');
     return e;
   };
-  /** What only a FrescoKit template project has (D126): a project from scratch is refused with 409. */
+  /** What only a Craeftware template project has (D126): a project from scratch is refused with 409. */
   const templateOnly = (id: string) => {
     if (entry(id).kind === 'scratch') throw new PlatformError(409, 'template_only');
   };
   /**
-   * How a project runs here (D135): null for a template project (its FrescoKit run, D109); for a project
+   * How a project runs here (D135): null for a template project (its Craeftware run, D109); for a project
    * from scratch, its dev command and address from Forge's settings, or 409 when it has none.
    */
   const devFor = (id: string) => {
@@ -540,7 +540,7 @@ export function createPlatform({
   api.get('/session', (_req, res) => {
     const d = home.read();
     res.json({
-      frescokit: frescokitVersion(),
+      craeftware: craeftwareVersion(),
       projectsDir: d.projectsDir,
       desktop: !!quit,
       // the first-launch onboarding (D114): done, or someone who already has projects
@@ -552,7 +552,7 @@ export function createPlatform({
     home.update((d) => void (d.setupDone = new Date().toISOString()));
     res.json({ setup: true });
   });
-  /** The tools this computer has for FrescoKit (D111): Settings → This computer. */
+  /** The tools this computer has for Craeftware (D111): Settings → This computer. */
   api.get('/speech', (_req, res) => {
     res.json(speech.state());
   });
@@ -669,7 +669,7 @@ export function createPlatform({
       defaults: FORGE_DEFAULTS,
       found: { claude: ai.onPath('claude'), codex: ai.onPath('codex') },
       homes: { claude: claudeHome(base), codex: codexHome(base) },
-      fixed: { idleMinutes: !!Number(base.FRESCOKIT_AI_IDLE_MS), maxRuns: !!Number(base.FRESCOKIT_AI_MAX_RUNS) },
+      fixed: { idleMinutes: !!Number(base.CRAEFTWARE_AI_IDLE_MS), maxRuns: !!Number(base.CRAEFTWARE_AI_MAX_RUNS) },
     };
   };
   const forgeCheck = () => ({ env: harnessEnv(), probe: (file: string) => ai.probe(file) });
@@ -739,7 +739,7 @@ export function createPlatform({
     const list = await summarizeAll(home.read().projects);
     res.json(list.map((p) => ({ ...p, install: installs.unfinished(p.id) })));
   });
-  /** Add a project FrescoKit made, by its folder (a colleague's clone…). */
+  /** Add a project Craeftware made, by its folder (a colleague's clone…). */
   /**
    * Import a project by its folder (D178): one with the template's fingerprint (core/manifest.json) as a
    * template project, any other as one only Sinopis works on (D126). The folder is never made, nor changed.
@@ -767,7 +767,7 @@ export function createPlatform({
       else d.projects[i] = (d.projects[i]!.kind === 'scratch') === !template ? { ...d.projects[i]!, ...now } : now;
     });
   /**
-   * Add a project from a .zip (D108): an export of FrescoKit (its three folders are joined again) or a
+   * Add a project from a .zip (D108): an export of Craeftware (its three folders are joined again) or a
    * plain zip of a project. Unpacked into the projects folder under its name, then installed, as a job. One
    * without the template's fingerprint is kept as it is, for Sinopis, and nothing is installed (D178).
    */
@@ -891,7 +891,7 @@ export function createPlatform({
       // the platform's home, the projects folder or a template project inside it, or the folder itself
       if (within(n, norm(home.dir)) || within(norm(home.dir), n) || within(norm(d.projectsDir), n)) return true;
       if (d.projects.some((x) => x.kind !== 'scratch' && within(norm(x.path), n) && norm(x.path) !== n)) return true;
-      // inside a FrescoKit template project (its core/ would be changed without a warning)
+      // inside a Craeftware template project (its core/ would be changed without a warning)
       for (let up = path.dirname(path.resolve(p)); up !== path.dirname(up); up = path.dirname(up))
         if (isProject(up)) return true;
       return false;
@@ -902,7 +902,7 @@ export function createPlatform({
       if (fs.existsSync(folder) && (!fs.statSync(folder).isDirectory() || fs.readdirSync(folder).length))
         throw new PlatformError(400, 'folder_exists', { folder });
       fs.mkdirSync(folder, { recursive: true });
-      // a folder FrescoKit names itself becomes a git repository; a missing git is fine
+      // a folder Craeftware names itself becomes a git repository; a missing git is fine
       spawnSync('git', ['init', '--quiet'], { cwd: folder, stdio: 'ignore' });
     } else {
       if (!path.isAbsolute(given)) throw new PlatformError(400, 'folder_absolute');
@@ -1113,7 +1113,7 @@ export function createPlatform({
   });
 
   /**
-   * The upgrades view (BRIEF §2.3, §4.1): what this FrescoKit would change in the project's core,
+   * The upgrades view (BRIEF §2.3, §4.1): what this Craeftware would change in the project's core,
    * with the diff and the upgrade notes; applying it as a job (upgrade, install, build, check); and
    * the project's past upgrades, from git.
    */
@@ -1152,7 +1152,7 @@ export function createPlatform({
 
   /**
    * The module builder (BRIEF §2.4, D51–D56): a project's modules, saving and removing one, its
-   * code slot; FrescoKit's shared modules, promoting one and adding one to a project.
+   * code slot; Craeftware's shared modules, promoting one and adding one to a project.
    */
   /** The site's own collections (not its modules'), when the project can be read. */
   const siteCollections = async (root: string) => {
@@ -1391,7 +1391,7 @@ export function createPlatform({
     const f = uploads.file(req.params.id!, req.params.img!);
     if (!f || !/\.(png|jpe?g|gif|webp)$/i.test(f)) fail404();
     if (req.query.download) res.attachment(req.params.img!.slice(9));
-    // from its folder: given whole, a path through a folder whose name begins with a dot (~/.frescokit) is refused
+    // from its folder: given whole, a path through a folder whose name begins with a dot (~/.craeftware) is refused
     res.sendFile(path.basename(f!), {
       root: path.dirname(f!),
       // kept by the browser only once it is given: a failure is asked for again
@@ -3160,7 +3160,7 @@ export function createPlatform({
       const marks = ai.marksOf(run);
       const r = await runCommand(until, copy, {
         env: { ...env, ...vars.values(pid) },
-        timeoutMs: Number(env.FRESCOKIT_CHECK_MS) || CHECK_LIMIT,
+        timeoutMs: Number(env.CRAEFTWARE_CHECK_MS) || CHECK_LIMIT,
         started: (s) => (stop = s),
       });
       live.halt.signal.removeEventListener('abort', halted);
@@ -3198,7 +3198,7 @@ export function createPlatform({
         }
         const turn = n === 0 ? firstTurn : begin(step);
         Object.assign(live, { cli: step.cli, runId: null, turnId: turn.id });
-        // from its start: if FrescoKit dies, this is all that says what was asked (D207)
+        // from its start: if Craeftware dies, this is all that says what was asked (D207)
         note((c) => void (c.asked = keptOf(step, n, turn.id)));
         if (n > 0) {
           // said by the page, in its language
@@ -4547,7 +4547,7 @@ export function createPlatform({
     if (running.has(key)) throw new AiError(409, 'ai_busy');
     if (checking.has(key)) throw new PlatformError(409, 'check_running');
     const env = aiEnv ?? process.env;
-    const limit = Number(env.FRESCOKIT_CHECK_MS) || CHECK_LIMIT;
+    const limit = Number(env.CRAEFTWARE_CHECK_MS) || CHECK_LIMIT;
     checking.set(key, () => {});
     const job = jobs.start('check', async (log) => {
       try {

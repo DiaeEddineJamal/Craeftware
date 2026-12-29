@@ -29,16 +29,16 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@frescokit/ui/dropdown-menu';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
-import { Switch } from '@frescokit/ui/switch';
+} from '@craeftware/ui/dropdown-menu';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
+import { Switch } from '@craeftware/ui/switch';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { messages, type MessageKey } from '@/i18n/messages';
 import { useJob } from '@/jobs';
-import { Spinner } from '@frescokit/ui/loader';
-import { toast } from '@frescokit/ui/toast';
+import { Spinner } from '@craeftware/ui/loader';
+import { toast } from '@craeftware/ui/toast';
 import type { useMentions } from './Mentions';
 import { ProviderIcon } from './ProviderIcons';
 import { useForgeSettings, useSaveForgeSettings, type ForgeEffective, type Permission } from './forge-settings';

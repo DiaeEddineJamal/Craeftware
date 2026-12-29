@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { A, FakeSource, fakeServer, openSinopis, P } from '@/test/sinopis';
 
 vi.mock('thinking-orbs', () => ({ ThinkingOrb: () => <span /> }));
-vi.mock('@frescokit/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
+vi.mock('@craeftware/ui/rare/matrix-orb', () => ({ default: () => <span /> }));
 delete (Element.prototype as { animate?: unknown }).animate;
 
 beforeEach(() => {

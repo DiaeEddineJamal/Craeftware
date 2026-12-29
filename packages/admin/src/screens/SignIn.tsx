@@ -8,12 +8,12 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '@/api/client';
 import { useSession, type Admin } from '@/app/session';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { OtpInput } from '@frescokit/ui/rare/otp-input';
-import { PasswordInput } from '@frescokit/ui/rare/password-input';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Loader } from '@frescokit/ui/loader';
+import { Button } from '@craeftware/ui/button';
+import { OtpInput } from '@craeftware/ui/rare/otp-input';
+import { PasswordInput } from '@craeftware/ui/rare/password-input';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Loader } from '@craeftware/ui/loader';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { AuthPage, TALL } from './AuthPage';
 

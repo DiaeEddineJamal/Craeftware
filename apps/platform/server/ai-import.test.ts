@@ -23,7 +23,7 @@ import {
   samePlace,
 } from './ai-import.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-ai-import-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-ai-import-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const root = path.join(dir, 'work', 'Neru');
@@ -327,7 +327,7 @@ describe('the rest of what is brought in', () => {
 
 describe('the folders with sessions (D181)', () => {
   it('lists each once with what it holds, its worktrees counted in, what is gone or ours left out', async () => {
-    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-folders-'));
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-folders-'));
     const own = { CLAUDE_CONFIG_DIR: path.join(base, 'claude'), CODEX_HOME: path.join(base, 'codex') };
     const [shop, ours] = [path.join(base, 'shop'), path.join(base, 'platform', 'worktrees', 'c1')];
     for (const d of [shop, ours]) fs.mkdirSync(d, { recursive: true });

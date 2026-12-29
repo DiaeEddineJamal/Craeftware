@@ -1,11 +1,11 @@
 /*
- * FrescoKit core. Do not edit (CLAUDE.md).
+ * Craeftware core. Do not edit (CLAUDE.md).
  *
  * JSON documents as plain Java values (Map, List, String, Number, Boolean, null), the way the
  * engine handles them in JavaScript. MISSING stands for a key that isn't there, which JavaScript
  * tells apart from null.
  */
-package frescokit.core;
+package craeftware.core;
 
 import java.util.List;
 import java.util.Map;

@@ -15,10 +15,10 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { enabledItems, useMenuNavigation } from '@frescokit/ui/motion/menu/use-menu-navigation';
-import { usePopoverPortalPosition } from '@frescokit/ui/motion/popover-position';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { enabledItems, useMenuNavigation } from '@craeftware/ui/motion/menu/use-menu-navigation';
+import { usePopoverPortalPosition } from '@craeftware/ui/motion/popover-position';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 import { type FocusTarget, LevelContext, type LevelContextValue, useRoot } from './context';
 import { type Align, type Placement, type Point, place, type Side } from './placement';
 

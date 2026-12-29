@@ -1,6 +1,6 @@
 'use client';
 // beui.dev/components/motion/preview-rail (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/message-scroller.json, which ships it for Message Scroller's rail). FrescoKit
+// https://beui.dev/r/message-scroller.json, which ships it for Message Scroller's rail). Craeftware
 // (D122): left and right made logical (start/end, ms-auto) and the ticks grow from the inline start,
 // so the rail and its cards mirror in Arabic; nothing the keyboard drives animates (BRIEF §4.3): the
 // ticks and the card change at once, and `onItemSelect` says whether a pointer chose the item, so the
@@ -8,12 +8,12 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type MouseEvent, type PointerEvent, type ReactNode, useCallback, useId, useRef, useState } from 'react';
-import { EASE_OUT, SPRING_LAYOUT } from '@frescokit/ui/lib/ease';
-import { useDismiss } from '@frescokit/ui/lib/hooks/use-dismiss';
-import { useHoverGesture } from '@frescokit/ui/lib/hooks/use-hover-gesture';
-import { useTapGesture } from '@frescokit/ui/lib/hooks/use-tap-gesture';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT, SPRING_LAYOUT } from '@craeftware/ui/lib/ease';
+import { useDismiss } from '@craeftware/ui/lib/hooks/use-dismiss';
+import { useHoverGesture } from '@craeftware/ui/lib/hooks/use-hover-gesture';
+import { useTapGesture } from '@craeftware/ui/lib/hooks/use-tap-gesture';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { cn } from '@craeftware/ui/lib/utils';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const previewRailMessages = {
@@ -124,7 +124,7 @@ export function PreviewRail({
   // not clear a tick the keyboard or a tap chose.
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  // FrescoKit: the keyboard moved the rail last, so it changes without motion (BRIEF §4.3)
+  // Craeftware: the keyboard moved the rail last, so it changes without motion (BRIEF §4.3)
   const [viaKeys, setViaKeys] = useState(false);
   const still = reduce || viaKeys;
   // A click carries no pointerType, so the pointerdown before it is what says

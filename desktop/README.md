@@ -9,7 +9,7 @@ You don't need the source code or a build: the app is a Windows installer.
 **Before you start**
 
 - Windows 10 or 11, 64-bit.
-- Access to the FrescoKit repository on GitHub. It is private: ask Luzi to add your GitHub account as a collaborator, then accept the invitation from GitHub's e-mail or your notifications.
+- Access to the Craeftware repository on GitHub. It is private: ask Luzi to add your GitHub account as a collaborator, then accept the invitation from GitHub's e-mail or your notifications.
 - The tools the projects use, installed on your computer (the app carries its own Node.js for itself, but projects are built with yours):
   - **Node.js 22 or later** (with npm) and **git**: every project needs them. `winget install OpenJS.NodeJS.LTS` and `winget install Git.Git`.
   - **Java 25 or later**: only for Spring Boot projects. `winget install EclipseAdoptium.Temurin.25.JDK`.
@@ -27,8 +27,8 @@ You don't need the source code or a build: the app is a Windows installer.
 
 **Where things go**
 
-- Your projects: `%USERPROFILE%\FrescoKit\clients` by default (you choose another folder when you create or add one).
-- The app's own data (the project list, conversations, choices, the modules you promote to the library): `%USERPROFILE%\.frescokit`. Updates and uninstalling never touch it.
+- Your projects: `%USERPROFILE%\Craeftware\clients` by default (you choose another folder when you create or add one).
+- The app's own data (the project list, conversations, choices, the modules you promote to the library): `%USERPROFILE%\.craeftware`. Updates and uninstalling never touch it.
 - Each colleague has their own copy and their own projects; share a project through its git repository.
 
 **Updates**
@@ -38,12 +38,12 @@ You don't need the source code or a build: the app is a Windows installer.
 
 **Uninstall**
 
-Windows Settings → Apps → Installed apps → Craeftware → Uninstall. Your projects and `%USERPROFILE%\.frescokit` are kept; delete them yourself if you want them gone.
+Windows Settings → Apps → Installed apps → Craeftware → Uninstall. Your projects and `%USERPROFILE%\.craeftware` are kept; delete them yourself if you want them gone.
 
 **If something goes wrong**
 
 - "Cræftware stopped" or "Cræftware could not start": the app's own server ended. When it ends by itself the app starts it again, twice at the most in ten minutes, and the page you were on loads again; after that this page shows, with **Restart**. If it persists, press **Show the log** and send the file to Luzi.
-- The log is `%USERPROFILE%\.frescokit\logs\server.log`, with `server.old.log` before it (2 MB in all). Passwords and keys of known shapes are hidden in it, but look through it before you send it. "SYNCHRONOUS TERMINATION NOTICE" at its end comes from the local database's library each time the server ends: it is not the cause.
+- The log is `%USERPROFILE%\.craeftware\logs\server.log`, with `server.old.log` before it (2 MB in all). Passwords and keys of known shapes are hidden in it, but look through it before you send it. "SYNCHRONOUS TERMINATION NOTICE" at its end comes from the local database's library each time the server ends: it is not the cause.
 - Creating or running a project fails: open Settings → This computer and install what is marked missing or too old.
 - Another Cræftware already open: the app keeps one window; it is brought to the front instead.
 - Closing the window stops the projects you ran from it and their local database.
@@ -58,9 +58,9 @@ Windows Settings → Apps → Installed apps → Craeftware → Uninstall. Your 
 
 ## The name
 
-The app is **Cræftware** on screen and **Craeftware** where "æ" is not safe: the installer, its file, the folder, the Start menu and Windows' list of apps (D215). It was FrescoKit until 0.12.0. An installation from then is updated in its own folder, and its shortcuts take the new name (`src-tauri/nsis/hooks.nsh`). The program is still `frescokit.exe` and its identifier `dev.frescokit.platform`: the updates and what the app keeps depend on them.
+The app is **Cræftware** on screen and **Craeftware** where "æ" is not safe: the installer, its file, the folder, the Start menu and Windows' list of apps (D215). It was FrescoKit until 0.12.0. An installation from then is updated in its own folder: `frescokit.exe` is replaced by `craeftware.exe`, and its shortcuts are made again (`src-tauri/nsis/hooks.nsh`). At its first start the app moves its data and its window's to the new names (`src-tauri/src/old_names.rs`, D218).
 
-`icon.svg` is the app icon's source; `npm run icons -w @frescokit/desktop` makes every size of it (delete the `android` and `ios` folders it adds).
+`icon.svg` is the app icon's source; `npm run icons -w @craeftware/desktop` makes every size of it (delete the `android` and `ios` folders it adds).
 
 ## Commands
 

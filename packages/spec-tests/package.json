@@ -1,5 +1,5 @@
 {
-  "name": "@frescokit/spec-tests",
+  "name": "@craeftware/spec-tests",
   "version": "0.1.0",
   "description": "One test suite per module, written against its spec, run against every back-end stack (DECISIONS.md D61). Test code only: never built or published.",
   "license": "UNLICENSED",
@@ -12,7 +12,7 @@
     }
   },
   "dependencies": {
-    "@frescokit/schema": "0.3.0"
+    "@craeftware/schema": "0.4.0"
   },
   "peerDependencies": {
     "vitest": "*"

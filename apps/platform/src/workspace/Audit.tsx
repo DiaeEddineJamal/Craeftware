@@ -14,11 +14,11 @@ import {
   ArrowUUpLeft,
 } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button } from '@frescokit/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Spinner } from '@frescokit/ui/loader';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Spinner } from '@craeftware/ui/loader';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { useJob } from '@/jobs';

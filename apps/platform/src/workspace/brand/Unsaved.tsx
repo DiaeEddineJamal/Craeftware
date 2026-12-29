@@ -10,7 +10,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
+} from '@craeftware/ui/dialog';
 import { useI18n } from '@/i18n/i18n';
 
 export function useSaveShortcut(save: () => unknown) {

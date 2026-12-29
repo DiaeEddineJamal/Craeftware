@@ -3,7 +3,7 @@
  * field and block labels) come from the site definition instead. Arabic texts need a native
  * speaker's review before a client goes live.
  */
-import { MENU_LABELS, type Catalogue } from '@frescokit/schema';
+import { MENU_LABELS, type Catalogue } from '@craeftware/schema';
 
 export const UI_LOCALES = [
   { code: 'fr', label: 'Français', dir: 'ltr' },

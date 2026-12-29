@@ -2,7 +2,7 @@
  * The next step, at the end of a conversation (DECISIONS.md D180): the question the AI ends its reply with and
  * its two likely answers, the one it recommends first. A click sends the answer; writing anything else does too.
  */
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import { useI18n } from '@/i18n/i18n';
 import type { CliName } from './Choices';
 import { CLI_LABEL } from './Thread';

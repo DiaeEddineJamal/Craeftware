@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { aiEnvironment, checkedName, createForgeVars, passes } from './forge-env.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-forge-env-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-forge-env-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe('the AI programs’ environment (D136)', () => {
@@ -24,7 +24,7 @@ describe('the AI programs’ environment (D136)', () => {
     CODEX_HOME: '/codex',
     DATABASE_URL: 'postgres://secret',
     ANTHROPIC_API_KEY: 'sk-ant',
-    FRESCOKIT_HOME: '/fk',
+    CRAEFTWARE_HOME: '/fk',
   };
 
   it('passes only what the CLIs need, unless the whole environment is asked for', () => {

@@ -11,9 +11,9 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { usePopoverPortalPosition } from '@frescokit/ui/motion/popover-position';
-import { SPRING_MORPH } from '@frescokit/ui/lib/ease';
-import { cn } from '@frescokit/ui/lib/utils';
+import { usePopoverPortalPosition } from '@craeftware/ui/motion/popover-position';
+import { SPRING_MORPH } from '@craeftware/ui/lib/ease';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type ListboxPanelSide = 'top' | 'bottom';
 export type ListboxPanelAlign = 'start' | 'center' | 'end';

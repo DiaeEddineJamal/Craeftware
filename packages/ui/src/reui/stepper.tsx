@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { Slot } from 'radix-ui';
 
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 // Types
 type StepperOrientation = 'horizontal' | 'vertical';
@@ -222,7 +222,7 @@ function StepperTrigger({ asChild = false, className, children, tabIndex, ...pro
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    // FrescoKit: in a right-to-left page the arrow pointing at the next step is ArrowLeft
+    // Craeftware: in a right-to-left page the arrow pointing at the next step is ArrowLeft
     const rtl = document.documentElement.dir === 'rtl';
     const key = rtl && e.key === 'ArrowLeft' ? 'ArrowRight' : rtl && e.key === 'ArrowRight' ? 'ArrowLeft' : e.key;
     switch (key) {
@@ -262,7 +262,7 @@ function StepperTrigger({ asChild = false, className, children, tabIndex, ...pro
       role="tab"
       id={id}
       aria-selected={isSelected}
-      // FrescoKit: only the selected step's panel is on the page
+      // Craeftware: only the selected step's panel is on the page
       aria-controls={isSelected ? panelId : undefined}
       tabIndex={typeof tabIndex === 'number' ? tabIndex : isSelected ? 0 : -1}
       data-slot="stepper-trigger"
@@ -352,7 +352,7 @@ function StepperNav({ children, className }: React.ComponentProps<'nav'>) {
   const { activeStep, orientation } = useStepper();
 
   return (
-    // FrescoKit: presentational, so the tabs inside belong to the stepper's tablist (axe)
+    // Craeftware: presentational, so the tabs inside belong to the stepper's tablist (axe)
     <nav
       role="presentation"
       data-slot="stepper-nav"

@@ -14,14 +14,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { EASE_OUT } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { errorSound } from '@frescokit/ui/lib/sounds/error';
-import { notifySound } from '@frescokit/ui/lib/sounds/notify';
-import { popSound } from '@frescokit/ui/lib/sounds/pop';
-import { successSound } from '@frescokit/ui/lib/sounds/success';
-import { cn } from '@frescokit/ui/lib/utils';
+import { EASE_OUT } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { errorSound } from '@craeftware/ui/lib/sounds/error';
+import { notifySound } from '@craeftware/ui/lib/sounds/notify';
+import { popSound } from '@craeftware/ui/lib/sounds/pop';
+import { successSound } from '@craeftware/ui/lib/sounds/success';
+import { cn } from '@craeftware/ui/lib/utils';
 import { renderContent, ToastBody, toastShape, toastSurface } from './animated-toast-stack/toast-body';
 import { toastStore } from './animated-toast-stack/toast-store';
 import type {

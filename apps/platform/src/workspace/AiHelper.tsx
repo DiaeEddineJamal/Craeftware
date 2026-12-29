@@ -19,12 +19,12 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageMarker, MessageScroller } from '@frescokit/ui/agents/message';
-import { PromptInput, type PromptCommand } from '@frescokit/ui/agents/prompt-input';
-import { EmptyState } from '@frescokit/ui/empty-state';
-import { Spinner } from '@frescokit/ui/loader';
-import { useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
-import { setSoundsMuted, SoundProvider } from '@frescokit/ui/lib/sound';
+import { MessageMarker, MessageScroller } from '@craeftware/ui/agents/message';
+import { PromptInput, type PromptCommand } from '@craeftware/ui/agents/prompt-input';
+import { EmptyState } from '@craeftware/ui/empty-state';
+import { Spinner } from '@craeftware/ui/loader';
+import { useAnimatedSidebar } from '@craeftware/ui/motion/animated-sidebar';
+import { setSoundsMuted, SoundProvider } from '@craeftware/ui/lib/sound';
 import { ProjectCrumb, rememberAtelierProject } from './Atelier';
 import { Activity, ActivityPanel } from './Activity';
 import { ProviderIcon } from './ProviderIcons';
@@ -72,7 +72,7 @@ import {
   type CliName,
 } from './Choices';
 import { CLI_LABEL, LiveTurn, readActivity, SavedTurn, usageText, watchTurn, type Steered, type Turn } from './Thread';
-import { ResizeHandle, useStoredWidth } from '@frescokit/ui/resize-handle';
+import { ResizeHandle, useStoredWidth } from '@craeftware/ui/resize-handle';
 import { AgainNote, FromChat, type Origin } from './Again';
 import { ArchivedNote } from './Archived';
 import { AuditButton, AuditCard, FindingCard, useAudit, whereOf, type Audit } from './Audit';
@@ -102,16 +102,16 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@frescokit/ui/dialog';
+} from '@craeftware/ui/dialog';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Button } from '@frescokit/ui/button';
-import { Checkbox } from '@frescokit/ui/motion/checkbox';
-import { Crumb, PageHeader } from '@frescokit/ui/page-header';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
-import MatrixOrb from '@frescokit/ui/rare/matrix-orb';
-import { toast } from '@frescokit/ui/toast';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Button } from '@craeftware/ui/button';
+import { Checkbox } from '@craeftware/ui/motion/checkbox';
+import { Crumb, PageHeader } from '@craeftware/ui/page-header';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@craeftware/ui/tooltip';
+import MatrixOrb from '@craeftware/ui/rare/matrix-orb';
+import { toast } from '@craeftware/ui/toast';
+import { cn } from '@craeftware/ui/lib/utils';
 import { api, errorKey, PlatformError, type ProjectSummary } from '@/api';
 import { useConfirm } from '@/Confirm';
 import { useI18n } from '@/i18n/i18n';
@@ -623,7 +623,7 @@ export function Session({
   chat,
 }: {
   projectId: string;
-  /** A project from scratch (D126): no FrescoKit core, so the texts say nothing of one. */
+  /** A project from scratch (D126): no Craeftware core, so the texts say nothing of one. */
   scratch?: boolean;
   /** A chat, with no project (D198): nothing to review or apply, and what it makes is shown beside it. */
   chat?: ChatOptions;

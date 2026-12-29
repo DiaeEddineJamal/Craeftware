@@ -8,8 +8,8 @@ import { Copy, Plus } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { toast } from '@frescokit/ui/toast';
-import type { CPDoc, CPPlacement, CustomPage } from '@frescokit/schema';
+import { toast } from '@craeftware/ui/toast';
+import type { CPDoc, CPPlacement, CustomPage } from '@craeftware/schema';
 import { api, ApiError } from '@/api/client';
 import { useSchema, type AdminSchema } from '@/api/schema';
 import { useCrumbs } from '@/app/crumbs';
@@ -30,7 +30,7 @@ import { EditProvider } from '@/fields/context';
 import { FieldsForm } from '@/fields/FieldsForm';
 import { PagePreview } from '@/builder/BlockPreview';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -38,12 +38,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { Input } from '@frescokit/ui/input';
-import { Label } from '@frescokit/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@frescokit/ui/tabs';
-import { cn } from '@frescokit/ui/lib/utils';
+} from '@craeftware/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { Input } from '@craeftware/ui/input';
+import { Label } from '@craeftware/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@craeftware/ui/tabs';
+import { cn } from '@craeftware/ui/lib/utils';
 
 type Page = CustomPage & { status: DocStatus; base: string; liveRoute: string | null; warnings?: string[] };
 /** One language version in the list. */

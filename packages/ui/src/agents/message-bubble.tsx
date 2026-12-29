@@ -1,6 +1,6 @@
 'use client';
 // beui.dev/components/agents/message-bubble (MIT, © 2026 Saurabh Chauhan; registry
-// https://beui.dev/r/message-bubble.json, checked 2026-12-21, no Pro key). FrescoKit (D131): Phosphor icons, logical
+// https://beui.dev/r/message-bubble.json, checked 2026-12-21, no Pro key). Craeftware (D131): Phosphor icons, logical
 // sides (the surface grows from the speaker's corner in Arabic too; lists indent with `ps`), our tokens; texts
 // from the app's catalogue through `labels`.
 
@@ -27,11 +27,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { MessageSideContext } from '@frescokit/ui/agents/message-context';
-import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { mergeRefs } from '@frescokit/ui/lib/merge-refs';
-import { cn } from '@frescokit/ui/lib/utils';
+import { MessageSideContext } from '@craeftware/ui/agents/message-context';
+import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { mergeRefs } from '@craeftware/ui/lib/merge-refs';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type MessageBubbleVariant = 'solid' | 'soft' | 'tint' | 'outline' | 'ghost' | 'danger';
 export type MessageBubbleAlign = 'start' | 'end';

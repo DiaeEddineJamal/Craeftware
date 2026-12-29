@@ -5,7 +5,7 @@
 import { timeAgo } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export type DocState = 'published' | 'changed' | 'draft' | 'offline';
 export type DocStatus = {

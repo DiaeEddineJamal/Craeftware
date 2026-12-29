@@ -2,19 +2,19 @@
 
 Engine first, then the platform UI (see `BRIEF.md` §8).
 
-| Phase | What                                                                                                                                                           | Status |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                          | done   |
-| 1     | Engine extraction: `@frescokit/schema`, `@frescokit/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                   | done   |
-| 2     | Validation: rebuild Legacy on FrescoKit as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done   |
-| 3     | `@frescokit/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                      | done   |
-| 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                           | done   |
-| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                            | done   |
-| 6     | Module builder and custom code slots                                                                                                                           | done   |
-| 7     | Generators: Nest; spec tests on every stack                                                                                                                    | done   |
-| 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                         | done   |
-| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                     | done   |
-| 9     | DevOps hand-off and importing: A (ready to hand off) and C (importing Legacy-engine sites) done; B (the hand-off) waits (PLAN-phase-9)                         |        |
+| Phase | What                                                                                                                                                            | Status |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 0     | Setup: npm workspaces, TypeScript, lint, tests, CI, docs, `CLAUDE.md`                                                                                           | done   |
+| 1     | Engine extraction: `@craeftware/schema`, `@craeftware/api`, `examples/starter` (fr/en/ar), Postgres smoke test                                                  | done   |
+| 2     | Validation: rebuild Legacy on Craeftware as client one. **Plus privacy (Moroccan law 09-08 / CNDP):** consent box, retention, export or erase one person's data | done   |
+| 3     | `@craeftware/admin`: the generic back office on our UI stack, themed from brand tokens, language tabs, RTL                                                      | done   |
+| 4     | Core/custom enforcement: hooks, fingerprint manifest, pre-commit and CI check, generated `CLAUDE.md`                                                            | done   |
+| 5     | Platform UI: dashboard, new-client wizard, project workspace, Ctrl+K, upgrades diff                                                                             | done   |
+| 6     | Module builder and custom code slots                                                                                                                            | done   |
+| 7     | Generators: Nest; spec tests on every stack                                                                                                                     | done   |
+| 7b    | Spring Boot (PLAN-phase-7b; started before a real client on Nest, D71)                                                                                          | done   |
+| 8     | Optional AI: detect Claude Code / Codex CLI, headless mode                                                                                                      | done   |
+| 9     | DevOps hand-off and importing: A (ready to hand off) and C (importing Legacy-engine sites) done; B (the hand-off) waits (PLAN-phase-9)                          |        |
 
 ## Design pass (D95)
 
@@ -22,7 +22,7 @@ Both apps follow the lime plaster and terracotta design language (D95): Geist, a
 
 ## Design maturity pass (D96–D99)
 
-Both apps on one frame after Linear and Supabase: the sidebar with its fold toggle and search, one header row per screen, Settings in a dialog, the step-list wizard, cards or list on the platform's home, filtered tables in the back office, skeletons, and components from Rare UI, Beautiful UI, libraries.dev and beUI. Done on 2026-12-19 (`docs/PLAN-design-maturity.md`). Open: Rare UI's redistribution clause for `@frescokit/admin` copied into client projects (D99).
+Both apps on one frame after Linear and Supabase: the sidebar with its fold toggle and search, one header row per screen, Settings in a dialog, the step-list wizard, cards or list on the platform's home, filtered tables in the back office, skeletons, and components from Rare UI, Beautiful UI, libraries.dev and beUI. Done on 2026-12-19 (`docs/PLAN-design-maturity.md`). Open: Rare UI's redistribution clause for `@craeftware/admin` copied into client projects (D99).
 
 ## Desktop app (D111, D113)
 
@@ -52,7 +52,7 @@ Not verified yet: several Claude Code paths were tested only with the fake CLIs,
 
 ## Deliberately left for later
 
-These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(frescokit)"` to list them.
+These are tracked in the code as `TODO(craeftware)` notes. Run `git grep "TODO(craeftware)"` to list them.
 
 - S3 / R2 storage adapter: interface plus local disk only for now.
 - Shared rate limits and lockout counters (Redis or Postgres) for several instances behind a load balancer.
@@ -67,7 +67,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 
 - Part A is done: `/api/health` with versions and 503 (D84), `core/deploy.json` and `core/DEPLOY.md` (D83), the three stacks' images built and run in CI (D86, `e2e/docker-smoke.mjs`), the deployed version on the dashboard.
 - Part B (deploying from the platform, "last deploy", the deploy history) starts from D82: what the DevOps engineer's platform is and how an app reaches it.
-- Part C is done (D89–D94): `frescokit import --from-legacy-engine` and `frescokit import-data`. Legacy's design content, imported from a scratch copy of its backend, answers page by page and collection by collection like Legacy's own backend. Only Legacy runs on Legacy's engine today (D89): the next Legacy-engine site is its first real user. The platform has no import screen yet.
+- Part C is done (D89–D94): `craeftware import --from-legacy-engine` and `craeftware import-data`. Legacy's design content, imported from a scratch copy of its backend, answers page by page and collection by collection like Legacy's own backend. Only Legacy runs on Legacy's engine today (D89): the next Legacy-engine site is its first real user. The platform has no import screen yet.
 - D94 lists the calls made while building part C, open to review.
 - D88 lists the calls made while building part A, open to review.
 
@@ -75,7 +75,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 
 - Spring Boot runs the same spec suite as Express and Nest (the starter with two modules, in `projects.test.ts`), on this machine (Temurin JDK 25) and in CI (`actions/setup-java`). The Docker image is written but not built: there is no Docker here.
 - Removing a module on Nest or Spring Boot retires its service (D80): deleted when the client never changed it, else renamed `.removed`, out of the build. Other files the client added for that module are not looked at.
-- A Spring Boot project's `pom.xml` is core: an upgrade moves its Spring Boot version with FrescoKit's (unlike Nest's dependencies, in the client's `package.json`).
+- A Spring Boot project's `pom.xml` is core: an upgrade moves its Spring Boot version with Craeftware's (unlike Nest's dependencies, in the client's `package.json`).
 - D79 lists the calls made while building phase 7b, open to review.
 
 ## Phase 8 notes for what comes next
@@ -95,7 +95,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 
 - A module spec is the input phase 7's generators read: `packages/schema/src/modules.ts` (`ModuleSpec`, `spec: 1`). Field types, relations and the screen are stack-neutral; a code slot is TypeScript and Express-only today, so another stack needs its own slot shape.
 - A project reads its modules on the Node engine only; the canvas shows them through the project's build.
-- Upgrading a project's copy of a shared module when FrescoKit's copy changes is not built (the spec records `shared.version` for it).
+- Upgrading a project's copy of a shared module when Craeftware's copy changes is not built (the spec records `shared.version` for it).
 - D57 lists the calls made while building phase 6, open to review.
 
 ## Phase 5 notes for phase 6
@@ -107,7 +107,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 
 ## Phase 4 notes for phase 5
 
-- The platform UI drives `@frescokit/cli` as a library (`create`, `planUpgrade`, `applyUpgrade`, `readManifest`); `planUpgrade` already returns the changed files, a diff and the upgrade notes for an upgrades screen.
+- The platform UI drives `@craeftware/cli` as a library (`create`, `planUpgrade`, `applyUpgrade`, `readManifest`); `planUpgrade` already returns the changed files, a diff and the upgrade notes for an upgrades screen.
 - The CLI runs from this checkout (it packs the workspace packages). Publishing it, or the engine, to a registry is not done and needs Luzi's OK (D38).
 - A generated project's Dockerfile has not been built (no Docker on this machine), like the starter's.
 - The back office's lists stay on beUI; ReUI's self-contained parts are taken when a screen needs one (D37).
@@ -116,7 +116,7 @@ These are tracked in the code as `TODO(frescokit)` notes. Run `git grep "TODO(fr
 ## Phase 3 notes for phase 4
 
 - The back office has no extension point yet: a client's own screens (the car brand test drives…) need phase 4's hooks and `custom/` slots.
-- Legacy's patched back-office copy was replaced by `@frescokit/admin` and removed (D33).
+- Legacy's patched back-office copy was replaced by `@craeftware/admin` and removed (D33).
 - The Arabic interface texts need a native speaker's review (D29).
 - Not built on this machine (no Docker): the Dockerfiles, which now also build the back office.
 - The live canvas covers blocks added to site pages; new pages use the outline and a preview tab (D35).

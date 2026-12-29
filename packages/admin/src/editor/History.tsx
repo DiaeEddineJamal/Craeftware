@@ -8,10 +8,10 @@ import { api, ApiError } from '@/api/client';
 import { withLocale } from '@/app/contentLocale';
 import { formatDate, timeAgo } from '@/app/format';
 import { useI18n } from '@/i18n/i18n';
-import { Button } from '@frescokit/ui/button';
-import { EmptyState, Skeleton } from '@frescokit/ui/empty-state';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@frescokit/ui/sheet';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { EmptyState, Skeleton } from '@craeftware/ui/empty-state';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@craeftware/ui/sheet';
+import { toast } from '@craeftware/ui/toast';
 import { ClockCounterClockwise, X } from '@phosphor-icons/react';
 import { useChanges, type Named } from './changes';
 

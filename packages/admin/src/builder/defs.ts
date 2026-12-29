@@ -1,4 +1,4 @@
-import { SECTION_BLOCKS } from '@frescokit/schema';
+import { SECTION_BLOCKS } from '@craeftware/schema';
 import type { AdminSchema } from '@/api/schema';
 
 /** A block's definition: also a ready-made one the site no longer offers, still named and edited on its page. */

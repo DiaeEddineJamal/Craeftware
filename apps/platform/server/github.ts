@@ -1,6 +1,6 @@
 /*
  * GitHub, through the `gh` the person is signed in with on this computer (DECISIONS.md D179): which repository
- * a project's remote is, which of the signed-in accounts can push to it, and calls to its API. FrescoKit never
+ * a project's remote is, which of the signed-in accounts can push to it, and calls to its API. Craeftware never
  * asks for or keeps a token: `gh` gives it when one is needed, it goes to `gh` and `git` in their environment
  * only, and it is taken out of anything they print before the page sees it.
  */

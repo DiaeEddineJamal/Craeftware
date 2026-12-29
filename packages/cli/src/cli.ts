@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /*
- * frescokit create <folder> --from <starter|path> [--install] [--no-git]
- * frescokit check [folder]
- * frescokit upgrade [folder] [--yes]
- * frescokit generate [folder]
- * frescokit import --from-legacy-engine <backend> <folder> [--name <name>] [--no-git]
- * frescokit import-data <folder> --from <URL> --into <URL> [--uploads <folder>]
+ * craeftware create <folder> --from <starter|path> [--install] [--no-git]
+ * craeftware check [folder]
+ * craeftware upgrade [folder] [--yes]
+ * craeftware generate [folder]
+ * craeftware import --from-legacy-engine <backend> <folder> [--name <name>] [--no-git]
+ * craeftware import-data <folder> --from <URL> --into <URL> [--uploads <folder>]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,22 +17,22 @@ import { importLegacyData, importLegacyEngine } from './import.js';
 import { FRONTENDS, type SiteOptions } from './site-template.js';
 import { applyUpgrade, formatPlan, planUpgrade } from './upgrade.js';
 
-const USAGE = `FrescoKit
+const USAGE = `Craeftware
 
-  frescokit create <folder> --from <starter|path to a site>   a new client project
-  frescokit create <folder> --name "Acme Motors" --locales fr,ar --modules news,contact
+  craeftware create <folder> --from <starter|path to a site>   a new client project
+  craeftware create <folder> --name "Acme Motors" --locales fr,ar --modules news,contact
       --privacy-email privacy@acme.ma --privacy-address "Casablanca" [--default fr]
       [--primary #2563eb] [--font Inter] [--logo ./logo.svg] [--frontend by-hand|nextjs|react|html]
       --backend express|nest|spring   the back-end stack (default express)
       --install    run npm install
       --no-git     do not run git init
-  frescokit check [folder]   is the project's core intact? (same as its own node core/check.mjs)
-  frescokit upgrade [folder]   what moving the core to this FrescoKit would change
+  craeftware check [folder]   is the project's core intact? (same as its own node core/check.mjs)
+  craeftware upgrade [folder]   what moving the core to this Craeftware would change
       --yes        apply it (custom/ is never touched)
-  frescokit generate [folder]   a Nest or Spring Boot project's modules written again from their specs
-  frescokit import --from-legacy-engine <copy of the backend> <folder>   a project from a Legacy-engine site
-      [--name <name>] [--no-git]   (its content model, assembled for FrescoKit; then read its IMPORT.md)
-  frescokit import-data <folder> --from <copy's database URL> --into <new database URL>
+  craeftware generate [folder]   a Nest or Spring Boot project's modules written again from their specs
+  craeftware import --from-legacy-engine <copy of the backend> <folder>   a project from a Legacy-engine site
+      [--name <name>] [--no-git]   (its content model, assembled for Craeftware; then read its IMPORT.md)
+  craeftware import-data <folder> --from <copy's database URL> --into <new database URL>
       [--uploads <copy of the uploads folder>]   the content, into an empty database (never production)
 `;
 
@@ -98,7 +98,7 @@ async function run(argv: string[]): Promise<number> {
       git: !values['no-git'],
     });
     const versions = Object.entries(manifest.packages).map(([n, p]) => `${n} ${p.version}`);
-    console.log(`Created ${root} (FrescoKit ${manifest.frescokit}: ${versions.join(', ')}).`);
+    console.log(`Created ${root} (Craeftware ${manifest.craeftware}: ${versions.join(', ')}).`);
     console.log('Next: npm install, copy .env.example to .env, npm run build, npm start.');
     return 0;
   }

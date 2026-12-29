@@ -75,7 +75,7 @@ export async function startMailSink(onMail: (mail: CaughtMail) => void): Promise
     let buffer = '';
     let data: string | null = null;
     const say = (line: string) => socket.write(`${line}\r\n`);
-    say('220 frescokit-local ESMTP');
+    say('220 craeftware-local ESMTP');
     socket.on('data', (chunk: string) => {
       buffer += chunk;
       for (;;) {
@@ -100,7 +100,7 @@ export async function startMailSink(onMail: (mail: CaughtMail) => void): Promise
         buffer = buffer.slice(nl + 2);
         const verb = line.slice(0, 4).toUpperCase();
         if (verb === 'EHLO' || verb === 'HELO') {
-          socket.write('250-frescokit-local\r\n250 8BITMIME\r\n');
+          socket.write('250-craeftware-local\r\n250 8BITMIME\r\n');
         } else if (verb === 'DATA') {
           data = '';
           say('354 End data with <CR><LF>.<CR><LF>');

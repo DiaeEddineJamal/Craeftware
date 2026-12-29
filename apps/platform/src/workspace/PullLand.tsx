@@ -6,8 +6,8 @@
 import { Broom, GitMerge, WarningCircle } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Checkbox } from '@frescokit/ui/checkbox';
+import { Button } from '@craeftware/ui/button';
+import { Checkbox } from '@craeftware/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -15,11 +15,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Loader, Spinner } from '@frescokit/ui/loader';
-import { Switch } from '@frescokit/ui/switch';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@frescokit/ui/select';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Loader, Spinner } from '@craeftware/ui/loader';
+import { Switch } from '@craeftware/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@craeftware/ui/select';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';

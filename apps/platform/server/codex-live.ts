@@ -362,7 +362,7 @@ export function codexLive(
   });
 
   const setup = async () => {
-    const clientInfo = { name: 'frescokit', title: 'Cræftware', version: '1' };
+    const clientInfo = { name: 'craeftware', title: 'Cræftware', version: '1' };
     await send('initialize', { clientInfo });
     write({ method: 'initialized' });
     /*

@@ -6,7 +6,7 @@
 import { ArrowCounterClockwise, GitCommit, WarningCircle } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { Button } from '@frescokit/ui/button';
+import { Button } from '@craeftware/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,10 +22,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Loader, Spinner } from '@frescokit/ui/loader';
-import { Textarea } from '@frescokit/ui/textarea';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Loader, Spinner } from '@craeftware/ui/loader';
+import { Textarea } from '@craeftware/ui/textarea';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';

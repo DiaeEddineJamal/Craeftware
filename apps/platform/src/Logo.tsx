@@ -4,7 +4,7 @@
  * never mirrored: it is a letter. `mono` draws it whole in the current colour, for a surface in another colour such as
  * the credentials card (D125). `small` is for 24 px and under: the same letter on whole pixels.
  */
-import { cn } from '@frescokit/ui/lib/utils';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export function Logo({
   className,

@@ -3,12 +3,12 @@
 
 import { animate, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { toggleOffSound, toggleOnSound } from '@frescokit/ui/lib/sounds/toggle';
-import { cn } from '@frescokit/ui/lib/utils';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { toggleOffSound, toggleOnSound } from '@craeftware/ui/lib/sounds/toggle';
+import { cn } from '@craeftware/ui/lib/utils';
 
 // Heavy, deliberate thumb - high mass keeps the travel weighty without wobble.
-// FrescoKit: a short tween (BRIEF §4.3, under 300 ms) instead of beUI's heavy spring
+// Craeftware: a short tween (BRIEF §4.3, under 300 ms) instead of beUI's heavy spring
 const THUMB_SPRING = { type: 'tween', duration: 0.15, ease: [0.22, 1, 0.36, 1] } as const;
 
 export interface SwitchProps {

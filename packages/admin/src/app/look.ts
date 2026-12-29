@@ -1,5 +1,5 @@
 /* The identity the API wrote into the page (packages/api/src/brand.ts), read once. */
-import type { BrandLook } from '@frescokit/schema';
+import type { BrandLook } from '@craeftware/schema';
 
 export type Look = Omit<BrandLook, 'font'> & { font: { family: string } };
 

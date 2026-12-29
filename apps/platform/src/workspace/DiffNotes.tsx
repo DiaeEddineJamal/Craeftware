@@ -6,9 +6,9 @@
  */
 import { ArrowUp, NotePencil, Trash } from '@phosphor-icons/react';
 import { Fragment, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Textarea } from '@frescokit/ui/textarea';
+import { Button } from '@craeftware/ui/button';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Textarea } from '@craeftware/ui/textarea';
 import { useI18n } from '@/i18n/i18n';
 import type { Finding } from './Audit';
 import { updateDraft, useDraft } from './drafts';

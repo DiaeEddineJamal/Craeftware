@@ -2,11 +2,11 @@
  * Notifications: Rare UI's toast (D101). `toast()`, `toast.success()`, `toast.error()` work from anywhere;
  * the stack sits at the inline end corner (bottom left in Arabic), named for screen readers.
  */
-import { useUiDir } from '@frescokit/ui/kit';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { Toaster as RareToaster } from '@frescokit/ui/rare/toast';
+import { useUiDir } from '@craeftware/ui/kit';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { Toaster as RareToaster } from '@craeftware/ui/rare/toast';
 
-export { toast } from '@frescokit/ui/rare/toast';
+export { toast } from '@craeftware/ui/rare/toast';
 
 const messages = { dismiss: 'Dismiss notification', region: 'Notifications' };
 

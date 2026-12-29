@@ -8,12 +8,12 @@
 import { DotsThree, FileCode, FloppyDisk, Lock, MagnifyingGlass, Plus, X } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@frescokit/ui/dropdown-menu';
-import { Input } from '@frescokit/ui/input';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { toast } from '@frescokit/ui/toast';
+import { Button } from '@craeftware/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@craeftware/ui/dropdown-menu';
+import { Input } from '@craeftware/ui/input';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { FileSkeleton } from '@/Skeletons';

@@ -1,4 +1,4 @@
-/* The back office: FrescoKit's shared tokens and components (packages/ui), plus its own rich text. */
+/* The back office: Craeftware's shared tokens and components (packages/ui), plus its own rich text. */
 @import '../../ui/src/styles.css';
 
 /* a phone zooms into a field whose text is under 16 px, and stays zoomed */

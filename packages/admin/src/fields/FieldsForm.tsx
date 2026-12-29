@@ -5,10 +5,10 @@
  */
 import { Translate } from '@phosphor-icons/react';
 import { Fragment, useId, useRef } from 'react';
-import type { Field } from '@frescokit/schema';
+import type { Field } from '@craeftware/schema';
 import { useI18n } from '@/i18n/i18n';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@frescokit/ui/tooltip';
-import { cn } from '@frescokit/ui/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@craeftware/ui/tooltip';
+import { cn } from '@craeftware/ui/lib/utils';
 import { useEdit, useLocalized } from './context';
 import { FieldEditor } from './FieldEditor';
 import { FieldPath, useFieldPath, useRevealField } from './reveal';

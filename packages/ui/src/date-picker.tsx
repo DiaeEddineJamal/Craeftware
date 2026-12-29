@@ -7,8 +7,8 @@
  */
 import { CalendarBlank, CaretLeft, CaretRight } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { cn } from '@frescokit/ui/lib/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@frescokit/ui/popover';
+import { cn } from '@craeftware/ui/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@craeftware/ui/popover';
 
 export type DatePickerLabels = { previous: string; next: string; placeholder: string };
 

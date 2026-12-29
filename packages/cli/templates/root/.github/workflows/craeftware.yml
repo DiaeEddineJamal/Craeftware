@@ -1,5 +1,5 @@
-# FrescoKit: generated, do not edit (CLAUDE.md). Checks the core, builds and tests on every push.
-name: FrescoKit
+# Craeftware: generated, do not edit (CLAUDE.md). Checks the core, builds and tests on every push.
+name: Craeftware
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
           java-version: 25
           cache: maven
           cache-dependency-path: core/spring/pom.xml
-      - name: FrescoKit core is intact
+      - name: Craeftware core is intact
         run: node core/check.mjs
       - name: Install
         run: if [ -f package-lock.json ]; then npm ci; else npm install; fi

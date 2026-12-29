@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { create } from '@frescokit/cli';
+import { create } from '@craeftware/cli';
 import { CHATS } from '../server/chats.js';
 import { removeFolder } from './crash/start.js';
 import { serve } from './serve.js';

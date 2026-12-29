@@ -78,7 +78,7 @@ const code = (p: Promise<unknown>) =>
   );
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-pr-test-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-pr-test-'));
   root = path.join(dir, 'site');
   hub = path.join(dir, 'hub', 'Acme', 'site.git');
   state = path.join(dir, 'gh.json');

@@ -25,12 +25,12 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { EASE_OUT, SPRING_SWAP } from '@frescokit/ui/lib/ease';
-import { useMessages } from '@frescokit/ui/lib/i18n';
-import { useSound } from '@frescokit/ui/lib/sound';
-import { selectSound } from '@frescokit/ui/lib/sounds/select';
-import { cn } from '@frescokit/ui/lib/utils';
-import { radiusMd } from '@frescokit/ui/lib/radius';
+import { EASE_OUT, SPRING_SWAP } from '@craeftware/ui/lib/ease';
+import { useMessages } from '@craeftware/ui/lib/i18n';
+import { useSound } from '@craeftware/ui/lib/sound';
+import { selectSound } from '@craeftware/ui/lib/sounds/select';
+import { cn } from '@craeftware/ui/lib/utils';
+import { radiusMd } from '@craeftware/ui/lib/radius';
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const tabsMessages = {

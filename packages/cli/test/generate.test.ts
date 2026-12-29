@@ -7,14 +7,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { everyField } from '@frescokit/spec-tests';
+import { everyField } from '@craeftware/spec-tests';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkModule, readManifest } from '../src/core.js';
 import { create } from '../src/create.js';
 import { generate, javaPackage, pascal } from '../src/generate.js';
 import { planUpgrade } from '../src/upgrade.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frescokit-generate-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-generate-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 const spec = everyField('news');
 let root: string;
@@ -72,13 +72,13 @@ describe('a Nest project', () => {
       'export class TestDrivesService extends TestDrivesServiceBase {}',
     );
     expect((await checkModule()).checkCore(root)).toEqual([]);
-    // generating keeps the project's FrescoKit: only an upgrade moves it
+    // generating keeps the project's Craeftware: only an upgrade moves it
     const manifestFile = path.join(root, 'core/manifest.json');
-    const real = readManifest(root).frescokit;
-    fs.writeFileSync(manifestFile, JSON.stringify({ ...readManifest(root), frescokit: '0.1.9' }));
+    const real = readManifest(root).craeftware;
+    fs.writeFileSync(manifestFile, JSON.stringify({ ...readManifest(root), craeftware: '0.1.9' }));
     await generate(root);
-    expect(readManifest(root).frescokit).toBe('0.1.9');
-    fs.writeFileSync(manifestFile, JSON.stringify({ ...readManifest(root), frescokit: real }));
+    expect(readManifest(root).craeftware).toBe('0.1.9');
+    fs.writeFileSync(manifestFile, JSON.stringify({ ...readManifest(root), craeftware: real }));
 
     // the client's service is kept; the generated files follow the spec
     fs.writeFileSync(path.join(root, 'custom/modules/test-drives/test-drives.service.ts'), '// mine\n');
@@ -102,7 +102,7 @@ describe('a Nest project', () => {
     fs.writeFileSync(path.join(root, 'core/server.ts'), read('core/server.ts').replace('\n// a quick fix\n', ''));
   });
 
-  it('is up to date for an upgrade to the same FrescoKit, modules included', async () => {
+  it('is up to date for an upgrade to the same Craeftware, modules included', async () => {
     fs.writeFileSync(path.join(root, 'custom/modules/test-drives.module.json'), JSON.stringify(spec, null, 2));
     await generate(root);
     const plan = await planUpgrade(root);
@@ -155,7 +155,7 @@ describe('a Spring Boot project', () => {
       expect(fs.statSync(path.join(spring, 'core/spring/mvnw')).mode & 0o111).toBeTruthy();
     expect(readS('.gitattributes')).toContain('core/spring/mvnw text eol=lf');
     expect(JSON.parse(readS('package.json')).scripts.build).toContain('core/build-spring.mjs');
-    expect(readS('.github/workflows/frescokit.yml')).toContain('actions/setup-java');
+    expect(readS('.github/workflows/craeftware.yml')).toContain('actions/setup-java');
     // the hand-off (D83), fingerprinted with the rest of the core
     expect(JSON.parse(readS('core/deploy.json'))).toMatchObject({
       name: 'spring-client',
@@ -179,14 +179,14 @@ describe('a Spring Boot project', () => {
       'core/modules/test-drives/TestDrivesController.java',
     ]);
     const base = readS('core/modules/test-drives/TestDrivesBase.java');
-    expect(base).toContain('package frescokit.modules.testdrives;');
+    expect(base).toContain('package craeftware.modules.testdrives;');
     expect(base).toContain('public static final String CUSTOMER = "customer";');
     // the spec reads back as written: Java turns each \\ of the text block into one \
     const block = base.slice(base.indexOf('"""') + 3, base.lastIndexOf('"""'));
     expect(JSON.parse(block.replace(/\\\\/g, '\\'))).toEqual(tricky);
     const controller = readS('core/modules/test-drives/TestDrivesController.java');
     expect(controller).toContain('@RequestMapping("/api/admin/collections/test-drives")');
-    expect(controller).toContain('import frescokit.custom.testdrives.TestDrivesService;');
+    expect(controller).toContain('import craeftware.custom.testdrives.TestDrivesService;');
     expect(readS('custom/modules/test-drives/TestDrivesService.java')).toContain(
       'public class TestDrivesService extends TestDrivesBase',
     );

@@ -15,12 +15,12 @@ import {
   useParams,
   type RouteObject,
 } from 'react-router';
-import { KitLocale } from '@frescokit/ui/kit';
-import { SoundProvider } from '@frescokit/ui/lib/sound';
-import { FRESCOKIT_ACCENT } from '@frescokit/ui/theme/brand';
-import { ThemeProvider } from '@frescokit/ui/theme/theme';
-import { Toaster } from '@frescokit/ui/toast';
-import { TooltipProvider } from '@frescokit/ui/tooltip';
+import { KitLocale } from '@craeftware/ui/kit';
+import { SoundProvider } from '@craeftware/ui/lib/sound';
+import { CRAEFTWARE_ACCENT } from '@craeftware/ui/theme/brand';
+import { ThemeProvider } from '@craeftware/ui/theme/theme';
+import { Toaster } from '@craeftware/ui/toast';
+import { TooltipProvider } from '@craeftware/ui/tooltip';
 import { PlatformError, useSession } from '@/api';
 import { I18nProvider, useI18n } from '@/i18n/i18n';
 import { AskBeforeClosing } from '@/Closing';
@@ -57,7 +57,7 @@ export function Providers({ client, children }: { client: QueryClient; children:
   return (
     <QueryClientProvider client={client}>
       <I18nProvider>
-        <ThemeProvider storageKey="fk-platform-theme" accent={FRESCOKIT_ACCENT}>
+        <ThemeProvider storageKey="fk-platform-theme" accent={CRAEFTWARE_ACCENT}>
           <MotionConfig reducedMotion="user">
             {/* BRIEF §4.3: the first tooltip waits, the next ones open at once; no sounds in a tool */}
             <SoundProvider enabled={false}>

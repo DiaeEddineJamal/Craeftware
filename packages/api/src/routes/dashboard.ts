@@ -4,7 +4,7 @@
  * the database doesn't know (visits are not measured, so none are shown).
  */
 import { Router } from 'express';
-import { labelText } from '@frescokit/schema';
+import { labelText } from '@craeftware/schema';
 import type { ContentStore } from '../content.js';
 import { messageLocale, type Ctx } from '../http.js';
 import { can } from '../security/rbac.js';

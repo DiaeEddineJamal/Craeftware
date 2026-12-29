@@ -7,8 +7,8 @@
 import { ClockCounterClockwise, Info } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@frescokit/ui/button';
-import { Checkbox } from '@frescokit/ui/checkbox';
+import { Button } from '@craeftware/ui/button';
+import { Checkbox } from '@craeftware/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -16,10 +16,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@frescokit/ui/dialog';
-import { Spinner } from '@frescokit/ui/loader';
-import { Badge } from '@frescokit/ui/reui/badge';
-import { toast } from '@frescokit/ui/toast';
+} from '@craeftware/ui/dialog';
+import { Spinner } from '@craeftware/ui/loader';
+import { Badge } from '@craeftware/ui/reui/badge';
+import { toast } from '@craeftware/ui/toast';
 import { api, errorKey, PlatformError } from '@/api';
 import { useI18n } from '@/i18n/i18n';
 import { useJob } from '@/jobs';

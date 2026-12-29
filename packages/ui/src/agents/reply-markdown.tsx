@@ -1,6 +1,6 @@
 'use client';
 /*
- * FrescoKit's own (D133): the Markdown an AI answers with, drawn inside beUI's Streaming Response
+ * Craeftware's own (D133): the Markdown an AI answers with, drawn inside beUI's Streaming Response
  * (agents/streaming-response.tsx, `contentStyles={false}`), which takes rendered children and brings no
  * renderer. Written for Forge's replies, not copied: paragraphs, headings, quotes, lists, **tables** (the
  * AIs often answer with one; D116), fenced code in beUI's Code Block (D122), inline code (a file or folder
@@ -12,9 +12,9 @@
  */
 
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
-import type { AgentCodeLanguage } from '@frescokit/ui/agents/agent-code';
-import { CodeBlock } from '@frescokit/ui/agents/code-block';
-import { cn } from '@frescokit/ui/lib/utils';
+import type { AgentCodeLanguage } from '@craeftware/ui/agents/agent-code';
+import { CodeBlock } from '@craeftware/ui/agents/code-block';
+import { cn } from '@craeftware/ui/lib/utils';
 
 export interface ReplyMarkdownLabels {
   /** The header word of a fence without a language. */
@@ -183,14 +183,14 @@ const MENTION_COLOUR = { claude: '#c96442', codex: '#2f6fde' } as const;
 const BARE_FILE =
   /^(?![A-Z]\w*\.js(?![\w:]))(?:@?[\w.-]+\/)*[\w.-]*\w\.(?:tsx?|jsx?|mts|mjs|cjs|json|md|css|scss|html|vue|svelte|astro|php|svg|toml|ya?ml|py|rs|go|java|sql|sh|ps1)(?::\d+(?:[-:–]\d+)*)?(?![\w/-]|\.\w)/;
 /**
- * How a file's name in a reply is drawn (FrescoKit): the app that knows the files makes it open one. Without it, a
+ * How a file's name in a reply is drawn (Craeftware): the app that knows the files makes it open one. Without it, a
  * name is only words.
  */
 export const ReplyFiles = createContext<((name: string, drawn: ReactNode) => ReactNode) | null>(null);
 
 /**
  * A web page's title, for one the AI really opened or found ('' when it has none); null for any other address
- * (FrescoKit D207). Without it, a link is only a link.
+ * (Craeftware D207). Without it, a link is only a link.
  */
 export const ReplySources = createContext<((url: string) => string | null) | null>(null);
 /** Whether what comes next stands after a sentence that ended, or after another source of it. */
