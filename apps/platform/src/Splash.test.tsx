@@ -27,13 +27,15 @@ it('shows the mark and the name while the server starts, and nothing to press', 
   open();
   expect(el('report').hidden).toBe(true);
   expect(el('name').hidden).toBe(false);
-  expect(el('name').textContent).toBe('FrescoKit');
-  expect(el('mark').getAttribute('aria-label')).toBe('FrescoKit is starting');
+  expect(el('name').getAttribute('aria-label')).toBe('Cræftware');
+  // drawn, a shape for each letter: no font is in the app (D215)
+  expect(el('name').querySelectorAll('path')).toHaveLength(9);
+  expect(el('mark').getAttribute('aria-label')).toBe('Cræftware is starting');
 });
 
 it.each([
-  ['stopped', 'FrescoKit stopped', 'Your projects and conversations are kept. What was running is stopped.'],
-  ['failed', 'FrescoKit could not start', ''],
+  ['stopped', 'Cræftware stopped', 'Your projects and conversations are kept. What was running is stopped.'],
+  ['failed', 'Cræftware could not start', ''],
 ])('says that the server %s, with its last lines as plain text', (state, title, text) => {
   open({ state, said: 'Error: <b>é</b>\nexit code 1' });
   expect(el('report').hidden).toBe(false);

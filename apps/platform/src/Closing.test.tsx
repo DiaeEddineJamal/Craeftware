@@ -72,6 +72,16 @@ it('closes for good unless the person chose to keep it beside the clock (D210)',
       <AskBeforeClosing />
     </Providers>,
   );
-  await waitFor(() => expect(tray()).toEqual({ open: 'Open FrescoKit', quit: 'Quit' }));
+  await waitFor(() => expect(tray()).toEqual({ open: 'Open Cræftware', quit: 'Quit' }));
+
+  // in Arabic each line says its own direction: Windows' menu has none (D215)
+  cleanup();
+  localStorage.setItem('fk-platform-locale', 'ar');
+  render(
+    <Providers client={newQueryClient()}>
+      <AskBeforeClosing />
+    </Providers>,
+  );
+  await waitFor(() => expect(tray()).toEqual({ open: '\u202Bفتح Cræftware\u202C', quit: '\u202Bإنهاء\u202C' }));
   hides = false;
 });

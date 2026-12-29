@@ -58,7 +58,7 @@ test('shows no clients yet, accessibly', async () => {
 test('walks through the first-launch setup, accessibly', async () => {
   test.setTimeout(3 * 60_000);
   await page.goto('/setup');
-  await expect(page.getByRole('heading', { name: 'Bienvenue dans FrescoKit' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bienvenue dans Cræftware' })).toBeVisible();
   await accessible(page);
   await page.getByRole('button', { name: /^(Suivant)/ }).click();
   await expect(page.getByRole('heading', { name: 'Les outils de vos projets' })).toBeVisible();
@@ -89,7 +89,7 @@ test('creates a client with the wizard, generated and installed', async () => {
   await page.getByRole('link', { name: 'Nouveau projet' }).first().click();
   await expect(page.getByRole('heading', { name: 'Nouveau projet', level: 1 })).toBeVisible();
   await accessible(page);
-  await page.getByRole('link', { name: /Depuis le modèle FrescoKit/ }).click();
+  await page.getByRole('link', { name: /Depuis le modèle/ }).click();
   await page.getByLabel('Nom du client').fill('Atlas Café');
   await expect(page.getByText(/atlas-cafe$/)).toBeVisible();
   await accessible(page);
@@ -125,7 +125,7 @@ test('maps the project’s real blocks, and shows one in the side panel', async 
 
 test('opens core files read-only in the code tab', async () => {
   await page
-    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('complementary', { name: 'Cræftware' })
     .getByRole('button', { name: 'Code', exact: true })
     .click();
   await page.getByRole('treeitem', { name: 'CLAUDE.md' }).click();
@@ -137,10 +137,10 @@ test('opens core files read-only in the code tab', async () => {
 test('finds the new project up to date in the upgrades view', async () => {
   test.setTimeout(3 * 60_000);
   await page
-    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('complementary', { name: 'Cræftware' })
     .getByRole('button', { name: 'Mises à jour', exact: true })
     .click();
-  await expect(page.getByText(/Le cœur est à jour avec ce FrescoKit/)).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/Le cœur est à jour \(/)).toBeVisible({ timeout: 120_000 });
   await accessible(page);
 });
 
@@ -148,7 +148,7 @@ test('finds the new project up to date in the upgrades view', async () => {
 test('sets the client’s identity, with a preview that follows, accessibly', async () => {
   test.setTimeout(3 * 60_000);
   await page
-    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('complementary', { name: 'Cræftware' })
     .getByRole('button', { name: 'Identité', exact: true })
     .click();
   const button = page.frameLocator('iframe').getByText('Continuer', { exact: true });
@@ -173,7 +173,7 @@ test('sets the client’s identity, with a preview that follows, accessibly', as
 test('builds a module, and finds it on the canvas', async () => {
   test.setTimeout(3 * 60_000);
   await page
-    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('complementary', { name: 'Cræftware' })
     .getByRole('button', { name: 'Modules', exact: true })
     .click();
   await expect(page.getByText('Aucun module pour l’instant.')).toBeVisible();
@@ -187,7 +187,7 @@ test('builds a module, and finds it on the canvas', async () => {
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.getByText('test-drives · v1.0.0')).toBeVisible({ timeout: 120_000 });
   await page
-    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('complementary', { name: 'Cræftware' })
     .getByRole('button', { name: 'Carte', exact: true })
     .click();
   await expect(page.getByText('module v1.0.0')).toBeVisible({ timeout: 120_000 });
@@ -224,7 +224,7 @@ test('helps write code with a (fake) AI CLI, applying only what the rules allow'
   // a core change is allowed but starts unticked, with its warning (D116)
   await expect(changes.getByRole('checkbox', { name: 'core/server.ts' })).not.toBeChecked();
   await expect(
-    changes.getByText('Le cœur de FrescoKit : la prochaine mise à niveau remplacera ce changement.'),
+    changes.getByText('Fait partie du cœur : la prochaine mise à niveau remplacera ce changement.'),
   ).toBeVisible();
   await changes.getByRole('button', { name: 'custom/hooks.ts', exact: true }).click();
   await expect(changes.getByText('+// written by the fake Claude Code: un hook pour les essais')).toBeVisible();
@@ -540,7 +540,7 @@ test('reads well in dark mode and in Arabic', async () => {
   await expect(page.getByText('منشئ الصفحات')).toBeVisible({ timeout: 120_000 });
   await accessible(page);
   await page
-    .getByRole('complementary', { name: 'FrescoKit' })
+    .getByRole('complementary', { name: 'Cræftware' })
     .getByRole('button', { name: 'الوحدات', exact: true })
     .click();
   await expect(page.getByText('test-drives · v1.0.0')).toBeVisible();

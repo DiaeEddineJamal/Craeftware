@@ -1,0 +1,76 @@
+; An installation from before the app was called Craeftware (DECISIONS.md D215) is updated where it is.
+;
+; Tauri's installer finds the app by its name: its folder, its line in Windows' list of apps, its shortcuts. Under
+; the new name alone it would install a second copy and leave the old shortcuts opening the old one. So the old
+; folder is used, the old shortcuts take the new name, and the old line leaves the list.
+;
+; The projects, settings and sign-ins are elsewhere (~\.frescokit, and the identifier's folder): nothing here
+; touches them.
+;
+; This file is read before the installer's own names (PRODUCTNAME, UNINSTKEY) are set, so they are written out.
+
+!define OLD_NAME "FrescoKit"
+!define NEW_NAME "Craeftware"
+!define APPS_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall"
+
+!macro UseOldFolder
+  ; Not when a folder was asked for (/D=), nor when Craeftware is installed already
+  ReadRegStr $R0 HKCU "${APPS_KEY}\${NEW_NAME}" "UninstallString"
+  ${If} $R0 == ""
+  ${AndIf} $INSTDIR == "$LOCALAPPDATA\${NEW_NAME}"
+    ; "C:\...\uninstall.exe", with its quotes
+    ReadRegStr $R0 HKCU "${APPS_KEY}\${OLD_NAME}" "UninstallString"
+    StrCpy $R0 $R0 -1 1
+    ${GetParent} $R0 $R0
+    ${If} $R0 != ""
+    ${AndIf} ${FileExists} "$R0\frescokit.exe"
+      StrCpy $INSTDIR $R0
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Before the first page, so that the folder page shows the folder that is used; an update from the app too
+!define MUI_CUSTOMFUNCTION_GUIINIT OldFolderShown
+Function OldFolderShown
+  !insertmacro UseOldFolder
+FunctionEnd
+
+!macro NSIS_HOOK_PREINSTALL
+  ; A silent install shows no page
+  ${If} ${Silent}
+    StrCpy $R1 $INSTDIR
+    !insertmacro UseOldFolder
+    ${If} $R1 != $INSTDIR
+      SetOutPath $INSTDIR
+      ; made empty a moment ago
+      RMDir $R1
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; The old shortcut takes the new name, unless the new one was just made. One that opens something else stays.
+!macro RenameShortcut folder
+  !insertmacro IsShortcutTarget "${folder}\${OLD_NAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $R0
+  ${If} $R0 = 1
+    ${If} ${FileExists} "${folder}\${NEW_NAME}.lnk"
+      Delete "${folder}\${OLD_NAME}.lnk"
+    ${Else}
+      Rename "${folder}\${OLD_NAME}.lnk" "${folder}\${NEW_NAME}.lnk"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  ReadRegStr $R0 HKCU "${APPS_KEY}\${OLD_NAME}" "UninstallString"
+  ${If} $R0 == '"$INSTDIR\uninstall.exe"'
+    !insertmacro RenameShortcut "$SMPROGRAMS"
+    !insertmacro RenameShortcut "$DESKTOP"
+    DeleteRegKey HKCU "${APPS_KEY}\${OLD_NAME}"
+    ; where the old installer kept its folder and language
+    DeleteRegKey HKCU "Software\frescokit\${OLD_NAME}"
+    DeleteRegKey /ifempty HKCU "Software\frescokit"
+    ; the program's icon changed: Windows draws it again (SHCNE_ASSOCCHANGED)
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ${EndIf}
+!macroend

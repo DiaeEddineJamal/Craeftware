@@ -190,7 +190,7 @@ export function Unread() {
     </span>
   );
 }
-/** Whether its last request did not get to its end: failed, at a limit, or cut when FrescoKit closed. */
+/** Whether its last request did not get to its end: failed, at a limit, or cut when Cræftware closed. */
 export const didNotEnd = (c: ConvSummary) => !!c.last && ['failed', 'limit', 'cut'].includes(c.last.how);
 /** Said of one that was not opened since. */
 export function DidNotFinish({ review }: { review?: boolean }) {

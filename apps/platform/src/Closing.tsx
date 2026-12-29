@@ -14,14 +14,16 @@ let asker: ((why: 'close' | 'update') => Promise<boolean>) | undefined;
 export const mayStop = (why: 'close' | 'update') => asker?.(why) ?? Promise.resolve(true);
 
 export function AskBeforeClosing() {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const [dialog, ask] = useConfirm();
   const asking = useRef<Promise<boolean>>(undefined);
   // the window only hides beside the clock when the person chose it (D210)
   const { tray } = useForgeSettings().effective;
   const words = useRef<{ open: string; quit: string } | null>(null);
   useEffect(() => {
-    words.current = tray ? { open: t('tray_open'), quit: t('tray_quit') } : null;
+    // Windows lays its menus out from left to right: these marks give an Arabic line its own direction
+    const line = (text: string) => (dir === 'rtl' ? `\u202B${text}\u202C` : text);
+    words.current = tray ? { open: line(t('tray_open')), quit: line(t('tray_quit')) } : null;
   });
   const may = async (why: 'close' | 'update') => {
     const n = await atWork();

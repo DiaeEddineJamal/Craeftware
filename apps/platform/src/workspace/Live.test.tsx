@@ -113,7 +113,7 @@ describe('a turn at work (D205)', () => {
     delete conversations[A].job;
     source.readyState = 2;
     act(() => source.onerror!());
-    expect(await screen.findByText(/The connection was lost: FrescoKit started again/)).toBeTruthy();
+    expect(await screen.findByText(/The connection was lost: Cræftware started again/)).toBeTruthy();
     expect(source.closed).toBe(true);
   });
 

@@ -62,10 +62,12 @@ import { api, errorKey, projectHome, useProjects, useSession } from '@/api';
 import { SoundProvider } from '@frescokit/ui/lib/sound';
 import { cn } from '@frescokit/ui/lib/utils';
 import { toast } from '@frescokit/ui/toast';
+import { Logo } from '@/Logo';
+import { Wordmark } from '@/Wordmark';
 import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES } from '@/i18n/messages';
 import { VoiceSettings } from '@/speech/Voice';
-import { LaunchUpdateCheck, SystemSettings, UpdatesSettings } from './SettingsExtras';
+import { LaunchUpdateCheck, SystemSettings, UpdatesSettings, VersionBadge, Versions } from './SettingsExtras';
 import { SinopisNav } from './workspace/Atelier';
 import { ChatNav } from './workspace/Chat';
 import { CHATS, convPath } from './workspace/chats';
@@ -630,11 +632,7 @@ export function Shell() {
               </AnimatedSidebarMenuButton>
             </AnimatedSidebarMenuItem>
             <AnimatedSidebarMenuItem>
-              <AnimatedSidebarMenuButton
-                onSelect={openSettings}
-                icon={<GearSix />}
-                badge={<span dir="ltr">{session.data?.frescokit}</span>}
-              >
+              <AnimatedSidebarMenuButton onSelect={openSettings} icon={<GearSix />} badge={<VersionBadge />}>
                 {t('settings')}
               </AnimatedSidebarMenuButton>
             </AnimatedSidebarMenuItem>
@@ -766,11 +764,13 @@ export function Shell() {
             icon: <Info />,
             content: (
               <>
+                <div className="flex flex-col items-center gap-4 py-6">
+                  <Logo className="size-16" />
+                  <Wordmark className="h-9" />
+                </div>
                 <SettingsGroup>
                   <SettingsRow label={t('about_version')}>
-                    <span className="font-mono text-xs text-muted-foreground" dir="ltr">
-                      FrescoKit {session.data?.frescokit}
-                    </span>
+                    <Versions />
                   </SettingsRow>
                   <SettingsRow label={t('about_projects_folder')} stacked>
                     <code className="block truncate font-mono text-xs text-muted-foreground" dir="ltr">

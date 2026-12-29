@@ -1,6 +1,8 @@
-# FrescoKit handover (2026-12-27)
+# Cræftware handover (2026-12-29)
 
-This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D214) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
+**The platform is now Cræftware (D215); FrescoKit stays the name of the code.** The rename is on its own branch, `rename-craeftware`, made from `next-0.13.0`: committed, not pushed, not released.
+
+This file lets a new Claude Code session, on another machine, carry on exactly where the last one stopped, with the same quality. Read it whole before doing anything. Then read `CLAUDE.md`, `docs/BRIEF.md`, `docs/ROADMAP.md` and `docs/DECISIONS.md` (D95 to D215) as `CLAUDE.md` says. **What is done and what comes next is in §0;** §5 to §8 are older and give the background.
 
 The person you work with is **Luzi** (the repository owner). They write in English, often by voice, so messages can be long and loosely punctuated: read for intent. They test the app themselves while you work and send screenshots of what is wrong.
 
@@ -10,13 +12,14 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 
 ### Where the code is
 
-| Branch        | Holds                                                                   | State                                                       |
-| ------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `main`        | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word               |
-| `next-0.10.0` | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1`    |
-| `next-0.11.0` | dictation, page skeletons, centred setup, D193                          | pushed                                                      |
-| `next-0.12.0` | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                      |
-| `next-0.13.0` | Chat, artifacts, Studio and safety, D198 to D214                        | pushed up to D207 (`f77aac6`), D208 on is group 4; carry on |
+| Branch              | Holds                                                                   | State                                                       |
+| ------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `main`              | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word               |
+| `next-0.10.0`       | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/FrescoKit#1`    |
+| `next-0.11.0`       | dictation, page skeletons, centred setup, D193                          | pushed                                                      |
+| `next-0.12.0`       | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                      |
+| `rename-craeftware` | the new name, logo and installer step, D215, on top of `next-0.13.0`    | not pushed: only on Luzi's word                             |
+| `next-0.13.0`       | Chat, artifacts, Studio and safety, D198 to D214                        | pushed up to D207 (`f77aac6`), D208 on is group 4; carry on |
 
 `git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
 
@@ -42,6 +45,7 @@ The plan is `docs/PLAN-sinopis-chat.md`, the decision D198.
 - **Daily comfort** (D207), the third group: `Waiting.tsx`, `Warnings.tsx`, `asked` and Continue, Ctrl+K and Ctrl+., and in Chat: instructions, names by the AI, questions, sources, Fix.
 - **Codex live** (D208): `server/codex-live.ts` turns `codex app-server` into the lines of `codex exec`; the pretend one is `test/fake-cli/codex-live.mjs`. Messages that wait: `queue` in a conversation, `Queue.tsx`.
 - **The rest of group 4** (D209 to D214): `verify` in `app.ts` (checks until they pass), the tray in `lib.rs` and `Closing.tsx`, `ask_secret` and `KeepSecret.tsx`, `client-look.ts`, `Spaces.tsx` with `spaces` in `chats.ts`, `project_try` (`tryForAi`).
+- **Cræftware** (D215): `Logo.tsx`, `Wordmark.tsx`, `desktop/splash`, `desktop/icon.svg`, `desktop/src-tauri/nsis/hooks.nsh`. Before a release, write to the author of JSL Blackletter (Jeffrey S. Lee, in the font's own text file) for their word on a commercial app.
 - **The layout of Claude's desktop app** (D203): `WindowBar.tsx`, `workspace/SidePanel.tsx`, `SideChat.tsx`, and `decorations(false)` in `desktop/src-tauri/src/lib.rs`.
 - **Left for a second version:** Spaces, research, writing styles, office files with charts in Excel, editors for slides, sheets and whiteboards. No plan yet.
 

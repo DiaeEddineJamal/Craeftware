@@ -1,5 +1,5 @@
 /*
- * The connectors FrescoKit offers ready-made (DECISIONS.md D116), grouped by what they are for, each
+ * The connectors Cræftware offers ready-made (DECISIONS.md D116), grouped by what they are for, each
  * with its service's own mark (Simple Icons, CC0; connector-logos/ for those it has not, D174) and the
  * command or address its makers publish. A connector that needs a key says which and where it comes from; the key is typed once and kept in
  * the platform's data.

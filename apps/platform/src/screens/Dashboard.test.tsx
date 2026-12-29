@@ -68,7 +68,7 @@ describe('the home dashboard', () => {
         ],
       ],
     });
-    expect(await screen.findByText('Up: v1.4.0 (FrescoKit 0.4.0)')).toBeTruthy();
+    expect(await screen.findByText('Up: v1.4.0 (core 0.4.0)')).toBeTruthy();
   });
 
   it('shows a card per client: stacks, versions, core, git, health, upgrade', async () => {

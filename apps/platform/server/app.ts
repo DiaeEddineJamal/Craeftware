@@ -594,7 +594,7 @@ export function createPlatform({
   /** The system's folder picker, for the browser version (D114): the chosen folder, or null if cancelled. */
   api.post('/system/pick-folder', async (req, res) => {
     const picked = await pickFolderHere(
-      String(req.body?.title ?? 'FrescoKit'),
+      String(req.body?.title ?? 'Cræftware'),
       req.body?.start ? String(req.body.start) : undefined,
     );
     if (picked === undefined) throw new PlatformError(501, 'picker_unsupported');
@@ -622,7 +622,7 @@ export function createPlatform({
       const now = systemTools(true).find((t) => t.name === tool!.name)!;
       if (!now.ok)
         throw new Error(
-          `${tool!.name} is installed but not found yet: restart FrescoKit (or the computer) and check again.`,
+          `${tool!.name} is installed but not found yet: restart Cræftware (or the computer) and check again.`,
         );
       return now;
     });
@@ -1135,7 +1135,7 @@ export function createPlatform({
     const job = jobs.start('upgrade', async (log) => {
       log(`Upgrading ${root}`);
       const plan = await applyUpgrade(root);
-      log(`FrescoKit ${plan.from} -> ${plan.to}: ${plan.changes.length} file(s) changed.`);
+      log(`Core ${plan.from} -> ${plan.to}: ${plan.changes.length} file(s) changed.`);
       if (install) {
         await run('npm install --no-audit --no-fund', root, log);
         await run('npm run build', root, log);

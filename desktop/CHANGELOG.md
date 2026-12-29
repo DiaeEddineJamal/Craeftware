@@ -1,6 +1,6 @@
 # Changelog
 
-What changes in the FrescoKit desktop app, version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
+What changes in the Cræftware desktop app (FrescoKit until 0.12.0), version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
 ## 0.13.0
 
@@ -18,13 +18,13 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 - **Codex writes live,** reads your messages while it works, and in "Edit files" asks before a command the project doesn't know, as Claude does. It needs Codex 0.179 or newer; when its own settings prevent it, Codex runs as before.
 - **Messages that wait:** Ctrl+Enter keeps a message for when the AI is done. Until then you can send it now, change it or remove it.
 - **Work until the checks pass:** switch it on in the + menu and the AI goes on until your project's checks pass, three corrections at most.
-- **Keep running when the window is closed:** a setting, off at first. FrescoKit then stays beside the clock with its AIs at work.
+- **Keep running when the window is closed:** a setting, off at first. Cræftware then stays beside the clock with its AIs at work.
 - **Passwords and keys in a private card:** the AI asks for one there, and you can keep one found in your message the same way. It becomes a variable of the project, and its value stays out of the conversation.
 - **A client's look:** Word, PDF, slides and pages made in Chat take the colour, font and logo of a client's Brand tab, and sheets its colour.
 - **Spaces:** a client's chats together, with their files, instructions and own memory.
 - **The AI looks at its own work** in the browser before it says it is done.
 - **Waiting for you:** one list, over all your projects and chats, of questions, changes to review and work that did not finish. Ctrl+. goes to the next one, and Ctrl+K finds any conversation by its name.
-- **Continue** in one click when FrescoKit closed, was updated or stopped in the middle of the AI's work.
+- **Continue** in one click when Cræftware closed, was updated or stopped in the middle of the AI's work.
 - **Your own instructions for every chat,** in Chat's Memory page.
 - **Questions with buttons in Chat,** as in Code.
 - **Sources beside the sentences** that rest on a web page, with the page's title.
@@ -37,6 +37,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 
 ### Changed
 
+- **FrescoKit is now Cræftware,** with a new logo: the æ of its name, as a printer's letter. Windows lists it as Craeftware. An installation you already have is updated in place, with its projects, settings and sign-ins; its shortcuts take the new name. One pinned to the taskbar keeps its old label until you pin it again.
 - **One switch for three places: Studio, Chat and Code.** Studio is the new name of the Projects section, and Code is Sinopis as you know it. Its words stay whole however narrow you make the sidebar.
 - **The app has its own bar,** in place of the Windows title bar: the menu, the sidebar, back and forward, the conversation's name, your tabs and the window's buttons, all on one line.
 - **Everything beside a conversation opens as a tab:** the browser, files, a terminal, a side chat, background tasks, the AI's changes and the activity. Open several browsers and terminals, and find them again after a reload.
@@ -52,7 +53,7 @@ What changes in the FrescoKit desktop app, version by version. Each release on G
 ### Fixed
 
 - **Coming back to a conversation at work** again and again could block the whole app, and the time worked started again at zero.
-- **When FrescoKit's own server stops,** the app starts it again and loads the page you were on. An AI that was at work shows as stopped, with its changes kept. If it keeps stopping, a page says so, with Restart and the log, in place of a window where nothing answers.
+- **When Cræftware's own server stops,** the app starts it again and loads the page you were on. An AI that was at work shows as stopped, with its changes kept. If it keeps stopping, a page says so, with Restart and the log, in place of a window where nothing answers.
 - **A short network cut** no longer makes a good Codex answer fail, and after a failure the AI still knows the conversation.
 - **Text typed in an artifact** is kept when you close it.
 - **Undo apply** could stop halfway and then refuse to go on.

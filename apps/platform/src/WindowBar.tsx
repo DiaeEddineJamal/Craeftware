@@ -13,7 +13,6 @@ import {
   CopySimple,
   GearSix,
   Keyboard,
-  List,
   MagnifyingGlass,
   Minus,
   Plus,
@@ -36,6 +35,7 @@ import { cn } from '@frescokit/ui/lib/utils';
 import { AnimatedSidebarTrigger, useAnimatedSidebar } from '@frescokit/ui/motion/animated-sidebar';
 import { inDesktop, windowDo, windowIs } from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
+import { Logo } from '@/Logo';
 
 /** The room the window's three buttons take, at the end of the bar. */
 export const CONTROLS_ROOM = 132;
@@ -97,7 +97,8 @@ export function WindowLead({ actions }: { actions: LeadActions }) {
       <DropdownMenu>
         <DropdownMenuTrigger>
           <BarButton label={t('bar_menu')}>
-            <List />
+            {/* the app's mark, as at the start of any window's bar */}
+            <Logo small className="size-4" />
           </BarButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">

@@ -50,7 +50,7 @@ const app = createPlatform({
 app.listen(port, '127.0.0.1', (error) => {
   // Express hands a port that is taken over here: no address then, it is another program's
   if (error) throw error;
-  console.log(`FrescoKit platform: http://localhost:${port}/?token=${token}`);
+  console.log(`Craeftware platform: http://localhost:${port}/?token=${token}`);
   console.log('Only this machine can reach it. Stop with Ctrl+C.');
 });
 

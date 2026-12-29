@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FrescoKit",
+  "productName": "Craeftware",
   "version": "../package.json",
   "identifier": "dev.frescokit.platform",
   "build": {
@@ -26,11 +26,14 @@
       "nsis": {
         "installMode": "currentUser",
         "displayLanguageSelector": false,
-        "languages": ["English", "French", "Arabic"]
+        "languages": ["English", "French", "Arabic"],
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "nsis/hooks.nsh"
       }
     },
-    "shortDescription": "FrescoKit",
-    "longDescription": "Make and maintain FrescoKit client projects: their site, back office and modules."
+    "publisher": "Craeftware",
+    "shortDescription": "Cræftware",
+    "longDescription": "Make and maintain client projects: their site, back office and modules."
   },
   "plugins": {
     "updater": {

@@ -1,7 +1,7 @@
 {
   "name": "@frescokit/platform",
   "version": "0.1.0",
-  "description": "FrescoKit's platform UI: a local app that creates, shows and upgrades client projects (DECISIONS.md D44).",
+  "description": "Cræftware, the platform's UI: a local app that creates, shows and upgrades client projects (DECISIONS.md D44).",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",

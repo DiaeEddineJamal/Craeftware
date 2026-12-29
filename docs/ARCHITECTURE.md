@@ -15,7 +15,7 @@ packages/
 examples/
   starter/   a small fr / en / ar site built on both packages (server, Dockerfile, smoke test)
 apps/
-  platform/  the FrescoKit platform: a local app driving @frescokit/cli (npm run platform)
+  platform/  Cræftware, the platform: a local app driving @frescokit/cli (npm run platform)
 desktop/     the platform as a Windows app: Tauri 2 (Rust) around the same server and screens (D111)
 modules/     FrescoKit's shared modules, promoted from a project (module.json, slot.ts); made on the first promote
 docs/        BRIEF, ARCHITECTURE, DECISIONS, ROADMAP, HANDOVER, PLAN-*, preview-protocol
@@ -186,7 +186,7 @@ The back office's and the platform's UI layer (D49): beUI's copied components in
 
 ## apps/platform
 
-FrescoKit's platform (BRIEF §4.1, §6, D44–D48, D50, D51–D57, D65–D70), a local app on each developer's machine.
+Cræftware, the platform (named FrescoKit until D215, as the code still is; BRIEF §4.1, §6, D44–D48, D50, D51–D57, D65–D70), a local app on each developer's machine.
 
 - `server/`: Express on 127.0.0.1:4400 (4472 in the desktop app, D111). A token per launch (printed, then an httpOnly cookie), Host and Origin checked. The project list and canvas positions in `~/.frescokit/platform.json`. It reads projects (manifest, git, core check, upgrades, the site definition through the project's own build), creates them (wizard), upgrades them, serves their files to the code tab (core read-only) and opens VS Code. Long work runs as jobs followed over server-sent events.
 - `server/modules.ts`: a project's modules: save one (checked, versioned by what changed: major when a field went away or changed type, minor when one was added, patch otherwise), its starting slot, take one out (the slot's code stays), regenerate `custom/modules/index.ts`; promote one to FrescoKit's `modules/`, list those, add one to a project.
@@ -211,7 +211,7 @@ Server (`apps/platform/server/`):
 - `app.ts`: the conversation route (`POST /api/projects/:id/conversations/:cid/turns`) checks every choice, skill and connector, runs the @mentioned AIs in turn and follows `HANDOFF @<ai>: …` lines (at most five steps per message; messages the person sends meanwhile always run, in order, D140). Since D121 a second AI mentioned waits: it runs the prompt the first hands it, or the person's message only if the first hands nothing.
 - `harness.ts`: each CLI's models and efforts, `PERMISSIONS` (read, edit, auto, full), `checkedChoice`, skills, `HANDOFF_RULE`. Claude's list is the aliases (Fable, Opus, Sonnet, Haiku) then the versions Claude Code caches in `~/.claude.json` with readable names (D119); Codex's comes from `~/.codex/models_cache.json`. Ultracode (D120) goes to Claude Code as `{"ultracode":true}` in its `--settings` file and to Codex as `-c features.multi_agent_v2=true`.
 - `conversations.ts` (one JSON file per conversation in the platform's home, shared by both CLIs; it also holds each CLI's session and what that AI was told, D141), `memory.ts` (instructions, memory notes, uploads per project).
-- `connectors.ts`: MCP servers saved in FrescoKit, passed as Claude Code's `--mcp-config` and Codex's `-c mcp_servers.*`. `connectors-found.ts`: the connectors already set up outside FrescoKit, read from `claude mcp list` (the person's claude.ai connectors and its settings' servers, with their state) and Codex's `config.toml`, asked again at most every two minutes (`GET /api/connectors/found`). A connected claude.ai connector can be switched on per conversation for Claude Code, loaded through tool search.
+- `connectors.ts`: MCP servers saved in Cræftware, passed as Claude Code's `--mcp-config` and Codex's `-c mcp_servers.*`. `connectors-found.ts`: the connectors already set up outside Cræftware, read from `claude mcp list` (the person's claude.ai connectors and its settings' servers, with their state) and Codex's `config.toml`, asked again at most every two minutes (`GET /api/connectors/found`). A connected claude.ai connector can be switched on per conversation for Claude Code, loaded through tool search.
 - `allowed.ts` (D136, D204): which commands Claude Code runs without a question in a project, and what "always allow" keeps.
 - `replace.ts` (D157, D202): how the platform keeps its own files: written whole and put in place, read again when another program holds them, never taken for empty. `app.ts` gives each run's tools a key of their own (`passFor`).
 - `browser-mcp.ts` and `bridge.ts`: `atelier-browser`, the stdio MCP server given to both CLIs in every run (`browser_open`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_navigate`, `browser_back`, and since D153 `browser_screenshot` (a picture), widths, dark mode, waiting and errors, `ask_person`, and `approve` as Claude Code's `--permission-prompt-tool`). A tool call goes to the platform (`POST /api/projects/:id/browser/command`), waits in `bridge.ts` until the browser panel open in the person's window takes it (`GET …/browser/commands`), carries it out in the page and answers (`POST …/browser/results/:cmd`); with no panel open it fails at once. A question or a permission request belongs to its conversation and waits on the platform, page or no page, until it is answered, its run ends or thirty minutes pass (D139).

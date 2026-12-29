@@ -1,4 +1,4 @@
-# FrescoKit — build brief for Claude Code
+# Cræftware — build brief for Claude Code
 
 Paste this whole file into Claude Code at the start of the project, or save it in the repo as `docs/BRIEF.md` and tell Claude Code to read it first. It records every decision we've made so far. Where it says **Decided**, don't reopen it without asking me.
 
@@ -11,27 +11,27 @@ Paste this whole file into Claude Code at the start of the project, or save it i
 - Work in small, reviewable commits. Each commit must pass the typecheck and the tests.
 - **Never push, publish a package or delete anything without asking me first.**
 - When something here is unclear or contradicts itself, ask. Don't guess on architecture.
-- Don't over-engineer. **Rule: nothing goes into FrescoKit until two real client projects have needed it.** Build the simplest thing that works, and write a `// TODO(frescokit):` note for anything you deliberately leave for later.
+- Don't over-engineer. **Rule: nothing goes into Cræftware until two real client projects have needed it.** Build the simplest thing that works, and write a `// TODO(frescokit):` note for anything you deliberately leave for later.
 - Keep `docs/` up to date as you go: `ARCHITECTURE.md`, `DECISIONS.md` (one entry per decision, with the reason) and `ROADMAP.md`.
 
 ---
 
-## 1. What FrescoKit is
+## 1. What Cræftware is
 
-**Name:** FrescoKit. One word, capital F and K. It's used for the repo, the npm scope (`@frescokit/*`) and the product. The name comes from fresco: a painting built up section by section, made to last.
+**Name:** Cræftware, since D215 (2026-12-29). Written Craeftware where "æ" is not safe: file names, the installer, the Start menu, web addresses. "Cræft" is the Old English spelling of "craft": skill. **FrescoKit**, the first name, stays the name of the code: the repo, the npm scope (`@frescokit/*`), the CLI, and the core inside client projects.
 
 **Repo:** `github.com/DiaeEddineJamal/FrescoKit`, private, on my personal account (not the work account `djamal-g9`).
 
 **The problem:** each client project (the car brand, Legacy, festival-type sites, banks) has the same shape: a public front end, a back end and a back office. Clients need different features (content, leads, media, payments, test drives, ticketing, a page builder…), but I keep rebuilding the same plumbing from scratch every time.
 
-**What FrescoKit does:** it's an internal platform, a control panel for building client applications. It's the app-side counterpart of our DevOps engineer's infrastructure platform. **He owns where it runs; FrescoKit owns what runs.**
+**What Cræftware does:** it's an internal platform, a control panel for building client applications. It's the app-side counterpart of our DevOps engineer's infrastructure platform. **He owns where it runs; Cræftware owns what runs.**
 
 1. Create a client project.
 2. Pick the front-end stack: Next.js, React or plain HTML.
 3. Pick the back-end stack: Express, Nest or Spring Boot.
 4. Switch on modules: content, leads, media, payments (CMI), page builder, and so on.
 5. Drop in the designer's brand tokens (colours, fonts, logo). The back office takes on the client's look automatically.
-6. FrescoKit generates a working project. The back end and back office come with those modules already wired in. Only the front end's design is built by hand.
+6. Cræftware generates a working project. The back end and back office come with those modules already wired in. Only the front end's design is built by hand.
 
 **Who it's for:** me first, then my team. It must be fully usable **without any AI subscription** (see §6).
 
@@ -41,7 +41,7 @@ Paste this whole file into Claude Code at the start of the project, or save it i
 - A fix or improvement to a module is made once and can reach every client.
 - Every custom feature built for one client can become a module for the next one.
 
-**Ownership:** the code FrescoKit generates must be a normal repo, built and run with normal tools. If FrescoKit disappeared tomorrow, every client app must still build and deploy. Big clients won't accept lock-in.
+**Ownership:** the code Cræftware generates must be a normal repo, built and run with normal tools. If Cræftware disappeared tomorrow, every client app must still build and deploy. Big clients won't accept lock-in.
 
 ---
 
@@ -74,7 +74,7 @@ Enforce it in three layers:
 2. **Fingerprint.** The platform writes a hash of every core file into a manifest. A pre-commit hook and a CI check fail if a core file's hash changed, with the message: "This file belongs to FrescoKit core. Put your change in `custom/` using a hook, or upgrade the module in FrescoKit."
 3. **Instructions.** Every generated project gets a `CLAUDE.md` that says: "Never edit `core/`. Use the hooks in `custom/`. If the core truly needs a change, it's a module upgrade done in FrescoKit, for every client."
 
-If a change really needs the core, it's a **module upgrade** done in FrescoKit, never a local edit.
+If a change really needs the core, it's a **module upgrade** done in Cræftware, never a local edit.
 
 ### 2.3 Versioning
 
@@ -97,7 +97,7 @@ If a change really needs the core, it's a **module upgrade** done in FrescoKit, 
 
 ### 2.6 Importing existing projects
 
-Importing an existing project into the template: later, not now. Folders FrescoKit did not create can be added as projects from scratch, which only Sinopis works on, with no template features (D126).
+Importing an existing project into the template: later, not now. Folders Cræftware did not create can be added as projects from scratch, which only Sinopis works on, with no template features (D126).
 
 ---
 
@@ -127,7 +127,7 @@ Importing an existing project into the template: later, not now. Folders FrescoK
 
 ---
 
-## 4. The platform UI (FrescoKit itself)
+## 4. The platform UI (Cræftware itself)
 
 ### 4.1 Layout: a dashboard home plus a workspace per project
 - **Home dashboard:** every client as a card showing its stack, active modules, module versions, last deploy and health.
@@ -148,7 +148,7 @@ Importing an existing project into the template: later, not now. Folders FrescoK
 - **No generic "AI-built" look.** Restyle every library component with our own tokens. Nothing should look like default shadcn.
 
 ### 4.3 Motion rules (from Emil Kowalski, "You don't need animations")
-- FrescoKit is a tool used all day, so **motion is rare and fast**.
+- Cræftware is a tool used all day, so **motion is rare and fast**.
 - **Never animate anything triggered from the keyboard.** The Ctrl+K palette opens instantly.
 - UI animations stay **under 300 ms**. A tooltip waits a moment before opening; once one is open, the next ones open instantly.
 - Delightful animation only for rare moments: the AI working, a project being generated, entering a project.
@@ -237,8 +237,8 @@ Clients run **French, English and Arabic**. This is built in from day one, never
 ## 6. AI: optional, never required (hybrid)
 
 - The whole platform works with **no AI at all**: modules, the builder and the generators are plain code anyone can use.
-- AI is an extra button. When FrescoKit starts, it **detects whether Claude Code or the Codex CLI is installed and signed in on the user's machine**, using the subscription that's already there, **no API keys**. If one is found, it offers "Help me write this" (for example "build a dealer module in Nest"), calls the CLI in **headless mode** and shows the result as a diff for approval (beUI file diff / tool approval). If neither is found, the button doesn't show.
-- Each person uses their own subscription. FrescoKit never shares one account's subscription with others.
+- AI is an extra button. When Cræftware starts, it **detects whether Claude Code or the Codex CLI is installed and signed in on the user's machine**, using the subscription that's already there, **no API keys**. If one is found, it offers "Help me write this" (for example "build a dealer module in Nest"), calls the CLI in **headless mode** and shows the result as a diff for approval (beUI file diff / tool approval). If neither is found, the button doesn't show.
+- Each person uses their own subscription. Cræftware never shares one account's subscription with others.
 - AI-generated code follows the same core/custom rules (§2.2), and the generated `CLAUDE.md` is what keeps Claude Code out of `core/`.
 
 ---

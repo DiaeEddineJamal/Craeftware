@@ -77,9 +77,9 @@ describe('a request that failed (D205)', () => {
     await waitFor(() => expect(FakeSource.at('/api/jobs/j1/events')).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
-  it('goes on after FrescoKit closed in the middle (D207)', async () => {
+  it('goes on after Cræftware closed in the middle (D207)', async () => {
     const { calls } = failed({ code: 'ai_cut' }, { outcome: 'stopped' });
-    expect(await screen.findByText('FrescoKit closed during this work. What was done is kept.')).toBeTruthy();
+    expect(await screen.findByText('Cræftware closed during this work. What was done is kept.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith('/continue'))?.body).toEqual({ cli: 'claude' }));
   });

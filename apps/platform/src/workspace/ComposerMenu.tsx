@@ -36,7 +36,7 @@ import { useFoundConnectors, type Connector, type useActiveConnectors } from './
 
 /** A connector's name in the menu, without the claude.ai prefix of the account's ones. */
 const shown = (c: Connector) => c.name.replace(/^claude\.ai:/, '');
-/** The catalogue entry of a connector in the menu: one of FrescoKit's, or one of the claude.ai account. */
+/** The catalogue entry of a connector in the menu: one of Cræftware's, or one of the claude.ai account. */
 const markOf = (c: Connector) =>
   c.name.startsWith('claude.ai:')
     ? catalogOfFound({ name: shown(c), source: 'claude-account', target: c.url ?? '', state: 'connected' })

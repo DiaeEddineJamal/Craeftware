@@ -46,9 +46,7 @@ describe('a new project (D126)', () => {
   it('starts with the choice: the template or from scratch', async () => {
     mount('/new', { 'GET /api/session': session });
     expect(screen.getByRole('heading', { name: 'New project', level: 1 })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /From the FrescoKit template/ }).getAttribute('href')).toBe(
-      '/new/template',
-    );
+    expect(screen.getByRole('link', { name: /From the template/ }).getAttribute('href')).toBe('/new/template');
     expect(screen.getByRole('link', { name: /From scratch/ }).getAttribute('href')).toBe('/new/scratch');
   });
 
@@ -84,7 +82,7 @@ describe('a new project (D126)', () => {
     await waitFor(() =>
       expect(
         screen.getByText(
-          'Pick a project folder: not a drive root, your home folder, a folder that holds your projects, or a folder inside a FrescoKit project.',
+          'Pick a project folder: not a drive root, your home folder, a folder that holds your projects, or a folder inside a project made from the template.',
         ),
       ).toBeTruthy(),
     );

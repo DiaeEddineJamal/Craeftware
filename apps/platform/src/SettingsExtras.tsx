@@ -1,7 +1,7 @@
 /*
  * Settings → Updates and Settings → This computer (DECISIONS.md D111). In the desktop app, Updates
  * checks the GitHub releases, installs a newer version and restarts on it, and can look at every launch;
- * in a browser it says how FrescoKit updates there. This computer lists the tools FrescoKit uses, found
+ * in a browser it says how Cræftware updates there. This computer lists the tools Cræftware uses, found
  * or not, with how to install what is missing.
  */
 import { ArrowsClockwise, Check, Copy, DownloadSimple, WarningCircle } from '@phosphor-icons/react';
@@ -15,7 +15,15 @@ import { toast } from '@frescokit/ui/toast';
 import { cn } from '@frescokit/ui/lib/utils';
 import { api, errorKey, useSession } from '@/api';
 import { mayStop } from '@/Closing';
-import { autoUpdateCheck, checkUpdate, inDesktop, relaunch, setAutoUpdateCheck, type UpdateInfo } from '@/desktop';
+import {
+  appVersion,
+  autoUpdateCheck,
+  checkUpdate,
+  inDesktop,
+  relaunch,
+  setAutoUpdateCheck,
+  type UpdateInfo,
+} from '@/desktop';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { JobLog, useJob } from '@/jobs';
@@ -68,9 +76,36 @@ async function install(update: NonNullable<Found>) {
   }
 }
 
+/** The desktop app's own version; in a browser there is none. */
+const useAppVersion = () => useQuery({ queryKey: ['app-version'], queryFn: appVersion, staleTime: Infinity }).data;
+
+/** Beside Settings in the sidebar: the app's version, else the core's, which says so. */
+export function VersionBadge() {
+  const { t } = useI18n();
+  const session = useSession();
+  const app = useAppVersion();
+  return <bdi>{app ?? t('core_version', { version: session.data?.frescokit ?? '' })}</bdi>;
+}
+
+/** The app's version, and that of the core its client projects are made with: two numbers, never one for the other. */
+export function Versions() {
+  const { t } = useI18n();
+  const session = useSession();
+  const app = useAppVersion();
+  return (
+    <span className="grid justify-items-end text-xs text-muted-foreground tabular-nums">
+      {app ? (
+        <bdi>
+          {t('app_name')} {app}
+        </bdi>
+      ) : null}
+      <span>{t('core_version', { version: session.data?.frescokit ?? '' })}</span>
+    </span>
+  );
+}
+
 export function UpdatesSettings() {
   const { t, locale } = useI18n();
-  const session = useSession();
   const desktop = inDesktop();
   const state = useSyncExternalStore(following, () => updating);
   const [auto, setAuto] = useState(autoUpdateCheck);
@@ -87,9 +122,7 @@ export function UpdatesSettings() {
   return (
     <SettingsGroup>
       <SettingsRow label={t('about_version')}>
-        <span className="font-mono text-xs text-muted-foreground" dir="ltr">
-          FrescoKit {session.data?.frescokit}
-        </span>
+        <Versions />
       </SettingsRow>
       {desktop ? (
         <>

@@ -159,7 +159,7 @@ export const RULES = `You are changing a FrescoKit client project. Its CLAUDE.md
 - You may change any part of the project: custom/ (hooks in custom/hooks.ts, routes in custom/routes.ts, modules in custom/modules/; core/HOOKS.md explains them), the backend, and core/ when the request needs it. Prefer custom/ when it can do the job, and say plainly when you change core/: a FrescoKit upgrade replaces core/, and the project's core check (its commit hook and CI) refuses the change until then.
 - The back office ships as a built package in core/vendor (no source in this project): change its look and texts through the site's settings in custom/, and say so when a request needs its source.
 - You may create new parts, such as a public front end, in their own folder.
-- A new back-office module (a collection with its own screen) is a file custom/modules/<key>.module.json in the format the module builder writes (the ModuleSpec type, copied for you into .atelier/modules.d.ts); FrescoKit adds it to custom/modules/index.ts when it is applied.
+- A new back-office module (a collection with its own screen) is a file custom/modules/<key>.module.json in the format the module builder writes (the ModuleSpec type, copied for you into .atelier/modules.d.ts); Cræftware adds it to custom/modules/index.ts when it is applied.
 - Every user-facing text has French, English and Arabic versions.
 - Only edit files; don't run commands.
 - When asked for an image, generate it but do not write it into the project: the person sees it in the conversation and saves it where they want. Put an image in the project only when they ask you to.

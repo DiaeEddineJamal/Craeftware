@@ -4,8 +4,15 @@
  * shown. Tauri's libraries load only inside the app.
  */
 
-/** Whether these screens run inside the FrescoKit desktop app. */
+/** Whether these screens run inside the Cræftware desktop app. */
 export const inDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/** The app's own version, which only the desktop app has (the core of client projects has its own). */
+export async function appVersion(): Promise<string | null> {
+  if (!inDesktop()) return null;
+  const { getVersion } = await import('@tauri-apps/api/app');
+  return getVersion();
+}
 
 /** The system's folder picker; null when cancelled or in a browser. */
 export async function pickFolder(title: string): Promise<string | null> {

@@ -279,7 +279,7 @@ describe('a project’s working copy, setup, dev and check commands (D135)', () 
 
   it('says a template project runs by itself, with no dev command', async () => {
     page('p2');
-    expect(await screen.findByText('A FrescoKit project runs by itself')).toBeTruthy();
+    expect(await screen.findByText('A project made from the template runs by itself')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Dev command' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Setup command' })).toBeTruthy();
   });

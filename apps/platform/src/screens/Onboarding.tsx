@@ -37,6 +37,7 @@ import { useI18n } from '@/i18n/i18n';
 import { UI_LOCALES, type MessageKey } from '@/i18n/messages';
 import { JobLog, useJob } from '@/jobs';
 import { Logo } from '@/Logo';
+import { Wordmark } from '@/Wordmark';
 import { installHint, useSystemTools, type Tool } from '@/SettingsExtras';
 import { SpeechModels, useSpeech } from '@/speech/SpeechModels';
 import { SignInButton, type Cli } from '@/workspace/AiHelper';
@@ -59,18 +60,6 @@ const STEPS: MessageKey[] = [
   'setup_step_folder',
   'setup_step_ready',
 ];
-
-/** The mark, its terracotta passing from tile to tile: the splash's, for this rare moment. */
-function AnimatedMark() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden className="fk-mark-anim size-14" fill="none">
-      <rect data-tile="1" x="1" y="1" width="6.25" height="6.25" rx="1.5" />
-      <rect data-tile="2" x="8.75" y="1" width="6.25" height="6.25" rx="1.5" />
-      <rect data-tile="3" x="1" y="8.75" width="6.25" height="6.25" rx="1.5" />
-      <rect data-tile="4" x="8.75" y="8.75" width="6.25" height="6.25" rx="1.5" />
-    </svg>
-  );
-}
 
 const useInstaller = () =>
   useQuery({
@@ -275,9 +264,9 @@ export function Onboarding() {
     <div className="grid min-h-svh bg-background md:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)]">
       {/* the steps: Rare UI's rail, its plane on the current step, each step's answer under its name */}
       <aside className="flex flex-col gap-10 border-b px-6 py-8 md:sticky md:top-0 md:h-svh md:border-e md:border-b-0 md:px-8 md:py-10">
-        <p className="flex items-center gap-2 text-sm font-medium">
-          <Logo className="size-4" />
-          FrescoKit
+        <p className="flex items-center gap-2.5">
+          <Logo className="size-7" />
+          <Wordmark className="h-6" />
         </p>
         <RailToc
           title={t('setup_title')}
@@ -287,9 +276,7 @@ export function Onboarding() {
         />
         <div className="mt-auto hidden gap-1 text-xs text-foreground-subtle md:grid">
           <span className="font-mono">{t('step_of', { n: step, total: STEPS.length })}</span>
-          <span className="font-mono" dir="ltr">
-            FrescoKit {session.data?.frescokit}
-          </span>
+          <span className="tabular-nums">{t('core_version', { version: session.data?.frescokit ?? '' })}</span>
         </div>
       </aside>
 
@@ -297,7 +284,11 @@ export function Onboarding() {
         <div className="flex flex-1 items-center">
           <div className="mx-auto w-full max-w-2xl">
             {step === 1 ? (
-              <Step title={t('setup_welcome_title')} lead={t('setup_welcome_lead')} art={<AnimatedMark />}>
+              <Step
+                title={t('setup_welcome_title')}
+                lead={t('setup_welcome_lead')}
+                art={<Logo moving className="size-14" />}
+              >
                 <div className="grid gap-6">
                   <div className="grid gap-2">
                     <Label>{t('language')}</Label>

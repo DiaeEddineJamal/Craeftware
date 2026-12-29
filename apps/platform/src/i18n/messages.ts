@@ -12,7 +12,9 @@ export const UI_LOCALES = [
 export type UiLocale = (typeof UI_LOCALES)[number]['code'];
 
 export const messages = {
-  app_name: { fr: 'FrescoKit', en: 'FrescoKit', ar: 'FrescoKit' },
+  app_name: { fr: 'Cræftware', en: 'Cræftware', ar: 'Cræftware' },
+  /** The version of what client projects are made from, which is not the app's. */
+  core_version: { fr: 'Cœur {version}', en: 'Core {version}', ar: 'النواة {version}' },
   loading: { fr: 'Chargement…', en: 'Loading…', ar: 'جارٍ التحميل…' },
   retry: { fr: 'Réessayer', en: 'Try again', ar: 'أعد المحاولة' },
   cancel: { fr: 'Annuler', en: 'Cancel', ar: 'إلغاء' },
@@ -419,9 +421,9 @@ export const messages = {
   dict_listening: { fr: 'Je vous écoute…', en: 'Listening…', ar: 'أستمع إليك…' },
   dict_ending: { fr: 'Derniers mots…', en: 'Last words…', ar: 'الكلمات الأخيرة…' },
   dict_denied: {
-    fr: 'Le micro est bloqué. Autorisez-le pour FrescoKit dans les réglages du navigateur ou de Windows, puis réessayez.',
-    en: 'The microphone is blocked. Allow it for FrescoKit in your browser or Windows settings, then try again.',
-    ar: 'الميكروفون محظور. اسمح به لـ FrescoKit في إعدادات المتصفح أو Windows، ثم أعد المحاولة.',
+    fr: 'Le micro est bloqué. Autorisez-le pour Cræftware dans les réglages du navigateur ou de Windows, puis réessayez.',
+    en: 'The microphone is blocked. Allow it for Cræftware in your browser or Windows settings, then try again.',
+    ar: 'الميكروفون محظور. اسمح به لـ Cræftware في إعدادات المتصفح أو Windows، ثم أعد المحاولة.',
   },
   dict_no_mic: {
     fr: 'Aucun micro trouvé. Branchez-en un, puis réessayez.',
@@ -462,9 +464,9 @@ export const messages = {
   speech_recommended: { fr: 'Conseillé', en: 'Recommended', ar: 'موصى به' },
   speech_languages: { fr: '{n} langues', en: '{n} languages', ar: 'اللغات: {n}' },
   speech_knows: {
-    fr: 'Langues de FrescoKit comprises',
-    en: 'FrescoKit languages it understands',
-    ar: 'لغات FrescoKit التي يفهمها',
+    fr: 'Langues de Cræftware comprises',
+    en: 'Cræftware languages it understands',
+    ar: 'لغات Cræftware التي يفهمها',
   },
   speech_not_known: { fr: 'non comprise', en: 'not supported', ar: 'غير مدعومة' },
   speech_overall: { fr: 'Note', en: 'Rating', ar: 'التقييم' },
@@ -573,9 +575,9 @@ export const messages = {
   view_list: { fr: 'Liste', en: 'List', ar: 'قائمة' },
   project_missing_short: { fr: 'Dossier introuvable', en: 'Folder not found', ar: 'المجلد غير موجود' },
   clients_empty: {
-    fr: 'Créez un client avec l’assistant, ou ajoutez le dossier d’un projet que FrescoKit a créé.',
-    en: 'Create a client with the wizard, or add the folder of a project FrescoKit made.',
-    ar: 'أنشئ عميلًا بالمساعد، أو أضف مجلد مشروع أنشأه FrescoKit.',
+    fr: 'Créez un client avec l’assistant, ou ajoutez le dossier d’un projet que Cræftware a créé.',
+    en: 'Create a client with the wizard, or add the folder of a project Cræftware made.',
+    ar: 'أنشئ عميلًا بالمساعد، أو أضف مجلد مشروع أنشأه Cræftware.',
   },
   import: { fr: 'Importer', en: 'Import', ar: 'استيراد' },
   add_project: {
@@ -584,9 +586,9 @@ export const messages = {
     ar: 'استيراد مشروع موجود',
   },
   add_project_lead: {
-    fr: 'N’importe quel projet sur lequel vous travaillez déjà. Un projet du modèle FrescoKit est reconnu et garde tous ses outils ; tout autre s’ouvre dans Sinopis. Vos fichiers restent tels quels.',
-    en: 'Any project you already work on. One made from the FrescoKit template is recognised and keeps all its tools; any other opens in Sinopis. Your files stay as they are.',
-    ar: 'أي مشروع تعمل عليه بالفعل. يُتعرَّف على مشروع من قالب FrescoKit ويحتفظ بكل أدواته، ويُفتح أي مشروع آخر في سينوبيس. تبقى ملفاتك كما هي.',
+    fr: 'N’importe quel projet sur lequel vous travaillez déjà. Un projet fait depuis le modèle est reconnu et garde tous ses outils ; tout autre s’ouvre dans Sinopis. Vos fichiers restent tels quels.',
+    en: 'Any project you already work on. One made from the template is recognised and keeps all its tools; any other opens in Sinopis. Your files stay as they are.',
+    ar: 'أي مشروع تعمل عليه بالفعل. يُتعرَّف على مشروع من القالب ويحتفظ بكل أدواته، ويُفتح أي مشروع آخر في سينوبيس. تبقى ملفاتك كما هي.',
   },
   folder: { fr: 'Dossier', en: 'Folder', ar: 'المجلد' },
   add: { fr: 'Ajouter', en: 'Add', ar: 'إضافة' },
@@ -619,9 +621,9 @@ export const messages = {
   last_deploy: { fr: 'Dernier déploiement : non relié', en: 'Last deploy: not connected', ar: 'آخر نشر: غير مرتبط' },
   health_up: { fr: 'En ligne', en: 'Up', ar: 'يعمل' },
   health_up_version: {
-    fr: 'En ligne : v{app} (FrescoKit {frescokit})',
-    en: 'Up: v{app} (FrescoKit {frescokit})',
-    ar: 'يعمل: v{app} (FrescoKit {frescokit})',
+    fr: 'En ligne : v{app} (cœur {frescokit})',
+    en: 'Up: v{app} (core {frescokit})',
+    ar: 'يعمل: v{app} (النواة {frescokit})',
   },
   health_down: { fr: 'Injoignable', en: 'Down', ar: 'متوقف' },
   health_none: { fr: 'Pas d’adresse de production', en: 'No production address', ar: 'لا يوجد عنوان إنتاج' },
@@ -793,9 +795,9 @@ export const messages = {
   logo_one: { fr: 'Un seul logo.', en: 'One logo only.', ar: 'شعار واحد فقط.' },
   generating_title: { fr: 'Génération de {name}', en: 'Generating {name}', ar: 'جارٍ إنشاء {name}' },
   generating_lead: {
-    fr: 'FrescoKit écrit le projet puis installe ses dépendances : une à deux minutes. Vous pouvez quitter cette page et y revenir.',
-    en: 'FrescoKit writes the project, then installs its dependencies: a minute or two. You can leave this page and come back.',
-    ar: 'يكتب FrescoKit المشروع ثم يثبّت حزمه: دقيقة أو دقيقتان. يمكنك مغادرة هذه الصفحة والعودة إليها.',
+    fr: 'Cræftware écrit le projet puis installe ses dépendances : une à deux minutes. Vous pouvez quitter cette page et y revenir.',
+    en: 'Cræftware writes the project, then installs its dependencies: a minute or two. You can leave this page and come back.',
+    ar: 'يكتب Cræftware المشروع ثم يثبّت حزمه: دقيقة أو دقيقتان. يمكنك مغادرة هذه الصفحة والعودة إليها.',
   },
   install_running: { fr: 'Installation de {name}', en: 'Installing {name}', ar: 'جارٍ تثبيت {name}' },
   install_long: {
@@ -853,9 +855,9 @@ export const messages = {
     ar: 'يوجد مشروع بهذا الاسم. افتحه أو غيّر الاسم.',
   },
   error_project_not_listed: {
-    fr: 'Ce dossier contient déjà un projet FrescoKit absent de votre liste. Ajoutez-le depuis Projets (« Ajouter un projet existant »), ou changez le nom.',
-    en: 'That folder already holds a FrescoKit project that is not in your list. Add it from Projects (“Add an existing project”), or change the name.',
-    ar: 'يحتوي هذا المجلد على مشروع FrescoKit غير موجود في قائمتك. أضفه من المشاريع («إضافة مشروع موجود») أو غيّر الاسم.',
+    fr: 'Ce dossier contient déjà un projet fait depuis le modèle, absent de votre liste. Ajoutez-le depuis Projets (« Ajouter un projet existant »), ou changez le nom.',
+    en: 'That folder already holds a project made from the template that is not in your list. Add it from Projects (“Add an existing project”), or change the name.',
+    ar: 'يحتوي هذا المجلد على مشروع منشأ من القالب غير موجود في قائمتك. أضفه من المشاريع («إضافة مشروع موجود») أو غيّر الاسم.',
   },
   generated: { fr: '{name} est prêt', en: '{name} is ready', ar: '{name} جاهز' },
   generate_failed: { fr: 'La génération a échoué.', en: 'Generating failed.', ar: 'فشل الإنشاء.' },
@@ -888,9 +890,9 @@ export const messages = {
   bo_restart: { fr: 'Redémarrer', en: 'Restart', ar: 'إعادة التشغيل' },
   bo_stop: { fr: 'Arrêter', en: 'Stop', ar: 'إيقاف' },
   bo_first_lead: {
-    fr: 'La première fois, FrescoKit crée une base de données locale pour ce projet et son premier administrateur. Le .env du projet n’est pas touché.',
-    en: 'The first time, FrescoKit makes a local database for this project and its first administrator. The project’s .env is not touched.',
-    ar: 'في المرة الأولى، ينشئ FrescoKit قاعدة بيانات محلية لهذا المشروع ومسؤوله الأول. لا يُمسّ ملف .env الخاص بالمشروع.',
+    fr: 'La première fois, Cræftware crée une base de données locale pour ce projet et son premier administrateur. Le .env du projet n’est pas touché.',
+    en: 'The first time, Cræftware makes a local database for this project and its first administrator. The project’s .env is not touched.',
+    ar: 'في المرة الأولى، ينشئ Cræftware قاعدة بيانات محلية لهذا المشروع ومسؤوله الأول. لا يُمسّ ملف .env الخاص بالمشروع.',
   },
   bo_sign_in_with: { fr: 'Se connecter avec', en: 'Sign in with', ar: 'سجّل الدخول باستخدام' },
   bo_reveal: { fr: 'Révéler les identifiants', en: 'Reveal credentials', ar: 'إظهار بيانات الدخول' },
@@ -931,9 +933,9 @@ export const messages = {
   },
   bo_tab_title: { fr: 'Le back-office, ici même', en: 'The back office, right here', ar: 'لوحة الإدارة هنا مباشرة' },
   bo_tab_lead: {
-    fr: 'FrescoKit lance le projet sur cet ordinateur (base locale, premier administrateur) et affiche son back-office dans cet onglet, pour un coup d’œil. Pour travailler, ouvrez-le dans un nouvel onglet.',
-    en: 'FrescoKit runs the project on this computer (a local database, a first administrator) and shows its back office in this tab, for a quick look. To work in it, open it in a new tab.',
-    ar: 'يشغّل FrescoKit المشروع على هذا الحاسوب (قاعدة بيانات محلية ومسؤول أول) ويعرض لوحة إدارته في هذا التبويب لإلقاء نظرة سريعة. للعمل فيها، افتحها في تبويب جديد.',
+    fr: 'Cræftware lance le projet sur cet ordinateur (base locale, premier administrateur) et affiche son back-office dans cet onglet, pour un coup d’œil. Pour travailler, ouvrez-le dans un nouvel onglet.',
+    en: 'Cræftware runs the project on this computer (a local database, a first administrator) and shows its back office in this tab, for a quick look. To work in it, open it in a new tab.',
+    ar: 'يشغّل Cræftware المشروع على هذا الحاسوب (قاعدة بيانات محلية ومسؤول أول) ويعرض لوحة إدارته في هذا التبويب لإلقاء نظرة سريعة. للعمل فيها، افتحها في تبويب جديد.',
   },
   bo_reload: { fr: 'Recharger', en: 'Reload', ar: 'إعادة التحميل' },
   bo_new_tab: { fr: 'Ouvrir dans un nouvel onglet', en: 'Open in a new tab', ar: 'فتح في تبويب جديد' },
@@ -944,9 +946,9 @@ export const messages = {
     ar: 'لا يمكن عرض هذا المشروع هنا',
   },
   bo_not_framable_lead: {
-    fr: 'Son cœur date d’avant FrescoKit 0.8 : mettez-le à niveau (onglet Mises à jour) pour le voir ici. En attendant, ouvrez-le dans un nouvel onglet.',
-    en: 'Its core predates FrescoKit 0.8: upgrade it (Upgrades tab) to see it here. Meanwhile, open it in a new tab.',
-    ar: 'نواته أقدم من FrescoKit 0.8: رقِّها (تبويب التحديثات) لتراها هنا. في الأثناء، افتحها في تبويب جديد.',
+    fr: 'Son cœur est plus ancien que la version 0.8 : mettez-le à niveau (onglet Mises à jour) pour le voir ici. En attendant, ouvrez-le dans un nouvel onglet.',
+    en: 'Its core is older than version 0.8: upgrade it (Upgrades tab) to see it here. Meanwhile, open it in a new tab.',
+    ar: 'نواته أقدم من الإصدار 0.8: رقِّها (تبويب التحديثات) لتراها هنا. في الأثناء، افتحها في تبويب جديد.',
   },
   copy_value: { fr: 'Copier : {label}', en: 'Copy: {label}', ar: 'نسخ: {label}' },
   browse: { fr: 'Parcourir…', en: 'Browse…', ar: 'تصفّح…' },
@@ -954,9 +956,9 @@ export const messages = {
   settings_computer: { fr: 'Cet ordinateur', en: 'This computer', ar: 'هذا الحاسوب' },
   upd_check: { fr: 'Rechercher une mise à jour', en: 'Look for an update', ar: 'البحث عن تحديث' },
   upd_check_lead: {
-    fr: 'Les nouvelles versions viennent des publications de FrescoKit sur GitHub.',
-    en: 'New versions come from FrescoKit’s releases on GitHub.',
-    ar: 'تأتي الإصدارات الجديدة من إصدارات FrescoKit على GitHub.',
+    fr: 'Les nouvelles versions viennent des publications de Cræftware sur GitHub.',
+    en: 'New versions come from Cræftware’s releases on GitHub.',
+    ar: 'تأتي الإصدارات الجديدة من إصدارات Cræftware على GitHub.',
   },
   upd_check_now: { fr: 'Rechercher', en: 'Check now', ar: 'تحقّق الآن' },
   upd_latest: {
@@ -971,13 +973,13 @@ export const messages = {
     ar: 'الإصدار {version} متاح',
   },
   upd_available_lead: {
-    fr: 'FrescoKit l’installe puis redémarre ; vos projets et réglages restent.',
-    en: 'FrescoKit installs it, then restarts; your projects and settings stay.',
-    ar: 'يثبّته FrescoKit ثم يعيد التشغيل؛ تبقى مشاريعك وإعداداتك.',
+    fr: 'Cræftware l’installe puis redémarre ; vos projets et réglages restent.',
+    en: 'Cræftware installs it, then restarts; your projects and settings stay.',
+    ar: 'يثبّته Cræftware ثم يعيد التشغيل؛ تبقى مشاريعك وإعداداتك.',
   },
   upd_install: { fr: 'Installer et redémarrer', en: 'Install and restart', ar: 'التثبيت وإعادة التشغيل' },
   upd_installing: { fr: 'Téléchargement… {n} %', en: 'Downloading… {n}%', ar: 'جارٍ التنزيل… {n}٪' },
-  upd_auto: { fr: 'Rechercher à l’ouverture', en: 'Check when FrescoKit opens', ar: 'التحقق عند فتح FrescoKit' },
+  upd_auto: { fr: 'Rechercher à l’ouverture', en: 'Check when Cræftware opens', ar: 'التحقق عند فتح Cræftware' },
   upd_auto_lead: {
     fr: 'Vous êtes prévenu ; rien ne s’installe sans vous.',
     en: 'You are told; nothing installs without you.',
@@ -985,14 +987,14 @@ export const messages = {
   },
   upd_browser: { fr: 'Dans le navigateur', en: 'In the browser', ar: 'في المتصفح' },
   upd_browser_lead: {
-    fr: 'Ici, FrescoKit se met à jour avec son dépôt. L’application de bureau, elle, se met à jour toute seule.',
-    en: 'Here, FrescoKit updates with its repository. The desktop app updates itself.',
-    ar: 'هنا يتحدّث FrescoKit مع مستودعه. أما تطبيق سطح المكتب فيتحدّث تلقائيًا.',
+    fr: 'Ici, Cræftware se met à jour avec son dépôt. L’application de bureau, elle, se met à jour toute seule.',
+    en: 'Here, Cræftware updates with its repository. The desktop app updates itself.',
+    ar: 'هنا يتحدّث Cræftware مع مستودعه. أما تطبيق سطح المكتب فيتحدّث تلقائيًا.',
   },
   upd_failed: {
-    fr: 'La mise à jour n’a pas pu être installée. FrescoKit a redémarré sur la même version.',
-    en: 'The update could not be installed. FrescoKit restarted on the same version.',
-    ar: 'تعذّر تثبيت التحديث. أُعيد تشغيل FrescoKit على الإصدار نفسه.',
+    fr: 'La mise à jour n’a pas pu être installée. Cræftware a redémarré sur la même version.',
+    en: 'The update could not be installed. Cræftware restarted on the same version.',
+    ar: 'تعذّر تثبيت التحديث. أُعيد تشغيل Cræftware على الإصدار نفسه.',
   },
   upd_unavailable: {
     fr: 'Les mises à jour automatiques ne sont pas encore publiées pour cette application. Installez la nouvelle version depuis la page des versions.',
@@ -1006,9 +1008,9 @@ export const messages = {
     ar: 'لا يوجد اتصال: أعد المحاولة عند الاتصال بالإنترنت.',
   },
   upd_toast: {
-    fr: 'FrescoKit {version} est disponible',
-    en: 'FrescoKit {version} is available',
-    ar: 'FrescoKit {version} متاح',
+    fr: 'Cræftware {version} est disponible',
+    en: 'Cræftware {version} is available',
+    ar: 'Cræftware {version} متاح',
   },
   upd_toast_open: { fr: 'Voir', en: 'View', ar: 'عرض' },
   sys_node: { fr: 'Node.js', en: 'Node.js', ar: 'Node.js' },
@@ -1041,7 +1043,7 @@ export const messages = {
   setup_step_ai: { fr: 'IA (facultatif)', en: 'AI (optional)', ar: 'الذكاء الاصطناعي (اختياري)' },
   setup_step_folder: { fr: 'Dossier des projets', en: 'Projects folder', ar: 'مجلد المشاريع' },
   setup_step_ready: { fr: 'Prêt', en: 'Ready', ar: 'جاهز' },
-  setup_welcome_title: { fr: 'Bienvenue dans FrescoKit', en: 'Welcome to FrescoKit', ar: 'مرحبًا بك في FrescoKit' },
+  setup_welcome_title: { fr: 'Bienvenue dans Cræftware', en: 'Welcome to Cræftware', ar: 'مرحبًا بك في Cræftware' },
   setup_welcome_lead: {
     fr: 'Quelques étapes pour que vos projets se créent et tournent sans accroc. Choisissez d’abord la langue et le thème.',
     en: 'A few steps so your projects are created and run without a hitch. First, pick the language and the theme.',
@@ -1053,9 +1055,9 @@ export const messages = {
     ar: 'الأدوات التي تستخدمها مشاريعك',
   },
   setup_computer_lead: {
-    fr: 'FrescoKit construit et lance vos projets avec Node.js, npm et git. Java ne sert qu’aux projets Spring Boot.',
-    en: 'FrescoKit builds and runs your projects with Node.js, npm and git. Java is only for Spring Boot projects.',
-    ar: 'يبني FrescoKit مشاريعك ويشغّلها باستخدام Node.js وnpm وgit. أما Java فلمشاريع Spring Boot فقط.',
+    fr: 'Cræftware construit et lance vos projets avec Node.js, npm et git. Java ne sert qu’aux projets Spring Boot.',
+    en: 'Cræftware builds and runs your projects with Node.js, npm and git. Java is only for Spring Boot projects.',
+    ar: 'يبني Cræftware مشاريعك ويشغّلها باستخدام Node.js وnpm وgit. أما Java فلمشاريع Spring Boot فقط.',
   },
   setup_checking: { fr: 'Vérification de cet ordinateur…', en: 'Checking this computer…', ar: 'جارٍ فحص هذا الحاسوب…' },
   setup_install: { fr: 'Installer', en: 'Install', ar: 'تثبيت' },
@@ -2186,9 +2188,9 @@ export const messages = {
   db_supabase_lead: { fr: 'Hébergée par Supabase', en: 'Hosted by Supabase', ar: 'مستضافة لدى Supabase' },
   db_neon_lead: { fr: 'Hébergée par Neon', en: 'Hosted by Neon', ar: 'مستضافة لدى Neon' },
   db_local_note: {
-    fr: 'Déjà dans FrescoKit : rien à installer. Elle démarre quand vous lancez le projet.',
-    en: 'Already in FrescoKit: nothing to install. It starts when you run the project.',
-    ar: 'موجودة في FrescoKit: لا شيء لتثبيته. تبدأ عند تشغيل المشروع.',
+    fr: 'Déjà dans Cræftware : rien à installer. Elle démarre quand vous lancez le projet.',
+    en: 'Already in Cræftware: nothing to install. It starts when you run the project.',
+    ar: 'موجودة في Cræftware: لا شيء لتثبيته. تبدأ عند تشغيل المشروع.',
   },
   db_supabase_step1: {
     fr: 'Créez un projet sur supabase.com (ou ouvrez le vôtre).',
@@ -2240,7 +2242,7 @@ export const messages = {
   modules_yours: { fr: 'Vos modules', en: 'Your modules', ar: 'وحداتك' },
   module_kind_collection: { fr: 'Collection · {n} champs', en: 'Collection · {n} fields', ar: 'مجموعة · {n} حقول' },
   module_kind_form: { fr: 'Formulaire · {n} champs', en: 'Form · {n} fields', ar: 'نموذج · {n} حقول' },
-  module_kind_platform: { fr: 'Fourni par FrescoKit', en: 'Provided by FrescoKit', ar: 'يوفّره FrescoKit' },
+  module_kind_platform: { fr: 'Fourni par Cræftware', en: 'Provided by Cræftware', ar: 'يوفّره Cræftware' },
   module_platform_pages: { fr: 'Pages', en: 'Pages', ar: 'الصفحات' },
   module_platform_media: { fr: 'Médias', en: 'Media', ar: 'الوسائط' },
   module_platform_team: { fr: 'Équipe et rôles', en: 'Team and roles', ar: 'الفريق والأدوار' },
@@ -2359,9 +2361,9 @@ export const messages = {
   file_saved: { fr: 'Fichier enregistré.', en: 'File saved.', ar: 'تم حفظ الملف.' },
   core_read_only: { fr: 'Cœur, lecture seule', en: 'Core, read-only', ar: 'النواة، للقراءة فقط' },
   core_read_only_lead: {
-    fr: 'Ce fichier appartient au cœur de FrescoKit. Mettez votre changement dans custom/ avec un hook, ou mettez à jour le module dans FrescoKit.',
-    en: 'This file belongs to FrescoKit core. Put your change in custom/ using a hook, or upgrade the module in FrescoKit.',
-    ar: 'هذا الملف جزء من نواة FrescoKit. ضع تغييرك في custom/ باستخدام خطاف، أو حدّث الوحدة في FrescoKit.',
+    fr: 'Ce fichier appartient au cœur. Mettez votre changement dans custom/ avec un hook, ou mettez à jour le module dans Cræftware.',
+    en: 'This file belongs to the core. Put your change in custom/ using a hook, or upgrade the module in Cræftware.',
+    ar: 'هذا الملف جزء من النواة. ضع تغييرك في custom/ باستخدام خطاف، أو حدّث الوحدة في Cræftware.',
   },
   export: { fr: 'Exporter', en: 'Export', ar: 'تصدير' },
   export_lead: {
@@ -2743,9 +2745,9 @@ export const messages = {
   ins_everyone: { fr: 'Pour tous', en: 'For everyone', ar: 'للجميع' },
   ins_mine: { fr: 'Pour moi seulement', en: 'Only for me', ar: 'لي فقط' },
   ins_everyone_lead: {
-    fr: 'Dans le fichier AGENTS.md du projet, que toutes les IA de l’équipe lisent. Commitez-le pour le partager. Sinopis ajoute une ligne à CLAUDE.md pour y envoyer Claude Code, sauf dans un projet client FrescoKit.',
-    en: 'In the project’s AGENTS.md file, which every AI of the team reads. Commit it to share it. Sinopis adds a line to CLAUDE.md that sends Claude Code there, except in a FrescoKit client project.',
-    ar: 'في ملف AGENTS.md الخاص بالمشروع، الذي تقرأه كل أدوات الذكاء الاصطناعي لدى الفريق. أودِعه لمشاركته. يضيف سينوبيس سطرًا إلى CLAUDE.md يوجّه Claude Code إليه، إلا في مشروع عميل FrescoKit.',
+    fr: 'Dans le fichier AGENTS.md du projet, que toutes les IA de l’équipe lisent. Commitez-le pour le partager. Sinopis ajoute une ligne à CLAUDE.md pour y envoyer Claude Code, sauf dans un projet client fait depuis le modèle.',
+    en: 'In the project’s AGENTS.md file, which every AI of the team reads. Commit it to share it. Sinopis adds a line to CLAUDE.md that sends Claude Code there, except in a client project made from the template.',
+    ar: 'في ملف AGENTS.md الخاص بالمشروع، الذي تقرأه كل أدوات الذكاء الاصطناعي لدى الفريق. أودِعه لمشاركته. يضيف سينوبيس سطرًا إلى CLAUDE.md يوجّه Claude Code إليه، إلا في مشروع عميل منشأ من القالب.',
   },
   ins_everyone_placeholder: {
     fr: 'Par exemple : lancez les tests avec npm test ; les branches partent de main.',
@@ -2910,9 +2912,9 @@ export const messages = {
     ar: 'يعمل الذكاء الاصطناعي على هذه النسخة: يمكنك تعديل الملف بعد انتهائه.',
   },
   file_locked_core: {
-    fr: 'Ce fichier appartient au cœur de FrescoKit : il ne se modifie pas ici.',
-    en: 'This file belongs to FrescoKit core: it is not changed here.',
-    ar: 'هذا الملف جزء من نواة FrescoKit: لا يُعدَّل هنا.',
+    fr: 'Ce fichier appartient au cœur : il ne se modifie pas ici.',
+    en: 'This file belongs to the core: it is not changed here.',
+    ar: 'هذا الملف جزء من النواة: لا يُعدَّل هنا.',
   },
   file_locked_text: {
     fr: 'Ce fichier n’est pas un texte simple : il ne se modifie pas ici.',
@@ -2942,9 +2944,9 @@ export const messages = {
     ar: 'تعذّر فتح المجلد.',
   },
   error_file_core: {
-    fr: 'Ce fichier appartient au cœur de FrescoKit : il ne se modifie pas ici.',
-    en: 'This file belongs to FrescoKit core: it is not changed here.',
-    ar: 'هذا الملف جزء من نواة FrescoKit: لا يُعدَّل هنا.',
+    fr: 'Ce fichier appartient au cœur : il ne se modifie pas ici.',
+    en: 'This file belongs to the core: it is not changed here.',
+    ar: 'هذا الملف جزء من النواة: لا يُعدَّل هنا.',
   },
   error_path_outside: {
     fr: 'Ce chemin sort du projet.',
@@ -2973,11 +2975,11 @@ export const messages = {
     ar: 'اختفى مجلد المشروع.',
   },
   // upgrades
-  upgrade_title: { fr: 'FrescoKit {from} → {to}', en: 'FrescoKit {from} → {to}', ar: 'FrescoKit {from} ← {to}' },
+  upgrade_title: { fr: 'Cœur {from} → {to}', en: 'Core {from} → {to}', ar: 'النواة {from} ← {to}' },
   upgrade_none: {
-    fr: 'Le cœur est à jour avec ce FrescoKit ({version}).',
-    en: 'The core is up to date with this FrescoKit ({version}).',
-    ar: 'النواة محدّثة مع هذا الإصدار من FrescoKit ({version}).',
+    fr: 'Le cœur est à jour ({version}).',
+    en: 'The core is up to date ({version}).',
+    ar: 'النواة محدّثة ({version}).',
   },
   upgrade_files: { fr: 'Fichiers du cœur qui changent', en: 'Core files that change', ar: 'ملفات النواة التي تتغير' },
   upgrade_notes: { fr: 'Notes de mise à jour', en: 'Upgrade notes', ar: 'ملاحظات التحديث' },
@@ -3034,17 +3036,17 @@ export const messages = {
   },
   modules_none: { fr: 'Aucun module pour l’instant.', en: 'No module yet.', ar: 'لا توجد وحدات بعد.' },
   modules_need_upgrade: {
-    fr: 'Les modules demandent un cœur FrescoKit 0.2.0 ou plus récent : mettez d’abord le cœur à jour (onglet Mises à jour).',
-    en: 'Modules need a FrescoKit 0.2.0 core or newer: upgrade the core first (Upgrades tab).',
-    ar: 'تتطلب الوحدات نواة FrescoKit 0.2.0 أو أحدث: حدّث النواة أولًا (تبويب التحديثات).',
+    fr: 'Les modules demandent un cœur 0.2.0 ou plus récent : mettez d’abord le cœur à jour (onglet Mises à jour).',
+    en: 'Modules need core 0.2.0 or newer: upgrade the core first (Upgrades tab).',
+    ar: 'تتطلب الوحدات النواة 0.2.0 أو أحدث: حدّث النواة أولًا (تبويب التحديثات).',
   },
   module_new: { fr: 'Nouveau module', en: 'New module', ar: 'وحدة جديدة' },
   module_edit: { fr: 'Modifier', en: 'Edit', ar: 'تعديل' },
-  module_from_library: { fr: 'Ajouter depuis FrescoKit', en: 'Add from FrescoKit', ar: 'إضافة من FrescoKit' },
+  module_from_library: { fr: 'Ajouter depuis Cræftware', en: 'Add from Cræftware', ar: 'إضافة من Cræftware' },
   module_library_none: {
-    fr: 'FrescoKit n’a pas encore de module partagé.',
-    en: 'FrescoKit has no shared module yet.',
-    ar: 'لا توجد وحدات مشتركة في FrescoKit بعد.',
+    fr: 'Cræftware n’a pas encore de module partagé.',
+    en: 'Cræftware has no shared module yet.',
+    ar: 'لا توجد وحدات مشتركة في Cræftware بعد.',
   },
   module_key: { fr: 'Identifiant', en: 'Key', ar: 'المعرّف' },
   module_key_help: {
@@ -3123,16 +3125,16 @@ export const messages = {
     en: 'Module removed. Your code is set aside in {to}.',
     ar: 'تمت إزالة الوحدة. نُحّيت شيفرتك في {to}.',
   },
-  module_promote: { fr: 'Partager dans FrescoKit', en: 'Promote to FrescoKit', ar: 'مشاركة في FrescoKit' },
+  module_promote: { fr: 'Partager dans Cræftware', en: 'Promote to Cræftware', ar: 'مشاركة في Cræftware' },
   module_promote_title: {
-    fr: 'Partager {name} dans FrescoKit ?',
-    en: 'Promote {name} to FrescoKit?',
-    ar: 'مشاركة {name} في FrescoKit؟',
+    fr: 'Partager {name} dans Cræftware ?',
+    en: 'Promote {name} to Cræftware?',
+    ar: 'مشاركة {name} في Cræftware؟',
   },
   module_promote_text: {
-    fr: 'Le module est copié dans modules/ de FrescoKit (sans commit). La règle : on partage un module quand un deuxième client en a besoin.',
-    en: 'The module is copied into FrescoKit’s modules/ (nothing committed). The rule: promote a module once a second client needs it.',
-    ar: 'تُنسخ الوحدة إلى modules/ في FrescoKit (دون إيداع). القاعدة: تُشارك الوحدة عندما يحتاجها عميل ثانٍ.',
+    fr: 'Le module est copié dans modules/ de Cræftware (sans commit). La règle : on partage un module quand un deuxième client en a besoin.',
+    en: 'The module is copied into Cræftware’s modules/ (nothing committed). The rule: promote a module once a second client needs it.',
+    ar: 'تُنسخ الوحدة إلى modules/ في Cræftware (دون إيداع). القاعدة: تُشارك الوحدة عندما يحتاجها عميل ثانٍ.',
   },
   module_promoted: { fr: 'Copié dans {path}.', en: 'Copied into {path}.', ar: 'نُسخ إلى {path}.' },
   module_added: { fr: 'Module ajouté.', en: 'Module added.', ar: 'تمت إضافة الوحدة.' },
@@ -3155,9 +3157,9 @@ export const messages = {
     ar: 'المشروع يحتوي هذه الوحدة بالفعل.',
   },
   error_module_shared_exists: {
-    fr: 'FrescoKit a déjà un module de ce nom.',
-    en: 'FrescoKit already has a module with that name.',
-    ar: 'يحتوي FrescoKit وحدة بهذا الاسم بالفعل.',
+    fr: 'Cræftware a déjà un module de ce nom.',
+    en: 'Cræftware already has a module with that name.',
+    ar: 'يحتوي Cræftware وحدة بهذا الاسم بالفعل.',
   },
   error_module_unknown: { fr: 'Module introuvable.', en: 'Module not found.', ar: 'الوحدة غير موجودة.' },
   // optional AI (BRIEF §6)
@@ -3249,9 +3251,9 @@ export const messages = {
   ai_conversations: { fr: 'Conversations', en: 'Conversations', ar: 'المحادثات' },
   ai_setup_title: { fr: 'Connectez une IA', en: 'Connect an AI', ar: 'اربط ذكاءً اصطناعيًا' },
   ai_setup_lead: {
-    fr: 'Claude Code ou le CLI Codex, sur cet ordinateur, avec votre propre abonnement : FrescoKit ne demande ni ne voit jamais de clé.',
-    en: 'Claude Code or the Codex CLI, on this computer, with your own subscription: FrescoKit never asks for or sees a key.',
-    ar: 'Claude Code أو Codex CLI على هذا الحاسوب باشتراكك الخاص: لا يطلب FrescoKit أي مفتاح ولا يراه أبدًا.',
+    fr: 'Claude Code ou le CLI Codex, sur cet ordinateur, avec votre propre abonnement : Cræftware ne demande ni ne voit jamais de clé.',
+    en: 'Claude Code or the Codex CLI, on this computer, with your own subscription: Cræftware never asks for or sees a key.',
+    ar: 'Claude Code أو Codex CLI على هذا الحاسوب باشتراكك الخاص: لا يطلب Cræftware أي مفتاح ولا يراه أبدًا.',
   },
   ai_not_installed: { fr: 'Pas installé', en: 'Not installed', ar: 'غير مثبّت' },
   ai_ready: { fr: 'Prêt', en: 'Ready', ar: 'جاهز' },
@@ -3310,7 +3312,7 @@ export const messages = {
     en: 'Its messages and everything made in it are gone for good.',
     ar: 'تُحذف رسائلها وكل ما أُنشئ فيها نهائيًا.',
   },
-  bar_menu: { fr: 'Menu de FrescoKit', en: 'FrescoKit menu', ar: 'قائمة FrescoKit' },
+  bar_menu: { fr: 'Menu de Cræftware', en: 'Cræftware menu', ar: 'قائمة Cræftware' },
   bar_back: { fr: 'Page précédente', en: 'Previous page', ar: 'الصفحة السابقة' },
   bar_forward: { fr: 'Page suivante', en: 'Next page', ar: 'الصفحة التالية' },
   bar_quit: { fr: 'Quitter', en: 'Quit', ar: 'إنهاء' },
@@ -3358,9 +3360,9 @@ export const messages = {
     ar: 'لم يُجب الذكاء الاصطناعي بشيء. اسأل مرة أخرى.',
   },
   error_side_lost: {
-    fr: 'La réponse a été perdue : FrescoKit a redémarré. Posez la question à nouveau.',
-    en: 'The answer was lost: FrescoKit started again. Ask once more.',
-    ar: 'فُقدت الإجابة: أُعيد تشغيل FrescoKit. اسأل مرة أخرى.',
+    fr: 'La réponse a été perdue : Cræftware a redémarré. Posez la question à nouveau.',
+    en: 'The answer was lost: Cræftware started again. Ask once more.',
+    ar: 'فُقدت الإجابة: أُعيد تشغيل Cræftware. اسأل مرة أخرى.',
   },
   side_title: { fr: 'Discussion parallèle', en: 'Side chat', ar: 'دردشة جانبية' },
   side_empty: { fr: 'Une question à part ?', en: 'A quick question?', ar: 'سؤال جانبي؟' },
@@ -3383,7 +3385,7 @@ export const messages = {
   side_copy: { fr: 'Copier', en: 'Copy', ar: 'نسخ' },
   side_use: { fr: 'Mettre dans mon message', en: 'Put in my message', ar: 'وضعها في رسالتي' },
   side_used: { fr: 'Ajoutée à votre message', en: 'Added to your message', ar: 'أُضيفت إلى رسالتك' },
-  close_title: { fr: 'Fermer FrescoKit ?', en: 'Close FrescoKit?', ar: 'إغلاق FrescoKit؟' },
+  close_title: { fr: 'Fermer Cræftware ?', en: 'Close Cræftware?', ar: 'إغلاق Cræftware؟' },
   close_lead: {
     fr: '{n, plural, one {Une IA travaille encore et sera arrêtée} other {# IA travaillent encore et seront arrêtées}}. Ce qui est déjà fait est gardé.',
     en: '{n, plural, one {An AI is still at work and will be stopped} other {# AIs are still at work and will be stopped}}. What is done so far is kept.',
@@ -4539,9 +4541,9 @@ export const messages = {
   ai_kind_changed: { fr: 'modifié', en: 'changed', ar: 'معدَّل' },
   ai_kind_deleted: { fr: 'supprimé', en: 'deleted', ar: 'محذوف' },
   ai_reason_file_core: {
-    fr: 'Le cœur de FrescoKit : la prochaine mise à niveau remplacera ce changement.',
-    en: 'FrescoKit’s core: the next upgrade will replace this change.',
-    ar: 'نواة FrescoKit: ستستبدل الترقية القادمة هذا التغيير.',
+    fr: 'Fait partie du cœur : la prochaine mise à niveau remplacera ce changement.',
+    en: 'Part of the core: the next upgrade will replace this change.',
+    ar: 'جزء من النواة: ستستبدل الترقية القادمة هذا التغيير.',
   },
   ai_reason_file_forbidden: { fr: 'Fichier interdit.', en: 'A forbidden file.', ar: 'ملف ممنوع.' },
   ai_reason_file_new_outside_custom: {
@@ -4763,9 +4765,9 @@ export const messages = {
     ar: 'هذا المجلد غير موجود. تحقق من مساره.',
   },
   error_not_a_project: {
-    fr: 'Ce dossier n’est pas un projet FrescoKit (pas de core/manifest.json).',
-    en: 'This folder is not a FrescoKit project (no core/manifest.json).',
-    ar: 'هذا المجلد ليس مشروع FrescoKit (لا يوجد core/manifest.json).',
+    fr: 'Ce dossier n’est pas un projet fait depuis le modèle (pas de core/manifest.json).',
+    en: 'This folder is not a project made from the template (no core/manifest.json).',
+    ar: 'هذا المجلد ليس مشروعًا منشأ من القالب (لا يوجد core/manifest.json).',
   },
   error_folder_absolute: {
     fr: 'Donnez le chemin complet du dossier.',
@@ -4879,16 +4881,16 @@ export const messages = {
   // projects from scratch (D126)
   new_title: { fr: 'Nouveau projet', en: 'New project', ar: 'مشروع جديد' },
   new_choice_lead: { fr: 'Comment voulez-vous commencer ?', en: 'How do you want to start?', ar: 'كيف تريد أن تبدأ؟' },
-  new_from_template: { fr: 'Depuis le modèle FrescoKit', en: 'From the FrescoKit template', ar: 'من قالب FrescoKit' },
+  new_from_template: { fr: 'Depuis le modèle', en: 'From the template', ar: 'من القالب' },
   new_from_template_lead: {
     fr: 'Cœur, back-office, front-end et modules, prêts à l’emploi.',
     en: 'Core, back office, front end and modules, ready to use.',
     ar: 'النواة ولوحة الإدارة والواجهة والوحدات، جاهزة للاستخدام.',
   },
   new_import_lead: {
-    fr: 'Depuis un lien GitHub, un .zip ou un dossier. Sans le modèle FrescoKit, il s’ouvre dans Sinopis.',
-    en: 'From a GitHub link, a .zip or a folder. Without the FrescoKit template, it opens in Sinopis.',
-    ar: 'من رابط GitHub أو ملف .zip أو مجلد. دون قالب FrescoKit يُفتح في سينوبيس.',
+    fr: 'Depuis un lien GitHub, un .zip ou un dossier. Sans le modèle, il s’ouvre dans Sinopis.',
+    en: 'From a GitHub link, a .zip or a folder. Without the template, it opens in Sinopis.',
+    ar: 'من رابط GitHub أو ملف .zip أو مجلد. دون القالب يُفتح في سينوبيس.',
   },
   new_from_scratch: { fr: 'De zéro', en: 'From scratch', ar: 'من الصفر' },
   new_from_scratch_lead: {
@@ -4926,14 +4928,14 @@ export const messages = {
     ar: 'مثلًا: أضف صفحة اتصال',
   },
   error_template_only: {
-    fr: 'Réservé aux projets créés depuis le modèle FrescoKit.',
-    en: 'Only for projects made from the FrescoKit template.',
-    ar: 'متاح فقط للمشاريع المنشأة من قالب FrescoKit.',
+    fr: 'Réservé aux projets créés depuis le modèle.',
+    en: 'Only for projects made from the template.',
+    ar: 'متاح فقط للمشاريع المنشأة من القالب.',
   },
   error_scratch_is_template: {
-    fr: 'Ce dossier est un projet FrescoKit : ajoutez-le depuis Projets.',
-    en: 'This folder is a FrescoKit project: add it from Projects.',
-    ar: 'هذا المجلد مشروع FrescoKit: أضفه من المشاريع.',
+    fr: 'Ce dossier est un projet fait depuis le modèle : ajoutez-le depuis Projets.',
+    en: 'This folder is a project made from the template: add it from Projects.',
+    ar: 'هذا المجلد مشروع منشأ من القالب: أضفه من المشاريع.',
   },
   error_scratch_name: {
     fr: 'Donnez un nom au projet (80 caractères au plus).',
@@ -4946,9 +4948,9 @@ export const messages = {
     ar: 'هذا المسار ملف وليس مجلدًا.',
   },
   error_scratch_folder_unsafe: {
-    fr: 'Choisissez un dossier de projet : pas la racine, le dossier personnel, un dossier qui contient vos projets, ni un dossier dans un projet FrescoKit.',
-    en: 'Pick a project folder: not a drive root, your home folder, a folder that holds your projects, or a folder inside a FrescoKit project.',
-    ar: 'اختر مجلد مشروع: لا جذر القرص ولا المجلد الشخصي ولا مجلدًا يضم مشاريعك ولا مجلدًا داخل مشروع FrescoKit.',
+    fr: 'Choisissez un dossier de projet : pas la racine, le dossier personnel, un dossier qui contient vos projets, ni un dossier dans un projet fait depuis le modèle.',
+    en: 'Pick a project folder: not a drive root, your home folder, a folder that holds your projects, or a folder inside a project made from the template.',
+    ar: 'اختر مجلد مشروع: لا جذر القرص ولا المجلد الشخصي ولا مجلدًا يضم مشاريعك ولا مجلدًا داخل مشروع منشأ من القالب.',
   },
   error_project_exists: {
     fr: 'Ce dossier est déjà dans la liste.',
@@ -5019,14 +5021,14 @@ export const messages = {
   },
   ai_import_unreadable: { fr: 'Illisible ici', en: 'Not readable here', ar: 'غير قابل للقراءة هنا' },
   ai_import_cursor: {
-    fr: 'Cursor garde ses discussions dans sa propre base, que FrescoKit ne peut pas lire. Ses fichiers de règles sont listés plus haut.',
-    en: 'Cursor keeps its chats in its own database, which FrescoKit cannot read. Its rule files are listed above.',
-    ar: 'يحفظ Cursor محادثاته في قاعدة بيانات خاصة به لا يستطيع FrescoKit قراءتها. ملفات قواعده مذكورة أعلاه.',
+    fr: 'Cursor garde ses discussions dans sa propre base, que Cræftware ne peut pas lire. Ses fichiers de règles sont listés plus haut.',
+    en: 'Cursor keeps its chats in its own database, which Cræftware cannot read. Its rule files are listed above.',
+    ar: 'يحفظ Cursor محادثاته في قاعدة بيانات خاصة به لا يستطيع Cræftware قراءتها. ملفات قواعده مذكورة أعلاه.',
   },
   ai_import_windsurf: {
-    fr: 'Windsurf garde ses discussions dans son propre format, que FrescoKit ne peut pas lire.',
-    en: 'Windsurf keeps its chats in its own format, which FrescoKit cannot read.',
-    ar: 'يحفظ Windsurf محادثاته بصيغة خاصة لا يستطيع FrescoKit قراءتها.',
+    fr: 'Windsurf garde ses discussions dans son propre format, que Cræftware ne peut pas lire.',
+    en: 'Windsurf keeps its chats in its own format, which Cræftware cannot read.',
+    ar: 'يحفظ Windsurf محادثاته بصيغة خاصة لا يستطيع Cræftware قراءتها.',
   },
   ai_import_online: {
     fr: 'Les discussions de claude.ai et chatgpt.com restent en ligne et ne peuvent pas être reprises.',
@@ -5298,7 +5300,7 @@ export const messages = {
     ar: 'في نافذة الإيداع: إيداع الملفات',
   },
   sk_page: { fr: 'Ouvrir cette page', en: 'Open this page', ar: 'فتح هذه الصفحة' },
-  tray_open: { fr: 'Ouvrir FrescoKit', en: 'Open FrescoKit', ar: 'فتح FrescoKit' },
+  tray_open: { fr: 'Ouvrir Cræftware', en: 'Open Cræftware', ar: 'فتح Cræftware' },
   tray_quit: { fr: 'Quitter', en: 'Quit', ar: 'إنهاء' },
   tray_keep: {
     fr: 'Continuer une fois la fenêtre fermée',
@@ -5306,9 +5308,9 @@ export const messages = {
     ar: 'الاستمرار بعد إغلاق النافذة',
   },
   tray_keep_lead: {
-    fr: 'FrescoKit reste près de l’horloge de Windows, et les IA continuent de travailler. Pour l’arrêter : clic droit sur son icône, puis Quitter.',
-    en: 'FrescoKit stays beside the Windows clock, and the AIs go on working. To stop it, right-click its icon, then Quit.',
-    ar: 'يبقى FrescoKit بجانب ساعة ويندوز، ويواصل الذكاء الاصطناعي عمله. لإيقافه انقر بزر الفأرة الأيمن على أيقونته ثم إنهاء.',
+    fr: 'Cræftware reste près de l’horloge de Windows, et les IA continuent de travailler. Pour l’arrêter : clic droit sur son icône, puis Quitter.',
+    en: 'Cræftware stays beside the Windows clock, and the AIs go on working. To stop it, right-click its icon, then Quit.',
+    ar: 'يبقى Cræftware بجانب ساعة ويندوز، ويواصل الذكاء الاصطناعي عمله. لإيقافه انقر بزر الفأرة الأيمن على أيقونته ثم إنهاء.',
   },
   forge_awake_group: { fr: 'En arrière-plan', en: 'In the background', ar: 'في الخلفية' },
   forge_awake: { fr: 'Garder l’ordinateur éveillé', en: 'Keep the computer awake', ar: 'إبقاء الحاسوب مستيقظًا' },
@@ -5379,9 +5381,9 @@ export const messages = {
     ar: 'العنوان المحلي الذي يخدمه، مع منفذه. يفتحه المتصفح حالما يستجيب.',
   },
   forge_running_template: {
-    fr: 'Un projet FrescoKit se lance tout seul',
-    en: 'A FrescoKit project runs by itself',
-    ar: 'مشروع FrescoKit يعمل من تلقاء نفسه',
+    fr: 'Un projet fait depuis le modèle se lance tout seul',
+    en: 'A project made from the template runs by itself',
+    ar: 'المشروع المنشأ من القالب يعمل من تلقاء نفسه',
   },
   forge_running_template_lead: {
     fr: 'Lancer le projet le construit et démarre son back-office, avec sa base de données. La commande de développement est pour les projets de zéro.',
@@ -5466,9 +5468,9 @@ export const messages = {
     ar: 'أُوقف تثبيت الحزم.',
   },
   error_install_elsewhere: {
-    fr: 'Une autre fenêtre de FrescoKit installe déjà ce projet. Attendez qu’elle finisse, ou arrêtez cette installation depuis la page du projet.',
-    en: 'Another FrescoKit window is already installing this project. Wait for it to finish, or stop that install from the project’s page.',
-    ar: 'نافذة أخرى من FrescoKit تثبّت هذا المشروع الآن. انتظر انتهاءها أو أوقف ذلك التثبيت من صفحة المشروع.',
+    fr: 'Une autre fenêtre de Cræftware installe déjà ce projet. Attendez qu’elle finisse, ou arrêtez cette installation depuis la page du projet.',
+    en: 'Another Cræftware window is already installing this project. Wait for it to finish, or stop that install from the project’s page.',
+    ar: 'نافذة أخرى من Cræftware تثبّت هذا المشروع الآن. انتظر انتهاءها أو أوقف ذلك التثبيت من صفحة المشروع.',
   },
   error_dev_exited: {
     fr: 'La commande de développement s’est arrêtée avant que son adresse réponde. Vérifiez-la dans Réglages → Sinopis.',
@@ -5931,9 +5933,9 @@ export const messages = {
     ar: 'لا يُبنى المشروع: لا يمكن قراءة قيمه الأصلية وقائمته. يمكنك مع ذلك ضبط الباقي.',
   },
   brand_old_core: {
-    fr: 'Ce projet utilise une version de FrescoKit qui ne lit pas encore l’identité. Mettez-le à jour pour que le client la voie.',
-    en: 'This project uses a FrescoKit version that does not read the identity yet. Upgrade it so the client sees it.',
-    ar: 'يستخدم هذا المشروع إصدارًا من FrescoKit لا يقرأ الهوية بعد. حدّثه ليراها العميل.',
+    fr: 'Ce projet utilise une version du cœur qui ne lit pas encore l’identité. Mettez-le à jour pour que le client la voie.',
+    en: 'This project uses a version of the core that does not read the identity yet. Upgrade it so the client sees it.',
+    ar: 'يستخدم هذا المشروع إصدارًا من النواة لا يقرأ الهوية بعد. حدّثه ليراها العميل.',
   },
   brand_bad_json: {
     fr: 'Le fichier custom/brand.json est illisible. Les valeurs affichées viennent du projet.',
@@ -6055,9 +6057,9 @@ export const messages = {
     ar: 'تعذّرت إعادة ملف (للقراءة فقط أو مفتوح في برنامج آخر): لم يُلغَ شيء.',
   },
   error_job_lost: {
-    fr: 'Le suivi a été perdu : FrescoKit a redémarré. Vérifiez où en est le travail.',
-    en: 'The connection was lost: FrescoKit started again. Check where the work stands.',
-    ar: 'انقطعت المتابعة: أُعيد تشغيل FrescoKit. تحقق من حالة العمل.',
+    fr: 'Le suivi a été perdu : Cræftware a redémarré. Vérifiez où en est le travail.',
+    en: 'The connection was lost: Cræftware started again. Check where the work stands.',
+    ar: 'انقطعت المتابعة: أُعيد تشغيل Cræftware. تحقق من حالة العمل.',
   },
   ai_apply_rest_title: {
     fr: 'Appliquer sans {n, plural, one {ce changement} other {ces # changements}} ?',
@@ -6173,9 +6175,9 @@ export const messages = {
   art_kept_drop: { fr: 'L’abandonner', en: 'Discard it', ar: 'التخلّي عنه' },
   // continue after a cut, what waits, warnings, and Chat's own instructions (D207)
   error_ai_cut: {
-    fr: 'FrescoKit s’est fermé pendant ce travail. Ce qui était fait est gardé.',
-    en: 'FrescoKit closed during this work. What was done is kept.',
-    ar: 'أُغلق FrescoKit أثناء هذا العمل. ما أُنجز محفوظ.',
+    fr: 'Cræftware s’est fermé pendant ce travail. Ce qui était fait est gardé.',
+    en: 'Cræftware closed during this work. What was done is kept.',
+    ar: 'أُغلق Cræftware أثناء هذا العمل. ما أُنجز محفوظ.',
   },
   ai_continue: {
     fr: 'Continuer',

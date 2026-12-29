@@ -1,4 +1,6 @@
-# FrescoKit: instructions for Claude Code
+# Cræftware: instructions for Claude Code
+
+The platform is **Cræftware** on screen (**Craeftware** where "æ" is not safe). **FrescoKit** stays the name of the code: the repository, the `@frescokit/*` packages, the CLI, the `FRESCOKIT_*` variables, `~/.frescokit`, and the core of client projects (D215).
 
 Read `docs/BRIEF.md` first. It is the source of truth. Anything marked **Decided** there is not reopened without asking Luzi.
 Then read `docs/ROADMAP.md` to see which phase is in progress, and `docs/DECISIONS.md` before changing anything structural.

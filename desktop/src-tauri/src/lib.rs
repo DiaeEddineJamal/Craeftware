@@ -1,4 +1,4 @@
-//! FrescoKit as a desktop app (DECISIONS.md D111).
+//! Cræftware as a desktop app (DECISIONS.md D111, D215).
 //!
 //! A small Rust shell around the platform: it starts the platform's own server on the Node.js the app
 //! bundles (a sidecar), shows a splash meanwhile, then opens the platform's address in the window: the
@@ -65,7 +65,7 @@ fn free_port(last: u16) -> u16 {
         .map_or(PREFERRED_PORT, |a| a.port())
 }
 
-/// The address line the platform prints: `FrescoKit platform: http://localhost:4472/?token=…`.
+/// The address line the platform prints: `Craeftware platform: http://localhost:4472/?token=…`.
 fn platform_url(line: &str) -> Option<(u16, String, String)> {
     let start = line.find("http://localhost:")?;
     let url = line[start..].trim();
@@ -232,7 +232,7 @@ fn start_server(app: &tauri::AppHandle, keep: Option<(u16, String)>) -> Result<(
     let token = keep.filter(|(p, _)| *p == port).map(|(_, token)| token);
     let kept = token.is_some();
     server.log.line(&format!(
-        "starting FrescoKit {} on port {port}",
+        "starting Craeftware {} on port {port}",
         app.package_info().version
     ));
     let (mut events, started) = app
@@ -394,7 +394,7 @@ fn to_tray(app: &tauri::AppHandle, open: &str, quit: &str) -> tauri::Result<()> 
         tray.set_visible(true)?;
     } else {
         let mut tray = TrayIconBuilder::with_id(TRAY)
-            .tooltip("FrescoKit")
+            .tooltip("Cræftware")
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(|app, e| match e.id().as_ref() {
@@ -497,7 +497,7 @@ pub fn run() {
                 let words: Vec<String> = serde_json::from_str(e.payload()).unwrap_or_default();
                 let [open, quit] = [0, 1].map(|i| words.get(i).cloned().unwrap_or_default());
                 let (open, quit) = if open.is_empty() || quit.is_empty() {
-                    ("Open FrescoKit".into(), "Quit".into())
+                    ("Open Cræftware".into(), "Quit".into())
                 } else {
                     (open, quit)
                 };
@@ -520,7 +520,7 @@ pub fn run() {
             // the window: the splash first, then the platform; it only ever shows the platform, anything
             // else (a link to another site) opens in the browser
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("FrescoKit")
+                .title("Cræftware")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(960.0, 600.0)
                 .center()
@@ -541,7 +541,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("FrescoKit could not start")
+        .expect("Craeftware could not start")
         .run(|app, event| {
             if let RunEvent::WindowEvent { label, event, .. } = &event {
                 if label == "main" {

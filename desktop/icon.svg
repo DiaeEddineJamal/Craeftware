@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <rect width="1024" height="1024" rx="224" fill="#191919"/>
-  <g transform="translate(192 192) scale(40)">
-    <rect x="1" y="1" width="6.25" height="6.25" rx="1.5" fill="#edecea"/>
-    <rect x="8.75" y="1" width="6.25" height="6.25" rx="1.5" fill="#edecea"/>
-    <rect x="1" y="8.75" width="6.25" height="6.25" rx="1.5" fill="#edecea"/>
-    <rect x="8.75" y="8.75" width="6.25" height="6.25" rx="1.5" fill="#b4532a"/>
+  <g transform="translate(144 144) scale(11.5)" fill="none" stroke="#edecea" stroke-miterlimit="6">
+    <path stroke="#b4532a" stroke-width="6" d="M34 35.36 53.5 24.28"/>
+    <path stroke-width="9.5" d="M8 19 18.5 9 32 19v27"/>
+    <path stroke-width="8.5" d="M32 27.5 12.5 36v11l8 8L32 45"/>
+    <path stroke-width="9" d="M32 19 45 8.5l10 9V20"/>
+    <path stroke-width="8.5" d="m32 44 11.5 11L58 42.5"/>
+    <path fill="#edecea" stroke="none" d="M50.5 19h9v5.3l-9 5.12z"/>
   </g>
 </svg>

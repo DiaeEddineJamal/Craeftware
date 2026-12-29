@@ -1,4 +1,4 @@
-# FrescoKit platform
+# Cræftware, the platform
 
 A local app that creates client projects, shows them, and upgrades their core (DECISIONS.md D44).
 

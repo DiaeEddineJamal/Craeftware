@@ -54,7 +54,7 @@ export function inkOn(hex: string): '#ffffff' | '#171717' {
 
 /**
  * The credentials card (D125): centred over a blurred page, in the project's own colour with
- * FrescoKit's mark at its top-start corner. One Rare UI card holds the e-mail, password and sign-in code
+ * Cræftware's mark at its top-start corner. One Rare UI card holds the e-mail, password and sign-in code
  * (Luzi, 2026-12-21): scratched, its strip scrolls from one to the next, each copyable; a button shows
  * them without scratching, and under reduced motion they are simply there. Escape closes it.
  */
@@ -127,9 +127,9 @@ export function CredentialsCard({
           </div>
           <ScratchCard
             brand={
-              // Rare UI's brand slot: FrescoKit's mark and the project's name, in the ink that reads on the metal
+              // Rare UI's brand slot: Cræftware's mark and the project's name, in the ink that reads on the metal
               <span className="flex items-center gap-2 text-[15px] leading-5 font-semibold">
-                <Logo mono className="size-5 shrink-0" />
+                <Logo mono small className="size-4 shrink-0" />
                 <span className="truncate">{name}</span>
               </span>
             }

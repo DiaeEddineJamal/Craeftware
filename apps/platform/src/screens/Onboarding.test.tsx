@@ -70,7 +70,7 @@ afterEach(() => {
 describe('the first-launch onboarding', () => {
   it('opens instead of the dashboard until it is done', async () => {
     mount(base(false));
-    expect(await screen.findByRole('heading', { name: 'Welcome to FrescoKit' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to Cræftware' })).toBeTruthy();
   });
 
   it('stays out of the way once it is done', async () => {

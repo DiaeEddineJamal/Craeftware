@@ -109,7 +109,7 @@ export function createBridge(waits: { person: number; browser: number } = { pers
         return {
           ok: false,
           error:
-            'Sinopis is not open in FrescoKit, so there is no browser to use. Ask the person to open Sinopis on this project.',
+            'Sinopis is not open in Cræftware, so there is no browser to use. Ask the person to open Sinopis on this project.',
         };
       if (gone?.aborted) return { ok: false, error: 'The request ended.' };
       const command: BrowserCommand = {

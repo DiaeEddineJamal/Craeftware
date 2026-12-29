@@ -2282,3 +2282,18 @@ For 0.13.0. The last step (25).
 - **What the AI writes while its version runs is its own.** The server's files were told apart by when they were written, which would have left the AI's later work out of the review.
 - **The version stays on** after the answer, for the person to look at too.
 - **Decided by:** Claude, open to review.
+
+## D215. FrescoKit becomes Cræftware
+
+Asked for by Luzi on 2026-12-28, with the name and the choices marked "Luzi" below. Older entries keep the old name.
+
+- **The name (Luzi):** Cræftware on screen, in the three languages, in Latin letters in Arabic too. Craeftware where "æ" is not safe: the installer and its file, the folder, the Start menu, Windows' list of apps, the program's log.
+- **What keeps the old name (Luzi):** the `@frescokit/*` packages, the CLI and the `FRESCOKIT_*` variables; `~/.frescokit`, the browser's keys and the databases; the identifier `dev.frescokit.platform`, the updater's key and address; the repository; client projects and their back offices. So nothing saved moves, and an old app still finds its updates. The program stays `frescokit.exe`, `~/FrescoKit/clients` stays the default folder, and the CLI's own messages stay as they were.
+- **The template and the core lose their name on screen:** "From the template", "Part of the core". Client files say FrescoKit, so "Cræftware core" would name something that is nowhere in them. The core's version is its own line, "Core 0.9.0", no longer shown as the app's; the desktop app shows its real version beside it.
+- **The mark (Luzi, among four):** the æ of the name as a printer's letter, redrawn with straight cuts: one heavy even stroke, the bar of the e inlaid in terracotta. Flat, in the two colours of D95, never mirrored. It has a second drawing for 24 px and under (`Logo.tsx`, `small`). The bar being cut is the loading sign of the splash and the welcome, in place of D114's four tiles; still under reduced motion.
+- **The drawn name (Luzi):** JSL Blackletter by Jeffrey S. Lee, after an English typeface printed in 1580. For the name alone, where it stands large: the splash, the setup, About. In a sentence or under 20 px it is not readable, so the name is text there. This is the one exception to D95's single font.
+- **The font is not in the app:** its terms do not allow it in a commercial package without the author's word. Only the nine letters are, as shapes (`Wordmark.tsx`, `desktop/splash/index.html`). **To do before a release:** ask the author.
+- **An old installation is updated where it is** (`desktop/src-tauri/nsis/hooks.nsh`). Tauri's installer finds an app by its name: with the new name alone, an update would have installed a second copy, and left the old shortcuts opening the old version. The step uses the old folder, renames the shortcuts that open it, and takes the old line out of Windows' list. A shortcut pinned to the taskbar keeps its old label.
+- **Tried with real installers** (trial builds: another key, address, identifier and home folder): updated from inside the old app, installed silently over it, installed on its own, uninstalled. Same folder, one line in Windows' list, both shortcuts renamed, 91 saved files unchanged, language and theme kept.
+- **Arabic in the tray's menu:** Windows lays it out from left to right, so each Arabic line carries its own direction (`Closing.tsx`).
+- **Alternatives:** keep the Windows name FrescoKit, safe but two names for one app; rename everything, which would break the updates, what is saved and every client project.

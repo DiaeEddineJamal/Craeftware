@@ -68,7 +68,7 @@ jobs:
         with:
           projectPath: desktop
           tagName: ${{ github.ref_name }}
-          releaseName: FrescoKit ${{ github.ref_name }}
+          releaseName: Craeftware ${{ github.ref_name }}
           releaseBody: ${{ steps.notes.outputs.body }}
           # a draft until the installer has passed the smoke test below
           releaseDraft: true

@@ -285,7 +285,7 @@ it('takes no tick for a change as one for its deletion, and says what only the l
     expect(screen.getByRole('checkbox', { name: 'core/a.ts' }).getAttribute('aria-checked')).toBe('false'),
   );
   expect(
-    screen.getByText(/Tick to delete this file from the project\. Otherwise it stays\. FrescoKit’s core/),
+    screen.getByText(/Tick to delete this file from the project\. Otherwise it stays\. Part of the core/),
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'core/a.ts' }));
   await waitFor(() =>

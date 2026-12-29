@@ -1,4 +1,4 @@
-# FrescoKit desktop
+# Cræftware desktop
 
 The platform as an app you install (DECISIONS.md D111): Tauri 2 (Rust) showing the platform's own screens, so it looks and works exactly like the browser version, with the platform's server running on a Node.js the app carries. Windows first.
 
@@ -20,9 +20,9 @@ You don't need the source code or a build: the app is a Windows installer.
 **Install**
 
 1. Signed in to GitHub, open the repository's **Releases** page and take the latest release.
-2. Download `FrescoKit_<version>_x64-setup.exe` from its assets.
+2. Download `Craeftware_<version>_x64-setup.exe` from its assets.
 3. Run it. Windows may say "Windows protected your PC", because the installer is not signed with a certificate yet: click **More info**, then **Run anyway**.
-4. It installs for your Windows account only, no administrator needed, and adds FrescoKit to the Start menu.
+4. It installs for your Windows account only, no administrator needed, and adds Craeftware to the Start menu.
 5. The first time it opens, a short setup checks the tools above and installs the missing ones in one click, signs you in to Claude Code or Codex if you want, and lets you choose the projects folder. Settings → General → Run setup again opens it later.
 
 **Where things go**
@@ -38,23 +38,29 @@ You don't need the source code or a build: the app is a Windows installer.
 
 **Uninstall**
 
-Windows Settings → Apps → Installed apps → FrescoKit → Uninstall. Your projects and `%USERPROFILE%\.frescokit` are kept; delete them yourself if you want them gone.
+Windows Settings → Apps → Installed apps → Craeftware → Uninstall. Your projects and `%USERPROFILE%\.frescokit` are kept; delete them yourself if you want them gone.
 
 **If something goes wrong**
 
-- "FrescoKit stopped" or "FrescoKit could not start": the app's own server ended. When it ends by itself the app starts it again, twice at the most in ten minutes, and the page you were on loads again; after that this page shows, with **Restart**. If it persists, press **Show the log** and send the file to Luzi.
+- "Cræftware stopped" or "Cræftware could not start": the app's own server ended. When it ends by itself the app starts it again, twice at the most in ten minutes, and the page you were on loads again; after that this page shows, with **Restart**. If it persists, press **Show the log** and send the file to Luzi.
 - The log is `%USERPROFILE%\.frescokit\logs\server.log`, with `server.old.log` before it (2 MB in all). Passwords and keys of known shapes are hidden in it, but look through it before you send it. "SYNCHRONOUS TERMINATION NOTICE" at its end comes from the local database's library each time the server ends: it is not the cause.
 - Creating or running a project fails: open Settings → This computer and install what is marked missing or too old.
-- Another FrescoKit already open: the app keeps one window; it is brought to the front instead.
+- Another Cræftware already open: the app keeps one window; it is brought to the front instead.
 - Closing the window stops the projects you ran from it and their local database.
 
 ## How it works
 
-- **The window** shows a splash (the mark, its terracotta passing from tile to tile), starts the server (`apps/platform/dist/server/main.js` on the bundled `node`, port 4472 when free so the platform's choices are kept), then opens the platform's address. Links to other sites open in the browser.
+- **The window** shows a splash (the mark, its terracotta bar being cut, and the drawn name), starts the server (`apps/platform/dist/server/main.js` on the bundled `node`, port 4472 when free so the platform's choices are kept), then opens the platform's address. Links to other sites open in the browser.
 - **If the server ends by itself** (`src-tauri/src/watch.rs`), the app starts it again on the same port with the same token, and the page loads again where it was. The third time in ten minutes, or when it cannot start, the splash shows its last lines, Restart and the log. A server that was asked to stop (closing, an update) is never started again.
 - **Closing** the app asks the server to stop what it runs (projects, the local PostgreSQL) through `/api/quit`, then ends it.
-- **Desktop extras**, in the same screens: a folder picker in "Add an existing project", Settings → Updates (check, install and restart; check at launch) and Settings → This computer (the tools FrescoKit uses).
+- **Desktop extras**, in the same screens: a folder picker in "Add an existing project", Settings → Updates (check, install and restart; check at launch) and Settings → This computer (the tools Cræftware uses).
 - **What it carries** (`scripts/stage.mjs` → `build/runtime`): the built platform and engine packages in the repository's layout, the module library, the starter site, their production dependencies, and this machine's `node` as the sidecar.
+
+## The name
+
+The app is **Cræftware** on screen and **Craeftware** where "æ" is not safe: the installer, its file, the folder, the Start menu and Windows' list of apps (D215). It was FrescoKit until 0.12.0. An installation from then is updated in its own folder, and its shortcuts take the new name (`src-tauri/nsis/hooks.nsh`). The program is still `frescokit.exe` and its identifier `dev.frescokit.platform`: the updates and what the app keeps depend on them.
+
+`icon.svg` is the app icon's source; `npm run icons -w @frescokit/desktop` makes every size of it (delete the `android` and `ios` folders it adds).
 
 ## Commands
 
@@ -71,7 +77,7 @@ Needs Rust (`rustup`, stable, MSVC on Windows) and, on Windows, the Visual Studi
 
 ## Updates
 
-The app installs only updates signed with FrescoKit's updater key (Tauri's own signature, free; separate from a Windows code signing certificate).
+The app installs only updates signed with Cræftware's updater key (Tauri's own signature, free; separate from a Windows code signing certificate).
 
 - The public key is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
 - The private key is **not** in the repository: `%USERPROFILE%\.tauri\frescokit-updater.key` (no password) on the machine that made it. Keep a copy somewhere safe: without it, no update can reach installed apps.
