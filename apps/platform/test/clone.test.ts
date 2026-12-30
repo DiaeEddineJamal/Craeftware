@@ -93,10 +93,10 @@ it('takes the place of a listed project of the other kind whose folder had gone'
 
 it('says a repository’s files cannot be written, whatever git’s counters show', async () => {
   // a name Windows keeps for itself, put in a commit without a file
-  const git = (...args: string[]) =>
-    execFileSync('git', args, { cwd: path.join(dir, 'hub', 'odd.git'), encoding: 'utf8', input: 'x\n' }).trim();
+  const git = (args: string[], input?: string) =>
+    execFileSync('git', args, { cwd: path.join(dir, 'hub', 'odd.git'), encoding: 'utf8', input }).trim();
   fs.cpSync(hub, path.join(dir, 'hub', 'odd.git'), { recursive: true });
-  const blob = git('hash-object', '-w', '--stdin');
+  const blob = git(['hash-object', '-w', '--stdin'], 'x\n');
   const index = {
     cwd: path.join(dir, 'hub', 'odd.git'),
     env: { ...process.env, GIT_INDEX_FILE: path.join(dir, 'odd.index') },
@@ -107,8 +107,8 @@ it('says a repository’s files cannot be written, whatever git’s counters sho
     index,
   );
   const tree = execFileSync('git', ['write-tree'], { ...index, encoding: 'utf8' }).trim();
-  const made = git('-c', 'user.name=T', '-c', 'user.email=t@t.test', 'commit-tree', tree, '-m', 'odd');
-  git('update-ref', 'refs/heads/main', made);
+  const made = git(['-c', 'user.name=T', '-c', 'user.email=t@t.test', 'commit-tree', tree, '-m', 'odd']);
+  git(['update-ref', 'refs/heads/main', made]);
   const end = JSON.stringify(await clone('Acme/odd').catch((e) => String(e?.message ?? e)));
   if (process.platform === 'win32') expect(end).toContain('clone_files');
   else expect(fs.existsSync(path.join(projects, 'odd', 'aux.txt'))).toBe(true);

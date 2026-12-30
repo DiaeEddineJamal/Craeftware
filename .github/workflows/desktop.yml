@@ -32,6 +32,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri -> target
+          cache-on-failure: true
       # the release page shows this version's section of desktop/CHANGELOG.md; a tag without one fails
       - name: Release notes from the changelog
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
@@ -75,8 +76,11 @@ jobs:
           includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
       # the real installer, installed silently and driven through real work (desktop/scripts/smoke.mjs)
       - name: Smoke-test the installed app
+        id: smoke
         run: node desktop/scripts/smoke.mjs
+      # tried even when the one before failed, to tell both at once; nothing is published then
       - name: Install over one from before the name Craeftware
+        if: ${{ success() || (failure() && steps.smoke.conclusion == 'failure') }}
         run: node desktop/scripts/smoke-old.mjs
       - name: Publish the release
         if: ${{ startsWith(github.ref, 'refs/tags/') }}

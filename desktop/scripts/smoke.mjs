@@ -34,7 +34,8 @@ const installer =
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 if (!installer || !fs.existsSync(installer)) throw new Error('No installer: run npm run desktop:build first.');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-smoke-'));
+// its whole name, as Windows gives it for a running program: the temporary folder's can be a short one (RUNNER~1)
+const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'craeftware-smoke-')));
 const dir = path.join(tmp, 'app');
 const home = path.join(tmp, 'home');
 fs.mkdirSync(home);
@@ -245,6 +246,23 @@ try {
   await until('the uninstaller to finish', () => !fs.existsSync(path.join(dir, 'craeftware.exe')), 120_000);
   ok('the uninstaller removes the app');
   console.log(`\nThe installed app works: ${step} checks passed.`);
+} catch (e) {
+  // told here: cleaning up can fail too, and would hide it
+  console.error(e);
+  process.exitCode = 1;
+  try {
+    const log = fs.readFileSync(path.join(env.CRAEFTWARE_HOME, 'logs', 'server.log'), 'utf8');
+    console.error(`server.log:\n${log.split('\n').slice(-60).join('\n')}`);
+    console.error(
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${tmp}*' } | ForEach-Object { "$($_.ProcessId) of $($_.ParentProcessId) $($_.Name) ports $((Get-NetTCPConnection -OwningProcess $_.ProcessId -State Listen -ErrorAction SilentlyContinue).LocalPort)" }`,
+      ]).toString(),
+    );
+  } catch (e) {
+    console.error(`no more to tell: ${e.message}`);
+  }
 } finally {
   // the run's PostgreSQL and the app, if a step failed half-way
   try {
@@ -257,5 +275,9 @@ try {
     /* nothing left */
   }
   await sleep(1000);
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  } catch (e) {
+    console.error(`left behind: ${tmp} (${e.message})`);
+  }
 }
