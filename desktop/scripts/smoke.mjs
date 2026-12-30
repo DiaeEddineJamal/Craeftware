@@ -131,7 +131,11 @@ try {
     const now = appServer();
     return now && now.pid !== first.pid && now.port === appPort;
   });
-  expect((await fetch(`http://localhost:${appPort}/`)).ok, 'the server started again does not serve the screens');
+  // asked again when it fails: fetch may first use the line it kept to the server that died
+  await until(
+    'the server started again to serve the screens',
+    async () => (await fetch(`http://localhost:${appPort}/`)).ok,
+  );
   const log = await until('the log to tell of both starts', () => {
     const text = fs.readFileSync(path.join(env.CRAEFTWARE_HOME, 'logs', 'server.log'), 'utf8');
     return text.split(`ready on port ${appPort}`).length === 3 && text;

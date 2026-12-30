@@ -74,14 +74,15 @@ jobs:
           # a draft until the installer has passed the smoke test below
           releaseDraft: true
           includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
-      # the real installer, installed silently and driven through real work (desktop/scripts/smoke.mjs)
-      - name: Smoke-test the installed app
-        id: smoke
-        run: node desktop/scripts/smoke.mjs
-      # tried even when the one before failed, to tell both at once; nothing is published then
+      # over an old installation first, on a machine that never had the app, as people have it
       - name: Install over one from before the name Craeftware
-        if: ${{ success() || (failure() && steps.smoke.conclusion == 'failure') }}
+        id: old
         run: node desktop/scripts/smoke-old.mjs
+      # the real installer, installed silently and driven through real work (desktop/scripts/smoke.mjs);
+      # tried even when the one before failed, to tell both at once: nothing is published then
+      - name: Smoke-test the installed app
+        if: ${{ success() || (failure() && steps.old.conclusion == 'failure') }}
+        run: node desktop/scripts/smoke.mjs
       - name: Publish the release
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
         shell: bash

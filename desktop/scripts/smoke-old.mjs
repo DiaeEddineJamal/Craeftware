@@ -51,5 +51,11 @@ for (const place of places) {
 }
 check(ps(`Test-Path '${APPS}\\FrescoKit'`) === 'False', 'the old line has left the list of apps');
 check(ps(`Test-Path '${APPS}\\Craeftware'`) === 'True', 'the new one is there');
-execFileSync(path.join(dir, 'uninstall.exe'), ['/S'], { stdio: 'inherit' });
 if (problems.length) throw new Error(`Not so:\n  ${problems.join('\n  ')}`);
+
+execFileSync(path.join(dir, 'uninstall.exe'), ['/S'], { stdio: 'inherit' });
+// it goes on in a copy of itself, after this one has ended
+for (let i = 0; i < 120 && fs.existsSync(path.join(dir, 'craeftware.exe')); i++)
+  await new Promise((r) => setTimeout(r, 500));
+if (fs.existsSync(path.join(dir, 'craeftware.exe'))) throw new Error('The uninstaller leaves the app.');
+console.log('  ok  the uninstaller removes it');
