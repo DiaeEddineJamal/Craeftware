@@ -2315,6 +2315,8 @@ Asked for by Luzi on 2026-12-29.
 
 - **The repository** is `DiaeEddineJamal/Craeftware`, in place of FrescoKit, and the app looks for its updates there. Changes D215 for these two only: packages, CLI, variables, saved data and the app's identifier keep their names.
 - **The history was rewritten:** the names of clients and links to their repositories are gone from every version, commit message and tag. The site the engine was lifted from is called "Legacy". Every commit has a new number, so a copy cloned before must be cloned again.
+- **Public (Luzi, 2026-12-29),** so the app reads its updates without signing in (left open in D111). It is a new repository with only the rewritten history: GitHub keeps the old commits of a repository, and its pull requests, even after a rewrite. The old one is `FrescoKit-archive`, private, whole.
+- **Considered:** a separate public repository for the releases alone (Luzi wants one place for code and releases); making the old one public (the names would show).
 - **The import command** is now `frescokit import --from-legacy-engine`, with `LEGACY_BACKEND_DIR` for its test.
 - **The core stays as it was.**
 

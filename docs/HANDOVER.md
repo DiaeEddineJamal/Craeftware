@@ -12,21 +12,10 @@ The person you work with is **Luzi** (the repository owner). They write in Engli
 
 ### Where the code is
 
-| Branch              | Holds                                                                   | State                                                     |
-| ------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------- |
-| `main`              | 0.9.0, up to D187                                                       | pushed, **not released**: only on Luzi's word             |
-| `next-0.10.0`       | the six Sinopis features and the fixes of their live test, D188 to D192 | pushed; draft pull request `DiaeEddineJamal/Craeftware#1` |
-| `next-0.11.0`       | dictation, page skeletons, centred setup, D193                          | pushed                                                    |
-| `next-0.12.0`       | helpers, activity, shared memory and the Java 25 check, D194 to D197    | pushed                                                    |
-| `rename-craeftware` | the new name, logo and installer step, D215, on top of `next-0.13.0`    | pushed; pull request into `main`                          |
-| `next-0.13.0`       | Chat, artifacts, Studio and safety, D198 to D214                        | pushed, all of it inside `rename-craeftware`              |
-
-`git switch next-0.13.0 && npm install && npm run build`. On another machine it is there only once it was pushed: until then, `next-0.12.0`.
-
+- **`main`** of `DiaeEddineJamal/Craeftware` (public) holds everything, up to 0.13.0 and D218. `git switch main && npm install && npm run build`.
+- **The old repository** is `DiaeEddineJamal/FrescoKit-archive`, private: the history with the clients' names, the old branches, pull requests 1 and 2, the releases up to 0.7.3. Never push any of it to the public one, tags included (a `v*` tag starts a release).
 - **Released as 0.13.0 straight from 0.7.3 (Luzi, 2026-12-29),** before the word of the author of JSL Blackletter, still to be asked. The versions between have no release of their own. The order below is what was planned before.
-- **Order of releases:** 0.9.0 first, then merge pull request 1 and release 0.10.0, then 0.11.0, 0.12.0 and 0.13.0. Each waits for Luzi's word. Two D192 fixes are for faults 0.9.0 has too (a message sent while Claude works, long questions that do not wrap): offer to bring them to `main` before releasing it.
-- **Pushing needs Luzi's word each time.** Those given so far were for that push only. The Claude app's Auto-fix was on for pull request 1 in the old session; it does not follow to another machine.
-- GitHub's checks on `next-0.10.0` at `8f81149` were still running on 2026-12-26: look at them first. `next-0.11.0` and `next-0.12.0` have no pull request, so no checks run on them.
+- **Pushing needs Luzi's word each time.** Everything pushed is now public: look for names of clients and secrets first.
 
 ### Done in 0.13.0 (2026-12-27)
 
@@ -186,7 +175,7 @@ These are defaults. A project's own CLAUDE.md, AGENTS.md or saved memory wins wh
 4. **Install and verify:** `npm install`, then `npm run build`, `npm run check`, `npm run format:check`, `npm run e2e`. What passed and what did not is in §5.
 5. **Secrets that do not travel with git:**
    - The Tauri updater signing key lives at `%USERPROFILE%\.tauri\frescokit-updater.key` (no password). Copy it by hand from the old machine if releases will be built locally. Never commit it, never paste it anywhere. CI uses the `TAURI_SIGNING_PRIVATE_KEY` GitHub secret instead (whether Luzi has added it is not known; without it CI builds without updater files).
-   - GitHub: the repository is `DiaeEddineJamal/Craeftware` (private), on Luzi's **personal** account `DiaeEddineJamal`, not their work account. `gh auth login` with the personal account.
+   - GitHub: the repository is `DiaeEddineJamal/Craeftware` (public), on Luzi's **personal** account `DiaeEddineJamal`, not their work account. `gh auth login` with the personal account.
 6. **Memory.** The old machine kept Claude memory files outside the repo; they do not travel. Everything in them that matters is in §2 and §6 below. If you keep memory on the new machine, start it from those sections.
 7. **Reference repos (read-only):** the Legacy repositories were cloned at `C:\Users\Luziv\reference\` on the old machine. They are only needed for importer work (D89 to D94); never edit, commit or push there.
 
