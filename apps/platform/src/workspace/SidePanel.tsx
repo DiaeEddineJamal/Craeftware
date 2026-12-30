@@ -305,8 +305,7 @@ export function PanelTabs({
                 onClick={() => shut(tab)}
                 className={cn(
                   'me-1 grid size-5 shrink-0 place-items-center rounded-md outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring',
-                  !on &&
-                    'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:opacity-100',
+                  !on && 'opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100',
                 )}
               >
                 <X aria-hidden className="size-3" />
