@@ -61,8 +61,10 @@ it('opens what is chosen as a tab, several terminals but one Files, and closes t
   fireEvent.click(screen.getByRole('button', { name: 'Close Terminal 2' }));
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/terminals/sh2')).toBe(true));
   expect(tabs()).toEqual(['Terminal', 'Files*']);
-  fireEvent.click(screen.getByRole('button', { name: 'Close Files' }));
+  // one behind closes by its own ×, and the one in front stays there
   fireEvent.click(screen.getByRole('button', { name: 'Close Terminal' }));
+  expect(tabs()).toEqual(['Files*']);
+  fireEvent.click(screen.getByRole('button', { name: 'Close Files' }));
   expect(screen.queryByRole('complementary', { name: 'Panel' })).toBeNull();
 });
 

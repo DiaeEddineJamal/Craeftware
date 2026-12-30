@@ -257,7 +257,7 @@ export function PanelTabs({
   };
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-b ps-[calc(0.5rem+var(--bar-start,0px))] pe-[calc(0.5rem+var(--bar-end,0px))]">
-      {/* the list has its tabs and nothing else: the × beside the one in front is no tab */}
+      {/* the list has its tabs and nothing else: the × at the end of each is no tab */}
       <div
         role="tablist"
         aria-label={t('panel_tabs')}
@@ -272,11 +272,11 @@ export function PanelTabs({
             <span
               key={tab.id}
               className={cn(
-                'flex h-8 max-w-52 shrink items-center rounded-lg border border-transparent text-[13px] text-muted-foreground transition-colors',
-                // many of them: those behind shrink to their icon
+                'group/tab flex h-8 max-w-52 shrink items-center rounded-lg border border-transparent text-[13px] text-muted-foreground transition-colors',
+                // many of them: those behind shrink to their icon and the room of their ×
                 on
                   ? 'min-w-32 border-border bg-accent/60 text-foreground'
-                  : 'min-w-9 hover:bg-accent/60 hover:text-foreground',
+                  : 'min-w-16 hover:bg-accent/60 hover:text-foreground',
               )}
               // the middle button closes it, as in a browser
               onAuxClick={(e) => e.button === 1 && shut(tab)}
@@ -291,22 +291,26 @@ export function PanelTabs({
                 title={nameOf(tab)}
                 onClick={() => panel.bring(tab.id)}
                 onKeyDown={(e) => (e.key === 'Delete' ? shut(tab) : move(e, at))}
-                className="flex h-full min-w-0 items-center gap-2 overflow-hidden rounded-lg ps-2.5 pe-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-full min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-lg ps-2.5 pe-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon aria-hidden className="size-4 shrink-0" />
                 <bdi className="truncate">{nameOf(tab)}</bdi>
               </button>
-              {/* the one in front only, as in Claude: the others keep their room for their name */}
-              {on ? (
-                <button
-                  type="button"
-                  aria-label={t('panel_close_tab', { name: nameOf(tab) })}
-                  onClick={() => shut(tab)}
-                  className="me-1 grid size-5 shrink-0 place-items-center rounded-md outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X aria-hidden className="size-3" />
-                </button>
-              ) : null}
+              {/* at the end of each: in view on the one in front, and on another under the pointer. There it is not one
+                  more stop of the Tab key, as Delete closes a tab */}
+              <button
+                type="button"
+                aria-label={t('panel_close_tab', { name: nameOf(tab) })}
+                tabIndex={on ? 0 : -1}
+                onClick={() => shut(tab)}
+                className={cn(
+                  'me-1 grid size-5 shrink-0 place-items-center rounded-md outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring',
+                  !on &&
+                    'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:opacity-100',
+                )}
+              >
+                <X aria-hidden className="size-3" />
+              </button>
             </span>
           );
         })}

@@ -8,6 +8,7 @@ What changes in the Cræftware desktop app (FrescoKit until 0.12.0), version by 
 
 - **The onboarding shows again when you install the app yourself,** even with settings kept from before: what you had chosen is already filled in. Updates from the app do not show it.
 - **The folder suggested for your projects** is `Craeftware`, no longer `FrescoKit`. A folder you chose yourself stays, and no project moves.
+- **The X of a side panel tab** is at the tab's right edge, and shows on any tab you point at: close one without opening it first.
 
 ## 0.13.0
 
