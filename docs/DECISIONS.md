@@ -2328,3 +2328,12 @@ Asked for by Luzi on 2026-12-29 ("we should no longer use FrescoKit"). Ends what
 - **What people have is carried over:** `~/.frescokit` moves once, and a link stays under the old name, since working copies and conversations keep whole addresses (`homeIn`, and `old_names.rs` before it in the desktop app); the window's own data moves too; `FRESCOKIT_*` settings still count; the installer stops, replaces and removes `frescokit.exe`, with its shortcuts.
 - **Client projects:** the next upgrade gives them the new names, in `custom/` as well: the one exception to "never touch custom/", for the imports only, listed before anything changes. Until then they show and run as before; their modules cannot be generated again.
 - **Kept:** the `frescokit_migrations` table and the local database's user, which nobody sees: renamed, the version before could no longer start on the same database, nor open the local one. The signing key's file. Browser keys starting with `fk-`. Past decisions, plans and changelog entries, which tell what was true then.
+
+## D219. A new installation shows the onboarding
+
+Asked for by Luzi on 2026-12-30: 0.13.0, freshly installed, opened on the dashboard, with a FrescoKit folder suggested. Both came from the settings kept from before.
+
+- **The installer leaves a mark** (`installed.txt`, beside the app) when a person runs it. The app shows its onboarding once for each mark, with what was chosen before already in it. Nothing kept is lost.
+- **An update from the app leaves the mark alone** (`/UPDATE`), and shows no onboarding.
+- **The folder suggested before, `FrescoKit/clients`, becomes `Craeftware/clients`,** when it was the suggested one. A folder somebody chose stays. No project moves: each is kept by its whole address.
+- **Considered:** removing the kept settings on uninstall (projects and conversations would go from the lists); the onboarding at each new version (in the way of updates).

@@ -37,6 +37,8 @@ export type HomeData = {
   projects: ProjectEntry[];
   /** When the first-launch onboarding was finished (D114). */
   setupDone?: string;
+  /** The installation it was finished for (D219): a new one, made by hand, shows it again. */
+  setupFor?: string;
   /** Forge's own settings, for all projects (D134). */
   forge?: ForgeGlobal;
   /** What Chat starts with (D198): its AI, models and connectors, as a project's. */
@@ -67,10 +69,25 @@ export function homeIn(user: string): string {
 }
 export const defaultHome = () => process.env.CRAEFTWARE_HOME ?? process.env.FRESCOKIT_HOME ?? homeIn(os.homedir());
 
+/**
+ * Which installation of the desktop app this is (D219): the time of the mark its installer leaves beside it when a
+ * person runs it, and leaves alone when the app updates itself (desktop/src-tauri/nsis/hooks.nsh).
+ */
+export function installationIn(dir: string): string | undefined {
+  const mark = fs.statSync(path.join(dir, 'installed.txt'), { throwIfNoEntry: false });
+  return mark && String(mark.mtimeMs);
+}
+
+const clientsIn = (name: string) => path.join(os.homedir(), name, 'clients');
+const same = (a: string, b: string) => path.relative(a, b) === '';
+
 export function createHome(dir: string) {
   const file = path.join(dir, 'platform.json');
-  const read = (): HomeData =>
-    readSaved(file, { projectsDir: path.join(os.homedir(), 'Craeftware', 'clients'), projects: [] });
+  const read = (): HomeData => {
+    const d = readSaved<HomeData>(file, { projectsDir: clientsIn('Craeftware'), projects: [] });
+    // the folder suggested before the name Craeftware (D219); the projects in it keep their own whole addresses
+    return same(d.projectsDir, clientsIn('FrescoKit')) ? { ...d, projectsDir: clientsIn('Craeftware') } : d;
+  };
   return {
     /** The folder itself: other platform data (the AI conversations, D105) lives beside platform.json. */
     dir,

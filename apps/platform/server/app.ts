@@ -198,6 +198,8 @@ export type PlatformOptions = {
   uiDir?: string;
   /** Craeftware's shared modules (D55). Default: this checkout's modules/ folder. */
   libraryDir?: string;
+  /** Which installation of the desktop app this is, when it is known (D219): `installationIn` in home.ts. */
+  installation?: string;
   /** The environment the AI CLIs are looked up and run with (tests put fake ones first on PATH, D69). */
   aiEnv?: NodeJS.ProcessEnv;
   /** Set when the desktop app started this server (D111): its window asks it to stop through /api/quit. */
@@ -268,6 +270,7 @@ export function createPlatform({
   uiDir,
   port = 0,
   libraryDir = path.join(REPO, 'modules'),
+  installation,
   aiEnv,
   quit,
   limitMargin = 30_000,
@@ -543,13 +546,13 @@ export function createPlatform({
       craeftware: craeftwareVersion(),
       projectsDir: d.projectsDir,
       desktop: !!quit,
-      // the first-launch onboarding (D114): done, or someone who already has projects
-      setup: !!d.setupDone || d.projects.length > 0,
+      // the first-launch onboarding (D114): done, or someone who already has projects; again on a new installation (D219)
+      setup: installation ? d.setupFor === installation : !!d.setupDone || d.projects.length > 0,
       platform: process.platform,
     });
   });
   api.post('/setup', (_req, res) => {
-    home.update((d) => void (d.setupDone = new Date().toISOString()));
+    home.update((d) => void Object.assign(d, { setupDone: new Date().toISOString(), setupFor: installation }));
     res.json({ setup: true });
   });
   /** The tools this computer has for Craeftware (D111): Settings → This computer. */

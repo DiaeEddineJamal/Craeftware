@@ -39,6 +39,12 @@ const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'craeft
 const dir = path.join(tmp, 'app');
 const home = path.join(tmp, 'home');
 fs.mkdirSync(home);
+// settings kept from the app before: a new installation shows its onboarding all the same, with today's folder (D219)
+fs.mkdirSync(path.join(home, '.craeftware'));
+fs.writeFileSync(
+  path.join(home, '.craeftware', 'platform.json'),
+  JSON.stringify({ projectsDir: path.join(home, 'FrescoKit', 'clients'), projects: [], setupDone: '2026-12-26' }),
+);
 const env = { ...process.env, USERPROFILE: home, HOME: home, CRAEFTWARE_HOME: path.join(home, '.craeftware') };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let step = 0;
@@ -102,6 +108,13 @@ try {
   ])
     expect(fs.existsSync(path.join(dir, f)), `missing after install: ${f}`);
   ok('installed: the shell, Node.js, the platform and the engine packages are there');
+  const mark = () => fs.statSync(path.join(dir, 'installed.txt')).mtimeMs;
+  const marked = mark();
+  execFileSync(installer, ['/S', '/UPDATE', `/D=${dir}`], { stdio: 'inherit' });
+  expect(mark() === marked, 'an update counts as a new installation');
+  execFileSync(installer, ['/S', `/D=${dir}`], { stdio: 'inherit' });
+  expect(mark() !== marked, 'an installation made by hand does not count as a new one');
+  ok('an update leaves the mark of the installation alone, and installing by hand makes a new one');
 
   // 2. the app as people open it
   if (await listening(4472))
@@ -173,6 +186,9 @@ try {
   expect(session.desktop === true, 'the server does not know it is the app’s');
   // a fresh install opens on the first-launch onboarding (D114)
   expect(session.setup === false, 'a fresh install does not open on the onboarding');
+  expect(session.projectsDir === path.join(home, 'Craeftware', 'clients'), `it suggests ${session.projectsDir}`);
+  await api('/setup', { method: 'POST' });
+  expect((await api('/session')).setup === true, 'the onboarding comes back once finished');
   const tools = await api('/system');
   expect(tools.find((t) => t.name === 'node')?.ok, 'Node.js 22+ not found on this computer');
   expect(Array.isArray(await api('/library')), 'the module library does not answer');

@@ -2,6 +2,13 @@
 
 What changes in the Cræftware desktop app (FrescoKit until 0.12.0), version by version. Each release on GitHub shows its version's section (the release workflow takes it from here).
 
+## 0.13.1
+
+### Fixed
+
+- **The onboarding shows again when you install the app yourself,** even with settings kept from before: what you had chosen is already filled in. Updates from the app do not show it.
+- **The folder suggested for your projects** is `Craeftware`, no longer `FrescoKit`. A folder you chose yourself stays, and no project moves.
+
 ## 0.13.0
 
 ### Added

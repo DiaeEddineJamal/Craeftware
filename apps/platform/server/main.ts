@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createPlatform } from './app.js';
 import { closeAllInstalls } from './installs.js';
 import { closeAllRuns } from './runner.js';
-import { createHome, defaultHome } from './home.js';
+import { createHome, defaultHome, installationIn } from './home.js';
 
 const port = Number(process.env.PLATFORM_PORT || 4400);
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
@@ -35,7 +35,10 @@ const app = createPlatform({
   uiDir,
   port,
   // the app's install folder is replaced on every update: its module library lives with your data
-  ...(desktop ? { libraryDir: path.join(defaultHome(), 'modules') } : {}),
+  // its Node.js is beside the mark of its installation (D219)
+  ...(desktop
+    ? { libraryDir: path.join(defaultHome(), 'modules'), installation: installationIn(path.dirname(process.execPath)) }
+    : {}),
   // it ends once its answer is on its way: the app waits for it (D202)
   ...(desktop
     ? {

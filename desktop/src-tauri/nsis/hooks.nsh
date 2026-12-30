@@ -60,7 +60,25 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; Run by a person, not by the app updating itself: a mark, by which the app shows its onboarding once (D219,
+; installationIn in apps/platform/server/home.ts)
+!macro MarkInstallation
+  ${If} $UpdateMode <> 1
+    Delete "$INSTDIR\installed.txt"
+    FileOpen $R0 "$INSTDIR\installed.txt" w
+    FileWrite $R0 "Craeftware shows its onboarding once for each installation."
+    FileClose $R0
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    Delete "$INSTDIR\installed.txt"
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro MarkInstallation
   ReadRegStr $R0 HKCU "${APPS_KEY}\${OLD_NAME}" "UninstallString"
   ${If} $R0 == '"$INSTDIR\uninstall.exe"'
     !insertmacro RenameShortcut "$SMPROGRAMS"
