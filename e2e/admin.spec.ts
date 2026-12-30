@@ -333,6 +333,8 @@ test('invites a colleague, who chooses a password, forgets it and chooses anothe
 
   await hers.goto('sign-in');
   await hers.getByRole('link', { name: 'Mot de passe oublié ?' }).click();
+  // both pages have that field: this one's button first, or the one being left is filled
+  await expect(hers.getByRole('button', { name: 'Envoyer le lien' })).toBeVisible();
   await hers.getByLabel('E-mail').fill('sara@example.test');
   await accessible(hers);
   await hers.getByRole('button', { name: 'Envoyer le lien' }).click();
